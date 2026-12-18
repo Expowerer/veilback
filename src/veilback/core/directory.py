@@ -4,7 +4,11 @@ Who is in: `Employeestatus` Active or Part-time (employees and contractors alike
 by two signals: (1) the email is missing, malformed, or (when `email_domains` is given) off the company domains;
 (2) a name or email-local-part token reads as a test marker (`test`, `tester`, `testman`, `testing`, `testuser`,
 optionally followed by digits). One person per address: records of different people on the same address are never
-merged (RULES W6 identity)."""
+merged (RULES W6 identity).
+
+Known limitation: person keys cover sign-in, grants, report access and the cycle holder seat. A holder's registered key
+(`holder_key`, whose integrity MAC is bound to the e-mail), the cycle participant rows and `report_access_override`
+still name people by e-mail text, so after an address change those records keep the old address until they are re-issued."""
 import re
 
 ACTIVE_STATUSES = frozenset({"active", "part-time"})

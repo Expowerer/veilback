@@ -6,6 +6,7 @@ import psycopg
 from veilback.web.holders import IN_DIRECTORY, Refused, audit
 
 
+ME = "(SELECT d.person_key FROM directory d WHERE lower(d.work_email) = lower(%s))"  # the signed-in PERSON (U3)
 DONE = "EXISTS (SELECT 1 FROM unlock_window uw WHERE uw.cycle_id = c.id AND uw.status = 'done')"
 
 
@@ -27,7 +28,7 @@ def closed_test_cycles(conn, dev_flag=False):
 def my_holder_cycles(conn, email, dev_flag=False):
     return conn.execute(
         """SELECT c.id, c.name, h.idx FROM cycle_holder h JOIN cycle c ON c.id = h.cycle_id
-            WHERE h.email = lower(%s) AND (c.status = 'closed' OR """ + DONE + """) AND (%s OR c.name LIKE 'TEST%%') AND """ + IN_DIRECTORY + " ORDER BY c.name",
+            WHERE h.person_key = """ + ME + """ AND (c.status = 'closed' OR """ + DONE + """) AND (%s OR c.name LIKE 'TEST%%') AND """ + IN_DIRECTORY + " ORDER BY c.name",
         (email, bool(dev_flag))).fetchall()  # U3-L: a holder who has left (not in the directory copy) keeps no screen
 
 
@@ -93,7 +94,7 @@ def holder_window_data(conn, cycle_id, email):
                   w.worker_image,
                   EXISTS (SELECT 1 FROM unlock_share u WHERE u.window_id = w.id AND u.idx = h.idx) AS confirmed
              FROM unlock_window w
-             JOIN cycle_holder h ON h.cycle_id = w.cycle_id AND h.email = lower(%s)
+             JOIN cycle_holder h ON h.cycle_id = w.cycle_id AND h.person_key = """ + ME + """
              JOIN wrapped_share s ON s.cycle_id = w.cycle_id AND s.idx = h.idx
              JOIN cycle_key k ON k.cycle_id = w.cycle_id
             WHERE w.cycle_id = %s AND w.status = 'open' AND w.expires_at > now() AND w.worker_public_key IS NOT NULL
@@ -105,7 +106,7 @@ def add_share(conn, cycle_id, window_id, email, ciphertext: bytes) -> None:
     window must belong to the cycle of the URL, so the TEST gate, the slot and the audit row all name one cycle."""
     if conn.execute("SELECT 1 FROM unlock_window WHERE id = %s AND cycle_id = %s", (window_id, cycle_id)).fetchone() is None:
         raise Refused("Немає відкритого вікна з опублікованим ключем для вас.")
-    row = conn.execute("SELECT h.idx FROM cycle_holder h WHERE h.cycle_id = %s AND h.email = lower(%s) AND " + IN_DIRECTORY,
+    row = conn.execute("SELECT h.idx FROM cycle_holder h WHERE h.cycle_id = %s AND h.person_key = " + ME + " AND " + IN_DIRECTORY,
                        (cycle_id, email)).fetchone()  # U3-L
     if row is None:
         raise Refused("Вас не призначено тримачем цього циклу.", 403)
