@@ -62,7 +62,7 @@ CREATE TRIGGER cycle_key_frozen BEFORE INSERT OR UPDATE OR DELETE ON cycle_key
 CREATE TRIGGER cycle_role_key_frozen BEFORE INSERT OR UPDATE OR DELETE ON cycle_role_key
     FOR EACH ROW EXECUTE FUNCTION cycle_keys_frozen();
 
--- 3. Every SECURITY DEFINER function gets a pinned search_path, pg_catalog first and
+-- 3. Finding 606: every SECURITY DEFINER function gets a pinned search_path, pg_catalog first and
 --    pg_temp explicit and last. ALTER keeps the bodies and grants exactly as they were.
 ALTER FUNCTION relay_token_spent(bytea) SET search_path = pg_catalog, public, pg_temp;
 ALTER FUNCTION destroy_cycle_spent_tokens(uuid) SET search_path = pg_catalog, public, pg_temp;
