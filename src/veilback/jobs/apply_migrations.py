@@ -12,9 +12,25 @@ from importlib import resources
 
 import psycopg
 
-from veilback.core import protocol
+from veilback.core import db_guard, protocol
 
 MIGRATIONS = resources.files("veilback") / "migrations"  # package data, also inside a wheel
+
+
+ENV_OWNER_ROLE = "SURVEYS_OWNER_ROLE"
+
+
+def check_owner_role(conn, env=None) -> None:
+    """Refuse DDL unless current_user is the expected owner: env SURVEYS_OWNER_ROLE when set, else the owner of the
+    connected database. A tool pointed at some other login never runs a migration."""
+    env = os.environ if env is None else env
+    who = conn.execute("SELECT current_user").fetchone()[0]
+    expected = (env.get(ENV_OWNER_ROLE) or "").strip()
+    if not expected:
+        expected = conn.execute("SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = current_database()"
+                                ).fetchone()[0]
+    if who != expected:
+        raise RuntimeError(f"migrations must run as the owner role {expected!r}, not {who!r}")
 
 
 def main() -> int:
@@ -25,7 +41,8 @@ def main() -> int:
     if not files:
         print(f"no migrations under {MIGRATIONS}", file=sys.stderr)
         return 1
-    with psycopg.connect(os.environ["SURVEYS_OWNER_DATABASE_URL"], autocommit=True) as conn:
+    with db_guard.connect(os.environ["SURVEYS_OWNER_DATABASE_URL"], autocommit=True) as conn:
+        check_owner_role(conn)  # before any DDL
         conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (filename text PRIMARY KEY, "
                      "applied_at timestamptz NOT NULL DEFAULT now())")
         done = {r[0] for r in conn.execute("SELECT filename FROM schema_migrations")}

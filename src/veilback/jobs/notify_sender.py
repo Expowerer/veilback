@@ -13,7 +13,7 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from veilback.core import notify as n  # noqa: E402
-from veilback.core import wiring  # noqa: E402
+from veilback.core import db_guard, wiring  # noqa: E402
 
 EVENT_WINDOW = timedelta(days=2)  # a launch / close / release older than this is never announced (X3)
 BATCH = 200
@@ -156,7 +156,7 @@ def main() -> int:
     if cfg["mode"] == "off":
         print("notify_sender: mode off, nothing queued, nothing sent")
         return 0
-    with psycopg.connect(os.environ["SURVEYS_NOTIFY_DATABASE_URL"], row_factory=dict_row, autocommit=True) as conn:
+    with db_guard.connect(os.environ["SURVEYS_NOTIFY_DATABASE_URL"], row_factory=dict_row, autocommit=True) as conn:
         who = conn.execute("SELECT current_user AS u").fetchone()["u"]
         if who != "surveys_notify":
             raise RuntimeError(f"the notify sender must connect as surveys_notify, not {who!r}")

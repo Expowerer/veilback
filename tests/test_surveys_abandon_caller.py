@@ -6,6 +6,7 @@ from veilback.jobs import lifecycle, unlock_worker
 
 def test_surveys_K14_unlock_worker_abandons_unopenable_cycles_at_start(monkeypatch, capsys):
     calls = []
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")  # the fake connection cannot answer current_database()
     monkeypatch.setenv(unlock_worker.job.ENV_DSN, "postgresql://unused")
     monkeypatch.setattr(unlock_worker.psycopg, "connect", lambda *a, **k: contextlib.nullcontext(object()))
     monkeypatch.setattr(unlock_worker.protocol, "check_db", lambda conn: None)  # the fake connection has no protocol_config

@@ -12,6 +12,7 @@ import uuid
 
 import psycopg
 
+from veilback.core import db_guard
 from veilback.jobs.aggregate_destroy import destroy_cycle_data, set_published_counts
 
 WEB_ROLE = "surveys_web"
@@ -39,6 +40,7 @@ def close_cycle(conn: psycopg.Connection, cycle_id: str) -> None:
     """C5: launched -> closed and every signing private key deleted, in one transaction."""
     cycle_id = str(uuid.UUID(cycle_id))
     with conn.transaction():
+        db_guard.take_transition_lock(conn)
         if _current_user(conn) != WEB_ROLE:
             raise LifecycleError(f"must run as {WEB_ROLE}")
         moved = conn.execute(
@@ -65,6 +67,7 @@ def abandon_cycle(conn: psycopg.Connection, cycle_id: str, *, admin: str, holder
 
 def _abandon(conn: psycopg.Connection, cycle_id: str, actor: str, holder: str, reason: str | None) -> dict[str, int]:
     with conn.transaction():
+        db_guard.take_transition_lock(conn)
         if _current_user(conn) != ABANDON_ROLE:
             raise LifecycleError(f"must run as {ABANDON_ROLE}")
         row = conn.execute("SELECT status FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
