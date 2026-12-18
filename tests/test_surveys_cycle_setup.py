@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from veilback.web.screens.cycle_setup import apply_action
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
-from test_surveys_web_shell import STATE, FakeMsal
+from test_surveys_web_shell import STATE, FakeMsal, IdentityFake
 
 SETTINGS = Settings("postgresql://surveys_web@h/surveys", "cid", "tid", "sec", "s" * 32, "https://surveys.test")
 
@@ -70,7 +70,7 @@ class FakeCycles:
         return "bad_manager" if manager == reviewee else "ok"
 
 
-class FakeRepo:
+class FakeRepo(IdentityFake):
     def __init__(self):
         self.scopes = {"ann@x.test": {"surveys_admin"}, "bob@x.test": {"surveys_hr"}}
         self.signins = []

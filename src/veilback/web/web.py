@@ -183,6 +183,11 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         (re-checked on every request: feature on, signed-in person on the allowlist, viewed person in the directory).
         None = not signed in."""
         email = request.session.get("email")
+        if request.session.get("account"):  # real sign-in: the account id is the identity, the address is looked up
+            tenant, _, account = request.session["account"].partition(":")
+            email = repo.identity_email(conn, tenant, account)  # follows a rename; None = left / unbound
+            if email:
+                request.session["email"] = email
         if not email or repo.get_person(conn, email) is None:
             return None
         if dev_gate.denied_message(settings, repo, conn, email):  # dev only: the SIGNED-IN person (never the
@@ -270,19 +275,24 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
                 return resp
 
             try:
-                email = auth.complete_sign_in(
+                who = auth.complete_sign_in(
                     msal_app, stash, request.query_params, request.cookies.get(LOGIN_COOKIE_NAME),
                     settings.entra_tenant_id)
             except auth.SignInError:
                 request.session.clear()
                 return back("Sign-in failed.")
             request.session.clear()  # no session fixation
-            if repo.get_person(conn, email) is None:  # W3: not in the directory -> refused
+            # W3: the person is the bound ACCOUNT (tenant + oid); the address only picks the directory row to bind to,
+            # and only for a person who has no account yet. Not in the directory / not bindable -> refused.
+            person = repo.bind_identity(conn, who.tenant_id, who.account_id, who.email)
+            if person is None:
                 return back("Your account is not in the directory.")
+            email = person["work_email"]
             if msg := dev_gate.denied_message(settings, repo, conn, email):  # dev only: grant holders
                 return back(msg)
             repo.record_signin(conn, email)  # W6 (autocommit connection)
             request.session["email"] = email
+            request.session["account"] = who.key
             csrf_token(request)
             return back()
 
