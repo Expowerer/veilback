@@ -93,6 +93,7 @@ def test_j7_cutoff_exits_with_its_own_code_and_a_fixed_message(monkeypatch, caps
     def boom(*a, **k):
         raise job.SchemaCutoffError(job.SCHEMA_CUTOFF_MESSAGE)
 
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")  # the fake connection cannot answer current_database()
     monkeypatch.setenv(job.ENV_DSN, "unused")
     monkeypatch.setattr(job.psycopg, "connect", lambda dsn: contextlib.nullcontext())
     monkeypatch.setattr(job.protocol, "check_db", lambda conn: None)  # the fake connection has no protocol_config
@@ -107,6 +108,7 @@ def test_j6_conflict_exits_with_its_own_code_and_a_fixed_message(monkeypatch, ca
     def boom(*a, **k):
         raise job.ConflictError(job.CONFLICT_MESSAGE)
 
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")  # the fake connection cannot answer current_database()
     monkeypatch.setenv(job.ENV_DSN, "unused")
     monkeypatch.setattr(job.psycopg, "connect", lambda dsn: contextlib.nullcontext())
     monkeypatch.setattr(job.protocol, "check_db", lambda conn: None)  # the fake connection has no protocol_config
@@ -120,6 +122,7 @@ def test_the_job_refuses_to_run_when_the_database_namespace_differs(monkeypatch,
     def mismatch(conn):
         raise job.protocol.ProtocolNamespaceError("differs")
 
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")  # the fake connection cannot answer current_database()
     monkeypatch.setenv(job.ENV_DSN, "unused")
     monkeypatch.setattr(job.psycopg, "connect", lambda dsn: contextlib.nullcontext())
     monkeypatch.setattr(job.protocol, "check_db", mismatch)

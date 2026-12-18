@@ -1,5 +1,6 @@
 """SQL of the cycle-setup screen (RULES C1-C3). Runs as `surveys_web`. Every write is guarded by the cycle's
 status: only a draft changes (C1), and the database refuses question changes on any other status too."""
+from veilback.core import db_guard
 
 
 def list_cycles(conn):
@@ -156,6 +157,7 @@ def close_cycle(conn, cycle_id) -> bool:
     the same two statements as veilback/jobs/lifecycle.close_cycle; W1 keeps veilback.web from importing jobs).
     False = the cycle was not launched; nothing changed."""
     with conn.transaction():
+        db_guard.take_transition_lock(conn)
         moved = conn.execute("UPDATE cycle SET status = 'closed' WHERE id = %s AND status = 'launched'",
                              (cycle_id,)).rowcount
         if moved != 1:

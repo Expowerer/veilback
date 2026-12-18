@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
+from veilback.core import db_guard
 from veilback.web import auth, db, dev_gate, issuance, repo_cycles, repo_report, repo_web
 from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, receipt, reissue, report, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import shell
@@ -87,6 +88,7 @@ def launch_test_cycle(conn, cycle_id, master_key, repo=repo_web, cycles_repo=rep
     pub = sk.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     priv = sk.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
     with conn.transaction():
+        db_guard.take_transition_lock(conn)
         repo.create_role_keys(conn, cycle_id, master_key, bits)
         conn.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
                      (cycle_id, pub, hashlib.sha256(pub).hexdigest()))

@@ -16,6 +16,8 @@ from typing import Callable, Iterator
 
 import psycopg
 
+from veilback.core import db_guard
+
 log = logging.getLogger("surveys.relay")
 
 BATCH_SIZE = 10
@@ -48,7 +50,7 @@ class ConnPool:
                 with self._lock:
                     conn = self._idle.pop() if self._idle else None
                 if conn is None:
-                    conn = psycopg.connect(self._dsn, autocommit=True, connect_timeout=int(self._timeout))
+                    conn = db_guard.connect(self._dsn, autocommit=True, connect_timeout=int(self._timeout))
                 elif conn.closed:
                     conn = None
             try:
@@ -74,7 +76,7 @@ class ConnPool:
 @contextmanager
 def _lease(src: "ConnPool | str") -> Iterator[psycopg.Connection]:
     if isinstance(src, str):  # a bare DSN: one short-lived connection (tests, scripts)
-        with psycopg.connect(src, autocommit=True, connect_timeout=CONNECT_TIMEOUT) as conn:
+        with db_guard.connect(src, autocommit=True, connect_timeout=CONNECT_TIMEOUT) as conn:
             yield conn
     else:
         with src.connection() as conn:

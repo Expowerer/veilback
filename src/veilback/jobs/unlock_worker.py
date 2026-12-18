@@ -29,7 +29,7 @@ import psycopg  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey  # noqa: E402
 
-from veilback.core import hpke, protocol, shamir  # noqa: E402
+from veilback.core import db_guard, hpke, protocol, shamir  # noqa: E402
 from veilback.jobs import aggregate_destroy as job  # noqa: E402
 from veilback.jobs import lifecycle  # noqa: E402
 
@@ -90,61 +90,93 @@ def start(conn: psycopg.Connection, window_id: str, image: str = "unknown") -> t
 
 
 def _finish(conn, window_id, cycle_id, status: str, message: str, audit_detail: str) -> None:
+    db_guard.take_transition_lock(conn)
     conn.execute("DELETE FROM unlock_share WHERE window_id = %s", (window_id,))
     conn.execute("UPDATE unlock_window SET status = %s, result_message = %s WHERE id = %s", (status, message, window_id))
     _audit(conn, cycle_id, "unlock_run" if status in ("done", "refused") else "unlock_expire", audit_detail)
 
 
+def _public_of(private_raw: bytes) -> bytes:
+    return X25519PrivateKey.from_private_bytes(private_raw).public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+
+
 def poll_once(conn: psycopg.Connection, window_id: str, private_raw: bytes, *, k: int = 3, rng: Any = None,
               paraphraser: Any = None, wait_third: bool = False) -> str:
     """One pass. Returns the window state: waiting | two (only with wait_third: exactly 2 usable shares, the caller
-    decides how long to wait for a 3rd) | done | refused | expired | cancelled."""
+    decides how long to wait for a 3rd) | done | refused | expired | cancelled | replaced (another worker key owns
+    the window now: this process does nothing more).
+
+    Decrypted shares live only inside ONE transaction that holds the window row lock from the first read to the run:
+    nothing decrypted survives a commit. Right before the run, still under that lock, the clock, the worker key and
+    the stored share set are checked again; any change aborts and the decrypted material is dropped."""
     window_id = str(uuid.UUID(window_id))
-    with conn.transaction():
-        row = conn.execute("SELECT cycle_id, status, expires_at <= now() FROM unlock_window WHERE id = %s FOR UPDATE",
-                           (window_id,)).fetchone()
-        if row is None:
-            raise job.AggregateError("no such window")
-        cycle_id, status, due = str(row[0]), row[1], row[2]
-        if status == "open" and due:  # U1: expiry deletes every share of the window
-            _finish(conn, window_id, cycle_id, "expired", "window expired", "window expired, shares deleted")
-            return "expired"
-        if status != "open":  # cancelled or finished elsewhere: nothing may stay behind
-            conn.execute("DELETE FROM unlock_share WHERE window_id = %s", (window_id,))
-            return status
-        shares, bad = [], []
-        for idx, ct in conn.execute("SELECT idx, ciphertext FROM unlock_share WHERE window_id = %s ORDER BY idx",
-                                    (window_id,)).fetchall():
-            try:
-                text = hpke.open_unlock_share(private_raw, cycle_id, window_id, idx, bytes(ct))
-                share = shamir.Share.decode(text)
-                if share.index != idx:
-                    raise shamir.ShamirError("share index differs from its slot")
-                shares.append(share)
-            except (hpke.HpkeError, shamir.ShamirError):
-                bad.append(idx)
-        if bad:  # sent to an older key (restart race) or damaged: drop it so that holder can confirm again
-            conn.execute("DELETE FROM unlock_share WHERE window_id = %s AND idx = ANY(%s)", (window_id, bad))
-        if len(shares) < shamir.THRESHOLD:
-            return "waiting"
-        n_shares = conn.execute("SELECT count(*) FROM wrapped_share WHERE cycle_id = %s", (cycle_id,)).fetchone()[0]
-        if wait_third and len(shares) < n_shares:  # a 2-holder dev cycle has no third share: both are needed, none to wait for  # U7: the caller waits a little for the 3rd share, then asks again
-            return "two"
-    try:  # U7: all shares present are used (3rd = S3 line check); run, deletes and result in ONE transaction
+    shares: list | None = None
+    running = False
+    try:
         with conn.transaction():
-            row = conn.execute("SELECT status FROM unlock_window WHERE id = %s FOR UPDATE", (window_id,)).fetchone()
-            if row is None or row[0] != "open":  # cancelled/expired since the read: no run, nothing stays behind
+            row = conn.execute("SELECT cycle_id, status, expires_at <= clock_timestamp(), worker_public_key "
+                               "FROM unlock_window WHERE id = %s FOR UPDATE", (window_id,)).fetchone()
+            if row is None:
+                raise job.AggregateError("no such window")
+            cycle_id, status, due = str(row[0]), row[1], row[2]
+            if status == "open" and due:  # U1: expiry deletes every share of the window
+                _finish(conn, window_id, cycle_id, "expired", "window expired", "window expired, shares deleted")
+                return "expired"
+            if status != "open":  # cancelled or finished elsewhere: nothing may stay behind
                 conn.execute("DELETE FROM unlock_share WHERE window_id = %s", (window_id,))
-                return row[0] if row else "cancelled"
+                return status
+            if row[3] is None or bytes(row[3]) != _public_of(private_raw):
+                return "replaced"  # a newer worker key owns the window and its shares: touch nothing
+            stored = conn.execute("SELECT idx, ciphertext FROM unlock_share WHERE window_id = %s ORDER BY idx",
+                                  (window_id,)).fetchall()
+            shares, bad = [], []
+            for idx, ct in stored:
+                try:
+                    text = hpke.open_unlock_share(private_raw, cycle_id, window_id, idx, bytes(ct))
+                    share = shamir.Share.decode(text)
+                    if share.index != idx:
+                        raise shamir.ShamirError("share index differs from its slot")
+                    shares.append(share)
+                except (hpke.HpkeError, shamir.ShamirError):
+                    bad.append(idx)
+            if bad:  # sent to an older key (restart race) or damaged: drop it so that holder can confirm again
+                conn.execute("DELETE FROM unlock_share WHERE window_id = %s AND idx = ANY(%s)", (window_id, bad))
+            if len(shares) < shamir.THRESHOLD:
+                return "waiting"
+            n_shares = conn.execute("SELECT count(*) FROM wrapped_share WHERE cycle_id = %s", (cycle_id,)).fetchone()[0]
+            if wait_third and len(shares) < n_shares:  # a 2-holder dev cycle has no third share: both are needed  # U7: the caller waits a little for the 3rd share, then asks again
+                return "two"
+            # Final recheck under the same lock, right before the run (U7: all shares present are used).
+            now_row = conn.execute("SELECT status, expires_at <= clock_timestamp(), worker_public_key "
+                                   "FROM unlock_window WHERE id = %s", (window_id,)).fetchone()
+            if now_row is None or now_row[0] != "open":
+                conn.execute("DELETE FROM unlock_share WHERE window_id = %s", (window_id,))
+                return now_row[0] if now_row else "cancelled"
+            if now_row[1]:  # the window ran out between the first read and now
+                _finish(conn, window_id, cycle_id, "expired", "window expired", "window expired, shares deleted")
+                return "expired"
+            if now_row[2] is None or bytes(now_row[2]) != _public_of(private_raw):
+                return "replaced"
+            current = conn.execute("SELECT idx, ciphertext FROM unlock_share WHERE window_id = %s ORDER BY idx",
+                                   (window_id,)).fetchall()
+            if [(i, bytes(c)) for i, c in current] != [(i, bytes(c)) for i, c in stored if i not in bad]:
+                return "waiting"  # the share set moved since it was decrypted: nothing is run, the next pass re-reads
+            running = True
             job.run(conn, cycle_id, shares, k=k, rng=rng, paraphraser=paraphraser)
             _finish(conn, window_id, cycle_id, "done", OK_MESSAGE, "unlock run ok")
-        return "done"
+            return "done"
     except (shamir.ShamirError, job.AggregateError) as exc:  # U8: nothing changed; fixed message, no holder named
+        if not running:  # the failure came before the run (e.g. no such window): as before, it propagates
+            raise
         message = {job.ConflictError: job.CONFLICT_MESSAGE, job.SchemaCutoffError: job.SCHEMA_CUTOFF_MESSAGE}.get(
             type(exc), REFUSED_MESSAGE if isinstance(exc, shamir.ShamirError) or "key shares" in str(exc)
             else RUN_REFUSED_MESSAGE)
     except Exception:  # any other failure of the run (bad --k, DB error): the run is rolled back, shares still go
+        if not running:
+            raise
         message = RUN_REFUSED_MESSAGE
+    shares = None  # drop the decrypted material before the refusal transaction
     with conn.transaction():
         row = conn.execute("SELECT status FROM unlock_window WHERE id = %s FOR UPDATE", (window_id,)).fetchone()
         if row is not None and row[0] == "open":
@@ -167,7 +199,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("the surveys_aggregate connection env var is not set", file=sys.stderr)
         return 2
     try:
-        with psycopg.connect(dsn, autocommit=True) as conn:
+        with db_guard.connect(dsn, autocommit=True) as conn:
             protocol.check_db(conn)  # refuses to run when the database namespace differs from the configured one
             for cycle_id in lifecycle.abandon_unopenable(conn):  # C4/K14/U3-L: leaked or holder-less cycles end here
                 print(f"cycle {cycle_id} can never be opened: abandoned, answers destroyed")
@@ -192,7 +224,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 if state == "refused":
                     print(REFUSED_MESSAGE + " (see the window row for the fixed result)", file=sys.stderr)
                     return EXIT_REFUSED
-                if state in ("expired", "cancelled"):
+                if state in ("expired", "cancelled", "replaced"):
                     print(f"window {state}; shares deleted", file=sys.stderr)
                     return EXIT_CLOSED
                 time.sleep(args.poll_seconds)

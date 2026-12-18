@@ -8,7 +8,7 @@ import hmac
 
 import psycopg
 
-from veilback.core import launch_plan, shamir, wiring
+from veilback.core import db_guard, launch_plan, shamir, wiring
 from veilback.core.cycle_kind import is_test_cycle
 
 
@@ -250,6 +250,7 @@ def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys) -> None:
 
 def _launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, repo_web) -> None:
     with conn.transaction():
+        db_guard.take_transition_lock(conn)
         row = conn.execute("SELECT status FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
         if row is None or row["status"] != "draft":  # the row lock makes a double click wait, then refuse here
             raise Refused(NOT_DRAFT)

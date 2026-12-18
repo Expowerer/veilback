@@ -13,7 +13,7 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
 import psycopg  # noqa: E402
 
 from veilback.core.directory import build_directory, build_mismatches  # noqa: E402
-from veilback.core import wiring  # noqa: E402
+from veilback.core import db_guard, wiring  # noqa: E402
 
 
 def build_grants(grant_rows):
@@ -73,7 +73,7 @@ def main(argv=None) -> int:
     do_directory, do_grants = args.directory or not args.grants, args.grants or not args.directory
     # Optional allow-list of company email domains (comma separated); off-domain records count as test profiles.
     domains = [d for d in os.environ.get("SURVEYS_DIRECTORY_EMAIL_DOMAINS", "").split(",") if d.strip()]
-    with psycopg.connect(os.environ["SURVEYS_SYNC_DATABASE_URL"], row_factory=dict_row) as surveys_conn:
+    with db_guard.connect(os.environ["SURVEYS_SYNC_DATABASE_URL"], row_factory=dict_row) as surveys_conn:
         who = surveys_conn.execute("SELECT current_user AS u").fetchone()["u"]
         if who != "surveys_sync":
             raise RuntimeError(f"directory sync must connect as surveys_sync, not {who!r}")
