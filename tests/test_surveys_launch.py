@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 from veilback.web import holders
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
-from veilback.core import hpke, launch_plan, protocol, shamir
+from veilback.core import holder_pop, hpke, launch_plan, protocol, shamir
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 RAW = serialization.Encoding.Raw
@@ -265,7 +265,7 @@ def test_k9_hr_can_press_remind_too_but_not_launch(env):  # «Нагадати»
 
 
 # rule: K2
-def test_k2_k3_holder_page_registers_the_public_key_only_and_serves_the_vendored_script(env):  # rules: K3, K6
+def test_k2_k3_holder_page_registers_the_public_key_only_and_serves_the_vendored_script(env, monkeypatch):  # rules: K3, K6
     client, _, calls, sign_in = env
     csrf = sign_in("emp@x.test")
     assert client.get("/app/holder/key").status_code == 403
@@ -280,8 +280,21 @@ def test_k2_k3_holder_page_registers_the_public_key_only_and_serves_the_vendored
     assert client.post("/app/holder/key", json=body, headers=h).status_code == 200
     assert calls["register"] == [("hold@x.test", pub, body["fingerprint"])]
     assert client.post("/app/holder/key", json={**body, "fingerprint": "00" * 32}, headers=h).status_code == 400
-    assert client.post("/app/holder/key/verify", json={"fingerprint": "nope"}, headers=h).status_code == 409
-    assert client.post("/app/holder/key/verify", json={"fingerprint": "ok"}, headers=h).status_code == 200
+    assert client.post("/app/holder/key/verify", json={"fingerprint": "ok"}, headers=h).status_code == 409  # no proof: refused
+    assert not calls["verify"]
+    priv, pub = holder_key()
+    fp = hashlib.sha256(pub).hexdigest()
+    monkeypatch.setattr(holders, "pending_public_key", lambda conn, e, f: pub if f == fp else None)
+    assert client.post("/app/holder/key/challenge", json={"fingerprint": "nope"}, headers=h).status_code == 409
+    ch = client.post("/app/holder/key/challenge", json={"fingerprint": fp}, headers=h).json()
+    answer = holder_pop.open_sealed(priv, "hold@x.test", fp, base64.b64decode(ch["sealed_b64"]))
+    proof = {"token_b64": ch["token_b64"], "response_b64": base64.b64encode(answer).decode()}
+    bad = {**proof, "response_b64": base64.b64encode(b"\0" * 32).decode()}
+    assert client.post("/app/holder/key/verify", json={"fingerprint": fp, **bad}, headers=h).status_code == 409
+    assert not calls["verify"]
+    monkeypatch.setattr(holders, "verify_key", lambda conn, e, f, mk: calls["verify"].append((e, f)) or True)
+    assert client.post("/app/holder/key/verify", json={"fingerprint": fp, **proof}, headers=h).status_code == 200
+    assert calls["verify"] == [("hold@x.test", fp)]
     assert client.post("/app/holder/key", json=body).status_code == 403  # no CSRF header
 
 
