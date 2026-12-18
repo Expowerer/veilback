@@ -1,4 +1,4 @@
--- Migration 0045 (stable person identity). No BEGIN/COMMIT (the applier wraps the file).
+-- Migration 0046 (stable person identity). No BEGIN/COMMIT (the applier wraps the file).
 --
 -- A person is no longer "whoever holds this address". Three keys, none of them an address:
 --   * account id: (Entra tenant id, immutable `oid`; `sub` only when the ID token has no oid) -> `person_identity`.
