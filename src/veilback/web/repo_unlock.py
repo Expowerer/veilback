@@ -1,0 +1,121 @@
+"""Unlock windows (RULES U1, U3, U6, U9): the SQL the web app runs as `surveys_web`. It opens and cancels windows, reads the
+worker's PUBLIC key for the holder page, and stores each holder's already-encrypted share once. It never writes the window
+key (the DB grant allows only the worker) and never reads a share's ciphertext back. Audit details are fixed text."""
+import psycopg
+
+from veilback.web.holders import IN_DIRECTORY, Refused, audit
+
+
+DONE = "EXISTS (SELECT 1 FROM unlock_window uw WHERE uw.cycle_id = c.id AND uw.status = 'done')"
+
+
+def closed_test_cycles(conn, dev_flag=False):
+    """Closed cycles with the G7 close marker, named TEST or any name with the dev flag (K10.1; the caller still applies
+    the hard test-mode rule), with the U1a marker as `reshuffled`; plus cycles whose last unlock finished (shown read-only
+    as «результати відкрито»)."""
+    return conn.execute(
+        """SELECT c.id, c.name, EXISTS (SELECT 1 FROM cycle_reshuffled s WHERE s.cycle_id = c.id) AS reshuffled
+             FROM cycle c
+            WHERE (%s OR c.name LIKE 'TEST%%')
+              AND ((c.status = 'closed' AND EXISTS (SELECT 1 FROM cycle_flushed f WHERE f.cycle_id = c.id)
+                    AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
+                    AND NOT EXISTS (SELECT 1 FROM published_counts p WHERE p.cycle_id = c.id AND p.destroyed > 0))
+                   OR """ + DONE + """)
+            ORDER BY c.name""", (bool(dev_flag),)).fetchall()  # an already aggregated cycle gets no window (U1; the 0023 trigger agrees)
+
+
+def my_holder_cycles(conn, email, dev_flag=False):
+    return conn.execute(
+        """SELECT c.id, c.name, h.idx FROM cycle_holder h JOIN cycle c ON c.id = h.cycle_id
+            WHERE h.email = lower(%s) AND (c.status = 'closed' OR """ + DONE + """) AND (%s OR c.name LIKE 'TEST%%') AND """ + IN_DIRECTORY + " ORDER BY c.name",
+        (email, bool(dev_flag))).fetchall()  # U3-L: a holder who has left (not in the directory copy) keeps no screen
+
+
+def expire_due(conn) -> int:
+    """U1: a window past its 48 h is expired and every share of it deleted (the worker does the same when it runs)."""
+    with conn.transaction():
+        rows = conn.execute("UPDATE unlock_window SET status = 'expired' WHERE status = 'open' AND expires_at <= now() "
+                            "RETURNING id, cycle_id").fetchall()
+        for r in rows:
+            conn.execute("DELETE FROM unlock_share WHERE window_id = %s", (r["id"],))
+            audit(conn, r["cycle_id"], "unlock_expire", "portal", "window expired, shares deleted")
+    return len(rows)
+
+
+def last_window(conn, cycle_id):
+    return conn.execute(
+        """SELECT id, status, opened_by, opened_at, expires_at, result_message, worker_public_key IS NOT NULL AS has_key,
+                  worker_image
+             FROM unlock_window WHERE cycle_id = %s ORDER BY opened_at DESC LIMIT 1""", (cycle_id,)).fetchone()
+
+
+def window_holders(conn, cycle_id, window_id):
+    """U6: each holder as confirmed (time) or waiting; never share content."""
+    return conn.execute(
+        """SELECT h.idx, coalesce(d.display_name, h.email) AS name, s.received_at, d.work_email IS NULL AS "left"
+             FROM cycle_holder h LEFT JOIN directory d ON lower(d.work_email) = h.email
+             LEFT JOIN unlock_share s ON s.window_id = %s AND s.idx = h.idx
+            WHERE h.cycle_id = %s ORDER BY h.idx""", (window_id, cycle_id)).fetchall()
+
+
+def open_window(conn, cycle_id, actor):
+    """U1: closed cycle with the close marker, one open window at a time (the DB trigger and unique index agree)."""
+    try:
+        with conn.transaction():
+            wid = conn.execute("INSERT INTO unlock_window (cycle_id, opened_by) VALUES (%s, %s) RETURNING id",
+                               (cycle_id, actor)).fetchone()["id"]
+            audit(conn, cycle_id, "unlock_open", actor, "window opened, 48 h")
+    except psycopg.errors.UniqueViolation:
+        raise Refused("Для цього циклу вже є відкрите вікно.") from None
+    except psycopg.errors.RaiseException:
+        raise Refused("Вікно можна відкрити лише для закритого циклу після завершення передачі відповідей "
+                      "і перемішування відповідей (запускає адміністратор), який ще не агрегований.") from None
+    return wid
+
+
+def cancel_window(conn, cycle_id, actor) -> bool:
+    """U1: cancelling deletes every share of the window; the cycle stays locked."""
+    with conn.transaction():
+        row = conn.execute("UPDATE unlock_window SET status = 'cancelled' WHERE cycle_id = %s AND status = 'open' "
+                           "RETURNING id", (cycle_id,)).fetchone()
+        if row is None:
+            return False
+        conn.execute("DELETE FROM unlock_share WHERE window_id = %s", (row["id"],))
+        audit(conn, cycle_id, "unlock_cancel", actor, "window cancelled, shares deleted")
+    return True
+
+
+def holder_window_data(conn, cycle_id, email):
+    """U4: everything the holder's browser needs: the open window and its published one-time PUBLIC key, the holder's own
+    slot and K4 wrapped share, and the cycle's published fingerprint. None when no window is waiting for this holder."""
+    return conn.execute(
+        """SELECT w.id AS window_id, w.worker_public_key, h.idx, s.ciphertext AS wrapped, k.hpke_fingerprint AS cycle_fp,
+                  w.worker_image,
+                  EXISTS (SELECT 1 FROM unlock_share u WHERE u.window_id = w.id AND u.idx = h.idx) AS confirmed
+             FROM unlock_window w
+             JOIN cycle_holder h ON h.cycle_id = w.cycle_id AND h.email = lower(%s)
+             JOIN wrapped_share s ON s.cycle_id = w.cycle_id AND s.idx = h.idx
+             JOIN cycle_key k ON k.cycle_id = w.cycle_id
+            WHERE w.cycle_id = %s AND w.status = 'open' AND w.expires_at > now() AND w.worker_public_key IS NOT NULL
+              AND """ + IN_DIRECTORY, (email, cycle_id)).fetchone()  # U3-L: a leaver gets no window data
+
+
+def add_share(conn, cycle_id, window_id, email, ciphertext: bytes) -> None:
+    """U5, U6: store the ciphertext once. The DB trigger checks the holder, the open window and the published key; the
+    window must belong to the cycle of the URL, so the TEST gate, the slot and the audit row all name one cycle."""
+    if conn.execute("SELECT 1 FROM unlock_window WHERE id = %s AND cycle_id = %s", (window_id, cycle_id)).fetchone() is None:
+        raise Refused("Немає відкритого вікна з опублікованим ключем для вас.")
+    row = conn.execute("SELECT h.idx FROM cycle_holder h WHERE h.cycle_id = %s AND h.email = lower(%s) AND " + IN_DIRECTORY,
+                       (cycle_id, email)).fetchone()  # U3-L
+    if row is None:
+        raise Refused("Вас не призначено тримачем цього циклу.", 403)
+    try:
+        with conn.transaction():
+            conn.execute("INSERT INTO unlock_share (window_id, idx, holder_email, ciphertext) "
+                         "VALUES (%s, %s, lower(%s), %s)", (window_id, row["idx"], email, ciphertext))
+            conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, holder, detail) "
+                         "VALUES (%s, 'unlock_share', %s, lower(%s), 'share received')", (cycle_id, email, email))
+    except psycopg.errors.UniqueViolation:
+        raise Refused("Ви вже підтвердили в цьому вікні; частину ключа замінити не можна.") from None
+    except psycopg.errors.RaiseException:
+        raise Refused("Немає відкритого вікна з опублікованим ключем для вас.") from None

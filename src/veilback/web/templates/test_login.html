@@ -1,0 +1,14 @@
+{% extends "shell.html" %}
+{% block title %}Вхід (тестовий режим) · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Вхід</h1><div class="muted">Тестовий режим: оберіть тестового користувача (ролі позначені; щоб змінити роль: «Акаунт» → «Вийти»). Входу через корпоративний акаунт тут немає.</div></div><div class="right row"></div></div>
+<div class="card maxw520"><h2>Оберіть тестового користувача</h2>
+{% for u in users %}
+<form method="post" action="/app/test-login" class="mb6">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="email" value="{{ u.work_email }}">
+  <button class="btn" type="submit"><b>{{ u.display_name }}</b> <span class="muted">{{ u.work_email }}</span>{% for r in u.roles %} <span class="chip">{{ r }}</span>{% endfor %}</button>
+</form>
+{% else %}<p class="muted">Тестових користувачів ще немає: запустіть seed-скрипт.</p>{% endfor %}
+<div class="note">Лише тестовий режим: справжніх оцінювань немає. Жодних реальних відповідей не надсилайте.</div></div>
+{% endblock %}

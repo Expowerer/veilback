@@ -1,0 +1,173 @@
+"""Surveys email sender. One pass: derive the due events from cycle state, queue them in
+`notify_outbox`, send the pending rows through the host's Notifier port (`veilback/core/ports.py`). Connects as `surveys_notify`, which has no
+privilege on answers, issuance or `participant.done`. Mode `off` (the default) does nothing at all: nothing is queued, so
+turning mail on later never sends a backlog. The compose service loops this module every 5 minutes (like surveys-sync).
+
+Anonymity: no submit path writes here; recipients are every approved participant (or the reviewee of a released
+report), never a subset chosen by who has answered; reminders exist only for the slot and are deleted at close."""
+import os
+import sys
+from datetime import datetime, timedelta, timezone
+
+if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`): repo root on sys.path first
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from veilback.core import notify as n  # noqa: E402
+from veilback.core import wiring  # noqa: E402
+
+EVENT_WINDOW = timedelta(days=2)  # a launch / close / release older than this is never announced (X3)
+BATCH = 200
+
+PARTICIPANTS_SQL = "SELECT DISTINCT reviewer AS email FROM participant WHERE cycle_id = %s AND approved"
+
+
+def _queue(conn, kind, cycle_id, recipients, slot) -> int:
+    """Insert the missing rows (the unique key makes a repeat a no-op); one audit row per batch with kind + count."""
+    queued = 0
+    with conn.transaction():
+        for r in n.clean_recipients(recipients):
+            queued += conn.execute(
+                "INSERT INTO notify_outbox (kind, cycle_id, recipient, slot) VALUES (%s, %s, %s, %s) "
+                "ON CONFLICT DO NOTHING", (kind, cycle_id, r, slot)).rowcount
+        if queued:
+            conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'notify', 'surveys-notify', %s)",
+                         (cycle_id, f"{kind}: {queued}"))
+    return queued
+
+
+def _all_participants(conn, cycle_id) -> list[str]:
+    return [r["email"] for r in conn.execute(PARTICIPANTS_SQL, (cycle_id,)).fetchall()]
+
+
+def queue_events(conn, now) -> dict[str, int]:
+    """Derive every due event from the cycle / report state and the manual requests. Returns {kind: rows queued}."""
+    out = dict.fromkeys(n.KINDS, 0)
+    for c in conn.execute("SELECT id, status, closes_at, launched_at FROM cycle WHERE status <> 'draft'").fetchall():
+        cid, closes = c["id"], c["closes_at"]
+        if c["status"] == "launched" and c["launched_at"] and now - c["launched_at"] <= EVENT_WINDOW:
+            out[n.LAUNCHED] += _queue(conn, n.LAUNCHED, cid, _all_participants(conn, cid), n.ONE_SHOT_SLOT)
+        if c["status"] == "launched" and closes and now < closes:
+            for slot in n.reminder_slots(closes):
+                if n.slot_is_due(slot, now):
+                    out[n.DEADLINE_NEAR] += _queue(conn, n.DEADLINE_NEAR, cid, _all_participants(conn, cid), slot)
+        if c["status"] in ("closed", "released") and closes and timedelta(0) <= now - closes <= EVENT_WINDOW:
+            out[n.CLOSED] += _queue(conn, n.CLOSED, cid, _all_participants(conn, cid), n.ONE_SHOT_SLOT)
+    # X10: HR's «Надіслати повідомлення про завершення» for a hand-closed cycle (or one without closes_at). Same key
+    # (kind, cycle, recipient, 'once') as the automatic close mail, so the two can never both send.
+    for req in conn.execute("SELECT r.cycle_id, c.status FROM notify_close_request r JOIN cycle c ON c.id = r.cycle_id "
+                            "WHERE r.processed_at IS NULL").fetchall():
+        if req["status"] in ("closed", "released"):
+            out[n.CLOSED] += _queue(conn, n.CLOSED, req["cycle_id"], _all_participants(conn, req["cycle_id"]),
+                                    n.ONE_SHOT_SLOT)
+        conn.execute("UPDATE notify_close_request SET processed_at = now() WHERE cycle_id = %s", (req["cycle_id"],))
+    for row in conn.execute("SELECT cycle_id, array_agg(reviewee) AS people, released_at FROM report "
+                            "WHERE released_at > %s GROUP BY cycle_id, released_at", (now - EVENT_WINDOW,)).fetchall():
+        out[n.REPORT_RELEASED] += _queue(conn, n.REPORT_RELEASED, row["cycle_id"], row["people"],
+                                         row["released_at"].astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S"))
+    for req in conn.execute("SELECT cycle_id, slot FROM notify_request WHERE processed_at IS NULL").fetchall():
+        status = conn.execute("SELECT status FROM cycle WHERE id = %s", (req["cycle_id"],)).fetchone()["status"]
+        if n.slot_expired(req["slot"], now) or status != "launched":
+            conn.execute("UPDATE notify_request SET processed_at = now() WHERE cycle_id = %s AND slot = %s",
+                         (req["cycle_id"], req["slot"]))
+        elif n.slot_is_due(req["slot"], now):
+            out[n.REMINDER_MANUAL] += _queue(conn, n.REMINDER_MANUAL, req["cycle_id"],
+                                             _all_participants(conn, req["cycle_id"]), req["slot"])
+            conn.execute("UPDATE notify_request SET processed_at = now() WHERE cycle_id = %s AND slot = %s",
+                         (req["cycle_id"], req["slot"]))
+    return out
+
+
+def tidy(conn, now) -> None:
+    """Reminders are not kept past their slot day, and are deleted once the cycle is no longer launched (X8)."""
+    conn.execute("UPDATE notify_outbox SET status = 'expired' WHERE status = 'pending' AND kind = ANY(%s) AND slot < %s",
+                 (list(n.REMINDER_KINDS), n.slot_label(n.today_kyiv(now))))
+    conn.execute("DELETE FROM notify_outbox WHERE kind = ANY(%s) AND cycle_id IN (SELECT id FROM cycle WHERE status <> 'launched')",
+                 (list(n.REMINDER_KINDS),))
+
+
+def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
+    """Send the pending rows. A failed try counts; a dev process that has not opted n8n in leaves the row pending."""
+    notifier = wiring.notifier()
+    send = send or notifier.send
+    counts = {"sent": 0, "dropped_dev": 0, "failed": 0, "retry": 0, "blocked": 0}
+    rows = conn.execute(
+        "SELECT o.id, o.kind, o.recipient, o.slot, o.attempts, c.name FROM notify_outbox o JOIN cycle c ON c.id = o.cycle_id "
+        "WHERE o.status = 'pending' ORDER BY o.id LIMIT %s", (BATCH,)).fetchall()
+    for r in rows:
+        subject, text = n.render(r["kind"], r["name"], cfg["link"])
+        payload = {"kind": r["kind"], "template": r["kind"], "recipient_email": r["recipient"], "subject": subject,
+                   "text": text, "cycle_name": r["name"], "link": cfg["link"]}
+        try:
+            outcome = send(cfg["webhook_url"], payload, mode=cfg["mode"], allowlist=cfg["allowlist"],
+                           shared_secret=cfg["secret"], dev_env=cfg["dev_env"])
+        except notifier.blocked_errors:
+            counts["blocked"] += 1
+            continue
+        except notifier.send_errors as e:
+            status = n.retry_status(r["kind"], r["attempts"] + 1, r["slot"], now)
+            conn.execute("UPDATE notify_outbox SET status = %s, attempts = attempts + 1 WHERE id = %s", (status, r["id"]))
+            counts["failed" if status == "failed" else "retry"] += 1
+            print(f"notify_sender: send failed kind={r['kind']} try={r['attempts'] + 1}: {e}")
+            continue
+        if outcome.status == "sent":
+            conn.execute("UPDATE notify_outbox SET status = 'sent', attempts = attempts + 1, sent_at = now() WHERE id = %s", (r["id"],))
+        elif outcome.status == "dropped_dev":
+            conn.execute("UPDATE notify_outbox SET status = 'dropped_dev' WHERE id = %s", (r["id"],))
+        counts[outcome.status] = counts.get(outcome.status, 0) + 1
+    return counts
+
+
+def config_from_env(env=os.environ) -> dict:
+    notifier = wiring.notifier()
+    mode = (env.get("SURVEYS_NOTIFY_MODE") or "off").strip().lower()
+    if mode not in notifier.modes:
+        raise RuntimeError(f"SURVEYS_NOTIFY_MODE must be one of {notifier.modes}")
+    cfg = {"mode": mode, "webhook_url": env.get("SURVEYS_NOTIFY_WEBHOOK_URL") or None,
+           "secret": env.get("SURVEYS_NOTIFY_WEBHOOK_SECRET") or None, "link": (env.get("SURVEYS_NOTIFY_APP_URL") or "").strip(),
+           "allowlist": n.parse_allowlist(env.get("SURVEYS_NOTIFY_ALLOWLIST")),
+           "dev_env": notifier.dev_env()}  # X9: a dev process forces live down to allowlist
+    if mode != "off" and not cfg["link"]:
+        raise RuntimeError("SURVEYS_NOTIFY_APP_URL (the surveys home link in the mail) is required unless mode is off")
+    return cfg
+
+
+PROD_DB_NAME = "surveys"
+
+
+def mode_for_database(mode: str, db_name: str | None) -> str:
+    """Finding 643: `live` is allowed only on the prod surveys database. Any other DB name (a dev copy, a restore, a
+    typo'd URL) forces live down to allowlist, whatever the host's environment setting says. Other modes pass through unchanged."""
+    return "allowlist" if mode == "live" and db_name != PROD_DB_NAME else mode
+
+
+def run_pass(conn, now, cfg, send=None) -> dict:
+    tidy(conn, now)
+    queued = queue_events(conn, now)
+    return {"queued": queued, "sent": send_pending(conn, now, cfg, send)}
+
+
+def main() -> int:
+    if any(a in ('-h', '--help') for a in sys.argv[1:]):
+        print(__doc__)
+        return 0
+    import psycopg
+    from psycopg.rows import dict_row
+    cfg = config_from_env()
+    if cfg["mode"] == "off":
+        print("notify_sender: mode off, nothing queued, nothing sent")
+        return 0
+    with psycopg.connect(os.environ["SURVEYS_NOTIFY_DATABASE_URL"], row_factory=dict_row, autocommit=True) as conn:
+        who = conn.execute("SELECT current_user AS u").fetchone()["u"]
+        if who != "surveys_notify":
+            raise RuntimeError(f"the notify sender must connect as surveys_notify, not {who!r}")
+        db_name = conn.execute("SELECT current_database() AS d").fetchone()["d"]
+        if mode_for_database(cfg["mode"], db_name) != cfg["mode"]:
+            print(f"notify_sender: mode live refused on database {db_name!r} (only {PROD_DB_NAME!r}); using allowlist")
+            cfg["mode"] = "allowlist"
+        res = run_pass(conn, datetime.now(timezone.utc), cfg)
+    print(f"notify_sender: mode={cfg['mode']} queued={res['queued']} sent={res['sent']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

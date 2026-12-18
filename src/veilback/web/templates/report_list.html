@@ -1,0 +1,12 @@
+{% extends "report_base.html" %}
+{% block body %}
+<div class="pagehead"><div><h1>Звіти 360°</h1><div class="muted">Опубліковані звіти, які ви маєте право бачити.</div></div><div class="right row"></div></div>
+<div class="card"><div class="tablewrap"><table>
+<tr><th>Працівник</th><th>Цикл</th><th>Опубліковано</th><th>Ознайомлення</th></tr>
+{% for r in reports %}
+<tr><td><div class="row"><span class="avatar">{{ r.reviewee_name|initials }}</span><a href="/app/reports/{{ r.cycle_id }}/{{ r.reviewee | urlencode }}"><b>{{ r.reviewee_name }}</b></a></div></td>
+<td>{{ r.cycle_name }}</td><td>{{ r.released_at.strftime("%d.%m.%Y") }}</td>
+<td>{% if r.reviewee_left %}<span class="chip">не працює в компанії</span>{% elif r.acknowledged_at %}<span class="chip ok">ознайомлено {{ r.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% else %}<span class="chip">очікує ознайомлення</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Опублікованих звітів для вас немає.</td></tr>{% endfor %}
+</table></div></div>
+{% endblock %}

@@ -1,0 +1,5 @@
+/* nomination screen: only what the approved mock did with inline style (W5: no inline style) */
+.nom-mt{margin-top:10px}
+.nom-inline{display:inline;margin:0}
+.nom-actions{display:flex;gap:8px;justify-content:flex-end}
+.nom-h3{margin:0 0 8px;font-size:15px}

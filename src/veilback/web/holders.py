@@ -1,0 +1,285 @@
+"""Key holders and the launch step's SQL (RULES K1-K4, K7, K8), plus the record-only reminders. Runs as `surveys_web`.
+Only PUBLIC key material is read or written here, except at launch where the freshly split shares are wrapped in
+memory (veilback/core/launch_plan.py) and only ciphertext is stored. Nothing secret is logged or put in an audit detail."""
+import base64
+import binascii
+import hashlib
+import hmac
+
+import psycopg
+
+from veilback.core import launch_plan, shamir, wiring
+from veilback.core.cycle_kind import is_test_cycle
+
+
+NOT_DRAFT = "Цикл уже не чернетка."
+
+
+class Refused(Exception):
+    """A launch or key-registration refusal; `.message` is the plain text shown to the person, `.status` the HTTP code."""
+
+    def __init__(self, message, status=409):
+        super().__init__(message)
+        self.message, self.status = message, status
+
+
+# --- pure helpers
+def display_fp(fingerprint: str) -> str:
+    return shamir.display_fingerprint(fingerprint)
+
+
+def parse_registration(body) -> tuple[bytes, str]:
+    """K2: the browser's JSON {public_key_b64, fingerprint} -> (32 raw bytes, SHA-256 hex). The fingerprint is
+    recomputed here, so a mismatching claim is refused."""
+    if not isinstance(body, dict):
+        raise Refused("Некоректний запит.", 400)
+    try:
+        pub = base64.b64decode(str(body.get("public_key_b64", "")), validate=True)
+    except (binascii.Error, ValueError):
+        raise Refused("Некоректний ключ.", 400) from None
+    fp = hashlib.sha256(pub).hexdigest()
+    if len(pub) != 32 or body.get("fingerprint") != fp:
+        raise Refused("Некоректний ключ.", 400)
+    return pub, fp
+
+
+KEY_MAX_AGE_DAYS = 365  # K8/K16: holders rotate their key at least once a year
+
+
+def rotation_due(verified_at, now):
+    """K16: the date the holder's active key was verified when it is more than a year old (the page reminds), else None."""
+    return verified_at if verified_at is not None and (now - verified_at).days > KEY_MAX_AGE_DAYS else None
+
+
+def require_test_cycle(cycle, test_mode, dev_flag=False) -> None:
+    """K10.1: test mode needs a TEST name; the dev flag (surveys_dev only) makes every cycle a test cycle."""
+    if not (test_mode or dev_flag) or not is_test_cycle(cycle["name"], dev_flag):
+        raise Refused("Лише для тестових циклів у POC")
+
+
+def check_launch(cycle, test_mode, holder_emails, active, admins=frozenset(), allow_two=False) -> list[dict]:
+    """K1/K3/K7 + hard rule: the launch runs only for a TEST cycle in test mode (409 «Лише для тестових циклів у POC»),
+    only from draft, and only with 3 distinct holders that each have an active (verified, not revoked) key.
+    `active` = {email: row}. U3: a `surveys_admin` (`admins`, from the synced grant copy) is refused as a
+    holder. `allow_two` (only the dev TEST launch, SURVEYS_DEV_TEST_LAUNCH) lets the third pick stay empty:
+    2 holders, both needed at unlock (2-of-2). Returns the holder rows in index order."""
+    require_test_cycle(cycle, test_mode, allow_two)  # allow_two IS the dev flag (K10.2)
+    if cycle["status"] != "draft":
+        raise Refused(NOT_DRAFT)
+    emails = [e.strip().lower() for e in holder_emails]
+    if allow_two and len(emails) == 3 and emails[2] == "":
+        emails = emails[:2]
+    n = len(emails)
+    if n not in ((2, 3) if allow_two else (3,)) or "" in emails or len(set(emails)) != n:
+        raise Refused("Потрібно два різні тримачі ключа." if allow_two else "Потрібно три різні тримачі ключа.", 400)
+    bad = [e for e in emails if e in admins]
+    if bad:
+        raise Refused("Адміністратор опитувань не може бути тримачем ключа: " + ", ".join(bad) + ".", 400)
+    missing = [e for e in emails if e not in active]
+    if missing:
+        raise Refused("Немає активного ключа в: " + ", ".join(missing) + ".", 400)
+    return [active[e] for e in emails]
+
+
+NOT_INTACT = "Ключі тримачів не пройшли перевірку цілісності. Запуск скасовано."  # neutral: names no holder
+
+
+def key_mac(master_key, email, fingerprint, public_key) -> bytes:
+    """Finding 609: HMAC-SHA256 over a canonical (length-prefixed) encoding of the holder key row, keyed by a key derived
+    from the master key. Written at K3 verify; a holder of only the DB credential cannot produce it."""
+    derived = hmac.new(master_key.encode("utf-8"), _label("mac"), hashlib.sha256).digest()
+    parts = (str(email).lower().encode("utf-8"), str(fingerprint).encode("ascii"), bytes(public_key))
+    return hmac.new(derived, b"".join(len(p).to_bytes(4, "big") + p for p in parts), hashlib.sha256).digest()
+
+
+def _label(kind: str) -> bytes:  # derivation label: each derived key is used for nothing else
+    return f"{wiring.holder_key_label_prefix()}/surveys/holder_key/{kind}/v1".encode("ascii")
+
+
+
+
+def retire_proof(master_key, email, fingerprint) -> bytes:
+    """Finding 667: only the web app can derive this; the DB holds just its SHA-256 (migration 0043), so surveys_web cannot
+    revoke or supersede a key unless this process asks for it. Callers pass only the signed-in holder's own email."""
+    derived = hmac.new(master_key.encode("utf-8"), _label("retire"), hashlib.sha256).digest()
+    return hmac.new(derived, str(email).lower().encode("utf-8") + b"\x00" + str(fingerprint).encode("ascii"), hashlib.sha256).digest()
+
+
+def key_intact(master_key, row) -> bool:
+    """The row's MAC is present and right, and its fingerprint is the SHA-256 of its public key."""
+    mac = row.get("mac")
+    if mac is None:
+        return False
+    return (hmac.compare_digest(bytes(mac), key_mac(master_key, row["email"], row["fingerprint"], row["public_key"]))
+            and hashlib.sha256(bytes(row["public_key"])).hexdigest() == row["fingerprint"])
+
+
+def check_keys_intact(holder_rows, master_key) -> None:
+    """K3/K7: run BEFORE build_keys. One neutral refusal, no hint which holder failed."""
+    if not all(key_intact(master_key, r) for r in holder_rows):
+        raise Refused(NOT_INTACT, 409)
+
+
+def build_keys(cycle_id, holder_rows):
+    return launch_plan.build_launch_keys(str(cycle_id), [bytes(h["public_key"]) for h in holder_rows])
+
+
+# --- SQL
+def get_my_keys(conn, email):
+    return conn.execute(
+        "SELECT public_key, fingerprint, created_at, verified_at, revoked_at, superseded_at FROM holder_key "
+        "WHERE email = lower(%s) AND revoked_at IS NULL ORDER BY created_at DESC", (email,)).fetchall()
+
+
+def register_pending(conn, email, pub, fp):
+    """K2: a new unverified key replaces an older unverified one; the active key stays until K3 verifies the new one."""
+    with conn.transaction():
+        conn.execute("DELETE FROM holder_key WHERE email = lower(%s) AND verified_at IS NULL", (email,))
+        conn.execute("INSERT INTO holder_key (email, public_key, fingerprint) VALUES (lower(%s), %s, %s)", (email, pub, fp))
+
+
+def verify_key(conn, email, fp, master_key) -> bool:
+    """K3: the browser matched the re-selected file; the key becomes the active one, stamped with its MAC.
+    An older active key is only marked superseded (K8): the cycles frozen to it still need its file, see
+    `needed_keys`."""
+    with conn.transaction():
+        pending = conn.execute("SELECT public_key FROM holder_key WHERE email = lower(%s) AND fingerprint = %s "
+                               "AND verified_at IS NULL AND revoked_at IS NULL", (email, fp)).fetchone()
+        if pending is None:
+            return False
+        for old in conn.execute("SELECT fingerprint FROM holder_key WHERE email = lower(%s) AND verified_at IS NOT NULL "
+                                "AND revoked_at IS NULL AND superseded_at IS NULL AND fingerprint <> %s", (email, fp)).fetchall():
+            conn.execute("UPDATE holder_key SET superseded_at = now(), retire_proof = %s WHERE email = lower(%s) AND fingerprint = %s",
+                         (retire_proof(master_key, email, old["fingerprint"]), email, old["fingerprint"]))
+        return conn.execute("UPDATE holder_key SET verified_at = now(), mac = %s, retire_hash = %s WHERE email = lower(%s) "
+                            "AND fingerprint = %s AND verified_at IS NULL AND revoked_at IS NULL",
+                            (key_mac(master_key, email, fp, pending["public_key"]),
+                             hashlib.sha256(retire_proof(master_key, email, fp)).digest(), email, fp)).rowcount == 1
+
+
+# K14/K15: a cycle is "open" until it is aggregated (it has reports, or its raw answers were destroyed) or ends.
+OPEN_CYCLE = ("c.status IN ('launched', 'closed') AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id) "
+              "AND NOT EXISTS (SELECT 1 FROM published_counts p WHERE p.cycle_id = c.id AND p.destroyed > 0)")
+IN_DIRECTORY = "EXISTS (SELECT 1 FROM directory d WHERE lower(d.work_email) = h.email)"  # U3-L: not in it = has left
+
+
+def revoke_keys(conn, email, master_key) -> int:
+    """K8 «report leak»: every live key of this person is retired. K14: and every open cycle frozen to one of those keys is
+    flagged (`holder_leak`, one row per cycle and holder). Two holders flagged on one cycle = abandoned by the job (C4)."""
+    with conn.transaction():
+        fps = [r["fingerprint"] for r in conn.execute(
+            "SELECT fingerprint FROM holder_key WHERE email = lower(%s) AND revoked_at IS NULL", (email,)).fetchall()]
+        n = 0
+        for fp in fps:  # each verified key needs its own retire proof
+            n += conn.execute("UPDATE holder_key SET revoked_at = now(), retire_proof = %s WHERE email = lower(%s) "
+                              "AND fingerprint = %s AND revoked_at IS NULL",
+                              (retire_proof(master_key, email, fp), email, fp)).rowcount
+        conn.execute(
+            f"""INSERT INTO holder_leak (cycle_id, email, fingerprint)
+                SELECT h.cycle_id, h.email, h.fingerprint FROM cycle_holder h JOIN cycle c ON c.id = h.cycle_id
+                 WHERE h.email = lower(%s) AND h.fingerprint = ANY(%s) AND {OPEN_CYCLE}
+                ON CONFLICT DO NOTHING""", (email, fps))
+    return n
+
+
+def leak_warnings(conn, email, all_open: bool) -> list:
+    """K14: open cycles with a reported leak, for surveys_hr / surveys_admin (`all_open`) and for the other holders of the
+    cycle. Counts only: it does not say whose file leaked."""
+    return conn.execute(
+        f"""SELECT c.id AS cycle_id, c.name, count(*) AS reports FROM holder_leak l JOIN cycle c ON c.id = l.cycle_id
+             WHERE {OPEN_CYCLE} AND (%s OR EXISTS (SELECT 1 FROM cycle_holder h WHERE h.cycle_id = c.id AND h.email = lower(%s)))
+             GROUP BY c.id, c.name ORDER BY c.name""", (all_open, email)).fetchall()
+
+
+def list_candidates(conn):
+    """People with an active key (K3), for the three launch pickers. `left` = no longer in the directory (U3-L warning)."""
+    return conn.execute(
+        """SELECT k.email, coalesce(d.display_name, k.email) AS name, k.public_key, k.fingerprint, k.mac, d.work_email IS NULL AS "left"
+             FROM holder_key k LEFT JOIN directory d ON lower(d.work_email) = k.email
+            WHERE k.verified_at IS NOT NULL AND k.revoked_at IS NULL AND k.superseded_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM directory_grant g WHERE lower(g.email) = k.email AND g.scope = 'surveys_admin')
+            ORDER BY name""").fetchall()
+
+
+def admin_emails(conn) -> set:
+    """U3: every `surveys_admin` in the synced grant copy (W4), lower-cased."""
+    return {r["email"] for r in conn.execute(
+        "SELECT lower(email) AS email FROM directory_grant WHERE scope = 'surveys_admin'").fetchall()}
+
+
+def needed_keys(conn, email) -> list:
+    """K8: the open cycles (launched or closed) this person is a frozen holder of, with the fingerprint of the key file
+    that opens each one and whether that is their current key. The holder page shows this so a rotation never strands a cycle."""
+    return conn.execute(
+        """SELECT c.id AS cycle_id, c.name, c.status, h.idx, h.fingerprint,
+                  EXISTS (SELECT 1 FROM holder_key k WHERE k.email = h.email AND k.fingerprint = h.fingerprint
+                             AND k.verified_at IS NOT NULL AND k.revoked_at IS NULL AND k.superseded_at IS NULL) AS current
+             FROM cycle_holder h JOIN cycle c ON c.id = h.cycle_id
+            WHERE h.email = lower(%s) AND c.status IN ('launched', 'closed') AND """ + IN_DIRECTORY + " ORDER BY c.name",
+        (email,)).fetchall()
+
+
+def list_cycle_holders(conn, cycle_id):
+    """The 3 frozen holders; `left` = no longer in the directory (U3-L warning)."""
+    return conn.execute(
+        """SELECT h.idx, h.email, h.fingerprint, coalesce(d.display_name, h.email) AS name, d.work_email IS NULL AS "left"
+             FROM cycle_holder h LEFT JOIN directory d ON lower(d.work_email) = h.email
+            WHERE h.cycle_id = %s ORDER BY h.idx""", (cycle_id,)).fetchall()
+
+
+def question_count(conn, cycle_id) -> int:
+    return conn.execute("SELECT count(*) AS n FROM cycle_question WHERE cycle_id = %s", (cycle_id,)).fetchone()["n"]
+
+
+def audit(conn, cycle_id, action, actor, detail=None):
+    conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, %s, %s, %s)",
+                 (cycle_id, action, actor, detail))
+
+
+def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys) -> None:
+    """One transaction: role signing keys, the answer key's public half, the frozen holders (K7), the 3 wrapped shares
+    (K4), the status flip and an audit row. The draft -> launched flip is guarded in SQL, so a double click writes nothing twice."""
+    from veilback.web import repo_web
+    try:
+        _launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, repo_web)
+    except psycopg.errors.CheckViolation as e:  # the cycle_holder trigger (migration 0024): a surveys_admin was named (U3)
+        if "rule U3" not in str(e):
+            raise
+        raise Refused("Адміністратор опитувань не може бути тримачем ключа.", 400) from None
+
+
+def _launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, repo_web) -> None:
+    with conn.transaction():
+        row = conn.execute("SELECT status FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
+        if row is None or row["status"] != "draft":  # the row lock makes a double click wait, then refuse here
+            raise Refused(NOT_DRAFT)
+        repo_web.create_role_keys(conn, cycle_id, master_key, bits)
+        conn.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
+                     (cycle_id, keys.hpke_public_key, keys.hpke_fingerprint))
+        conn.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cycle_id,))
+        for idx, h in enumerate(holder_rows, 1):
+            conn.execute("INSERT INTO cycle_holder (cycle_id, idx, email, public_key, fingerprint) "
+                         "VALUES (%s, %s, %s, %s, %s)", (cycle_id, idx, h["email"], h["public_key"], h["fingerprint"]))
+        for idx, ciphertext in keys.wrapped:
+            conn.execute("INSERT INTO wrapped_share (cycle_id, idx, ciphertext) VALUES (%s, %s, %s)",
+                         (cycle_id, idx, ciphertext))
+        # J5/V4: the aggregate job updates this row; web may insert the cycle id only (0027), counts start at 0
+        conn.execute("INSERT INTO published_counts (cycle_id) VALUES (%s) ON CONFLICT (cycle_id) DO NOTHING", (cycle_id,))
+        audit(conn, cycle_id, "launch", actor, f"test launch, {len(holder_rows)} holders")
+
+
+# --- reminders (record-only)
+def record_reminders(conn, cycle_id, actor, now=None) -> bool:
+    """K9/X7: queue ONE all-participants reminder for the next 10:00 Kyiv workday slot, at most once per cycle per Kyiv
+    day. The sender container expands it into mail at the slot; nothing is sent here and no count is computed.
+    Returns False when today's request already exists."""
+    from datetime import datetime, timezone
+    from veilback.core import notify
+    now = now or datetime.now(timezone.utc)
+    with conn.transaction():
+        queued = conn.execute(
+            "INSERT INTO notify_request (cycle_id, requested_day, slot, requested_by) VALUES (%s, %s, %s, %s) "
+            "ON CONFLICT DO NOTHING", (cycle_id, notify.today_kyiv(now), notify.next_slot(now), actor)).rowcount
+        if queued:
+            audit(conn, cycle_id, "remind", actor, "queued for the next slot")
+    return bool(queued)

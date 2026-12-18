@@ -1,0 +1,28 @@
+{% from "_icons.html" import icon %}<!doctype html>
+<html lang="uk">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}{{ brand.title }}{% endblock %}</title>
+<link rel="stylesheet" href="/app/static/css/surveys.css">
+{% if brand.extra_css %}<link rel="stylesheet" href="{{ brand.extra_css }}">{% endif %}
+{% block css %}{% endblock %}
+{% block head %}{% endblock %}
+<script src="/app/static/js/shell.js" integrity="{{ shell_js_sri }}"></script>
+</head>
+<body><div class="app">
+<aside class="side" id="side"><a class="logo" href="/app/">{% if brand.logo_img %}<img src="{{ brand.logo_img }}" alt="{{ brand.logo_alt }}">{% endif %}<span>{{ brand.logo_text }}</span></a>
+<div class="ws"><span>{{ brand.workspace }}</span></div>
+{% for g in nav_groups %}<div class="navgrp"><h4>{{ g.title }}</h4>
+{% for it in g["items"] %}{% if it.href %}<a class="nav{{ ' on' if it.on }}" href="{{ it.href }}">{{ icon(it.icon) }} {{ it.label }}</a>
+{% else %}<div class="later" title="Цей екран ще не готовий">{{ icon(it.icon) }} {{ it.label }}</div>
+{% endif %}{% endfor %}</div>
+{% endfor %}
+{% if nav_email %}<div class="foot"><form method="post" action="/app/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="nav" type="submit">{{ icon("key") }} Вийти</button></form></div>{% endif %}
+</aside>
+<div class="main">
+<header class="top"><button class="menu-btn" type="button" aria-label="Меню" data-menu="side">☰</button>
+<div class="addr">{{ icon("lock") }} {{ request.url.netloc }}{{ request.url.path }}</div>
+<button class="btn sm right" type="button" data-theme-toggle aria-label="Тема: світла / темна" title="Тема: світла / темна">◐</button>
+{% if nav_email %}<span class="avatar" title="{{ nav_email }}">{{ nav_initials }}</span>{% endif %}</header>
+<main class="page">{% block body %}{% endblock %}</main>
+<footer class="page muted small foot-page">{{ brand.title }}</footer>
+</div></div></body></html>

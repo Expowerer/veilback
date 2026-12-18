@@ -12,8 +12,20 @@ admin can switch off.
 
 Product line: **Veilback 360** (360° review cycles).
 
-Status: private, pre-release. The code is being extracted from a running deployment; this repository becomes
-the single source of the core.
+Status: v0.1.0, early release. Extracted from a running deployment; this repository is the single source of
+the core. Known limitations: [SECURITY.md](SECURITY.md).
+
+## Quickstart (tests)
+
+```
+python -m venv .venv && . .venv/bin/activate
+pip install build pytest httpx
+python -m build --wheel && pip install dist/veilback-*.whl
+python -m pytest tests -q
+```
+
+A deployment supplies its own adapters (directory, grants, notifier) via `SURVEYS_ADAPTERS_MODULE`; the
+package defaults refuse to run until they are configured. Releases: [RELEASING.md](RELEASING.md).
 
 ## Licence
 

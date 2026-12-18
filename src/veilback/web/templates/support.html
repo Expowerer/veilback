@@ -1,0 +1,30 @@
+{% extends "shell.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Допомога учасникам · {{ brand.title }}{% endblock %}
+{% block css %}<link rel="stylesheet" href="/app/static/css/progress.css">{% endblock %}
+{% block body %}
+<div class="pagehead"><div><div class="crumb"><a href="/app/admin/progress">Прогрес</a> ›</div><h1>Допомога учасникам</h1></div></div>
+<div class="banner">{{ icon("lock") }}<div><b>Лише дії за проханням людини.</b> Знайдіть людину за повною адресою, потім позначте форму виконаною (людина каже, що бачила «Надіслано ✓») або один раз дайте повторний доступ до форми (людина не змогла надіслати). Поки цикл іде, тут не видно, хто вже виконав форму, і результат дії завжди однаковий. Відповідей ви не бачите; кожен пошук і кожна дія записується в журнал.</div></div>
+{% if not cycle %}
+<div class="card"><p class="muted">Немає запущеного циклу.</p></div>
+{% else %}
+{% if flash %}<div class="note {{ flash[0] }}" id="flash">{{ flash[1] }}</div>{% endif %}
+<form method="get" action="/app/admin/support" class="card row wrap">
+{% if cycles|length > 1 %}<select name="cycle">{% for c in cycles %}<option value="{{ c.id }}"{{ ' selected' if c.id == cycle.id else '' }}>{{ c.name }}</option>{% endfor %}</select>{% else %}<input type="hidden" name="cycle" value="{{ cycle.id }}"><b>{{ cycle.name }}</b>{% endif %}
+<input type="text" name="q" value="{{ q }}" placeholder="повна email-адреса працівника" size="34">
+<button class="btn" type="submit">Знайти</button></form>
+{% if searched %}
+<div class="card mt16"><div class="tablewrap"><table>
+<tr><th>Працівник</th><th>Оцінює</th><th>Роль</th><th></th></tr>
+{% for r in rows %}
+<tr><td><b>{{ r.reviewer_name }}</b><div class="muted small">{{ r.reviewer }}</div></td><td>{{ r.reviewee_name }}</td><td>{{ role_titles.get(r.role, r.role) }}</td>
+<td><div class="row">
+<form method="post" action="/app/admin/support/done"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="reviewee" value="{{ r.reviewee }}"><input type="hidden" name="role" value="{{ r.role }}"><button class="btn" type="submit">Позначити виконаним</button></form>
+<form method="post" action="/app/admin/support/reissue"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="reviewee" value="{{ r.reviewee }}"><input type="hidden" name="role" value="{{ r.role }}"><button class="btn" type="submit" title="Один раз на рядок. Спершу хай людина спробує «файл відновлення» у формі.">Дати повторний доступ до форми</button></form>
+</div></td></tr>
+{% else %}<tr><td colspan="4" class="muted">Нічого не знайдено в запущеному циклі.</td></tr>{% endfor %}
+</table></div>
+<p class="muted small mt8">Повторна видача: лише одна на рядок, лише поки форму не виконано; якщо дію не можна виконати, ви побачите той самий результат. Якщо перша спроба усе ж дійшла, людина може мати дві відповіді; звіт це враховує (поріг k + r).</p></div>
+{% endif %}
+{% endif %}
+{% endblock %}

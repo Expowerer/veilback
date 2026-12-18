@@ -1,0 +1,17 @@
+{% extends "shell.html" %}
+{% block title %}Переглянути як… · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Переглянути як…</h1><div class="muted">Тільки для читання: ви бачите застосунок очима вибраної людини (її права, її оцінювання, її звіти) і лише тестові цикли. Нічого змінити не можна, початок і кінець перегляду записуються в журнал.</div></div></div>
+<div class="card">
+<form method="get" action="/app/view-as"><input type="search" name="q" value="{{ q }}" placeholder="Імʼя або email" autofocus> <button class="btn primary" type="submit">Знайти</button></form>
+</div>
+{% if q %}
+<div class="card">
+{% for p in people %}
+<form method="post" action="/app/view-as" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="email" value="{{ p.work_email }}">
+<span><b>{{ p.display_name }}</b> <span class="muted small">{{ p.work_email }}</span> {% for r in p.roles %}<span class="chip brand">{{ r }}</span> {% endfor %}</span>
+<button class="btn sm" type="submit">Переглянути як…</button></form>
+{% else %}<div class="muted">Нікого не знайдено.</div>{% endfor %}
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "shell.html" %}
+{% block title %}Вхід і участь · {{ brand.title }}{% endblock %}
+{% block head %}<script src="/app/static/js/signin_ballot.js" integrity="{{ ballot_js_sri }}" defer></script>{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Вхід і участь</h1><div class="muted">Корпоративний вхід, потім анонімний дозвіл на відповідь.</div></div><div class="right row"></div></div>
+
+<div class="steps"><button type="button" class="done" disabled>1 · Вхід через SSO</button><button type="button" class="{{ 'on' if any_issued else '' }}" disabled>2 · Доступ до форм {{ 'видано' if any_issued else 'ще не видано' }}</button></div>
+
+<div class="card maxw520" id="si-step1">
+  {% if test_mode %}
+  <h2>Тестовий вхід, без SSO</h2>
+  <p class="muted">Ви увійшли як <b>{{ email }}</b>. Це тестовий стенд: вхід виконано вибором користувача зі списку, корпоративний акаунт ({{ brand.sso }}) тут не використовується.</p>
+  {% else %}
+  <h2>Ви увійшли через корпоративний акаунт</h2>
+  <p class="muted">Ви увійшли як <b>{{ email }}</b>. Вхід потрібен, щоб перевірити, що ви працівник і ще не брали участі. Адреса: {{ request.url.netloc }}</p>
+  {% endif %}
+  <div class="note">Коли ви надсилаєте відповідь, система видає вам одноразовий анонімний дозвіл і забуває, який саме.</div>
+</div>
+
+<h2 class="mt18">Анонімні дозволи за вашими відкритими формами</h2>
+{% if any_issued %}
+<div class="banner ok"><div><b>Для частини ваших форм анонімний дозвіл уже видано.</b> Він підписаний наосліп (RFC 9474): сервер не може звʼязати його з вами. Якщо відповідь не дійшла, зверніться до HR.</div></div>
+{% else %}
+<div class="banner"><div><b>Жодного дозволу ще не видано.</b> Його буде видано, коли ви натиснете «Надіслати анонімно» у формі.</div></div>
+{% endif %}
+<div class="card"><div class="tablewrap"><table>
+<tr><th>Форма</th><th>Цикл</th><th>Доступ видано (сервер)</th><th>Стан у цьому браузері</th><th></th></tr>
+{% for r in rows %}
+<tr><td><b>{{ r.reviewee_name }}</b> <span class="chip brand">{{ r.role_title }}</span></td>
+<td>{{ r.cycle_name }}</td>
+<td>{% if r.state == "done" %}<span class="chip ok">Надіслано ✓</span>
+{% elif r.state == "issued" %}<span class="chip warn">Доступ видано, ще не надіслано</span>
+{% else %}<span class="chip">Доступ ще не видано</span>{% endif %}</td>
+<td class="small muted">{% if r.state == "done" %}Нічого не зберігається{% else %}<span data-browser-key="{{ r.browser_key }}">…</span>{% endif %}</td>
+<td>{% if r.state != "done" %}<a class="btn sm primary" href="{{ r.href }}">Заповнити</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">Зараз немає відкритих форм.</td></tr>{% endfor %}
+</table></div></div>
+
+<div class="grid2 mt16">
+  <div class="card"><h2>Система знає</h2><ul>
+    <li>що ви працівник {{ brand.employer }};</li>
+    <li>що ви взяли участь у цьому оцінюванні (дозвіл видано один раз);</li>
+    <li>загальний відсоток участі по компанії.</li></ul></div>
+  <div class="card"><h2>Система не знає</h2><ul>
+    <li>які відповіді ваші;</li>
+    <li>який із дозволів належить вам;</li>
+    <li>ваш IP та cookie при поданні: форма надсилає відповідь без cookie.</li></ul></div>
+</div>
+<p class="mt16"><a class="btn primary" href="/app/reviews">Перейти до моїх форм</a></p>
+{% endblock %}

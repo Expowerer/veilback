@@ -1,0 +1,87 @@
+"""SQL of the report page (RULES A, R2, R3, R5). Runs as `surveys_web`. Read queries, plus the one write of the person's own acknowledgement (E). The only report data
+read is the `report.payload` the aggregate job published (A1-A8): never an answer row, never a per-person row.
+Every predicate is scoped by the signed-in email."""
+
+
+def is_manager_of(conn, email, cycle_id, reviewee) -> bool:
+    """R2: the person is the reviewee's manager AS DECIDED AT RELEASE (`report.access_manager`: the
+    directory manager then, or the HR override). Not the launch-time participant row. E-L: a leaver has no manager."""
+    row = conn.execute(
+        """SELECT 1 FROM report
+            WHERE cycle_id = %s AND lower(reviewee) = lower(%s) AND released_at IS NOT NULL
+              AND access_manager = lower(%s) AND NOT reviewee_left
+            LIMIT 1""",
+        (cycle_id, reviewee, email),
+    ).fetchone()
+    return row is not None
+
+
+def set_access_override(conn, cycle_id, reviewee, manager_email, actor):
+    """R2: `surveys_hr` fixes who the manager is for access, before release (the DB refuses after). One audit row (V5),
+    its detail names no person."""
+    with conn.transaction():
+        conn.execute(
+            """INSERT INTO report_access_override (cycle_id, reviewee, manager_email, set_by)
+               VALUES (%s, lower(%s), lower(%s), %s)
+               ON CONFLICT (cycle_id, reviewee) DO UPDATE
+                  SET manager_email = EXCLUDED.manager_email, set_by = EXCLUDED.set_by, set_at = now()""",
+            (cycle_id, reviewee, manager_email, actor))
+        conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'access_override', %s, %s)",
+                     (cycle_id, actor, "змінено керівника для доступу до звіту: 1"))
+
+
+def get_report(conn, cycle_id, reviewee):
+    """A released report with the cycle's locked R2/R3 settings, or None (not released counts as missing)."""
+    return conn.execute(
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, c.manager_report_view, c.hr_sees_comments,
+                  r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.acknowledged_at, r.payload,
+                  r.calibrated, r.calibration_reason, r.version, r.corrected_at, r.reviewee_left
+             FROM report r JOIN cycle c ON c.id = r.cycle_id
+             LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
+            WHERE c.status IN ('closed', 'released') AND r.released_at IS NOT NULL
+              AND r.cycle_id = %s AND lower(r.reviewee) = lower(%s)""",
+        (cycle_id, reviewee),
+    ).fetchone()
+
+
+def assigned_roles(conn, cycle_id, reviewee) -> dict:
+    """How many raters were ASSIGNED per role for this reviewee (a count, never a person): tells «no direct reports» from
+    «too few answers». Only approved rows count: a peer nomination nobody approved is no assignment (self / manager /
+    report rows are created approved)."""
+    rows = conn.execute("SELECT role, count(*)::integer AS n FROM participant WHERE cycle_id = %s AND lower(reviewee) = lower(%s) "
+                        "AND approved GROUP BY role", (cycle_id, reviewee)).fetchall()
+    return {r["role"]: r["n"] for r in rows}
+
+
+def acknowledge(conn, cycle_id, email) -> bool:
+    """E1/E2: stamp the person's OWN released report once. False = nothing changed (already acknowledged, not
+    released, or no such report). The predicate is scoped by the signed-in email, never by a posted reviewee."""
+    cur = conn.execute(
+        """UPDATE report r SET acknowledged_at = now()
+            FROM cycle c
+           WHERE c.id = r.cycle_id AND c.status IN ('closed', 'released') AND r.released_at IS NOT NULL
+             AND r.acknowledged_at IS NULL AND r.cycle_id = %s AND lower(r.reviewee) = lower(%s)""",
+        (cycle_id, email),
+    )
+    return cur.rowcount == 1
+
+
+def get_questions(conn, cycle_id):
+    return conn.execute(
+        "SELECT question_id, text FROM cycle_question WHERE cycle_id = %s ORDER BY position", (cycle_id,)
+    ).fetchall()
+
+
+def list_visible(conn, email, is_hr: bool):
+    """Released reports this person may open: their own, their direct reports' (approved manager), or all (HR)."""
+    return conn.execute(
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, r.reviewee, r.released_at, r.acknowledged_at, r.reviewee_left,
+                  COALESCE(d.display_name, r.reviewee) AS reviewee_name
+             FROM report r JOIN cycle c ON c.id = r.cycle_id
+             LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
+            WHERE c.status IN ('closed', 'released') AND r.released_at IS NOT NULL
+              AND (lower(r.reviewee) = lower(%s) OR %s
+                   OR (r.access_manager = lower(%s) AND NOT r.reviewee_left))
+            ORDER BY r.released_at DESC, c.name, reviewee_name""",
+        (email, is_hr, email),
+    ).fetchall()

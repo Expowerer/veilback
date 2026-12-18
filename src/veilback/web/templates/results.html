@@ -1,0 +1,55 @@
+{% extends "shell.html" %}
+{% block title %}Результати циклу · {{ brand.title }}{% endblock %}
+{% macro demochip() %}<span class="chip warn" title="Тестові дані, не з реального циклу">демо-дані</span>{% endmacro %}
+{% macro scorechip(c) %}{% if c.shown %}<span class="chip {{ c.cls }}">{{ c.text }}</span>{% else %}<span class="muted" title="прихована група">-</span>{% endif %}{% endmacro %}
+{% block body %}
+<div class="pagehead"><div><div class="crumb">Цикли ›</div>
+<h1>Результати{% if cycle_name %}: {{ cycle_name }}{% endif %}</h1>
+<div class="muted">Дані агреговано, сирі відповіді знищено</div></div><div class="right row">{% if heat_link %}<a class="btn sm" href="/app/heatmap">Теплова карта й 9-box</a>{% endif %}</div></div>
+{% if not cycle_name %}<div class="card"><p class="muted">Агрегованих циклів ще немає.</p></div>
+{% else %}
+<div class="tabs">{% for key, title in tabs %}<a href="/app/results?tab={{ key }}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
+
+{% if tab == "cal" %}
+<div class="card"><h2>Калібрування оцінок {% if demo %}{{ demochip() }}{% endif %}</h2>
+<p class="muted">HR разом із керівниками вирівнює оцінки між командами до публікації. Змінена оцінка потребує причини.</p>
+{% if error %}<div class="note bad" id="save-error">Не збережено: {{ error }}.</div>{% endif %}
+{% if saved %}<div class="note ok">Збережено.</div>{% endif %}
+{% if write_off %}<div class="note warn">Редагування вимкнено: {{ write_off }}.</div>{% endif %}
+<form method="post" action="/app/results/calibrate"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}">
+<div class="tablewrap"><table><tr><th>Працівник</th><th>Самооцінка</th><th>Керівник</th><th>Колеги</th><th>Розрахована</th><th>Після калібрування</th><th>Причина зміни</th></tr>
+{% for p in cal %}{% set off = demo or write_off %}<tr><td><b>{{ p.name }}</b>{% if p.locked %}<div class="muted small">опубліковано: зміна створить нову версію</div>{% endif %}</td><td>{{ scorechip(p.self) }}</td><td>{{ scorechip(p.manager) }}</td><td>{{ scorechip(p.peer) }}</td><td>{{ scorechip(p.calc) }}</td>
+<td>{% if off %}<select disabled title="{{ 'не в POC' if demo else (write_off or 'звіт уже опубліковано') }}"><option>{{ p.calibrated or (p.calc.text if p.calc.shown else "-") }}</option></select>
+{% else %}<select name="c:{{ p.reviewee }}" aria-label="Калібрована оцінка"><option value="">без змін</option>{% for i in range(10, 51) %}{% set v = "%.1f"|format(i / 10) %}<option value="{{ v }}"{% if v == p.calibrated %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>{% endif %}</td>
+<td>{% if off %}<input type="text" disabled title="{{ 'не в POC' if demo else (write_off or 'звіт уже опубліковано') }}" value="{{ p.reason }}" placeholder="-">
+{% else %}<input type="text" name="w:{{ p.reviewee }}" maxlength="200" value="{{ p.reason }}" placeholder="обовʼязково, якщо оцінка змінена" aria-label="Причина зміни">{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
+<div class="row"><button class="btn primary" type="submit"{% if demo or write_off %} disabled title="{{ 'не в POC' if demo else write_off }}"{% endif %}>Зберегти калібрування</button>{% if demo %} <span class="muted small">не в POC</span>{% endif %}</div></form></div>
+
+{% else %}
+<div class="grid2"><div class="card"><h2>Публікація звітів {% if demo %}{{ demochip() }}{% endif %}</h2>
+{% if saved %}<div class="note ok">Збережено.</div>{% endif %}
+{% if write_off %}<div class="note warn">Публікація вимкнена: {{ write_off }}.</div>{% endif %}
+<form method="post" action="/app/results/release" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="all" value="1">
+<button class="btn primary" type="submit"{% if demo or write_off %} disabled title="{{ 'не в POC' if demo else write_off }}"{% endif %}>Опублікувати весь цикл ({{ rel|length }})</button>
+<span class="muted small">або по одному:</span></form>
+<div class="tablewrap"><table><tr><th></th><th>Працівник</th><th>Статус</th><th></th></tr>
+{% for p in rel %}<tr><td><input type="checkbox" disabled{% if p.released %} checked{% endif %}></td><td>{{ p.name }}</td>
+<td>{% if p.acked %}<span class="chip ok">Ознайомлено</span>{% elif p.released %}<span class="chip ok">Опубліковано</span>{% else %}<span class="chip">Ще не опубліковано</span>{% endif %}</td>
+<td>{% if p.released %}<span class="muted small">заморожено</span>
+{% elif demo %}<button class="btn sm" type="button" disabled title="не в POC">Опублікувати</button>
+{% else %}<form method="post" action="/app/results/release"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="reviewee" value="{{ p.reviewee }}">
+<button class="btn sm" type="submit"{% if write_off %} disabled title="{{ write_off }}"{% endif %}>Опублікувати</button></form>
+{% if not write_off %}<form method="post" action="/app/results/access" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="reviewee" value="{{ p.reviewee }}">
+<input type="email" name="manager" placeholder="керівник для доступу" required><button class="btn sm" type="submit">Задати</button></form>{% endif %}{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
+<p class="muted small">Опублікований звіт заморожено: відкликати не можна. Виправлення (калібрування) створює нову версію, стара зберігається, людина бачить «оновлено».</p></div>
+<div class="card"><h2>Рівні доступу до звітів {{ demochip() }}</h2>
+<label class="opt"><input type="radio" name="al" disabled><div><b>View</b><div class="muted small">Бачить оцінки й AI-резюме; без тем за компетенціями.</div></div></label>
+<label class="opt"><input type="radio" name="al" disabled checked><div><b>Summarize &amp; share</b><div class="muted small">Бачить усе з «View» та може ділитися резюме з керівником.</div></div></label>
+<label class="opt"><input type="radio" name="al" disabled><div><b>Full</b><div class="muted small">Повний звіт, 9-box і калібрування. Лише HR-директор.</div></div></label>
+<p class="muted small">Рівні доступу не в POC: вибір недоступний.</p>
+<div class="note">Жоден рівень не відкриває окремі відповіді: їх після агрегації знищено.</div></div></div>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,15 @@
+"""K14/U3-L: the unlock worker (runs as surveys_aggregate) calls lifecycle.abandon_unopenable when it starts."""
+import contextlib
+
+from veilback.jobs import lifecycle, unlock_worker
+
+
+def test_surveys_K14_unlock_worker_abandons_unopenable_cycles_at_start(monkeypatch, capsys):
+    calls = []
+    monkeypatch.setenv(unlock_worker.job.ENV_DSN, "postgresql://unused")
+    monkeypatch.setattr(unlock_worker.psycopg, "connect", lambda *a, **k: contextlib.nullcontext(object()))
+    monkeypatch.setattr(unlock_worker.protocol, "check_db", lambda conn: None)  # the fake connection has no protocol_config
+    monkeypatch.setattr(lifecycle, "abandon_unopenable", lambda conn: calls.append(conn) or {"cyc-1": {"destroyed": 3}})
+    monkeypatch.setattr(unlock_worker, "start", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("stop here")))
+    assert unlock_worker.main(["--window", "w"]) == 1  # stopped by the stub right after the abandon step
+    assert len(calls) == 1 and "cyc-1" in capsys.readouterr().out

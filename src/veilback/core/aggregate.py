@@ -1,0 +1,179 @@
+"""Aggregation of one 360-degree report from decrypted answers (RULES section A).
+
+Pure logic, no I/O. The output carries no reviewer identifier, ballot id,
+submission time or input order: answers are reduced to per-question per-group figures.
+"""
+
+from __future__ import annotations
+
+import secrets
+import statistics
+import unicodedata
+from dataclasses import dataclass, field
+from typing import Any, Iterable, Mapping, Sequence
+
+from veilback.core.rounding import round_half_up
+
+GROUPS: tuple[str, ...] = ("self", "manager", "peer", "report")  # A7 fixed group order
+BAND_MIN_N = 5  # A4: agreement band only from this n
+BAND_MIXED_FROM = 0.8  # A4: SD < 0.8 -> "agree"
+BAND_SPLIT_FROM = 1.3  # A4: SD >= 1.3 -> "split"; between -> "mixed"
+MIN_K = 3  # A1
+TOTAL_ID = "TOTAL"
+
+
+@dataclass(frozen=True)
+class Answer:
+    role: str
+    question_id: str
+    score: int | None = None
+    comment: str | None = None
+
+
+@dataclass(frozen=True)
+class Cell:
+    shown: bool
+    mean: float | None = None
+    n: int | None = None
+    band: str | None = None  # A4: "agree" | "mixed" | "split", only for groups with n >= 5
+
+
+HIDDEN = Cell(shown=False)
+
+
+@dataclass(frozen=True)
+class QuestionResult:
+    question_id: str
+    groups: dict[str, Cell]
+    average: Cell  # pooled over shown groups only, self excluded (A2)
+    comments: dict[str, tuple[str, ...]] = field(default_factory=dict)  # shown groups only (A6)
+
+
+@dataclass(frozen=True)
+class Report:
+    questions: tuple[QuestionResult, ...]
+    total: QuestionResult  # A8: built only from shown cells
+
+
+def _round1(x: float) -> float:
+    return round_half_up(x)
+
+
+def _cell(scores: list[int], is_shown: bool) -> Cell:
+    if not is_shown or not scores:
+        return HIDDEN
+    band = None
+    if len(scores) >= BAND_MIN_N:
+        sd = statistics.stdev(scores)  # unrounded; never leaves this function
+        band = "agree" if sd < BAND_MIXED_FROM else ("mixed" if sd < BAND_SPLIT_FROM else "split")
+    return Cell(True, _round1(sum(scores) / len(scores)), len(scores), band)
+
+
+def _is_single(group: str, manager_count: int) -> bool:
+    # A3: self, and a lone assigned manager, are labelled single answers
+    return group == "self" or (group == "manager" and manager_count == 1)
+
+
+def _group_shown(group: str, n: int, k: int, manager_count: int) -> bool:
+    if n == 0:
+        return False
+    if _is_single(group, manager_count):
+        return True  # A3: A1 does not apply
+    return n >= k  # A1 (also 2+ assigned managers, regardless of blanks)
+
+
+def normalize_comment(text: str) -> str:
+    """A6: NFKC, drop format chars (Cf), collapse whitespace runs, trim. May return ''."""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    return " ".join(text.split())
+
+
+def aggregate_report(
+    answers: Iterable[Answer],
+    *,
+    questions: Sequence[str],
+    k: int,
+    manager_count: int,
+    rng: Any = None,
+    reissues: Mapping[str, int] | None = None,
+) -> Report:
+    """Aggregate one reviewee's answers. `questions` gives the form order (A7).
+
+    `reissues` maps a role to r, the L5 re-issues for this reviewee (absent = 0): A1 shows a group from k + r answers,
+    and the manager input-error bound is manager_count + r.
+
+    `manager_count` is the number of ASSIGNED managers from the cycle setup (A3), never
+    derived from the answers. `rng` needs `.shuffle(list)`; default is
+    `secrets.SystemRandom()` (A6).
+    """
+    if isinstance(k, bool) or not isinstance(k, int) or k < MIN_K:
+        raise ValueError(f"k must be an int >= {MIN_K}")
+    if isinstance(manager_count, bool) or not isinstance(manager_count, int) or manager_count < 0:
+        raise ValueError("manager_count must be an int >= 0")
+    r = reissues or {}
+    qset = set(questions)
+    if len(qset) != len(questions):
+        raise ValueError("duplicate question ids")
+    rng = rng if rng is not None else secrets.SystemRandom()
+
+    scores: dict[tuple[str, str], list[int]] = {}
+    comments: dict[tuple[str, str], list[str]] = {}
+    self_seen: set[tuple[str, str]] = set()
+    manager_rows: dict[str, int] = {}
+    for a in answers:
+        if a.role not in GROUPS:
+            raise ValueError(f"unknown role {a.role!r}")
+        if a.question_id not in qset:
+            raise ValueError(f"unknown question {a.question_id!r}")
+        key = (a.question_id, a.role)
+        if a.role == "self":  # A3: at most one self answer per question
+            if key in self_seen:
+                raise ValueError(f"more than one self answer for question {a.question_id!r}")
+            self_seen.add(key)
+        if a.role == "manager":  # A3: more answers than assigned managers is an input error
+            manager_rows[a.question_id] = manager_rows.get(a.question_id, 0) + 1
+            if manager_rows[a.question_id] > manager_count + r.get("manager", 0):
+                raise ValueError(f"more manager answers than assigned managers for {a.question_id!r}")
+        if a.score is not None:  # A5: blank dropped
+            if type(a.score) is not int or not 1 <= a.score <= 5:  # A4: ints only, no 4.0/True
+                raise ValueError("score must be an int 1-5 or None")
+            scores.setdefault(key, []).append(a.score)
+        if a.comment is not None:
+            text = normalize_comment(a.comment)  # A6
+            if text:
+                comments.setdefault(key, []).append(text)
+
+    results: list[QuestionResult] = []
+    raw_group: dict[str, list[float]] = {g: [] for g in GROUPS}  # unrounded means: rounded once, at the Total
+    raw_avg: list[float] = []
+    for qid in questions:
+        cells: dict[str, Cell] = {}
+        pooled: list[int] = []
+        shown_comments: dict[str, tuple[str, ...]] = {}
+        for g in GROUPS:
+            s = scores.get((qid, g), [])
+            shown = _group_shown(g, len(s), k + r.get(g, 0), manager_count)  # A1: k + r
+            cells[g] = _cell(s, shown)
+            if shown:
+                raw_group[g].append(sum(s) / len(s))
+                if g != "self":  # A2: the overall excludes self
+                    pooled.extend(s)
+            cs = comments.get((qid, g))
+            # A6: comments of a hidden group are hidden. A labelled single answer's comment
+            # is shown even when its score is blank (A3); other groups need a shown cell.
+            if cs and (shown or _is_single(g, manager_count)):
+                cs = sorted(cs)  # canonical start so output does not depend on input order
+                rng.shuffle(cs)
+                shown_comments[g] = tuple(cs)
+        if pooled:
+            raw_avg.append(sum(pooled) / len(pooled))
+        avg = Cell(True, _round1(sum(pooled) / len(pooled))) if pooled else HIDDEN  # A4: mean only
+        results.append(QuestionResult(qid, cells, avg, shown_comments))
+
+    total_cells: dict[str, Cell] = {}
+    for g in GROUPS:
+        means = raw_group[g]
+        total_cells[g] = Cell(True, _round1(sum(means) / len(means))) if means else HIDDEN
+    total_avg = Cell(True, _round1(sum(raw_avg) / len(raw_avg))) if raw_avg else HIDDEN
+    return Report(tuple(results), QuestionResult(TOTAL_ID, total_cells, total_avg))

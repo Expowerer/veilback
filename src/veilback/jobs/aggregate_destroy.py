@@ -1,0 +1,275 @@
+"""Aggregate and destroy a closed survey cycle (RULES J1-J5).
+
+    python -m veilback.jobs.aggregate_destroy --cycle <uuid> --k 3   < shares.txt
+    python -m veilback.jobs.aggregate_destroy --cycle <uuid> --reshuffle      # U1a, before the unlock window
+
+Two key shares (`fps1:...`, one per line) come from stdin: never argv, a file, the DB or a log.
+The DB is reached only as `surveys_aggregate`, via env SURVEYS_AGGREGATE_DATABASE_URL.
+Everything happens in one transaction: reports in, submissions + spent tokens + signing
+private keys out, counts set. Any error rolls it all back and the job can run again.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import uuid
+from typing import Any, Sequence
+
+if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`): repo root on sys.path first
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+import psycopg  # noqa: E402
+
+from veilback.web.repo_reissue import reissue_counts  # noqa: E402
+from veilback.core import protocol  # noqa: E402
+from veilback.core.cycle_kind import is_test_cycle  # noqa: E402
+from veilback.core.hpke import HpkeError, decrypt_answer  # noqa: E402
+from veilback.core.report_build import ConflictingAnswers, build_reports  # noqa: E402
+from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret  # noqa: E402
+from veilback.jobs.ai_paraphrase import DEFAULT_MAX_CALLS, DEFAULT_MAX_TOKENS, Paraphraser, make_paraphraser  # noqa: E402
+
+ROLE = "surveys_aggregate"
+ENV_DSN = "SURVEYS_AGGREGATE_DATABASE_URL"
+ENV_AI_KEY = "SURVEYS_ANTHROPIC_API_KEY"  # P2; empty or unset = no AI, the quotes stay (P3)
+ENV_OPENROUTER_KEY = "SURVEYS_OPENROUTER_API_KEY"  # P2: wins over the Anthropic key when set
+ENV_OPENROUTER_MODEL = "SURVEYS_OPENROUTER_MODEL"
+ENV_TEST_MODE = "SURVEYS_TEST_MODE"  # "1" = test/demo data: quote fallback allowed; anything else = real data: drop
+ENV_DEV_TEST_LAUNCH = "SURVEYS_DEV_TEST_LAUNCH"  # dev only, TEST cycles keep the quote fallback
+ENV_AI_MAX_CALLS = "SURVEYS_AI_MAX_CALLS"
+ENV_AI_MAX_TOKENS = "SURVEYS_AI_MAX_TOKENS"
+
+
+class AggregateError(RuntimeError):
+    """The job refused or failed. Messages never carry answer content or key material."""
+
+
+CONFLICT_MESSAGE = "conflicting answers: possible tampering, nothing changed"
+EXIT_CONFLICT = 3  # J6: its own exit code
+
+
+class ConflictError(AggregateError):
+    """J6: more answers than assigned. The message is fixed: no person, no count."""
+
+
+# J7 cut-off (proposed, adjustable): stop when rejected > max(SCHEMA_CUTOFF_MIN, FRACTION x received).
+SCHEMA_CUTOFF_MIN = 2
+SCHEMA_CUTOFF_FRACTION = 0.05
+SCHEMA_CUTOFF_MESSAGE = "too many submissions fail the schema: possible form or schema bug, nothing changed"
+EXIT_SCHEMA_CUTOFF = 4
+
+
+class SchemaCutoffError(AggregateError):
+    """J7: too many rejected submissions. Fixed message, no counts."""
+
+
+def real_data_for(conn: psycopg.Connection, cycle_id: str, env: Any) -> bool:
+    """P4: True = real data, a comment without a paraphrase is dropped (never quoted). False only for test data:
+    SURVEYS_TEST_MODE=1, or SURVEYS_DEV_TEST_LAUNCH=1 on the `surveys_dev` database (this job's own DSN), where every
+    cycle is test data. Every other environment stays real. A set flag on any other database refuses
+    the job."""
+    if env.get(ENV_TEST_MODE) == "1":
+        return False
+    if env.get(ENV_DEV_TEST_LAUNCH) != "1":
+        return True
+    from veilback.web.settings import dev_test_launch_reasons
+    reasons = dev_test_launch_reasons(env, ENV_DSN)
+    if reasons:
+        raise AggregateError(f"{ENV_DEV_TEST_LAUNCH}=1 refused: " + "; ".join(reasons))
+    row = conn.execute("SELECT name FROM cycle WHERE id = %s", (str(uuid.UUID(cycle_id)),)).fetchone()
+    return row is None or not is_test_cycle(row[0], True)  # the flag was validated above: every cycle on surveys_dev
+
+
+def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: int, rng: Any = None,
+        paraphraser: Paraphraser | None = None) -> dict[str, int]:
+    """Aggregate and destroy one closed cycle in one transaction; return the published counts.
+    `paraphraser` (P1-P3) is used only when the cycle's ai_paraphrase setting is on; None then means no key: every
+    comment stays an A6 quote."""
+    cycle_id = str(uuid.UUID(cycle_id))
+    with conn.transaction():
+        # J1: only as surveys_aggregate, only for a closed cycle whose relay close flush is done (G7 marker).
+        if conn.execute("SELECT current_user").fetchone()[0] != ROLE:
+            raise AggregateError(f"must run as {ROLE}")
+        row = conn.execute("SELECT status FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+        if row is None or row[0] != "closed":
+            raise AggregateError("cycle is not closed")
+        if conn.execute("SELECT 1 FROM cycle_flushed WHERE cycle_id = %s", (cycle_id,)).fetchone() is None:
+            raise AggregateError("relay has not flushed this cycle yet (G7)")
+        if conn.execute("SELECT 1 FROM cycle_reshuffled WHERE cycle_id = %s", (cycle_id,)).fetchone() is None:
+            raise AggregateError("the cycle's answers are not reshuffled yet (U1a)")
+        # J1: a second run would overwrite the published counts with 0 and block the release (V4).
+        if conn.execute("SELECT 1 FROM published_counts WHERE cycle_id = %s AND destroyed > 0", (cycle_id,)).fetchone():
+            raise AggregateError("cycle is already aggregated (J1)")
+
+        # J2: rebuild the private key in memory (S3 checks the shares and their own fingerprint).
+        secret = reconstruct_secret(list(shares))
+        key_row = conn.execute("SELECT hpke_fingerprint FROM cycle_key WHERE cycle_id = %s", (cycle_id,)).fetchone()
+        if key_row is None or key_row[0] != public_key_fingerprint(secret):
+            raise AggregateError("key shares do not belong to this cycle")
+
+        questions = [r[0] for r in conn.execute(
+            "SELECT question_id FROM cycle_question WHERE cycle_id = %s ORDER BY position", (cycle_id,))]
+        if not questions:
+            raise AggregateError("cycle has no form questions")
+        assigned = {(r, ro): n for r, ro, n in conn.execute(
+            "SELECT reviewee, role, assigned FROM assigned_role_count WHERE cycle_id = %s", (cycle_id,))}
+        manager_counts = dict(conn.execute(
+            "SELECT reviewee, manager_count FROM assigned_manager_count WHERE cycle_id = %s", (cycle_id,)).fetchall())
+
+        # J3: decrypt with the cycle's info (H2); a failed decryption is a rejected submission. The target comes from
+        # the payload and is proven by the stored commitment.
+        def rows():
+            for commit, ct in conn.execute(
+                "SELECT target_commit, ciphertext FROM submission WHERE cycle_id = %s", (cycle_id,)
+            ):
+                try:
+                    yield bytes(commit), decrypt_answer(secret, cycle_id, bytes(ct))
+                except HpkeError:
+                    yield bytes(commit), None
+
+        # r per (reviewee, role) = the L5 re-issues, via the count-only function of 0034 (this role cannot read
+        # ballot_reissue): A1 threshold k + r, J6 bound assigned + r.
+        reissues = reissue_counts(conn, cycle_id)
+        try:  # J6 (after decryption, bound assigned + r) and J8 ties raise ConflictingAnswers; nothing written yet
+            built = build_reports(rows(), cycle_id=cycle_id, questions=questions, manager_counts=manager_counts,
+                                  assigned=assigned, k=k, rng=rng, reissues=reissues)  # J4
+        except ConflictingAnswers:
+            raise ConflictError(CONFLICT_MESSAGE) from None
+        del secret
+        # 0 valid submissions = no report row. Count only (no names): the results screen lists them for HR.
+        no_report = unanswered_count(assigned, built.reports)
+        if no_report:
+            print(f"assigned reviewees without a report (no valid answers): {no_report}", file=sys.stderr)
+        # J7: a bug in the schema or the form must not destroy a whole cycle. Nothing written yet; the
+        # raise rolls the transaction back, so nothing is deleted either.
+        if too_many_rejected(built.received, built.rejected):
+            raise SchemaCutoffError(SCHEMA_CUTOFF_MESSAGE)
+
+        # P1: between decryption and destroy, on the A6-normalised comments; only the paraphrase is stored.
+        ai_counts: dict[str, int] = {}
+        if conn.execute("SELECT ai_paraphrase FROM cycle WHERE id = %s", (cycle_id,)).fetchone()[0]:
+            pp = paraphraser if paraphraser is not None else make_paraphraser(None)
+            pp.apply_all(list(built.reports.values()))  # F-b: one shuffle across every report of the cycle
+            pp.log_summary()  # counts only
+            ai_counts = pp.counts()
+
+        # J5: reports in, everything sensitive out, counts set.
+        for reviewee, payload in built.reports.items():
+            conn.execute(
+                "INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s::jsonb)",
+                (cycle_id, reviewee, json.dumps(payload, ensure_ascii=False)),
+            )
+        record_cycle_receipts(conn, cycle_id)  # T3: before the spent tokens go
+        destroyed = destroy_cycle_data(conn, cycle_id)
+        if destroyed != built.received:
+            raise AggregateError("submissions changed during the run")
+        set_published_counts(conn, cycle_id, built.received, built.rejected, destroyed)
+    return {"received": built.received, "rejected": built.rejected, "destroyed": destroyed, "reports": len(built.reports),
+            **ai_counts}
+
+
+def unanswered_count(assigned, reports) -> int:
+    """How many assigned reviewees (keys of `assigned` = (reviewee, role)) got no report."""
+    return len({reviewee for reviewee, _ in assigned} - set(reports))
+
+
+def too_many_rejected(received: int, rejected: int) -> bool:
+    """J7: more than max(2, 5 %) of the submissions failed the J3 schema."""
+    return rejected > max(SCHEMA_CUTOFF_MIN, SCHEMA_CUTOFF_FRACTION * received)
+
+
+def record_cycle_receipts(conn: psycopg.Connection, cycle_id: str) -> None:
+    """T3: one receipt per spent token, derived inside the DB (this role cannot read spent_token), in the
+    caller's J5 transaction and before `destroy_cycle_data` deletes the tokens."""
+    conn.execute("SELECT record_cycle_receipts(%s)", (cycle_id,))
+
+
+def destroy_cycle_data(conn: psycopg.Connection, cycle_id: str) -> int:
+    """J5 deletes, inside the caller's transaction: every submission (the count is returned), the spent
+    tokens, the signing private keys (a no-op after C5 already removed them) and the 3 holder-wrapped shares (K4;
+    table wrapped_share, migration 0016). Shared with C4 (abandon)."""
+    destroyed = conn.execute("DELETE FROM submission WHERE cycle_id = %s", (cycle_id,)).rowcount
+    conn.execute("DELETE FROM wrapped_share WHERE cycle_id = %s", (cycle_id,))
+    conn.execute("SELECT destroy_cycle_spent_tokens(%s)", (cycle_id,))
+    conn.execute("UPDATE cycle_role_key SET sign_private_key_enc = NULL WHERE cycle_id = %s", (cycle_id,))
+    return destroyed
+
+
+def set_published_counts(conn: psycopg.Connection, cycle_id: str, received: int, rejected: int, destroyed: int) -> None:
+    updated = conn.execute(
+        # G4/J5: `issued` = the number of issuance rows, via the count-only function of 0028 (this role cannot read issuance)
+        "UPDATE published_counts SET received = %s, rejected = %s, destroyed = %s, issued = issued_count(%s) "
+        "WHERE cycle_id = %s",
+        (received, rejected, destroyed, cycle_id, cycle_id),
+    ).rowcount
+    if updated != 1:
+        raise AggregateError("no published_counts row for the cycle")
+
+
+def read_shares(stream) -> list[Share]:
+    """One encoded share per non-empty line."""
+    return [Share.decode(line) for line in stream.read().splitlines() if line.strip()]
+
+
+def reshuffle(conn: psycopg.Connection, cycle_id: str) -> int:
+    """U1a: rewrite the cycle's submission rows in random order with new ids in one transaction (the
+    definer function checks closed + G7 marker and sets `cycle_reshuffled`). Returns the number of rows. The old row
+    versions go with `VACUUM FULL submission` (an ops step). Needs no key shares."""
+    with conn.transaction():
+        if conn.execute("SELECT current_user").fetchone()[0] != ROLE:
+            raise AggregateError(f"must run as {ROLE}")
+        return int(conn.execute("SELECT reshuffle_cycle_submissions(%s)", (str(uuid.UUID(cycle_id)),)).fetchone()[0])
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--cycle", required=True)
+    ap.add_argument("--k", type=int, help="threshold per group (>= 3); required unless --reshuffle")
+    ap.add_argument("--reshuffle", action="store_true", help="U1a: reshuffle the closed cycle's answers, nothing else")
+    args = ap.parse_args(argv)
+    if not args.reshuffle and args.k is None:
+        ap.error("--k is required")
+    dsn = os.environ.get(ENV_DSN)
+    if not dsn:
+        print("the surveys_aggregate connection env var is not set", file=sys.stderr)
+        return 2
+    if args.reshuffle:
+        try:
+            with psycopg.connect(dsn) as conn:
+                protocol.check_db(conn)
+                n = reshuffle(conn, args.cycle)
+        except Exception as exc:  # fixed text: the cause could name a table
+            print(f"reshuffle failed: {type(exc).__name__}", file=sys.stderr)
+            return 1
+        print(json.dumps({"reshuffled": n}))
+        return 0
+    try:
+        shares = read_shares(sys.stdin)
+        with psycopg.connect(dsn) as conn:
+            protocol.check_db(conn)  # refuses to run when the database namespace differs from the configured one
+            raw_calls, raw_tokens = os.environ.get(ENV_AI_MAX_CALLS, ""), os.environ.get(ENV_AI_MAX_TOKENS, "")
+            paraphraser = make_paraphraser(  # a bad or missing cap value = the default
+                os.environ.get(ENV_AI_KEY) or None,
+                openrouter_key=os.environ.get(ENV_OPENROUTER_KEY) or None,
+                openrouter_model=os.environ.get(ENV_OPENROUTER_MODEL) or None,
+                real_data=real_data_for(conn, args.cycle, os.environ),  # P4: real data never shows a verbatim quote
+                max_calls=int(raw_calls) if raw_calls.isdigit() and int(raw_calls) > 0 else DEFAULT_MAX_CALLS,
+                max_tokens=int(raw_tokens) if raw_tokens.isdigit() and int(raw_tokens) > 0 else DEFAULT_MAX_TOKENS)
+            counts = run(conn, args.cycle, shares, k=args.k, paraphraser=paraphraser)
+    except ConflictError:
+        print(CONFLICT_MESSAGE, file=sys.stderr)
+        return EXIT_CONFLICT
+    except SchemaCutoffError:
+        print(SCHEMA_CUTOFF_MESSAGE, file=sys.stderr)
+        return EXIT_SCHEMA_CUTOFF
+    except Exception as exc:  # never print the cause chain: it could carry content
+        print(f"aggregate_destroy failed: {type(exc).__name__}", file=sys.stderr)
+        return 1
+    print(json.dumps(counts))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

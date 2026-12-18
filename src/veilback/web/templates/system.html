@@ -1,0 +1,15 @@
+{% extends "shell.html" %}
+{% block title %}Система · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Система</h1><div class="muted">Стан сервісу. Тут немає ні відповідей, ні звітів.</div></div><div class="right row"></div></div>
+<div class="banner"><div><b>Немає доступу до відповідей і звітів: немає частини ключа.</b> Адміністратор порталу запускає систему, але розшифрувати нічого не може.</div></div>
+<div class="grid4">
+<div class="tile"><b>{{ counts.total }}</b><span>Циклів усього</span></div>
+<div class="tile"><b>{{ counts.active }}</b><span>Активних</span></div>
+<div class="tile"><b>{{ counts.finished }}</b><span>Завершених</span></div>
+<div class="tile"><b>{{ counts.draft }}</b><span>Чернетка</span></div>
+</div>
+<div class="card"><h2>Стан</h2><div class="tablewrap"><table><tr><th>Компонент</th><th>Стан</th><th>Деталі</th></tr>
+{% for r in health %}<tr><td>{{ r.name }}</td><td>{% if r.ok %}<span class="chip ok">працює</span>{% else %}<span class="chip">невідомо</span>{% endif %}</td><td class="muted">{{ r.detail }}{% if r.demo %} <span class="chip later">демо-дані</span>{% endif %}</td></tr>
+{% endfor %}</table></div></div>
+{% endblock %}

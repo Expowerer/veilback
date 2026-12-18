@@ -1,0 +1,8 @@
+{% extends "answer_form/base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Надіслано · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Надіслано ✓</h1></div><div class="right row"></div></div>
+<div class="card maxw560"><div class="banner ok">{{ icon("shield") }}<div><b>Надіслано ✓</b><br>Підтвердження збережено в цьому браузері. Змінити відповідь неможливо.</div></div>
+<p class="mt16"><a class="btn primary" href="/app/reviews">До моїх форм</a></p></div>
+{% endblock %}

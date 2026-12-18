@@ -1,0 +1,30 @@
+{% extends "shell.html" %}
+{% block title %}Моя команда · {{ brand.title }}{% endblock %}
+{% block css %}<link rel="stylesheet" href="/app/static/css/nominate.css">{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Моя команда</h1><div class="muted">{{ count }} прямих підлеглих</div></div><div class="right row"></div></div>
+{% if not count %}
+<div class="card"><p class="muted">У довіднику немає людей, для яких ви є керівником.</p></div>
+{% else %}
+<div class="card"><h2>Звіти команди{% if reports_cycle %} · {{ reports_cycle }}{% endif %}</h2><div class="tablewrap"><table>
+<tr><th>Працівник</th><th>Звіт</th><th>Середнє</th><th>Ознайомлення</th><th></th></tr>
+{% for r in reports %}<tr><td><div class="row"><span class="avatar">{{ r.initials }}</span><b>{{ r.name }}</b></div></td>
+<td>{% if r.released %}Опубліковано {{ r.released_on }}{% else %}Ще не опубліковано (калібрування){% endif %}</td>
+<td>{% if r.avg %}<span class="chip {{ r.avg.cls }}">{{ r.avg.text }}</span>{% else %}-{% endif %}</td>
+<td>{% if not r.released %}-{% elif r.ack %}<span class="chip ok">Ознайомлено {{ r.ack }}</span>{% else %}<span class="chip warn">Очікує</span>{% endif %}</td>
+<td>{% if r.link %}<a class="btn sm" href="{{ r.link }}">Відкрити звіт</a>{% endif %}</td></tr>
+{% endfor %}
+</table></div></div>
+<div class="card"><h2>Колеги на затвердження{% if nominations_cycle %} · {{ nominations_cycle }}{% endif %}{% if pending %} <span class="chip warn">{{ pending|length }}</span>{% endif %}</h2><div class="tablewrap"><table>
+<tr><th>Хто пропонує</th><th>Колега</th><th>Спільна робота</th><th></th></tr>
+{% for n in pending %}<tr><td>{{ n.who }}</td><td><b>{{ n.colleague }}</b></td>
+<td class="muted">{% if n.note %}{{ n.note }} <span class="chip">демо-дані</span>{% else %}-{% endif %}</td>
+<td><div class="nom-actions">
+<form class="nom-inline" method="post" action="/app/nominate/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ n.reviewee }}"><input type="hidden" name="reviewer" value="{{ n.reviewer }}"><input type="hidden" name="action" value="approve"><button class="btn sm ok" type="submit">Затвердити</button></form>
+<form class="nom-inline" method="post" action="/app/nominate/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ n.reviewee }}"><input type="hidden" name="reviewer" value="{{ n.reviewer }}"><input type="hidden" name="action" value="remove"><button class="btn sm" type="submit">Відхилити</button></form>
+</div></td></tr>
+{% else %}<tr><td colspan="4" class="muted">Номінацій, що чекають рішення, немає.</td></tr>{% endfor %}
+</table></div></div>
+{% endif %}
+<div class="note">Оцінки колег і підлеглих показуються лише як середні по групі. Окремих відповідей колег і підлеглих у системі не існує.</div>
+{% endblock %}

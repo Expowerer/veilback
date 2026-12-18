@@ -1,0 +1,205 @@
+"""Cycle setup screen (RULES C1-C3): list cycles, create a draft, edit name + the two visibility settings
+(R2/R3) + the ordered question list, only while the cycle is a draft. Launch is a later unit (key ceremony)."""
+import uuid
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import RedirectResponse
+
+from veilback.web.screens.shell import templates
+from veilback.web.security import csrf_token
+from veilback.core.cycle_kind import is_test_cycle
+
+SCOPE = "surveys_admin"
+VIEWS = ("summary", "full")  # R2, default first
+MAX_QUESTIONS, MAX_TEXT, MAX_NAME = 60, 500, 200
+PMSG = {"ok": ("ok", "Учасників оновлено."),
+        "peer": ("warn", "Частину пар не додано: одна людина вже затверджена колегою іншої (анонімність). "
+                         "Приберіть колегу зі списку колег для оцінки, потім додайте керівника."),
+        "bad": ("warn", "Не вдалося: людини немає в циклі, або керівника немає в довіднику, або це та сама людина.")}
+KYIV = ZoneInfo("Europe/Kyiv")
+
+
+def apply_action(rows: list[dict], action: str) -> list[dict]:
+    """The list-editing buttons: `add`, `remove:i`, `up:i`, `down:i`. Order is the list order (C2)."""
+    verb, _, arg = action.partition(":")
+    i = int(arg) if arg.isdigit() else -1
+    rows = [dict(r) for r in rows]
+    if verb == "add" and len(rows) < MAX_QUESTIONS:
+        rows.append({"text": "", "has_comment": False})
+    elif verb == "remove" and 0 <= i < len(rows):
+        del rows[i]
+    elif verb == "up" and 0 < i < len(rows):
+        rows[i - 1], rows[i] = rows[i], rows[i - 1]
+    elif verb == "down" and 0 <= i < len(rows) - 1:
+        rows[i + 1], rows[i] = rows[i], rows[i + 1]
+    return rows
+
+
+def parse_closes_at(raw: str) -> datetime | None:
+    """The `datetime-local` value (`2026-12-20T18:00`, Kyiv wall time, the zone the answer form shows) -> aware
+    datetime, or None when empty or not that shape."""
+    try:
+        naive = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    return naive.replace(tzinfo=KYIV) if naive.tzinfo is None else None
+
+
+def closes_input(closes_at) -> str:
+    """Stored instant -> the Kyiv wall time the form field takes."""
+    return closes_at.astimezone(KYIV).strftime("%Y-%m-%dT%H:%M") if closes_at else ""
+
+
+def parse_form(form) -> dict:
+    """Outside bytes -> clean values. Unknown view -> the default (R2); checkbox absent -> off (R3)."""
+    view = form.get("manager_report_view")
+    closes_raw = (form.get("closes_at") or "").strip()
+    comment_idx = {v for v in form.getlist("comment") if v.isdigit()}
+    rows = [{"text": t.strip(), "has_comment": str(i) in comment_idx} for i, t in enumerate(form.getlist("q_text"))]
+    return {
+        "name": (form.get("name") or "").strip(),
+        "manager_report_view": view if view in VIEWS else VIEWS[0],
+        "hr_sees_comments": form.get("hr_sees_comments") == "1",
+        "ai_paraphrase": form.get("ai_paraphrase") == "1",
+        "closes_raw": closes_raw,
+        "closes_at": parse_closes_at(closes_raw) if closes_raw else None,
+        "rows": rows[:MAX_QUESTIONS],
+        "action": form.get("action") or "save",
+    }
+
+
+def validate(values: dict) -> str | None:
+    if not values["name"] or len(values["name"]) > MAX_NAME:
+        return f"Назва обовʼязкова, до {MAX_NAME} символів."
+    if any(len(r["text"]) > MAX_TEXT for r in values["rows"]):
+        return f"Питання: до {MAX_TEXT} символів."
+    if values["closes_raw"] and (values["closes_at"] is None or values["closes_at"] <= datetime.now(timezone.utc)):
+        return "Дата закриття: вкажіть майбутній момент (час за Києвом) або залиште порожнім."
+    return None
+
+
+def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_launch=False):
+    """Mounts the routes. `repo` = the web repo (grant copy, W4); `cycles` = veilback.web.repo_cycles.
+    P3: the AI paraphrase switch works only in test mode until the CEO confirms the key. `test_mode=None` reads
+    what pulse.register stored in app.state (the same flag); web.py passes it explicitly."""
+    def ai_allowed() -> bool:
+        return bool(test_mode) or bool(getattr(app.state, "pulse_demo", False))  # both = settings.test_mode
+
+    def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """C1: every route here needs the surveys_admin scope (re-read from the synced copy each request)."""
+        if SCOPE not in repo.get_scopes(conn, email):
+            raise HTTPException(status_code=403, detail="not allowed")
+        return conn
+
+    def page(request, name, status_code=200, **ctx):
+        return templates.TemplateResponse(request, f"cycle_setup/{name}", {"csrf": csrf_token(request), "dev_launch": dev_launch, **ctx},
+                                          status_code=status_code)
+
+    @app.get("/app/admin/cycles")
+    def list_page(request: Request, conn=Depends(admin)):
+        return page(request, "list.html", cycles=cycles.list_cycles(conn), error=None)
+
+    @app.post("/app/admin/cycles")
+    async def create(request: Request, conn=Depends(admin)):
+        name = ((await request.form()).get("name") or "").strip()
+        if not name or len(name) > MAX_NAME:
+            return page(request, "list.html", 400, cycles=await run_in_threadpool(cycles.list_cycles, conn),
+                        error=f"Назва обовʼязкова, до {MAX_NAME} символів.")
+        cycle_id = await run_in_threadpool(cycles.create_draft, conn, name)
+        return RedirectResponse(f"/app/admin/cycles/{cycle_id}", status_code=303)
+
+    @app.get("/app/admin/cycles/{cycle_id}")
+    def edit_page(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        cycle = cycles.get_cycle(conn, cycle_id)
+        if cycle is None:
+            raise HTTPException(status_code=404)
+        people = cycles.list_people(conn, cycle_id)
+        return page(request, "edit.html", cycle=cycle, rows=cycles.list_questions(conn, cycle_id),
+                    editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
+                    ai_allowed=ai_allowed(),
+                    closes_value=closes_input(cycle["closes_at"]), people=people,
+                    managers=cycles.directory_options(conn) if people else [],
+                    pmsg=PMSG.get(request.query_params.get("p")), closed=request.query_params.get("closed"),
+                    closenotice=request.query_params.get("closenotice"))
+
+    @app.post("/app/admin/cycles/{cycle_id}/participants")
+    async def participants(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        """C6-C8: generate the fixed rows from the directory, or change one person's manager for this cycle."""
+        cycle = await run_in_threadpool(cycles.get_cycle, conn, cycle_id)
+        if cycle is None:
+            raise HTTPException(status_code=404)
+        if cycle["status"] != "draft":  # C9
+            raise HTTPException(status_code=409, detail="the cycle is not a draft")
+        form = await request.form()
+        actor = request.session["email"]  # `admin` ran signed_in_email, so the session holds it
+        if form.get("action") == "set_manager":
+            result = await run_in_threadpool(
+                cycles.set_manager, conn, cycle_id, (form.get("reviewee") or "").strip().lower(),
+                (form.get("manager") or "").strip().lower(), actor)
+        else:
+            result = "ok" if await run_in_threadpool(cycles.generate_participants, conn, cycle_id, actor) is not None \
+                else "not_draft"
+        if result == "not_draft":
+            raise HTTPException(status_code=409, detail="the cycle is not a draft")
+        return RedirectResponse(f"/app/admin/cycles/{cycle_id}?p={ {'ok': 'ok', 'peer_conflict': 'peer'}.get(result, 'bad') }", status_code=303)
+
+    @app.post("/app/admin/cycles/{cycle_id}/close")
+    async def close(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        """C11: a launched TEST cycle in test mode -> closed (C5: signing keys deleted in the same step); the relay's
+        tick then writes its close marker (G3, G7). Anything else: 409, nothing written."""
+        cycle = await run_in_threadpool(cycles.get_cycle, conn, cycle_id)
+        if cycle is None:
+            raise HTTPException(status_code=404)
+        if not (test_mode or dev_launch or getattr(app.state, "pulse_demo", False)) or not is_test_cycle(cycle["name"], dev_launch):
+            raise HTTPException(status_code=409, detail="Лише для тестових циклів у POC")
+        if cycle["status"] != "launched":
+            raise HTTPException(status_code=409, detail="the cycle is not launched")
+        if not await run_in_threadpool(cycles.close_cycle, conn, cycle_id):
+            raise HTTPException(status_code=409, detail="the cycle is not launched")
+        return RedirectResponse(f"/app/admin/cycles/{cycle_id}?closed=1", status_code=303)
+
+    @app.post("/app/admin/cycles/{cycle_id}/notify-closed")
+    async def notify_closed(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        """X10: queue the all-participants "closed" mail once per cycle. The result is neutral (no count, nothing about
+        who answered); a second click says "already"."""
+        cycle = await run_in_threadpool(cycles.get_cycle, conn, cycle_id)
+        if cycle is None:
+            raise HTTPException(status_code=404)
+        if cycle["status"] not in ("closed", "released"):
+            raise HTTPException(status_code=409, detail="the cycle is not closed")
+        queued = await run_in_threadpool(cycles.request_close_notice, conn, cycle_id, request.session["email"])
+        return RedirectResponse(f"/app/admin/cycles/{cycle_id}?closenotice={'queued' if queued else 'already'}",
+                                status_code=303)
+
+    @app.post("/app/admin/cycles/{cycle_id}")
+    async def save(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        cycle = await run_in_threadpool(cycles.get_cycle, conn, cycle_id)
+        if cycle is None:
+            raise HTTPException(status_code=404)
+        if cycle["status"] != "draft":  # C1/C2: nothing changes once launched
+            raise HTTPException(status_code=409, detail="the cycle is not a draft")
+        values = parse_form(await request.form())
+        values["ai_paraphrase"] = values["ai_paraphrase"] and ai_allowed()  # the server decides, not the form
+        rows = apply_action(values["rows"], values["action"])
+        if values["action"] == "save":
+            rows = [r for r in rows if r["text"]]  # blank rows are dropped on save, kept while editing
+            error = validate(values)
+            if error is None:
+                ok = await run_in_threadpool(
+                    cycles.save_draft, conn, cycle_id, values["name"], values["manager_report_view"],
+                    values["hr_sees_comments"], values["closes_at"], [(r["text"], r["has_comment"]) for r in rows],
+                    values["ai_paraphrase"])
+                if not ok:
+                    raise HTTPException(status_code=409, detail="the cycle is not a draft")
+                return RedirectResponse(f"/app/admin/cycles/{cycle_id}?saved=1", status_code=303)
+        else:
+            error = None
+        shown = {**cycle, "name": values["name"], "manager_report_view": values["manager_report_view"],
+                 "hr_sees_comments": values["hr_sees_comments"], "ai_paraphrase": values["ai_paraphrase"]}
+        return page(request, "edit.html", 400 if error else 200, cycle=shown, rows=rows, editable=True,
+                    error=error, saved=None, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
+                    people=(people := await run_in_threadpool(cycles.list_people, conn, cycle_id)),
+                    managers=await run_in_threadpool(cycles.directory_options, conn) if people else [], pmsg=None)
