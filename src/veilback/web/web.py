@@ -15,6 +15,9 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
+import logging
+
+from veilback.core.run_mode import mode_for, run_mode, startup_line
 from veilback.web import auth, db, dev_gate, issuance, repo_cycles, repo_report, repo_web
 from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, receipt, reissue, report, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import shell
@@ -73,7 +76,7 @@ def launch_test_cycle(conn, cycle_id, master_key, repo=repo_web, cycles_repo=rep
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
-    if os.environ.get("SURVEYS_TEST_MODE") != "1":
+    if run_mode(os.environ) != "test":
         raise RealLaunchRefused("not in test mode")
 
     cycle = cycles_repo.get_cycle(conn, cycle_id)
@@ -108,6 +111,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     `master_key` decrypts a role signing key per issuance request; None = issuance answers 503."""
     connect = connect or (lambda: db.connect(settings.database_url))
     test_mode = settings.test_mode
+    mode = mode_for(test_mode, settings.dev_test_launch)  # both on = refuse to build the app
+    logging.getLogger("surveys.web").info(startup_line(mode))
     if not test_mode:  # test mode has no Entra; building the client would also call out
         msal_app = msal_app or auth.build_msal_app(
             settings.entra_client_id, settings.entra_tenant_id, settings.entra_client_secret)
@@ -119,6 +124,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
                   dependencies=[Depends(require_csrf), Depends(view_as.refuse_writes)])
     app.state.view_as_admins = view_as_admins
+    app.state.run_mode = mode
     app.add_middleware(  # W2
         SessionMiddleware, secret_key=settings.session_secret, session_cookie=SESSION_COOKIE_NAME,
         path=SESSION_COOKIE_PATH, same_site="lax", https_only=not test_mode,  # test mode: http://localhost tunnel

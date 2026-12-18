@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives import serialization
 
 from veilback.web import issuance, repo_web
 from veilback.core import blind_ballot
+from veilback.core.run_mode import DEV, require_mode
 from veilback.core.answer_schema import SALT_BYTES, SCHEMA_VERSION, pad_plaintext
 from veilback.core.hpke import encrypt_answer
 
@@ -147,7 +148,9 @@ def run_fill(conn, master_key, cycle_id, todo, rng=None, post=post_relay, repo=r
 
 
 def start_background(connect, master_key, cycle_id, todo) -> bool:
-    """Run the fill in a daemon thread with its own connection. False when this cycle is already being filled."""
+    """Run the fill in a daemon thread with its own connection. False when this cycle is already being filled.
+    Refuses (RunModeError) unless the process runs in dev mode: real and test processes never fake-fill."""
+    require_mode((DEV,), what="dev fake fill")
     with _lock:
         if cycle_id in _running:
             return False

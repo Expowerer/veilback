@@ -52,7 +52,8 @@ def rotation_due(verified_at, now):
 
 
 def require_test_cycle(cycle, test_mode, dev_flag=False) -> None:
-    """K10.1: test mode needs a TEST name; the dev flag (surveys_dev only) makes every cycle a test cycle."""
+    """K10.1: test mode needs a TEST name; the dev flag (surveys_dev only) makes every cycle a test cycle.
+    Real run mode passes neither flag (core/run_mode.py), so it always refuses here: a TEST name alone is no admission."""
     if not (test_mode or dev_flag) or not is_test_cycle(cycle["name"], dev_flag):
         raise Refused("Лише для тестових циклів у POC")
 
