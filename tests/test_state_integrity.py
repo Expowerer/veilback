@@ -115,7 +115,7 @@ def test_transition_takes_the_shared_lock_first_and_fails_fast_when_it_is_held()
     assert db_guard.TRANSITION_LOCK_KEY == 715360101
 
 
-# --- V-2206: the unlock worker's final recheck ------------------------------------------------------------------
+# --- the unlock worker's final recheck ------------------------------------------------------------------
 
 class UnlockConn:
     def __init__(self, pub, dues, pubs, shares_now=None):
@@ -186,3 +186,40 @@ def test_stable_window_runs_once(worker):
     conn = UnlockConn(pub, dues=[False, False], pubs=[pub, pub])
     assert unlock_worker.poll_once(conn, WINDOW, raw) == "done"
     assert ran == [1]
+
+
+class BusyLockConn(UnlockConn):
+    """The cycle-transition lock times out (lock_not_available) wherever the worker takes it."""
+    def execute(self, sql, params=()):
+        if "pg_advisory_xact_lock" in sql:
+            raise psycopg.errors.LockNotAvailable("held elsewhere")
+        return super().execute(sql, params)
+
+
+def _untouched(conn):
+    return not any("UPDATE unlock_window" in s or "DELETE FROM unlock_share" in s for s in conn.sql)
+
+
+def test_busy_transition_lock_when_finishing_a_done_run_waits_and_retries(worker):
+    raw, pub, ran = worker
+    conn = BusyLockConn(pub, dues=[False, False], pubs=[pub, pub])
+    assert unlock_worker.poll_once(conn, WINDOW, raw) == "waiting"  # no refusal, no exit
+    assert _untouched(conn)
+
+
+def test_busy_transition_lock_at_expiry_waits_and_retries(worker):
+    raw, pub, ran = worker
+    conn = BusyLockConn(pub, dues=[True], pubs=[pub])
+    assert unlock_worker.poll_once(conn, WINDOW, raw) == "waiting"
+    assert ran == [] and _untouched(conn)
+
+
+def test_busy_transition_lock_inside_the_run_is_not_a_refusal(worker, monkeypatch):
+    raw, pub, ran = worker
+
+    def run(*a, **k):
+        raise psycopg.errors.LockNotAvailable("held elsewhere")
+    monkeypatch.setattr(unlock_worker.job, "run", run)
+    conn = UnlockConn(pub, dues=[False, False], pubs=[pub, pub])
+    assert unlock_worker.poll_once(conn, WINDOW, raw) == "waiting"
+    assert _untouched(conn)  # the window was not refused and its shares were not deleted

@@ -90,6 +90,11 @@ def start(conn: psycopg.Connection, window_id: str, image: str = "unknown") -> t
     return raw, fp
 
 
+def _lock_busy(exc: BaseException) -> bool:
+    """The 10 s cycle-transition lock (db_guard.take_transition_lock) timed out: lock_not_available, SQLSTATE 55P03."""
+    return isinstance(exc, psycopg.errors.LockNotAvailable) or getattr(exc, "sqlstate", None) == "55P03"
+
+
 def _finish(conn, window_id, cycle_id, status: str, message: str, audit_detail: str) -> None:
     db_guard.take_transition_lock(conn)
     conn.execute("DELETE FROM unlock_share WHERE window_id = %s", (window_id,))
@@ -173,18 +178,25 @@ def poll_once(conn: psycopg.Connection, window_id: str, private_raw: bytes, *, k
         message = {job.ConflictError: job.CONFLICT_MESSAGE, job.SchemaCutoffError: job.SCHEMA_CUTOFF_MESSAGE}.get(
             type(exc), REFUSED_MESSAGE if isinstance(exc, shamir.ShamirError) or "key shares" in str(exc)
             else RUN_REFUSED_MESSAGE)
-    except Exception:  # any other failure of the run (bad --k, DB error): the run is rolled back, shares still go
+    except Exception as exc:  # any other failure of the run (bad --k, DB error): the run is rolled back, shares still go
+        if _lock_busy(exc):  # transition lock busy: the transaction rolled back, window and shares untouched, retry next poll
+            return "waiting"
         if not running:
             raise
         message = RUN_REFUSED_MESSAGE
     shares = None  # drop the decrypted material before the refusal transaction
-    with conn.transaction():
-        row = conn.execute("SELECT status FROM unlock_window WHERE id = %s FOR UPDATE", (window_id,)).fetchone()
-        if row is not None and row[0] == "open":
-            _finish(conn, window_id, cycle_id, "refused", message, "unlock run refused, nothing changed")
-            return "refused"
-        conn.execute("DELETE FROM unlock_share WHERE window_id = %s", (window_id,))
-        return row[0] if row else "cancelled"
+    try:
+        with conn.transaction():
+            row = conn.execute("SELECT status FROM unlock_window WHERE id = %s FOR UPDATE", (window_id,)).fetchone()
+            if row is not None and row[0] == "open":
+                _finish(conn, window_id, cycle_id, "refused", message, "unlock run refused, nothing changed")
+                return "refused"
+            conn.execute("DELETE FROM unlock_share WHERE window_id = %s", (window_id,))
+            return row[0] if row else "cancelled"
+    except Exception as exc:
+        if _lock_busy(exc):  # could not record the refusal now: nothing changed, the next poll runs and records it
+            return "waiting"
+        raise
 
 
 def main(argv: Sequence[str] | None = None) -> int:

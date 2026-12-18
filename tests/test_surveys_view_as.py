@@ -116,7 +116,7 @@ def test_every_write_is_refused_while_viewing_incl_ballot_issuance(msal):
 
 
 def test_get_handlers_that_write_do_nothing_while_viewing(msal, monkeypatch):
-    """Finding 647: the method-only gate let GET /app/admin/support?q= (audit INSERT as the viewed HR person) and
+    """The method-only gate let GET /app/admin/support?q= (audit INSERT as the viewed HR person) and
     GET /app/unlock (expire_due UPDATE/DELETE) write during view-as."""
     from veilback.web import repo_reissue, repo_unlock
     writes = []
