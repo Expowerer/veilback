@@ -95,7 +95,8 @@ def launch_test_cycle(conn, cycle_id, master_key, repo=repo_web, cycles_repo=rep
 
 
 PAGE_ERRORS = {403: ("Немає доступу", "У вас немає права відкрити цю сторінку."),
-               404: ("Сторінку не знайдено", "Такої сторінки немає, або вона вам недоступна.")}
+               404: ("Сторінку не знайдено", "Такої сторінки немає, або вона вам недоступна."),
+               503: ("Дані прав застаріли", "Дані прав доступу давно не оновлювалися. Спробуйте пізніше.")}
 
 
 def wants_page(request: Request) -> bool:
@@ -115,7 +116,9 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     redirect_uri = f"{settings.base_url}/app/auth/callback"
 
     # view-as: only on dev (SURVEYS_DEV_TEST_LAUNCH=1, surveys_dev) or in test mode, only for the allowlist
-    view_as_admins = settings.view_as_admins if (test_mode or settings.dev_test_launch) else frozenset()
+    # and only when impersonation is switched on (real-cycle mode = off: the routes do not exist)
+    view_as_admins = (settings.view_as_admins if settings.impersonation and (test_mode or settings.dev_test_launch)
+                      else frozenset())
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
                   dependencies=[Depends(require_csrf), Depends(view_as.refuse_writes)])
     app.state.view_as_admins = view_as_admins
@@ -191,7 +194,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         target = request.session.get("view_as")
         if not target:
             return email
-        person = repo.get_person(conn, target) if str(email).lower() in view_as_admins else None
+        allowed = str(email).lower() in view_as_admins and repo.get_scopes(conn, email)  # current grants, not the session
+        person = repo.get_person(conn, target) if allowed else None
         if person is None:
             request.session.pop("view_as", None)
             request.session.pop("view_as_name", None)
@@ -208,6 +212,9 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             request.session.clear()
             raise HTTPException(status_code=401, detail="sign in required")
         request.state.scopes = repo.get_scopes(conn, email)  # for the sidebar: which screens to offer
+        if request.state.scopes and dev_gate.privileged_path(request.url.path):  # stale copies: no privileged action
+            if msg := dev_gate.stale_message(settings, repo, conn):
+                raise HTTPException(status_code=503, detail=msg)
         return email
 
     @app.get("/app/")
@@ -348,7 +355,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     system.register(app, repo, get_conn, signed_in_email, test_mode)  # Система (surveys_admin)
     account.register(app, repo, get_conn, signed_in_email)  # Меню акаунта
     if view_as_admins:
-        view_as.register(app, repo, get_conn, test_mode)  # «Переглянути як…» (dev / test mode only)
+        view_as.register(app, repo, get_conn, test_mode, settings)  # «Переглянути як…» (dev / test mode only)
     unlock.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # U1-U9 unlock window (TEST cycles)
     progress.register(app, repo, get_conn, signed_in_email, master_key, settings.dev_test_launch, connect)  # Q10 fake fill: dev only; mock «Прогрес»
     reissue.register(app, repo, get_conn, signed_in_email)  # L4 mark done + L5 re-issue (surveys_hr)

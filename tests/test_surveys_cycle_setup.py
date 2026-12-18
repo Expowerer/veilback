@@ -75,6 +75,9 @@ class FakeRepo:
         self.scopes = {"ann@x.test": {"surveys_admin"}, "bob@x.test": {"surveys_hr"}}
         self.signins = []
 
+    def sync_ages(self, conn):  # both copies freshly synced
+        return {"directory": 60.0, "grants": 60.0}
+
     def record_signin(self, conn, email):  # FIXWEB sign-in marker (merged before SCRCYCLE)
         self.signins.append(email.lower())
 

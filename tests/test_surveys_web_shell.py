@@ -28,6 +28,10 @@ class FakeRepo:
         self.scopes = {"ann@x.test": {"surveys_hr"}}
         self.tasks = {("ann@x.test", "bob@x.test", "peer"): False}
         self.signins = []
+        self.ages = {"directory": 60.0, "grants": 60.0}  # seconds since the last successful sync
+
+    def sync_ages(self, conn):
+        return dict(self.ages)
 
     def record_signin(self, conn, email):
         self.signins.append(email.lower())
