@@ -90,6 +90,7 @@ def build_reports(
     k: int,
     rng: Any = None,
     reissues: Mapping[tuple[str, str], int] | None = None,
+    free_text: bool = True,
 ) -> BuildResult:
     """J3 + J6 + J8 + J4. `questions` is the cycle form's order; `manager_counts` maps reviewee to the number of
     ASSIGNED managers (a reviewee not in the map has none); `assigned` maps (reviewee, role) to the assigned count and
@@ -103,7 +104,8 @@ def build_reports(
         try:
             if plaintext is None:
                 raise AnswerSchemaError()
-            parsed.append(parse_answer(plaintext, questions=questions, cycle_id=cycle_id, commit=commit))
+            parsed.append(parse_answer(plaintext, questions=questions, cycle_id=cycle_id, commit=commit,
+                                       allow_comments=free_text))  # off: a comment-bearing answer counts as rejected
         except AnswerSchemaError:
             rejected += 1  # J3: counted, never aggregated, content not kept
     kept = _keep_highest_attempt(parsed, manager_counts)
@@ -124,6 +126,7 @@ def build_reports(
                 manager_count=manager_counts.get(reviewee, 0),
                 rng=rng,
                 reissues={role: n for (who, role), n in (reissues or {}).items() if who == reviewee},
+                allow_comments=free_text,
             )
         )
         for reviewee in sorted(by_reviewee)

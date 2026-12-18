@@ -8,7 +8,7 @@
 {% block body %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/reviews">Форми</a> ›</div>
   <h1>{{ review.cycle_name }}</h1>
-  <div class="muted">{% if closes %}Дедлайн {{ closes }}. {% endif %}Відповіді анонімні; відповідь керівника відома (n=1).</div>
+  <div class="muted">{% if closes %}Дедлайн {{ closes }}. {% endif %}{% if review.role == "self" %}Самооцінку показано окремо, як самооцінку.{% elif review.role == "manager" %}Якщо ви єдиний призначений керівник, вашу відповідь показано окремо, як відповідь керівника.{% else %}Відповіді колег і підлеглих показано лише в групі від {{ k_min }} людей.{% endif %}</div>
 </div><div class="right row"></div></div>
 
 <div id="af" data-ns="{{ protocol_namespace }}" data-cycle-id="{{ review.cycle_id }}" data-reviewee="{{ review.reviewee }}" data-role="{{ review.role }}"
@@ -40,7 +40,7 @@
         </div>
         <div class="small muted stat">Оберіть оцінку</div>
         <label class="small cant"><input type="radio" name="s-{{ q.question_id }}" value=""> Не можу оцінити</label>
-        {% if q.has_comment %}
+        {% if q.has_comment and review.free_text %}
         <div class="field mt8"><label for="c-{{ q.question_id }}">Наведіть конкретний приклад (необовʼязково)</label>
           <textarea id="c-{{ q.question_id }}" name="c-{{ q.question_id }}" maxlength="4000" placeholder="Який конкретний приклад це ілюструє?"></textarea></div>
         {% endif %}

@@ -28,10 +28,10 @@ MANIFEST = json.loads((STATIC / "vendor" / "MANIFEST.json").read_text(encoding="
 GOLDEN = json.loads((ROOT / "tests/fixtures/surveys_answer_form_golden.json").read_text(encoding="utf-8"))
 
 
-def review(manager_report_view="summary", hr_sees_comments=False, reviewee="bob@x.test", role="peer"):
+def review(manager_report_view="summary", hr_sees_comments=False, reviewee="bob@x.test", role="peer", free_text=True):
     return {"cycle_id": CYCLE, "cycle_name": "Cycle One", "reviewee": reviewee, "role": role, "done": False,
             "reviewee_name": "Bob B", "manager_report_view": manager_report_view, "hr_sees_comments": hr_sees_comments,
-            "cycle_status": "launched", "closes_at": None}
+            "free_text": free_text, "cycle_status": "launched", "closes_at": None}
 
 
 @pytest.fixture
@@ -363,3 +363,10 @@ def test_form_keeps_a_receipt_on_dev_for_every_cycle_name(setting, dev, name, wa
     c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
     sign_in(c, msal)
     assert f'data-receipt="{want}"' in c.get(form_url()).text
+
+
+@pytest.mark.parametrize("free_text", [True, False])
+def test_comment_fields_only_when_the_cycle_has_free_text(client, setting, free_text):  # product rule: free text opt-in
+    setting["review"] = review(free_text=free_text)
+    html = client.get(form_url()).text
+    assert ('id="c-q1"' in html) is free_text and 'id="c-q2"' not in html  # q2 has no comment flag either way

@@ -1,9 +1,9 @@
 {# Receipt check (RULES T). Included by the landing page and the own-report page; rendered only when the view passes receipt_rh (test mode). #}
 {% if receipt_rh %}
-<div class="card" id="rc" data-rh="{{ receipt_rh }}"><h2>Перевірити, що мою відповідь враховано <span class="chip warn">тест · аудит безпеки ще не пройдено</span></h2>
-<div class="row"><button class="btn primary" type="button" id="rc-check">Перевірити, що мою відповідь враховано</button></div>
+<div class="card" id="rc" data-rh="{{ receipt_rh }}"><h2>Перевірити квитанцію моєї відповіді <span class="chip warn">тест · аудит безпеки ще не пройдено</span></h2>
+<div class="row"><button class="btn primary" type="button" id="rc-check">Перевірити квитанцію</button></div>
 <p class="muted small mt8">З іншого пристрою перевірити не можна: доказ зберігається лише в цьому браузері. Браузер завантажує весь список квитанцій циклу й порівнює сам, сервер не знає, яку саме ви перевіряєте.</p>
 <div id="rc-result" aria-live="polite"></div>
-<p class="muted small">Підтвердження показує, що вашу відповідь прийнято й враховано в підсумку циклу. Воно не доводить, що відповідь пройшла перевірку формату: звʼязку між вами й відповіддю немає навмисно. Після успішної перевірки доказ видаляється з браузера.</p>
+<p class="muted small"><b>Що це доводить:</b> вашу відповідь збережено, і вона була в наборі, який прочитав підрахунок. <b>Чого не доводить:</b> як саме відповідь зважено, чи пройшла вона перевірку формату, і не може показати саму відповідь, бо звʼязку між вами й відповіддю немає навмисно. Після успішної перевірки доказ видаляється з браузера.</p>
 <script type="module" src="/app/static/js/receipt.js" integrity="{{ receipt_js_sri }}"></script></div>
 {% endif %}

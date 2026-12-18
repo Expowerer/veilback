@@ -18,7 +18,7 @@ def create_draft(conn, name) -> str:
 
 def get_cycle(conn, cycle_id):
     return conn.execute(
-        "SELECT id, name, status, manager_report_view, hr_sees_comments, ai_paraphrase, closes_at FROM cycle WHERE id = %s",
+        "SELECT id, name, status, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at FROM cycle WHERE id = %s",
         (cycle_id,)
     ).fetchone()
 
@@ -127,7 +127,7 @@ def set_manager(conn, cycle_id, reviewee, manager, actor) -> str:
 
 
 def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, closes_at, questions,
-               ai_paraphrase=False) -> bool:
+               ai_paraphrase=False, free_text=False) -> bool:
     """Replace name, settings, the closing time (None = not set) and the whole ordered question list of a DRAFT
     cycle in one transaction.
     `questions` = [(text, has_comment), ...] in display order. False = no such cycle or not a draft."""
@@ -139,8 +139,8 @@ def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, clos
             return False
         conn.execute(
             "UPDATE cycle SET name = %s, manager_report_view = %s, hr_sees_comments = %s, closes_at = %s, "
-            "ai_paraphrase = %s WHERE id = %s",
-            (name, manager_report_view, hr_sees_comments, closes_at, ai_paraphrase, cycle_id),
+            "ai_paraphrase = %s, free_text = %s WHERE id = %s",
+            (name, manager_report_view, hr_sees_comments, closes_at, ai_paraphrase, free_text, cycle_id),
         )
         conn.execute("DELETE FROM cycle_question WHERE cycle_id = %s", (cycle_id,))
         for pos, (text, has_comment) in enumerate(questions, start=1):
