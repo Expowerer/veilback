@@ -1,0 +1,12 @@
+Veilback
+Copyright 2026 Sviatoslav Solohub
+
+Licensed under the GNU Affero General Public License, version 3 (see LICENSE).
+
+This product includes third-party software, each under its own licence:
+
+- blindrsa-ts (RSA blind signatures, RFC 9474) - Apache License 2.0
+- hpke-js (Hybrid Public Key Encryption, RFC 9180) - MIT License
+- sjcl (Stanford Javascript Crypto Library) - BSD 2-Clause License or GPL-2.0-or-later (used under BSD)
+
+Their licence texts ship next to the vendored files.
