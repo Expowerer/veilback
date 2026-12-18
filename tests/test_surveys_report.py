@@ -45,10 +45,10 @@ def test_a1_a8_hidden_group_has_no_numbers_and_the_radar_skips_it():  # rule: A1
 
 
 def test_r2_r3_access_matrix():  # rule: R2, R3
-    ok = lambda **kw: access(**{"email": "a@x", "reviewee": "b@x", "is_manager": False, "scopes": set(), "view": "summary",
+    ok = lambda **kw: access(**{"is_own": False, "is_manager": False, "scopes": set(), "view": "summary",
                                 "hr_sees_comments": False, **kw})
     assert ok() is None
-    assert ok(email="B@x") == {"comments": True}  # own report
+    assert ok(is_own=True) == {"comments": True}  # own report
     assert ok(is_manager=True) == {"comments": False}  # R2 default
     assert ok(is_manager=True, view="full") == {"comments": True}
     assert ok(is_manager=True, view="raw") == {"comments": False}
@@ -64,22 +64,25 @@ class FakeReports:
                     "reviewee": "ann@x.test", "reviewee_name": "Ann", "payload": payload(),
                     "released_at": datetime.datetime(2026, 12, 15), "corrected_at": corrected} if released else None
         self.managers = {"mgr@x.test"}
+        self.owner = "ann@x.test"  # the address of the PERSON the report is about today (a rename moves it)
         self.assigned = {"self": 1, "manager": 1, "peer": 5, "report": 0}
 
     def install(self, monkeypatch):
         monkeypatch.setattr(repo_report, "get_report", lambda conn, cid, rev: self.row)
         monkeypatch.setattr(repo_report, "is_manager_of", lambda conn, email, cid, rev: email in self.managers)
+        monkeypatch.setattr(repo_report, "is_reviewee", lambda conn, email, cid, rev: email == self.owner)
         monkeypatch.setattr(repo_report, "get_questions",
                             lambda conn, cid: [{"question_id": i, "text": t} for i, t in QUESTIONS])
         monkeypatch.setattr(repo_report, "list_visible", lambda conn, email, hr: [])
         monkeypatch.setattr(repo_report, "assigned_roles", lambda conn, cid, rev: self.assigned)
 
 
-def open_report(monkeypatch, email, **kw):
+def open_report(monkeypatch, email, owner=None, **kw):
     fake = FakeReports(**kw)
+    fake.owner = owner or fake.owner
     fake.install(monkeypatch)
     repo = FakeRepo()
-    repo.scopes = {"ann@x.test": set(), "mgr@x.test": set(), "hr@x.test": {"surveys_hr"}, "eve@x.test": set()}
+    repo.scopes = {"ann@x.test": set(), "mgr@x.test": set(), "hr@x.test": {"surveys_hr"}, "eve@x.test": set(), "ann.new@x.test": set()}
     msal = FakeMsal()
     client = TestClient(create_app(SETTINGS, connect=contextlib.nullcontext, repo=repo, msal_app=msal),
                         base_url="https://surveys.test", follow_redirects=False)
@@ -133,3 +136,9 @@ def test_a_group_with_no_assigned_raters_says_none_not_too_few_answers(monkeypat
 def test_avatar_initials_are_first_plus_last():
     from veilback.web.screens.shell import name_initials
     assert [name_initials(n) for n in ("Оксана Мельник", "Іван Петро Коваль", "Madonna", "")] == ["ОМ", "ІК", "M", "?"]
+
+
+def test_w3_a_reused_address_cannot_open_the_previous_persons_report_but_a_rename_can(monkeypatch):  # rule: W3
+    # the report's person now sits at ann.new@x.test; ann@x.test belongs to someone else since
+    assert open_report(monkeypatch, "ann@x.test", owner="ann.new@x.test").status_code == 403
+    assert open_report(monkeypatch, "ann.new@x.test", owner="ann.new@x.test").status_code == 200  # old URL, same person

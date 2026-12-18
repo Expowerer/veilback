@@ -5,6 +5,7 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
+from test_surveys_web_shell import IdentityFake
 from veilback.web import web
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
@@ -12,7 +13,7 @@ from veilback.web.web import create_app
 ROLES = {"adm@x.test": {"surveys_admin"}, "emp@x.test": set()}
 
 
-class Repo:
+class Repo(IdentityFake):
     def get_person(self, conn, email):
         return {"work_email": email} if email.lower() in ROLES else None
 

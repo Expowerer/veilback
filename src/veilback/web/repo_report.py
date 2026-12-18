@@ -1,6 +1,9 @@
 """SQL of the report page (RULES A, R2, R3, R5). Runs as `surveys_web`. Read queries, plus the one write of the person's own acknowledgement (E). The only report data
 read is the `report.payload` the aggregate job published (A1-A8): never an answer row, never a per-person row.
-Every predicate is scoped by the signed-in email."""
+Every predicate is scoped by the signed-in PERSON: the address is only used to look the person up, and the report
+side is compared by `person_key` recorded at release (rename keeps access; a reused address gets none)."""
+
+ME = "(SELECT d.person_key FROM directory d WHERE lower(d.work_email) = lower(%s))"  # the signed-in person
 
 
 def is_manager_of(conn, email, cycle_id, reviewee) -> bool:
@@ -9,10 +12,19 @@ def is_manager_of(conn, email, cycle_id, reviewee) -> bool:
     row = conn.execute(
         """SELECT 1 FROM report
             WHERE cycle_id = %s AND lower(reviewee) = lower(%s) AND released_at IS NOT NULL
-              AND access_manager = lower(%s) AND NOT reviewee_left
+              AND access_manager_person = """ + ME + """ AND NOT reviewee_left
             LIMIT 1""",
         (cycle_id, reviewee, email),
     ).fetchone()
+    return row is not None
+
+
+def is_reviewee(conn, email, cycle_id, reviewee) -> bool:
+    """The signed-in person IS the person this report is about (by person key, not by address text): the old address
+    of a renamed person still opens their own report; a new owner of that address does not."""
+    row = conn.execute(
+        """SELECT 1 FROM report WHERE cycle_id = %s AND lower(reviewee) = lower(%s) AND released_at IS NOT NULL
+              AND reviewee_person = """ + ME + " LIMIT 1", (cycle_id, reviewee, email)).fetchone()
     return row is not None
 
 
@@ -60,7 +72,7 @@ def acknowledge(conn, cycle_id, email) -> bool:
         """UPDATE report r SET acknowledged_at = now()
             FROM cycle c
            WHERE c.id = r.cycle_id AND c.status IN ('closed', 'released') AND r.released_at IS NOT NULL
-             AND r.acknowledged_at IS NULL AND r.cycle_id = %s AND lower(r.reviewee) = lower(%s)""",
+             AND r.acknowledged_at IS NULL AND r.cycle_id = %s AND r.reviewee_person = """ + ME,
         (cycle_id, email),
     )
     return cur.rowcount == 1
@@ -80,8 +92,8 @@ def list_visible(conn, email, is_hr: bool):
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
             WHERE c.status IN ('closed', 'released') AND r.released_at IS NOT NULL
-              AND (lower(r.reviewee) = lower(%s) OR %s
-                   OR (r.access_manager = lower(%s) AND NOT r.reviewee_left))
+              AND (r.reviewee_person = """ + ME + """ OR %s
+                   OR (r.access_manager_person = """ + ME + """ AND NOT r.reviewee_left))
             ORDER BY r.released_at DESC, c.name, reviewee_name""",
         (email, is_hr, email),
     ).fetchall()

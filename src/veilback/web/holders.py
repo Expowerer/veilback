@@ -160,7 +160,7 @@ def verify_key(conn, email, fp, master_key) -> bool:
 # K14/K15: a cycle is "open" until it is aggregated (it has reports, or its raw answers were destroyed) or ends.
 OPEN_CYCLE = ("c.status IN ('launched', 'closed') AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id) "
               "AND NOT EXISTS (SELECT 1 FROM published_counts p WHERE p.cycle_id = c.id AND p.destroyed > 0)")
-IN_DIRECTORY = "EXISTS (SELECT 1 FROM directory d WHERE lower(d.work_email) = h.email)"  # U3-L: not in it = has left
+IN_DIRECTORY = "EXISTS (SELECT 1 FROM directory d WHERE d.person_key = h.person_key)"  # U3-L: the seated PERSON not in it = has left
 
 
 def revoke_keys(conn, email, master_key) -> int:

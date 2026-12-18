@@ -3,7 +3,12 @@
 Who is in: `Employeestatus` Active or Part-time (employees and contractors alike). HR test profiles are filtered
 by two signals: (1) the email is missing, malformed, or (when `email_domains` is given) off the company domains;
 (2) a name or email-local-part token reads as a test marker (`test`, `tester`, `testman`, `testing`, `testuser`,
-optionally followed by digits). Rehires with two records collapse to one row per lower-cased email."""
+optionally followed by digits). One person per address: records of different people on the same address are never
+merged (RULES W6 identity).
+
+Known limitation: person keys cover sign-in, grants, report access and the cycle holder seat. A holder's registered key
+(`holder_key`, whose integrity MAC is bound to the e-mail), the cycle participant rows and `report_access_override`
+still name people by e-mail text, so after an address change those records keep the old address until they are re-issued."""
 import re
 
 ACTIVE_STATUSES = frozenset({"active", "part-time"})
@@ -44,22 +49,74 @@ def _manager_email(record):
     return _email(raw) or None
 
 
-def build_directory(records, email_domains=None):  # rule: W6
-    """Rows (work_email, display_name, manager_email, department), one per lower-cased email, sorted."""
-    people = {}
+def source_id(record) -> str:
+    """The source system's immutable record id (`Zoho_ID`). Not `EmployeeID`: a staff number is editable and reused."""
+    return _text(record.get("Zoho_ID"))
+
+
+def _by_address(records, email_domains):
+    groups = {}
     for r in records:
-        if not is_active(r) or is_test_profile(r, email_domains):
+        if not is_test_profile(r, email_domains):
+            groups.setdefault(_email(r.get("EmailID")), []).append(r)
+    return groups
+
+
+def build_directory(records, email_domains=None):  # rule: W6
+    """Rows (work_email, display_name, manager_email, department, source_id, may_adopt), one per lower-cased email,
+    sorted. An address is NOT merged across different people: two active records with different ids, or an active
+    record without an id, give no row (see `build_ambiguous`). `may_adopt` = no other record, active or not, ever
+    used this address, so the row may take over the history of the provisional key of that address."""
+    people = {}
+    for email, group in _by_address(records, email_domains).items():
+        active = [r for r in group if is_active(r)]
+        ids = {source_id(r) for r in active}
+        if len(ids) != 1 or "" in ids:
             continue
-        email = _email(r.get("EmailID"))
+        r = active[0]
         manager = _manager_email(r)
-        people.setdefault(email, (
+        every = {source_id(g) for g in group}
+        people[email] = (
             email, _text(r.get("Full_Name_EN")) or email.split("@")[0],
-            None if manager == email else manager, _text(r.get("Department")) or None))
+            None if manager == email else manager, _text(r.get("Department")) or None,
+            source_id(r), every == ids)
     return sorted(people.values())
+
+
+def build_ambiguous(records, email_domains=None):  # rule: W6
+    """Addresses that get NO row and so no rights: (work_email, display_name, reason). HR resolves them in the
+    source system (one active record per address, every record carries an id)."""
+    out = []
+    for email, group in _by_address(records, email_domains).items():
+        active = [r for r in group if is_active(r)]
+        ids = {source_id(r) for r in active}
+        if not active or (len(ids) == 1 and "" not in ids):
+            continue
+        reason = "no_source_id" if "" in ids else "ambiguous_address"
+        out.append((email, _text(active[0].get("Full_Name_EN")) or email.split("@")[0], reason))
+    return sorted(out)
+
+
+def assign_person_keys(rows, source_keys, provisional_keys):  # rule: W6
+    """Directory rows + person_key: [(email, name, manager, dept, key)], and the new (source_id, key) pairs to store.
+    `source_keys` = {source_id: key} already known; `provisional_keys` = {address: key} of rows from before person
+    keys existed. A known source id keeps its key whatever its address now is (rename). A new source id takes the
+    provisional key of its address only when `may_adopt`; otherwise it is a new person with a new key, so a reused
+    address inherits nothing."""
+    keys, new, taken = [], [], set(source_keys.values())
+    for email, name, manager, dept, sid, may_adopt in rows:
+        key = source_keys.get(sid)
+        if key is None:
+            prov = provisional_keys.get(email)
+            key = prov if may_adopt and prov and prov not in taken else f"p:{sid}"
+            new.append((sid, key))
+            taken.add(key)
+        keys.append((email, name, manager, dept, key))
+    return keys, new
 
 
 def build_mismatches(directory_rows, signed_in_emails):  # rule: W6
     """People active in Zoho who never signed in to surveys: (work_email, display_name, reason). HR clears the
     list (fixes the Zoho or Entra email, or confirms the person) before a cycle launches."""
     seen = {e.strip().lower() for e in signed_in_emails}
-    return sorted((email, name, "never_signed_in") for email, name, _m, _d in directory_rows if email not in seen)
+    return sorted((row[0], row[1], "never_signed_in") for row in directory_rows if row[0] not in seen)

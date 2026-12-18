@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.primitives import hashes
 from fastapi.testclient import TestClient
 
+from test_surveys_web_shell import IdentityFake
 from veilback.web import holders
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
@@ -135,7 +136,7 @@ def stamped(email, master_key="k"):
     return {"email": email, "name": email, "public_key": pub, "fingerprint": fp, "mac": holders.key_mac(master_key, email, fp, pub)}
 
 
-class Repo:
+class Repo(IdentityFake):
     scopes = {"admin@x.test": {"surveys_admin"}, "hold@x.test": {"surveys_key_holder"}, "emp@x.test": set(),
               "both@x.test": {"surveys_admin", "surveys_key_holder"}, "hr@x.test": {"surveys_hr"}}
 

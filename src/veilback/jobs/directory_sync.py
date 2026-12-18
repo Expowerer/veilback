@@ -12,7 +12,8 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
 
 import psycopg  # noqa: E402
 
-from veilback.core.directory import build_directory, build_mismatches  # noqa: E402
+from veilback.core.directory import (  # noqa: E402
+    assign_person_keys, build_ambiguous, build_directory, build_mismatches)
 from veilback.core import db_guard, wiring  # noqa: E402
 
 
@@ -23,15 +24,34 @@ def build_grants(grant_rows):
     return sorted({(r["email"].strip().lower(), r["scope"]) for r in grant_rows if r["scope"] in SURVEYS_SCOPES})
 
 
+def bind_grants(grants, current_keys, previous_keys):
+    """[(email, scope, person_key)] and the number withheld. A grant belongs to the PERSON who held the address when
+    it was first copied. If the address now belongs to another person (reused address, rehire), the grant keeps its old
+    key, so it matches nobody, until the host drops the grant and issues it again."""
+    out, withheld = [], 0
+    for email, scope in grants:
+        cur, prev = current_keys.get(email), previous_keys.get((email, scope))
+        if prev and cur and prev != cur:
+            withheld += 1
+        out.append((email, scope, prev if prev and (cur is None or prev != cur) else cur))
+    return out, withheld
+
+
 def sync_grants(grants_source, surveys_conn):
-    """`grants_source` is a GrantsSource port (rows of {email, scope}); the host's grants store stays behind it."""
+    """`grants_source` is a GrantsSource port (rows of {email, scope}); the host's grants store stays behind it.
+    Returns (rows copied, rows withheld because the address changed person)."""
     grants = build_grants(grants_source.rows())
     with surveys_conn.transaction():
+        current = {r["work_email"].lower(): r["person_key"] for r in surveys_conn.execute(
+            "SELECT work_email, person_key FROM directory")}
+        previous = {(r["email"], r["scope"]): r["person_key"] for r in surveys_conn.execute(
+            "SELECT lower(email) AS email, scope, person_key FROM directory_grant")}
+        rows, withheld = bind_grants(grants, current, previous)
         surveys_conn.execute("DELETE FROM directory_grant")
         with surveys_conn.cursor() as cur:
-            cur.executemany("INSERT INTO directory_grant (email, scope) VALUES (%s,%s)", grants)
+            cur.executemany("INSERT INTO directory_grant (email, scope, person_key) VALUES (%s,%s,%s)", rows)
         stamp_success(surveys_conn, "grants")
-    return len(grants)
+    return len(rows), withheld
 
 
 def stamp_success(surveys_conn, sync_type):
@@ -43,19 +63,26 @@ def stamp_success(surveys_conn, sync_type):
 
 def sync_directory(surveys_conn, zoho_records, email_domains=None):
     """W6: replace `directory` with the active people of `zoho_records`; a person no longer active is gone (loses
-    sign-in at once). Rewrites the mismatch list. An empty result is refused (never wipe on a bad read)."""
-    directory = build_directory(zoho_records, email_domains)
-    if not directory:
+    sign-in at once). Rewrites the mismatch list (never signed in, plus addresses that cannot be given to one person).
+    An empty result is refused (never wipe on a bad read)."""
+    people = build_directory(zoho_records, email_domains)
+    if not people:
         raise RuntimeError("Zoho People returned no active people; refusing to wipe the directory copy")
     with surveys_conn.transaction():
         signed_in = [r["work_email"] for r in surveys_conn.execute("SELECT work_email FROM directory_signin")]
-        mismatches = build_mismatches(directory, signed_in)
+        known = {r["source_id"]: r["person_key"] for r in surveys_conn.execute("SELECT source_id, person_key FROM person_source")}
+        provisional = {r["work_email"].lower(): r["person_key"] for r in surveys_conn.execute(
+            "SELECT work_email, person_key FROM directory WHERE person_key IS NOT NULL AND person_key NOT IN "
+            "(SELECT person_key FROM person_source)")}
+        directory, new_sources = assign_person_keys(people, known, provisional)
+        mismatches = sorted(build_mismatches(people, signed_in) + build_ambiguous(zoho_records, email_domains))
         surveys_conn.execute("DELETE FROM directory")
         surveys_conn.execute("DELETE FROM directory_mismatch")
         with surveys_conn.cursor() as cur:
+            cur.executemany("INSERT INTO person_source (source_id, person_key) VALUES (%s,%s)", new_sources)
             cur.executemany(
-                "INSERT INTO directory (work_email, display_name, manager_email, department) VALUES (%s,%s,%s,%s)",
-                directory)
+                "INSERT INTO directory (work_email, display_name, manager_email, department, person_key) "
+                "VALUES (%s,%s,%s,%s,%s)", directory)
             cur.executemany(
                 "INSERT INTO directory_mismatch (work_email, display_name, reason) VALUES (%s,%s,%s)", mismatches)
         stamp_success(surveys_conn, "directory")
@@ -84,7 +111,8 @@ def main(argv=None) -> int:
             # The ONE surveys piece that reads the host's main DB: the provider owns its
             # read-only role and fails closed if that role could write or is a superuser.
             with wiring.grants_provider().open() as source:
-                print(f"directory_sync: {sync_grants(source, surveys_conn)} surveys grants")
+                copied, withheld = sync_grants(source, surveys_conn)
+                print(f"directory_sync: {copied} surveys grants, {withheld} withheld (address changed person)")
     return 0
 
 
