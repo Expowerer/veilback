@@ -2,23 +2,46 @@
 mails it). Admin scope (R1). The launch picks 3 holders that each have an active key (K3), wraps one Shamir share to
 each (K4) and shows the frozen fingerprints (K7). Not security audited: it refuses any cycle that is not a TEST cycle
 in test mode or, on dev, with the dev flag (K10, K10.1)."""
+import os
 import uuid
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
+from veilback.core.run_mode import mode_for
 from veilback.web import holders as holders_repo, repo_cycles
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
 SCOPE = "surveys_admin"
 REMIND_SCOPES = {"surveys_admin", "surveys_hr"}
-POC_KEY_BITS = 2048  # POC only, like the seed script: 4096-bit pure-Python key generation is too slow
+ENV_KEY_BITS = "SURVEYS_SIGNER_KEY_BITS"
+TEST_KEY_BITS = 2048  # test and dev modes: fast, the cycle holds demo data only
+REAL_KEY_BITS = 4096  # real mode: the draft's recommended size; pure-Python generation takes minutes per key
+MIN_KEY_BITS = 2048
+
+
+def signer_key_bits(mode: str, env=None) -> int:
+    """Modulus size of the per-cycle signing keys: env SURVEYS_SIGNER_KEY_BITS, else 4096 in real mode and 2048 in
+    test/dev. A value that is not a multiple of 16 in 2048..8192 refuses to start."""
+    env = os.environ if env is None else env
+    raw = (env.get(ENV_KEY_BITS) or "").strip()
+    if not raw:
+        return REAL_KEY_BITS if mode == "real" else TEST_KEY_BITS
+    try:
+        bits = int(raw)
+    except ValueError:
+        bits = 0
+    if bits < MIN_KEY_BITS or bits > 8192 or bits % 16:
+        raise RuntimeError(f"{ENV_KEY_BITS} must be a multiple of 16 between {MIN_KEY_BITS} and 8192")
+    return bits
 
 
 def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, cycles=repo_cycles, holders=holders_repo,
-             bits=POC_KEY_BITS, dev_launch=False):
+             bits=None, dev_launch=False):
+    if bits is None:
+        bits = signer_key_bits(mode_for(test_mode, dev_launch))
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         if SCOPE not in repo.get_scopes(conn, email):
             raise HTTPException(status_code=403, detail="not allowed")

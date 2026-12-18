@@ -47,6 +47,8 @@ if __name__ == "__main__":  # run as a file: repo root on sys.path first
 
 import psycopg  # noqa: E402
 
+from veilback.core import db_guard  # noqa: E402
+
 ROLE = "surveys_retention"
 ENV_DSN = "SURVEYS_RETENTION_DATABASE_URL"
 ENV_EXPECTED_DB = "SURVEYS_EXPECTED_DB"
@@ -77,14 +79,15 @@ def retention_days(env: Mapping[str, str]) -> dict[str, int]:
 
 
 def check_target(conn: psycopg.Connection, env: Mapping[str, str]) -> None:
-    """Refuse unless this is the intended database and role. Kept inline and small so a shared connect helper can replace it."""
-    expected = env.get(ENV_EXPECTED_DB, "").strip()
-    if not expected:
+    """Refuse unless this is the intended database (shared guard; the name is required here, test mode does not waive
+    it) and the intended role."""
+    if not env.get(ENV_EXPECTED_DB, "").strip():
         raise PurgeRefused(f"{ENV_EXPECTED_DB} is not set")
-    actual, user = conn.execute("SELECT current_database(), current_user").fetchone()
-    if actual != expected:
-        raise PurgeRefused(f"connected database does not match {ENV_EXPECTED_DB}")
-    if user != ROLE:
+    try:
+        db_guard.check_target(conn, env)
+    except db_guard.WrongDatabase:
+        raise PurgeRefused(f"connected database does not match {ENV_EXPECTED_DB}") from None
+    if conn.execute("SELECT current_user").fetchone()[0] != ROLE:
         raise PurgeRefused(f"must run as {ROLE}")
 
 

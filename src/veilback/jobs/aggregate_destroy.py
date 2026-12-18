@@ -26,6 +26,7 @@ import psycopg  # noqa: E402
 from veilback.web.repo_reissue import reissue_counts  # noqa: E402
 from veilback.core import db_guard, protocol  # noqa: E402
 from veilback.core.cycle_kind import is_test_cycle  # noqa: E402
+from veilback.core.run_mode import run_mode  # noqa: E402
 from veilback.core.hpke import HpkeError, decrypt_answer  # noqa: E402
 from veilback.core.report_build import ConflictingAnswers, build_reports  # noqa: E402
 from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret  # noqa: E402
@@ -70,9 +71,10 @@ def real_data_for(conn: psycopg.Connection, cycle_id: str, env: Any) -> bool:
     SURVEYS_TEST_MODE=1, or SURVEYS_DEV_TEST_LAUNCH=1 on the `surveys_dev` database (this job's own DSN), where every
     cycle is test data. Every other environment stays real. A set flag on any other database refuses
     the job."""
-    if env.get(ENV_TEST_MODE) == "1":
+    mode = run_mode(env)  # invalid or contradictory value raises RunModeError (the job fails closed)
+    if mode == "test":
         return False
-    if env.get(ENV_DEV_TEST_LAUNCH) != "1":
+    if mode != "dev":
         return True
     from veilback.web.settings import dev_test_launch_reasons
     reasons = dev_test_launch_reasons(env, ENV_DSN)
@@ -116,6 +118,7 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             raise AggregateError("cycle has no form questions")
         assigned = {(r, ro): n for r, ro, n in conn.execute(
             "SELECT reviewee, role, assigned FROM assigned_role_count WHERE cycle_id = %s", (cycle_id,))}
+        free_text = bool(conn.execute("SELECT free_text FROM cycle WHERE id = %s", (cycle_id,)).fetchone()[0])
         manager_counts = dict(conn.execute(
             "SELECT reviewee, manager_count FROM assigned_manager_count WHERE cycle_id = %s", (cycle_id,)).fetchall())
 
@@ -135,7 +138,8 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         reissues = reissue_counts(conn, cycle_id)
         try:  # J6 (after decryption, bound assigned + r) and J8 ties raise ConflictingAnswers; nothing written yet
             built = build_reports(rows(), cycle_id=cycle_id, questions=questions, manager_counts=manager_counts,
-                                  assigned=assigned, k=k, rng=rng, reissues=reissues)  # J4
+                                  assigned=assigned, k=k, rng=rng, reissues=reissues,
+                                  free_text=free_text)  # J4
         except ConflictingAnswers:
             raise ConflictError(CONFLICT_MESSAGE) from None
         del secret

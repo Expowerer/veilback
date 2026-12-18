@@ -30,6 +30,7 @@ from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey  # noqa: E402
 
 from veilback.core import db_guard, hpke, protocol, shamir  # noqa: E402
+from veilback.core.run_mode import run_mode  # noqa: E402
 from veilback.jobs import aggregate_destroy as job  # noqa: E402
 from veilback.jobs import lifecycle  # noqa: E402
 
@@ -56,10 +57,10 @@ def image_identity(env: Any) -> str:
 
 
 def paraphraser_from_env(env: Any, real_data: bool | None = None) -> Any:
-    """P4: the same paraphraser aggregate_destroy.main builds (real data unless SURVEYS_TEST_MODE=1; caps from env).
+    """P4: the same paraphraser aggregate_destroy.main builds (real data unless the run mode is test; caps from env).
     `real_data` (from `job.real_data_for`, per cycle) overrides the env test; None = the env decides."""
     if real_data is None:
-        real_data = env.get(job.ENV_TEST_MODE) != "1"
+        real_data = run_mode(env) != "test"
     raw_calls, raw_tokens = env.get(job.ENV_AI_MAX_CALLS, ""), env.get(job.ENV_AI_MAX_TOKENS, "")
     return job.make_paraphraser(
         env.get(job.ENV_AI_KEY) or None, openrouter_key=env.get(job.ENV_OPENROUTER_KEY) or None,
