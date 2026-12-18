@@ -86,7 +86,7 @@ NOT_INTACT = "Ключі тримачів не пройшли перевірку
 
 
 def key_mac(master_key, email, fingerprint, public_key) -> bytes:
-    """Finding 609: HMAC-SHA256 over a canonical (length-prefixed) encoding of the holder key row, keyed by a key derived
+    """HMAC-SHA256 over a canonical (length-prefixed) encoding of the holder key row, keyed by a key derived
     from the master key. Written at K3 verify; a holder of only the DB credential cannot produce it."""
     derived = hmac.new(master_key.encode("utf-8"), _label("mac"), hashlib.sha256).digest()
     parts = (str(email).lower().encode("utf-8"), str(fingerprint).encode("ascii"), bytes(public_key))
@@ -100,7 +100,7 @@ def _label(kind: str) -> bytes:  # derivation label: each derived key is used fo
 
 
 def retire_proof(master_key, email, fingerprint) -> bytes:
-    """Finding 667: only the web app can derive this; the DB holds just its SHA-256 (migration 0043), so surveys_web cannot
+    """Only the web app can derive this; the DB holds just its SHA-256 (migration 0043), so surveys_web cannot
     revoke or supersede a key unless this process asks for it. Callers pass only the signed-in holder's own email."""
     derived = hmac.new(master_key.encode("utf-8"), _label("retire"), hashlib.sha256).digest()
     return hmac.new(derived, str(email).lower().encode("utf-8") + b"\x00" + str(fingerprint).encode("ascii"), hashlib.sha256).digest()

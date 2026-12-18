@@ -4,6 +4,7 @@
 
 Migrations 0045 to 0048 (run them in order; all additive).
 
+- Unlock worker: a busy cycle-transition lock (lock_not_available / 55P03) no longer refuses the window or ends the worker; the pass rolls back, leaves the window and shares untouched and retries on the next poll.
 - Access revocation: the directory and grant copies record when they last synced successfully (`sync_status`).
   A copy older than `SURVEYS_SYNC_MAX_AGE_SECONDS` (default one day) stops granting access. View-as exists only
   with `SURVEYS_ALLOW_IMPERSONATION=1`.

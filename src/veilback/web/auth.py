@@ -88,8 +88,8 @@ def account_id_of(claims) -> str:
 
 def complete_sign_in(msal_app, stash, query_params, nonce, tenant_id) -> Identity:
     """Returns the Identity from the signature-validated ID token (e-mail lower-cased). `nonce` is the pre-auth
-    cookie value the presenting browser sent; it must be the one issued when this `state` was started (604(a)).
-    The token's `tid` must equal the configured tenant (604(b)); that tenant id, not the token's spelling, is stored.
+    cookie value the presenting browser sent; it must be the one issued when this `state` was started.
+    The token's `tid` must equal the configured tenant; that tenant id, not the token's spelling, is stored.
     A guest account (`idtyp`/`acct` not a member, or an `#EXT#` UPN) is refused: surveys is for members of the tenant."""
     popped = stash.pop(query_params.get("state", ""))
     if popped is None:

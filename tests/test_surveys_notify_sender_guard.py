@@ -1,4 +1,4 @@
-"""Finding 643: notify sender mode `live` only on the prod surveys database."""
+"""Notify sender mode `live` only on the prod surveys database."""
 from veilback.jobs.notify_sender import mode_for_database
 
 

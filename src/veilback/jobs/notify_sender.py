@@ -135,7 +135,7 @@ PROD_DB_NAME = "surveys"
 
 
 def mode_for_database(mode: str, db_name: str | None) -> str:
-    """Finding 643: `live` is allowed only on the prod surveys database. Any other DB name (a dev copy, a restore, a
+    """`live` is allowed only on the prod surveys database. Any other DB name (a dev copy, a restore, a
     typo'd URL) forces live down to allowlist, whatever the host's environment setting says. Other modes pass through unchanged."""
     return "allowlist" if mode == "live" and db_name != PROD_DB_NAME else mode
 

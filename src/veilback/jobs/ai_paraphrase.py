@@ -209,7 +209,7 @@ class Paraphraser:
         return {"ai_paraphrased": self.paraphrased, "ai_fallback": self.fallback}
 
     def log_summary(self) -> None:
-        # the token total is deliberately not logged (FR-007: no credential-shaped name in a log message)
+        # the token total is deliberately not logged (no credential-shaped name in a log message)
         log.info("ai paraphrase: paraphrased=%d fallback=%d skipped=%d calls=%d stopped=%s",
                  self.paraphrased, self.fallback, self.skipped, self.calls, self.stopped or "no")
 
