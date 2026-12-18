@@ -4,8 +4,8 @@ Comments reach here already normalised and shuffled (A6). Each is rewritten by O
 Anthropic Messages API (one request per comment, temperature 0) and ONLY the paraphrase goes into the report
 payload. At the cost cap, or on the first API error/timeout/odd answer, the rest of the cycle keeps the A6 shuffled
 quotes (test/demo cycles) or loses those comments (real data: `drop_on_fallback`, never a verbatim quote). Nothing here logs or
-raises with comment text or an API answer: counts only. This module reads no env and no argv (the job's `main`
-does, and passes the key in), so the ingress map entry of the job covers it.
+raises with comment text or an API answer: counts only. This module reads no argv and only the run mode from the
+env (core/run_mode.py), so the ingress map entry of the job covers it.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import logging
 import urllib.request
 from typing import Any, Protocol
 
+from veilback.core.run_mode import DEV, TEST, require_mode
 from veilback.web.relay_batch import shuffled  # G3: Fisher-Yates driven by `secrets`
 
 log = logging.getLogger("surveys.ai_paraphrase")
@@ -216,9 +217,12 @@ class Paraphraser:
 def make_paraphraser(api_key: str | None, *, max_calls: int = DEFAULT_MAX_CALLS,
                      max_tokens: int = DEFAULT_MAX_TOKENS, client: Client | None = None,
                      openrouter_key: str | None = None, openrouter_model: str | None = None,
-                     real_data: bool = False) -> Paraphraser:
+                     real_data: bool = False, env=None) -> Paraphraser:
     """OpenRouter when its key is set, else Anthropic. No key and no injected client = a Paraphraser that falls
-    back for every comment (never fails the job). `real_data` = drop instead of quote on fallback."""
+    back for every comment (never fails the job). `real_data` = drop instead of quote on fallback.
+    Real run mode: a configured outside-AI key is refused (RunModeError), never silently used."""
+    if client is None and (openrouter_key or api_key):
+        require_mode((TEST, DEV), env, what="outside-AI paraphrase")
     if client is None and openrouter_key:
         client = OpenRouterClient(openrouter_key, model=openrouter_model or OPENROUTER_MODEL)
     elif client is None and api_key:

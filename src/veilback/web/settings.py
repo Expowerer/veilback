@@ -5,6 +5,8 @@ import uuid
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from veilback.core.run_mode import run_mode
+
 # Mirrors the host application's surveys scopes (RULES R1).
 SURVEYS_SCOPES = frozenset({
     "surveys_admin", "surveys_hr", "surveys_ninebox", "surveys_key_holder", "surveys_exec",
@@ -85,13 +87,14 @@ def load_settings(env=None) -> Settings:
             raise RuntimeError(f"missing env var {name}")
         return value
 
-    dev_launch = env.get(ENV_DEV_TEST_LAUNCH) == "1"
+    mode = run_mode(env)  # invalid or contradictory value: refuse to start
+    dev_launch = mode == "dev"
     if dev_launch:
         reasons = dev_test_launch_reasons(env)
         if reasons:
             raise RuntimeError(f"{ENV_DEV_TEST_LAUNCH}=1 refused: " + "; ".join(reasons))
     view_as = frozenset(e.strip().lower() for e in env.get(ENV_VIEW_AS_ADMINS, "").split(",") if e.strip())
-    test_mode = env.get("SURVEYS_TEST_MODE") == "1"
+    test_mode = mode == "test"
     impersonation = env.get(ENV_IMPERSONATION) == "1"
     if view_as and not impersonation:
         raise RuntimeError(f"{ENV_VIEW_AS_ADMINS} refused: real-cycle mode; set {ENV_IMPERSONATION}=1 on dev / test only")
