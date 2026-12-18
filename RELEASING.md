@@ -7,13 +7,19 @@ Releases are manual and tagged. Deployments pin an exact wheel by sha256; nothin
    (`trufflehog filesystem .` reports nothing verified; placeholders never look like credentials).
 3. Update `CHANGELOG.md` and the version in `pyproject.toml`.
 4. Tag: `git tag -a vX.Y.Z -m "vX.Y.Z"` and push the tag.
-5. Build the wheel from a clean checkout of the tag, reproducibly:
+5. Build the wheel from a clean checkout of the tag, reproducibly, **on Linux** (e.g. inside `python:3.14`),
+   with setuptools pinned and no build isolation:
 
    ```
    git clone --branch vX.Y.Z --depth 1 https://github.com/Expowerer/veilback.git && cd veilback
-   SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python -m build --wheel
+   pip install "setuptools==84.2.1" build
+   SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) python -m build --wheel --no-isolation
    sha256sum dist/*.whl
    ```
+
+   A Windows build of the same tag gives a different sha256 (zip permission bits, and CRLF line endings from an
+   autocrlf checkout end up in the wheel metadata); the code inside is identical, but the published hash is always
+   the Linux build. v0.1.0 (Linux): `b6adfe961ce9f3dd1b10de0955c55682296f0d301cd4daed1857c41734e09b92`.
 
 6. Publish the sha256 with the release notes. A deployment vendors the wheel and records tag, commit,
    sha256 and the build command next to it; its CI rebuilds from the tag and must match the sha256.
