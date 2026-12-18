@@ -21,11 +21,11 @@ BAND_TITLES = {"agree": "оцінки збігаються", "mixed": "думк�
 RADAR_SIZE, RADAR_R = 320, 110
 
 
-def access(email, reviewee, is_manager, scopes, view, hr_sees_comments):
+def access(is_own, is_manager, scopes, view, hr_sees_comments):
     """Who sees what. None = no right at all. Otherwise `{"comments": bool}`: the most permissive of the viewer's
     relations (own report: comments; manager: R2 `full` only; HR: R3 setting only). Figures are always shown."""
     comments = []
-    if email.lower() == reviewee.lower():
+    if is_own:  # decided by PERSON (repo_report.is_reviewee), never by comparing address text
         comments.append(True)
     if is_manager:
         comments.append(view == "full")  # R2: anything else (incl. an unknown value) is the summary default
@@ -139,7 +139,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
     def report_ack(cycle_id: uuid.UUID, reviewee: str, email: str = Depends(signed_in_email),
                    conn=Depends(get_conn)):
         """E1: only the reviewee, on their own released report; CSRF is the app-wide dependency. Idempotent (E2)."""
-        if email.lower() != reviewee.lower():
+        if not report_repo.is_reviewee(conn, email, cycle_id, reviewee):
             raise HTTPException(status_code=403, detail="not allowed")
         report_repo.acknowledge(conn, cycle_id, email)
         return RedirectResponse(f"/app/reports/{cycle_id}/{quote(reviewee)}", status_code=303)
@@ -152,15 +152,15 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         # whether or not a report exists
         scopes = repo.get_scopes(conn, email)
         manager = report_repo.is_manager_of(conn, email, cycle_id, reviewee)
+        own = report_repo.is_reviewee(conn, email, cycle_id, reviewee)
         if report is None:
-            if access(email, reviewee, manager, scopes, "summary", False) is None:
+            if access(own, manager, scopes, "summary", False) is None:
                 raise HTTPException(status_code=403, detail="not allowed")
             raise HTTPException(status_code=404)
-        right = access(email, reviewee, manager, scopes, report["manager_report_view"], report["hr_sees_comments"])
+        right = access(own, manager, scopes, report["manager_report_view"], report["hr_sees_comments"])
         if right is None:
             raise HTTPException(status_code=403, detail="not allowed")
         questions = [(q["question_id"], q["text"]) for q in report_repo.get_questions(conn, cycle_id)]
-        own = email.lower() == report["reviewee"].lower()
         # V7: the calibrated value is shown to every viewer; the reason only to HR (R3), never to the person or manager
         cal = calibrated_view(report.get("calibrated"), report.get("calibration_reason") if HR_SCOPE in scopes and not own else None)
         return page(request, "report_page.html", report=report, comments_allowed=right["comments"], cal=cal,

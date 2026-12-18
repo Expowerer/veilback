@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "veilback"
-version = "0.1.0"
+version = "0.1.1"
 description = "Veilback: anonymous 360-degree feedback with blind-signed ballots, browser-side encryption and aggregate-and-destroy."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "NOTICE"]
 dependencies = [
-    "cryptography>=45",
+    "cryptography>=47",  # the hazmat HPKE API used by core/hpke.py arrived in 47.0.0; tested on 50.0.2
     "fastapi>=0.115",
     "starlette>=0.46",
     "jinja2>=3.1",

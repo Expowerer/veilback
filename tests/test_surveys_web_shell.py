@@ -20,7 +20,25 @@ CYCLE = str(uuid.uuid4())
 STATE = "state-1"
 
 
-class FakeRepo:
+class IdentityFake:
+    """Stand-in for repo_web.bind_identity / identity_email: an account binds to the person at its address once;
+    afterwards the account (not the address) finds the person. The SQL is tested on the Postgres tier."""
+    bound = None
+
+    def bind_identity(self, conn, tenant, account, email):
+        self.bound = {} if self.bound is None else self.bound
+        self.bind_calls = getattr(self, "bind_calls", []) + [(tenant, account, email)]
+        if (tenant, account) not in self.bound:
+            if self.get_person(conn, email) is None or email in self.bound.values():
+                return None
+            self.bound[(tenant, account)] = email
+        return {"work_email": self.bound[(tenant, account)], "display_name": "x"}
+
+    def identity_email(self, conn, tenant, account):
+        return (self.bound or {}).get((tenant, account))
+
+
+class FakeRepo(IdentityFake):
     """In-memory stand-in for veilback.web.repo_web (the SQL itself is tested on the Postgres tier)."""
 
     def __init__(self):
@@ -28,6 +46,10 @@ class FakeRepo:
         self.scopes = {"ann@x.test": {"surveys_hr"}}
         self.tasks = {("ann@x.test", "bob@x.test", "peer"): False}
         self.signins = []
+        self.ages = {"directory": 60.0, "grants": 60.0}  # seconds since the last successful sync
+
+    def sync_ages(self, conn):
+        return dict(self.ages)
 
     def record_signin(self, conn, email):
         self.signins.append(email.lower())
@@ -60,12 +82,23 @@ class FakeMsal:
     tid = "tid"
     upn = None
     omit_email = False
+    oid = None
+    sub = None
+    acct = None
 
     def initiate_auth_code_flow(self, scopes, redirect_uri, prompt=None):
         return {"state": STATE, "auth_uri": "https://login.example/authorize"}
 
     def acquire_token_by_auth_code_flow(self, flow, params):
-        claims = {"tid": self.tid, "preferred_username": self.upn or self.email}
+        claims = {"tid": self.tid, "preferred_username": self.upn or self.email,
+                  }
+        oid = "oid-" + self.email.lower() if self.oid is None else self.oid  # "" = the IdP sends no oid
+        if oid:
+            claims["oid"] = oid
+        if self.sub:
+            claims["sub"] = self.sub
+        if self.acct:
+            claims["acct"] = self.acct
         if not self.omit_email:
             claims["email"] = self.email
         return {"id_token_claims": claims}
@@ -202,7 +235,7 @@ def test_g5_other_person_or_row_or_missing_csrf_is_refused(client, msal, repo): 
 def test_sign_in_state_is_single_use():
     stash, msal = auth.FlowStash(), FakeMsal()
     _, nonce = auth.start_sign_in(msal, "https://x/cb", stash)
-    assert auth.complete_sign_in(msal, stash, {"state": STATE}, nonce, "tid") == "ann@x.test"
+    assert auth.complete_sign_in(msal, stash, {"state": STATE}, nonce, "tid").email == "ann@x.test"
     with pytest.raises(auth.SignInError):
         auth.complete_sign_in(msal, stash, {"state": STATE}, nonce, "tid")
 
@@ -237,7 +270,7 @@ def test_w3_identity_is_the_email_claim_case_insensitively(msal):  # rule: W3
     stash = auth.FlowStash()
     msal.email = "Ann@X.test"
     _, nonce = auth.start_sign_in(msal, "https://x/cb", stash)
-    assert auth.complete_sign_in(msal, stash, {"state": STATE}, nonce, "TID") == "ann@x.test"
+    assert auth.complete_sign_in(msal, stash, {"state": STATE}, nonce, "TID").email == "ann@x.test"
     msal.upn = "mallory@x.test"  # a differing preferred_username is not trusted
     _, nonce = auth.start_sign_in(msal, "https://x/cb", stash)
     with pytest.raises(auth.SignInError):

@@ -2,7 +2,7 @@
 import psycopg
 from psycopg.rows import dict_row
 
-from veilback.core import protocol
+from veilback.core import db_guard, protocol
 
 WEB_ROLE = "surveys_web"
 
@@ -19,6 +19,7 @@ def connect(database_url: str):
     global _namespace_ok
     conn = psycopg.connect(database_url, row_factory=dict_row, autocommit=True)
     try:
+        db_guard.check_target(conn)
         check_role(conn.execute("SELECT current_user AS u").fetchone()["u"])
         if not _namespace_ok:  # once per process: the crypto label namespace must match the database's
             protocol.check_db(conn)

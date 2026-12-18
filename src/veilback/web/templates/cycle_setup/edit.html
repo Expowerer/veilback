@@ -49,10 +49,12 @@
 <option value="full" {{ "selected" if cycle.manager_report_view == "full" }}>Повний звіт</option></select></div>
 <label class="switch"><div><b>HR бачить коментарі</b><div class="muted small">За замовчуванням вимкнено: HR бачить звіти без коментарів.</div></div>
 <input type="checkbox" name="hr_sees_comments" value="1" {{ "checked" if cycle.hr_sees_comments }}></label>
-<label class="switch"><div><b>Перефразувати коментарі ШІ</b><div class="muted small">Коментарі переписуються нейтрально й без імен, оригінал ніде не зберігається. Якщо ШІ недоступний, лишаються перемішані цитати.{% if not ai_allowed %} <b>Потрібне підтвердження CEO.</b>{% endif %}</div></div>
+<label class="switch"><div><b>Вільний текст (коментарі)</b><div class="muted small">За замовчуванням вимкнено. Увімкнено: у формі є поля коментарів до питань, позначених «+ відкрите питання». Окремий коментар може видати автора за змістом чи стилем, а коментар єдиного призначеного керівника й самооцінки показується окремо. Вимкнено: полів немає, а відповідь із текстом коментаря не приймається.</div></div>
+<input type="checkbox" name="free_text" value="1" {{ "checked" if cycle.free_text }}></label>
+<label class="switch"><div><b>Зовнішній ШІ для перефразування коментарів</b><div class="muted small">За замовчуванням вимкнено; потребує вільного тексту. Увімкнено: тексти коментарів надсилаються зовнішньому сервісу ШІ, який переписує їх нейтрально й без імен; зберігається лише переписаний текст. Якщо ШІ недоступний, у тестових циклах лишаються перемішані цитати, у справжніх коментар не показується.{% if not ai_allowed %} <b>Недоступно, поки не підтверджено умови обробки даних.</b>{% endif %}</div></div>
 <input type="checkbox" name="ai_paraphrase" value="1" {{ "checked" if cycle.ai_paraphrase }} {{ "disabled" if not ai_allowed }}></label>
 </fieldset>
-<div class="note warn">Після запуску налаштування й форми <b>заблоковано</b>: змінити їх неможливо. Це частина гарантії анонімності. Перші два налаштування респонденти бачать у формі перед відповіддю.</div></div>
+<div class="note warn">Після запуску налаштування й форми <b>заблоковано</b>: змінити їх неможливо. Це частина гарантії анонімності. Налаштування видимості звіту респонденти бачать у формі перед відповіддю.</div></div>
 <div class="row"><button class="btn" type="button" data-go="p">Назад</button>
 {% if editable %}<button class="btn primary" type="submit" name="action" value="save">Зберегти</button>{% endif %}
 <a class="btn" href="/app/admin/cycles/{{ cycle.id }}/launch">{{ "Запустити цикл" if editable else "Запуск і тримачі ключа" }}</a>

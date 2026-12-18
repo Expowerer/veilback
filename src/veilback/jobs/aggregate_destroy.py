@@ -24,8 +24,9 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
 import psycopg  # noqa: E402
 
 from veilback.web.repo_reissue import reissue_counts  # noqa: E402
-from veilback.core import protocol  # noqa: E402
+from veilback.core import db_guard, protocol  # noqa: E402
 from veilback.core.cycle_kind import is_test_cycle  # noqa: E402
+from veilback.core.run_mode import run_mode  # noqa: E402
 from veilback.core.hpke import HpkeError, decrypt_answer  # noqa: E402
 from veilback.core.report_build import ConflictingAnswers, build_reports  # noqa: E402
 from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret  # noqa: E402
@@ -70,9 +71,10 @@ def real_data_for(conn: psycopg.Connection, cycle_id: str, env: Any) -> bool:
     SURVEYS_TEST_MODE=1, or SURVEYS_DEV_TEST_LAUNCH=1 on the `surveys_dev` database (this job's own DSN), where every
     cycle is test data. Every other environment stays real. A set flag on any other database refuses
     the job."""
-    if env.get(ENV_TEST_MODE) == "1":
+    mode = run_mode(env)  # invalid or contradictory value raises RunModeError (the job fails closed)
+    if mode == "test":
         return False
-    if env.get(ENV_DEV_TEST_LAUNCH) != "1":
+    if mode != "dev":
         return True
     from veilback.web.settings import dev_test_launch_reasons
     reasons = dev_test_launch_reasons(env, ENV_DSN)
@@ -89,6 +91,7 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
     comment stays an A6 quote."""
     cycle_id = str(uuid.UUID(cycle_id))
     with conn.transaction():
+        db_guard.take_transition_lock(conn)  # the run destroys ballots and moves the cycle on: serialized with dumps
         # J1: only as surveys_aggregate, only for a closed cycle whose relay close flush is done (G7 marker).
         if conn.execute("SELECT current_user").fetchone()[0] != ROLE:
             raise AggregateError(f"must run as {ROLE}")
@@ -115,6 +118,7 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             raise AggregateError("cycle has no form questions")
         assigned = {(r, ro): n for r, ro, n in conn.execute(
             "SELECT reviewee, role, assigned FROM assigned_role_count WHERE cycle_id = %s", (cycle_id,))}
+        free_text = bool(conn.execute("SELECT free_text FROM cycle WHERE id = %s", (cycle_id,)).fetchone()[0])
         manager_counts = dict(conn.execute(
             "SELECT reviewee, manager_count FROM assigned_manager_count WHERE cycle_id = %s", (cycle_id,)).fetchall())
 
@@ -134,7 +138,8 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         reissues = reissue_counts(conn, cycle_id)
         try:  # J6 (after decryption, bound assigned + r) and J8 ties raise ConflictingAnswers; nothing written yet
             built = build_reports(rows(), cycle_id=cycle_id, questions=questions, manager_counts=manager_counts,
-                                  assigned=assigned, k=k, rng=rng, reissues=reissues)  # J4
+                                  assigned=assigned, k=k, rng=rng, reissues=reissues,
+                                  free_text=free_text)  # J4
         except ConflictingAnswers:
             raise ConflictError(CONFLICT_MESSAGE) from None
         del secret
@@ -218,6 +223,7 @@ def reshuffle(conn: psycopg.Connection, cycle_id: str) -> int:
     definer function checks closed + G7 marker and sets `cycle_reshuffled`). Returns the number of rows. The old row
     versions go with `VACUUM FULL submission` (an ops step). Needs no key shares."""
     with conn.transaction():
+        db_guard.take_transition_lock(conn)
         if conn.execute("SELECT current_user").fetchone()[0] != ROLE:
             raise AggregateError(f"must run as {ROLE}")
         return int(conn.execute("SELECT reshuffle_cycle_submissions(%s)", (str(uuid.UUID(cycle_id)),)).fetchone()[0])
@@ -237,7 +243,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     if args.reshuffle:
         try:
-            with psycopg.connect(dsn) as conn:
+            with db_guard.connect(dsn) as conn:
                 protocol.check_db(conn)
                 n = reshuffle(conn, args.cycle)
         except Exception as exc:  # fixed text: the cause could name a table
@@ -247,7 +253,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     try:
         shares = read_shares(sys.stdin)
-        with psycopg.connect(dsn) as conn:
+        with db_guard.connect(dsn) as conn:
             protocol.check_db(conn)  # refuses to run when the database namespace differs from the configured one
             raw_calls, raw_tokens = os.environ.get(ENV_AI_MAX_CALLS, ""), os.environ.get(ENV_AI_MAX_TOKENS, "")
             paraphraser = make_paraphraser(  # a bad or missing cap value = the default

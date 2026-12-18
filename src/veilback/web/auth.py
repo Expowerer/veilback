@@ -4,6 +4,7 @@ import hmac
 import secrets
 import threading
 import time
+import typing
 
 import msal
 
@@ -64,10 +65,32 @@ def start_sign_in(msal_app, redirect_uri, stash):
     return flow["auth_uri"], nonce
 
 
-def complete_sign_in(msal_app, stash, query_params, nonce, tenant_id) -> str:
-    """Returns the verified email (lower-cased) from the signature-validated ID token. `nonce` is the pre-auth
-    cookie value the presenting browser sent; it must be the one issued when this `state` was started (604(a)).
-    The token's `tid` must equal the configured tenant (604(b))."""
+class Identity(typing.NamedTuple):
+    """Who signed in: the account (tenant + immutable id) and its current address, which is display/contact only."""
+    tenant_id: str
+    account_id: str
+    email: str
+
+    @property
+    def key(self) -> str:
+        return f"{self.tenant_id}:{self.account_id}"
+
+
+def account_id_of(claims) -> str:
+    """The immutable account id: `oid` (a guest keeps ONE oid per tenant, so a guest is a stable person too); `sub` only
+    when the IdP sends no oid (`sub` is per-application, stable for this app registration). Never the address."""
+    for name in ("oid", "sub"):
+        value = claims.get(name)
+        if isinstance(value, str) and value.strip():
+            return value.strip().lower()
+    raise SignInError("no account id (oid/sub) in the ID token")
+
+
+def complete_sign_in(msal_app, stash, query_params, nonce, tenant_id) -> Identity:
+    """Returns the Identity from the signature-validated ID token (e-mail lower-cased). `nonce` is the pre-auth
+    cookie value the presenting browser sent; it must be the one issued when this `state` was started.
+    The token's `tid` must equal the configured tenant; that tenant id, not the token's spelling, is stored.
+    A guest account (`idtyp`/`acct` not a member, or an `#EXT#` UPN) is refused: surveys is for members of the tenant."""
     popped = stash.pop(query_params.get("state", ""))
     if popped is None:
         raise SignInError("unknown or expired sign-in state")
@@ -86,4 +109,6 @@ def complete_sign_in(msal_app, stash, query_params, nonce, tenant_id) -> str:
     upn = claims.get("preferred_username")
     if upn and str(upn).lower() != email.lower():
         raise SignInError("email claim and preferred_username disagree")
-    return email.lower()
+    if str(claims.get("acct", "0")) == "1" or "#ext#" in f"{upn or ''}{claims.get('upn') or ''}".lower():
+        raise SignInError("guest accounts are not allowed")
+    return Identity(str(tenant_id).lower(), account_id_of(claims), email.lower())

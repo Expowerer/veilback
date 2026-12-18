@@ -233,3 +233,10 @@ def test_b10_self_n1_is_shown_per_answered_question_incl_a_score_of_1_on_the_las
     skipped = aggregate_report(full[:3] + [A("self", "q4", None)] + peer, questions=qs, k=3, manager_count=1, rng=random.Random(1))
     assert [c.groups["self"].shown for c in skipped.questions] == [True, True, True, False]  # skipped = nothing to show
     assert r.total.average.mean == skipped.total.average.mean == 4.0  # the overall excludes self
+
+
+def test_free_text_off_refuses_comment_text_in_the_aggregate():
+    answers = [A("peer", "q1", s, c) for s, c in ((3, None), (4, None), (5, "text"))]
+    with pytest.raises(ValueError):
+        aggregate_report(answers, questions=["q1"], k=3, manager_count=1, allow_comments=False)
+    assert aggregate_report(answers, questions=["q1"], k=3, manager_count=1).questions[0].comments  # on: unchanged

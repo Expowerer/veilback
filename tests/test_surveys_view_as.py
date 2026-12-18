@@ -11,9 +11,9 @@ from veilback.web.web import create_app
 from test_surveys_web_shell import CYCLE, SETTINGS, FakeRepo, csrf_of, msal, sign_in  # noqa: F401  (fixtures)
 
 ADMIN = "adm@x.test"
-DEV = dataclasses.replace(SETTINGS, dev_test_launch=True, view_as_admins=frozenset({ADMIN}))
+DEV = dataclasses.replace(SETTINGS, dev_test_launch=True, view_as_admins=frozenset({ADMIN}), impersonation=True)
 DEV_ENV = {
-    "SURVEYS_DEV_TEST_LAUNCH": "1", "SURVEYS_VIEW_AS_ADMINS": " Adm@X.test ,",
+    "SURVEYS_DEV_TEST_LAUNCH": "1", "SURVEYS_VIEW_AS_ADMINS": " Adm@X.test ,", "SURVEYS_ALLOW_IMPERSONATION": "1",
     "SURVEYS_WEB_DATABASE_URL": "postgresql://surveys_web@db:5432/surveys_dev", "SURVEYS_SESSION_SECRET": "s" * 32,
     "SURVEYS_BASE_URL": "https://surveys-dev.example.test", "SURVEYS_ENTRA_TENANT_ID": "7f1c0a3e-1b7d-4c1c-9d54-2f6a1a1b2c3d",
     "SURVEYS_ENTRA_CLIENT_ID": "cid", "SURVEYS_ENTRA_CLIENT_SECRET": "real-secret",
@@ -73,7 +73,7 @@ def test_env_allowlist_refused_off_dev_and_parsed_on_dev():
 
 
 def test_off_dev_the_feature_does_not_exist_even_with_an_allowlist(msal):
-    c = make(msal, dataclasses.replace(SETTINGS, view_as_admins=frozenset({ADMIN})))  # no dev flag, not test mode
+    c = make(msal, dataclasses.replace(SETTINGS, view_as_admins=frozenset({ADMIN}), impersonation=True))  # no dev flag
     sign_in(c, msal, ADMIN)
     assert c.get("/app/view-as").status_code == 404
     assert "Переглянути як" not in c.get("/app/account").text
@@ -116,7 +116,7 @@ def test_every_write_is_refused_while_viewing_incl_ballot_issuance(msal):
 
 
 def test_get_handlers_that_write_do_nothing_while_viewing(msal, monkeypatch):
-    """Finding 647: the method-only gate let GET /app/admin/support?q= (audit INSERT as the viewed HR person) and
+    """The method-only gate let GET /app/admin/support?q= (audit INSERT as the viewed HR person) and
     GET /app/unlock (expire_due UPDATE/DELETE) write during view-as."""
     from veilback.web import repo_reissue, repo_unlock
     writes = []

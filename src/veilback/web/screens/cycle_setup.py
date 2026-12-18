@@ -63,6 +63,7 @@ def parse_form(form) -> dict:
         "name": (form.get("name") or "").strip(),
         "manager_report_view": view if view in VIEWS else VIEWS[0],
         "hr_sees_comments": form.get("hr_sees_comments") == "1",
+        "free_text": form.get("free_text") == "1",  # default off: an explicit opt-in
         "ai_paraphrase": form.get("ai_paraphrase") == "1",
         "closes_raw": closes_raw,
         "closes_at": parse_closes_at(closes_raw) if closes_raw else None,
@@ -182,23 +183,26 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         if cycle["status"] != "draft":  # C1/C2: nothing changes once launched
             raise HTTPException(status_code=409, detail="the cycle is not a draft")
         values = parse_form(await request.form())
-        values["ai_paraphrase"] = values["ai_paraphrase"] and ai_allowed()  # the server decides, not the form
+        values["ai_paraphrase"] = values["ai_paraphrase"] and values["free_text"] and ai_allowed()  # the server decides, not the form
         rows = apply_action(values["rows"], values["action"])
         if values["action"] == "save":
             rows = [r for r in rows if r["text"]]  # blank rows are dropped on save, kept while editing
+            if not values["free_text"]:  # no free text: no question may carry a comment field
+                rows = [{**r, "has_comment": False} for r in rows]
             error = validate(values)
             if error is None:
                 ok = await run_in_threadpool(
                     cycles.save_draft, conn, cycle_id, values["name"], values["manager_report_view"],
                     values["hr_sees_comments"], values["closes_at"], [(r["text"], r["has_comment"]) for r in rows],
-                    values["ai_paraphrase"])
+                    values["ai_paraphrase"], values["free_text"])
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
                 return RedirectResponse(f"/app/admin/cycles/{cycle_id}?saved=1", status_code=303)
         else:
             error = None
         shown = {**cycle, "name": values["name"], "manager_report_view": values["manager_report_view"],
-                 "hr_sees_comments": values["hr_sees_comments"], "ai_paraphrase": values["ai_paraphrase"]}
+                 "hr_sees_comments": values["hr_sees_comments"], "ai_paraphrase": values["ai_paraphrase"],
+                 "free_text": values["free_text"]}
         return page(request, "edit.html", 400 if error else 200, cycle=shown, rows=rows, editable=True,
                     error=error, saved=None, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
                     people=(people := await run_in_threadpool(cycles.list_people, conn, cycle_id)),

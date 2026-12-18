@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from fastapi.testclient import TestClient
 
+from test_surveys_web_shell import IdentityFake
 from veilback.web import holders, repo_unlock
 from veilback.web.demo import unlock as demo
 from veilback.web.settings import Settings
@@ -31,7 +32,7 @@ def keypair():
     return sk.private_bytes(RAW, PRIV, serialization.NoEncryption()), sk.public_key().public_bytes(RAW, PUB)
 
 
-class Repo:
+class Repo(IdentityFake):
     scopes = {"admin@x.test": {"surveys_admin"}, "hold@x.test": {"surveys_key_holder"}, "emp@x.test": set(),
               "both@x.test": {"surveys_admin", "surveys_key_holder"}}
 

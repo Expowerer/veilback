@@ -16,19 +16,28 @@ vendored browser crypto bundle and its build manifest).
 Out of scope: a particular deployment's infrastructure (reverse proxy, identity provider configuration,
 database hosting, backups), and third-party dependencies (report those upstream).
 
-## Known limitations (v0.1.0)
+## Known limitations (v0.1.1)
 
-These are known, rated low, and tracked for a later release:
+These are known and tracked for a later release:
 
-1. **Sign-in hardening.** The OIDC sign-in keeps the flow state server-side but does not bind `state` to the
-   browser that started it (login CSRF class). Deploy behind a single trusted identity provider and keep
-   sessions short until this is fixed.
-2. **Separation of duties at launch.** The rule "a key holder is never an administrator of the same cycle" is
-   documented but not yet re-checked at launch time. Operators should assign holders and administrators to
-   different people.
-3. **Backups and audit detail.** The emergency/backup path does not yet exclude the ballot re-issue table, and
-   one audit detail field names the reviewer. Treat database dumps as sensitive and restrict who can read
-   them.
+1. **Key-holder keys are bound to an e-mail address.** The integrity code on a holder's public key is an HMAC
+   over the e-mail address, and the holder rows (keys, leak records, revocation) are matched by address. A
+   person whose address changes must have keys re-registered. Person identity (a stable key per person) is
+   used for the directory, grants and the leaver check, not yet for holder keys.
+2. **Participant and report-access overrides are matched by e-mail.** Participant rows and per-report access
+   overrides carry an address, not a person key. An address that is reused by another person can match rows
+   that belong to the previous holder of that address until HR removes them.
+3. **No independent cryptographic review.** The protocol (blind-signature ballots, HPKE answers, Shamir-split
+   result key) and its implementations have not been reviewed by an independent cryptographer. Treat this
+   release as unaudited.
+4. **The web and worker processes hold the full cycle secret for a moment.** During launch the web process
+   holds the whole result key before it is split and wrapped to the holders, and during aggregation the job
+   holds the rebuilt key in memory. Whoever controls those processes at those moments can read answers; run
+   them on a host with limited administrator access and no debugger or core-dump collection.
+
+Fixed and no longer limitations: the sign-in `state` is bound to the browser that started it (a pre-auth nonce
+cookie checked in constant time), the launch-time check that a key holder is not an administrator of the same
+cycle, and the exclusion of the ballot re-issue table from the emergency/backup path.
 
 The anonymity model itself (blind-signature ballots, browser-side HPKE encryption, split result keys,
 reporting thresholds) is not affected by these items.

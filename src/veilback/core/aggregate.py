@@ -97,11 +97,14 @@ def aggregate_report(
     manager_count: int,
     rng: Any = None,
     reissues: Mapping[str, int] | None = None,
+    allow_comments: bool = True,
 ) -> Report:
     """Aggregate one reviewee's answers. `questions` gives the form order (A7).
 
     `reissues` maps a role to r, the L5 re-issues for this reviewee (absent = 0): A1 shows a group from k + r answers,
     and the manager input-error bound is manager_count + r.
+
+    `allow_comments` False (a cycle with free text off) refuses any answer that carries comment text.
 
     `manager_count` is the number of ASSIGNED managers from the cycle setup (A3), never
     derived from the answers. `rng` needs `.shuffle(list)`; default is
@@ -141,6 +144,8 @@ def aggregate_report(
             scores.setdefault(key, []).append(a.score)
         if a.comment is not None:
             text = normalize_comment(a.comment)  # A6
+            if text and not allow_comments:  # free text is off for this cycle: no comment may arrive at all
+                raise ValueError("comment text in a cycle without free text")
             if text:
                 comments.setdefault(key, []).append(text)
 

@@ -77,3 +77,11 @@ def test_h5_padding_reaches_the_bucket_and_still_parses():
     assert _parse(padded).answers[0].score == 4
     assert len(pad_plaintext(b"x" * 2049)) == PAD_BUCKETS[1]
     assert len(pad_plaintext(b"x" * (PAD_BUCKETS[-1] + 1))) == PAD_BUCKETS[-1] + 1  # above the top bucket: as is
+
+
+def test_free_text_off_refuses_any_comment_text_but_keeps_scores():
+    commit = target_commit(CYCLE, "b@x", "peer", SALT)
+    with pytest.raises(AnswerSchemaError):
+        parse_answer(_doc(), questions=Q, cycle_id=CYCLE, commit=commit, allow_comments=False)
+    blank = _doc(answers=[{"q": "q1", "score": 4, "comment": "  "}, {"q": "q2", "score": 3}])
+    assert [a.score for a in parse_answer(blank, questions=Q, cycle_id=CYCLE, commit=commit, allow_comments=False).answers] == [4, 3]

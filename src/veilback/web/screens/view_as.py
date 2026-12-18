@@ -9,6 +9,7 @@ from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from veilback.web import dev_gate
 from veilback.web.screens.shell import templates
 from veilback.web.security import SAFE_METHODS
 
@@ -73,12 +74,18 @@ def entry_allowed(request: Request) -> bool:
     return bool(real) and real in getattr(request.app.state, "view_as_admins", frozenset())
 
 
-def register(app, repo, get_conn, test_mode: bool) -> None:
+def register(app, repo, get_conn, test_mode: bool, settings=None) -> None:
     def real_admin(request: Request, conn) -> str:
-        """The REAL person (never the viewed one) when allowed; anything else is a plain 404, the feature is invisible."""
+        """The REAL person (never the viewed one) when allowed; anything else is a plain 404, the feature is invisible.
+        Allowed = on the allowlist AND still holding a current grant (the synced copy, not the session) AND the copies
+        fresh: a person whose last grant was revoked gets 403 and no list."""
         real = request.session.get("email")
         if not entry_allowed(request) or repo.get_person(conn, real) is None:
             raise HTTPException(status_code=404)
+        if not repo.get_scopes(conn, real):
+            raise HTTPException(status_code=403, detail="not allowed")
+        if settings is not None and (msg := dev_gate.stale_message(settings, repo, conn)):
+            raise HTTPException(status_code=503, detail=msg)
         request.state.scopes = repo.get_scopes(conn, real)  # the sidebar of the real person
         return str(real).lower()
 

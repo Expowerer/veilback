@@ -8,7 +8,7 @@ import hmac
 
 import psycopg
 
-from veilback.core import launch_plan, shamir, wiring
+from veilback.core import db_guard, launch_plan, shamir, wiring
 from veilback.core.cycle_kind import is_test_cycle
 
 
@@ -52,7 +52,8 @@ def rotation_due(verified_at, now):
 
 
 def require_test_cycle(cycle, test_mode, dev_flag=False) -> None:
-    """K10.1: test mode needs a TEST name; the dev flag (surveys_dev only) makes every cycle a test cycle."""
+    """K10.1: test mode needs a TEST name; the dev flag (surveys_dev only) makes every cycle a test cycle.
+    Real run mode passes neither flag (core/run_mode.py), so it always refuses here: a TEST name alone is no admission."""
     if not (test_mode or dev_flag) or not is_test_cycle(cycle["name"], dev_flag):
         raise Refused("Лише для тестових циклів у POC")
 
@@ -85,7 +86,7 @@ NOT_INTACT = "Ключі тримачів не пройшли перевірку
 
 
 def key_mac(master_key, email, fingerprint, public_key) -> bytes:
-    """Finding 609: HMAC-SHA256 over a canonical (length-prefixed) encoding of the holder key row, keyed by a key derived
+    """HMAC-SHA256 over a canonical (length-prefixed) encoding of the holder key row, keyed by a key derived
     from the master key. Written at K3 verify; a holder of only the DB credential cannot produce it."""
     derived = hmac.new(master_key.encode("utf-8"), _label("mac"), hashlib.sha256).digest()
     parts = (str(email).lower().encode("utf-8"), str(fingerprint).encode("ascii"), bytes(public_key))
@@ -99,7 +100,7 @@ def _label(kind: str) -> bytes:  # derivation label: each derived key is used fo
 
 
 def retire_proof(master_key, email, fingerprint) -> bytes:
-    """Finding 667: only the web app can derive this; the DB holds just its SHA-256 (migration 0043), so surveys_web cannot
+    """Only the web app can derive this; the DB holds just its SHA-256 (migration 0043), so surveys_web cannot
     revoke or supersede a key unless this process asks for it. Callers pass only the signed-in holder's own email."""
     derived = hmac.new(master_key.encode("utf-8"), _label("retire"), hashlib.sha256).digest()
     return hmac.new(derived, str(email).lower().encode("utf-8") + b"\x00" + str(fingerprint).encode("ascii"), hashlib.sha256).digest()
@@ -138,6 +139,22 @@ def register_pending(conn, email, pub, fp):
         conn.execute("INSERT INTO holder_key (email, public_key, fingerprint) VALUES (lower(%s), %s, %s)", (email, pub, fp))
 
 
+def pending_public_key(conn, email, fp):
+    """The public key of this person's unconfirmed key with this fingerprint, or None."""
+    row = conn.execute("SELECT public_key FROM holder_key WHERE email = lower(%s) AND fingerprint = %s "
+                       "AND verified_at IS NULL AND revoked_at IS NULL", (email, fp)).fetchone()
+    return None if row is None else bytes(row["public_key"])
+
+
+def parse_proof(body) -> tuple[bytes, bytes]:
+    """The browser's confirmation JSON {token_b64, response_b64} -> raw bytes; malformed input is refused (400)."""
+    try:
+        return (base64.b64decode(str(body.get("token_b64", "")), validate=True),
+                base64.b64decode(str(body.get("response_b64", "")), validate=True))
+    except (binascii.Error, ValueError, AttributeError):
+        raise Refused("Некоректний запит.", 400) from None
+
+
 def verify_key(conn, email, fp, master_key) -> bool:
     """K3: the browser matched the re-selected file; the key becomes the active one, stamped with its MAC.
     An older active key is only marked superseded (K8): the cycles frozen to it still need its file, see
@@ -160,7 +177,7 @@ def verify_key(conn, email, fp, master_key) -> bool:
 # K14/K15: a cycle is "open" until it is aggregated (it has reports, or its raw answers were destroyed) or ends.
 OPEN_CYCLE = ("c.status IN ('launched', 'closed') AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id) "
               "AND NOT EXISTS (SELECT 1 FROM published_counts p WHERE p.cycle_id = c.id AND p.destroyed > 0)")
-IN_DIRECTORY = "EXISTS (SELECT 1 FROM directory d WHERE lower(d.work_email) = h.email)"  # U3-L: not in it = has left
+IN_DIRECTORY = "EXISTS (SELECT 1 FROM directory d WHERE d.person_key = h.person_key)"  # U3-L: the seated PERSON not in it = has left
 
 
 def revoke_keys(conn, email, master_key) -> int:
@@ -250,6 +267,7 @@ def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys) -> None:
 
 def _launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, repo_web) -> None:
     with conn.transaction():
+        db_guard.take_transition_lock(conn)
         row = conn.execute("SELECT status FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
         if row is None or row["status"] != "draft":  # the row lock makes a double click wait, then refuse here
             raise Refused(NOT_DRAFT)

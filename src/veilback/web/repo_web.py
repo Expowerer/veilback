@@ -9,6 +9,13 @@ def get_person(conn, email):
     ).fetchone()
 
 
+def sync_ages(conn) -> dict:
+    """Seconds since the last successful sync of each copy ('directory', 'grants'); a never-synced type is absent."""
+    rows = conn.execute(
+        "SELECT sync_type, extract(epoch FROM now() - last_success_at)::float8 AS age FROM sync_status").fetchall()
+    return {r["sync_type"]: r["age"] for r in rows}
+
+
 def record_signin(conn, email):
     """W6: the first-sign-in marker (email only; surveys_web has INSERT only on it)."""
     conn.execute(
@@ -16,10 +23,27 @@ def record_signin(conn, email):
     )
 
 
+def bind_identity(conn, tenant_id, account_id, email):
+    """Sign-in: the directory row of the PERSON this account is bound to (binds it on first sign-in when the address
+    matches exactly one person who has no account yet), or None. The address only picks the candidate; it never
+    re-binds a person who already has another account."""
+    return conn.execute(
+        "SELECT work_email, display_name FROM bind_identity(%s, %s, %s)", (tenant_id, account_id, email)
+    ).fetchone()
+
+
+def identity_email(conn, tenant_id, account_id):
+    """Every request: the CURRENT address of a bound account (follows a rename), or None (left / never bound)."""
+    row = conn.execute("SELECT identity_email(%s, %s) AS e", (tenant_id, account_id)).fetchone()
+    return row["e"] if row else None
+
+
 def get_scopes(conn, email) -> set:
-    """The `surveys_*` scopes of this email from the synced grant copy (W4)."""
+    """The `surveys_*` scopes of the person at this address, from the synced grant copy (W4). A grant counts only
+    for the person it was issued to (`person_key`), never for whoever holds the address now."""
     rows = conn.execute(
-        "SELECT scope FROM directory_grant WHERE lower(email) = lower(%s)", (email,)
+        """SELECT g.scope FROM directory_grant g JOIN directory d ON d.person_key = g.person_key
+            WHERE lower(d.work_email) = lower(%s)""", (email,)
     ).fetchall()
     return {r["scope"] for r in rows}
 

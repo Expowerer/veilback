@@ -1,6 +1,7 @@
 """SQL of calibration and release (RULES V). Runs as `surveys_web`. Every write is one transaction that first locks the
 cycle row and needs it `closed`; migration 0019 repeats those guards in the database. Audit `detail` is a count, never a
 name or an answer."""
+from veilback.core import db_guard
 
 
 class NotClosed(Exception):
@@ -64,6 +65,8 @@ def save_calibration(conn, cycle_id, actor, items) -> int:
 def release(conn, cycle_id, actor, reviewee=None) -> int:
     """One reviewee, or (None) every report of the cycle, which also moves the cycle to `released` (C3)."""
     with conn.transaction():
+        if reviewee is None:  # the cycle status change; a per-reviewee release leaves the status alone
+            db_guard.take_transition_lock(conn)
         _lock_closed(conn, cycle_id)
         if reviewee is None and not conn.execute(
                 "SELECT EXISTS (SELECT 1 FROM report WHERE cycle_id = %s) AND EXISTS "

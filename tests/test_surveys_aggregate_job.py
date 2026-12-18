@@ -5,6 +5,7 @@ import uuid
 
 import pytest
 
+from veilback.core.run_mode import RunModeError
 from veilback.core.shamir import new_secret, split_secret
 from veilback.jobs import aggregate_destroy as job
 
@@ -93,6 +94,7 @@ def test_j7_cutoff_exits_with_its_own_code_and_a_fixed_message(monkeypatch, caps
     def boom(*a, **k):
         raise job.SchemaCutoffError(job.SCHEMA_CUTOFF_MESSAGE)
 
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")  # the fake connection cannot answer current_database()
     monkeypatch.setenv(job.ENV_DSN, "unused")
     monkeypatch.setattr(job.psycopg, "connect", lambda dsn: contextlib.nullcontext())
     monkeypatch.setattr(job.protocol, "check_db", lambda conn: None)  # the fake connection has no protocol_config
@@ -107,6 +109,7 @@ def test_j6_conflict_exits_with_its_own_code_and_a_fixed_message(monkeypatch, ca
     def boom(*a, **k):
         raise job.ConflictError(job.CONFLICT_MESSAGE)
 
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")  # the fake connection cannot answer current_database()
     monkeypatch.setenv(job.ENV_DSN, "unused")
     monkeypatch.setattr(job.psycopg, "connect", lambda dsn: contextlib.nullcontext())
     monkeypatch.setattr(job.protocol, "check_db", lambda conn: None)  # the fake connection has no protocol_config
@@ -120,6 +123,7 @@ def test_the_job_refuses_to_run_when_the_database_namespace_differs(monkeypatch,
     def mismatch(conn):
         raise job.protocol.ProtocolNamespaceError("differs")
 
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")  # the fake connection cannot answer current_database()
     monkeypatch.setenv(job.ENV_DSN, "unused")
     monkeypatch.setattr(job.psycopg, "connect", lambda dsn: contextlib.nullcontext())
     monkeypatch.setattr(job.protocol, "check_db", mismatch)
@@ -127,3 +131,74 @@ def test_the_job_refuses_to_run_when_the_database_namespace_differs(monkeypatch,
     monkeypatch.setattr(job.sys, "stdin", io.StringIO(""))
     assert job.main(["--cycle", str(uuid.uuid4()), "--k", "3"]) == 1
     assert "ProtocolNamespaceError" in capsys.readouterr().err
+
+
+
+class _Result:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+    def fetchall(self):
+        return self.rows
+
+    def __iter__(self):
+        return iter(self.rows)
+
+
+class _FreeTextConn(_Conn):
+    """A closed, flushed, reshuffled cycle whose free_text setting is `free_text`; the test stops at the report build."""
+
+    def __init__(self, free_text):
+        super().__init__("surveys_aggregate", "closed")
+        self.free_text = free_text
+
+    def execute(self, sql, params=None):
+        for marker, rows in (("SELECT free_text", [(self.free_text,)]), ("hpke_fingerprint", [("fp",)]),
+                             ("FROM cycle_question", [("q1",)]), ("FROM assigned_", [])):
+            if marker in sql:
+                return _Result(rows)
+        return super().execute(sql, params)
+
+
+class _StopBuild(Exception):
+    pass
+
+
+@pytest.mark.parametrize("free_text", [False, True])
+def test_the_cycle_free_text_setting_reaches_the_report_build(monkeypatch, free_text):
+    seen = {}
+
+    def fake_build(*args, **kwargs):
+        seen.update(kwargs)
+        raise _StopBuild
+
+    monkeypatch.setattr(job, "reconstruct_secret", lambda shares: b"s")
+    monkeypatch.setattr(job, "public_key_fingerprint", lambda secret: "fp")
+    monkeypatch.setattr(job.db_guard, "take_transition_lock", lambda conn: None)
+    monkeypatch.setattr(job, "reissue_counts", lambda conn, cycle_id: {})
+    monkeypatch.setattr(job, "build_reports", fake_build)
+    with pytest.raises(_StopBuild):
+        job.run(_FreeTextConn(free_text), str(uuid.uuid4()), _shares(), k=3)
+    assert seen["free_text"] is free_text
+
+
+def test_real_data_follows_the_one_run_mode():
+    cycle = str(uuid.uuid4())
+    assert job.real_data_for(None, cycle, {}) is True
+    assert job.real_data_for(None, cycle, {"SURVEYS_RUN_MODE": "test"}) is False
+    assert job.real_data_for(None, cycle, {"SURVEYS_TEST_MODE": "1"}) is False  # legacy alias
+    with pytest.raises(RunModeError):
+        job.real_data_for(None, cycle, {"SURVEYS_RUN_MODE": "bogus"})
+
+
+def test_signer_key_size_follows_the_run_mode_and_the_env_override():
+    from veilback.web.screens.launch import signer_key_bits
+    assert signer_key_bits("real", {}) == 4096
+    assert signer_key_bits("test", {}) == signer_key_bits("dev", {}) == 2048
+    assert signer_key_bits("real", {"SURVEYS_SIGNER_KEY_BITS": "3072"}) == 3072
+    for bad in ("abc", "1024", "3000", "16384"):
+        with pytest.raises(RuntimeError):
+            signer_key_bits("real", {"SURVEYS_SIGNER_KEY_BITS": bad})

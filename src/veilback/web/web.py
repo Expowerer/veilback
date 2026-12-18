@@ -15,6 +15,10 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
+import logging
+
+from veilback.core import db_guard
+from veilback.core.run_mode import mode_for, run_mode, startup_line
 from veilback.web import auth, db, dev_gate, issuance, repo_cycles, repo_report, repo_web
 from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, receipt, reissue, report, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import shell
@@ -73,7 +77,7 @@ def launch_test_cycle(conn, cycle_id, master_key, repo=repo_web, cycles_repo=rep
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
-    if os.environ.get("SURVEYS_TEST_MODE") != "1":
+    if run_mode(os.environ) != "test":
         raise RealLaunchRefused("not in test mode")
 
     cycle = cycles_repo.get_cycle(conn, cycle_id)
@@ -87,6 +91,7 @@ def launch_test_cycle(conn, cycle_id, master_key, repo=repo_web, cycles_repo=rep
     pub = sk.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     priv = sk.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
     with conn.transaction():
+        db_guard.take_transition_lock(conn)
         repo.create_role_keys(conn, cycle_id, master_key, bits)
         conn.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
                      (cycle_id, pub, hashlib.sha256(pub).hexdigest()))
@@ -95,7 +100,8 @@ def launch_test_cycle(conn, cycle_id, master_key, repo=repo_web, cycles_repo=rep
 
 
 PAGE_ERRORS = {403: ("Немає доступу", "У вас немає права відкрити цю сторінку."),
-               404: ("Сторінку не знайдено", "Такої сторінки немає, або вона вам недоступна.")}
+               404: ("Сторінку не знайдено", "Такої сторінки немає, або вона вам недоступна."),
+               503: ("Дані прав застаріли", "Дані прав доступу давно не оновлювалися. Спробуйте пізніше.")}
 
 
 def wants_page(request: Request) -> bool:
@@ -108,6 +114,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     `master_key` decrypts a role signing key per issuance request; None = issuance answers 503."""
     connect = connect or (lambda: db.connect(settings.database_url))
     test_mode = settings.test_mode
+    mode = mode_for(test_mode, settings.dev_test_launch)  # both on = refuse to build the app
+    logging.getLogger("surveys.web").info(startup_line(mode))
     if not test_mode:  # test mode has no Entra; building the client would also call out
         msal_app = msal_app or auth.build_msal_app(
             settings.entra_client_id, settings.entra_tenant_id, settings.entra_client_secret)
@@ -115,10 +123,13 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     redirect_uri = f"{settings.base_url}/app/auth/callback"
 
     # view-as: only on dev (SURVEYS_DEV_TEST_LAUNCH=1, surveys_dev) or in test mode, only for the allowlist
-    view_as_admins = settings.view_as_admins if (test_mode or settings.dev_test_launch) else frozenset()
+    # and only when impersonation is switched on (real-cycle mode = off: the routes do not exist)
+    view_as_admins = (settings.view_as_admins if settings.impersonation and (test_mode or settings.dev_test_launch)
+                      else frozenset())
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
                   dependencies=[Depends(require_csrf), Depends(view_as.refuse_writes)])
     app.state.view_as_admins = view_as_admins
+    app.state.run_mode = mode
     app.add_middleware(  # W2
         SessionMiddleware, secret_key=settings.session_secret, session_cookie=SESSION_COOKIE_NAME,
         path=SESSION_COOKIE_PATH, same_site="lax", https_only=not test_mode,  # test mode: http://localhost tunnel
@@ -183,6 +194,11 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         (re-checked on every request: feature on, signed-in person on the allowlist, viewed person in the directory).
         None = not signed in."""
         email = request.session.get("email")
+        if request.session.get("account"):  # real sign-in: the account id is the identity, the address is looked up
+            tenant, _, account = request.session["account"].partition(":")
+            email = repo.identity_email(conn, tenant, account)  # follows a rename; None = left / unbound
+            if email:
+                request.session["email"] = email
         if not email or repo.get_person(conn, email) is None:
             return None
         if dev_gate.denied_message(settings, repo, conn, email):  # dev only: the SIGNED-IN person (never the
@@ -191,7 +207,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         target = request.session.get("view_as")
         if not target:
             return email
-        person = repo.get_person(conn, target) if str(email).lower() in view_as_admins else None
+        allowed = str(email).lower() in view_as_admins and repo.get_scopes(conn, email)  # current grants, not the session
+        person = repo.get_person(conn, target) if allowed else None
         if person is None:
             request.session.pop("view_as", None)
             request.session.pop("view_as_name", None)
@@ -208,6 +225,9 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             request.session.clear()
             raise HTTPException(status_code=401, detail="sign in required")
         request.state.scopes = repo.get_scopes(conn, email)  # for the sidebar: which screens to offer
+        if request.state.scopes and dev_gate.privileged_path(request.url.path):  # stale copies: no privileged action
+            if msg := dev_gate.stale_message(settings, repo, conn):
+                raise HTTPException(status_code=503, detail=msg)
         return email
 
     @app.get("/app/")
@@ -270,19 +290,24 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
                 return resp
 
             try:
-                email = auth.complete_sign_in(
+                who = auth.complete_sign_in(
                     msal_app, stash, request.query_params, request.cookies.get(LOGIN_COOKIE_NAME),
                     settings.entra_tenant_id)
             except auth.SignInError:
                 request.session.clear()
                 return back("Sign-in failed.")
             request.session.clear()  # no session fixation
-            if repo.get_person(conn, email) is None:  # W3: not in the directory -> refused
+            # W3: the person is the bound ACCOUNT (tenant + oid); the address only picks the directory row to bind to,
+            # and only for a person who has no account yet. Not in the directory / not bindable -> refused.
+            person = repo.bind_identity(conn, who.tenant_id, who.account_id, who.email)
+            if person is None:
                 return back("Your account is not in the directory.")
+            email = person["work_email"]
             if msg := dev_gate.denied_message(settings, repo, conn, email):  # dev only: grant holders
                 return back(msg)
             repo.record_signin(conn, email)  # W6 (autocommit connection)
             request.session["email"] = email
+            request.session["account"] = who.key
             csrf_token(request)
             return back()
 
@@ -348,7 +373,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     system.register(app, repo, get_conn, signed_in_email, test_mode)  # Система (surveys_admin)
     account.register(app, repo, get_conn, signed_in_email)  # Меню акаунта
     if view_as_admins:
-        view_as.register(app, repo, get_conn, test_mode)  # «Переглянути як…» (dev / test mode only)
+        view_as.register(app, repo, get_conn, test_mode, settings)  # «Переглянути як…» (dev / test mode only)
     unlock.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # U1-U9 unlock window (TEST cycles)
     progress.register(app, repo, get_conn, signed_in_email, master_key, settings.dev_test_launch, connect)  # Q10 fake fill: dev only; mock «Прогрес»
     reissue.register(app, repo, get_conn, signed_in_email)  # L4 mark done + L5 re-issue (surveys_hr)

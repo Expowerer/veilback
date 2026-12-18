@@ -183,9 +183,10 @@ def test_openrouter_error_body_with_http_200_is_an_error(monkeypatch):
 
 
 def test_provider_selection_openrouter_wins_then_anthropic_then_none():
-    assert isinstance(make_paraphraser("a", openrouter_key="o").client, ap.OpenRouterClient)
-    assert make_paraphraser("a", openrouter_key="o", openrouter_model="m/x").client._model == "m/x"
-    assert isinstance(make_paraphraser("a").client, ap.AnthropicClient)
+    env = {"SURVEYS_RUN_MODE": "test"}  # a configured key is refused in real mode (test_surveys_run_mode.py)
+    assert isinstance(make_paraphraser("a", openrouter_key="o", env=env).client, ap.OpenRouterClient)
+    assert make_paraphraser("a", openrouter_key="o", openrouter_model="m/x", env=env).client._model == "m/x"
+    assert isinstance(make_paraphraser("a", env=env).client, ap.AnthropicClient)
     assert make_paraphraser(None).client is None
 
 

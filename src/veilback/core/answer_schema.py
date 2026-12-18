@@ -76,23 +76,24 @@ def _refuse_constant(_name: str) -> Any:
 
 
 def parse_answer(
-    plaintext: bytes, *, questions: Collection[str], cycle_id: str, commit: bytes
+    plaintext: bytes, *, questions: Collection[str], cycle_id: str, commit: bytes, allow_comments: bool = True
 ) -> ParsedAnswer:
-    """Validate one decrypted submission against the commitment stored with it; return its target and answers."""
+    """Validate one decrypted submission against the commitment stored with it; return its target and answers.
+    `allow_comments` False (a cycle with free text off): a payload carrying any comment text is refused."""
     try:
         if len(plaintext) > MAX_PLAINTEXT_BYTES:
             raise AnswerSchemaError()
         doc = json.loads(
             plaintext.decode("utf-8"), object_pairs_hook=_no_dupes, parse_constant=_refuse_constant
         )
-        return _check(doc, questions, cycle_id, commit)
+        return _check(doc, questions, cycle_id, commit, allow_comments)
     except AnswerSchemaError:
         raise AnswerSchemaError() from None
     except Exception:  # bad UTF-8, bad JSON, recursion: all the same fixed error
         raise AnswerSchemaError() from None
 
 
-def _check(doc: Any, questions: Collection[str], cycle_id: str, commit: bytes) -> ParsedAnswer:
+def _check(doc: Any, questions: Collection[str], cycle_id: str, commit: bytes, allow_comments: bool = True) -> ParsedAnswer:
     if type(doc) is not dict or set(doc) != {"v", "reviewee", "role", "salt", "attempt", "answers"}:
         raise AnswerSchemaError()
     if type(doc["v"]) is not int or doc["v"] != SCHEMA_VERSION:
@@ -124,6 +125,8 @@ def _check(doc: Any, questions: Collection[str], cycle_id: str, commit: bytes) -
         if score is not None and (type(score) is not int or not 1 <= score <= 5):  # A4: ints, no 4.0/True
             raise AnswerSchemaError()
         if comment is not None and (type(comment) is not str or len(comment) > MAX_COMMENT_CHARS):
+            raise AnswerSchemaError()
+        if not allow_comments and comment and comment.strip():  # free text is off for this cycle
             raise AnswerSchemaError()
         out.append(Answer(role, q, score, comment))
     return ParsedAnswer(reviewee, role, attempt, out)

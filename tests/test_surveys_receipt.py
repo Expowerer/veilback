@@ -117,7 +117,7 @@ def test_landing_shows_the_check_with_the_audit_label_in_test_mode(monkeypatch):
     c = client(monkeypatch)
     html = c.get("/app/").text
     assert 'id="rc"' in html and "аудит безпеки ще не пройдено" in html
-    assert "не доводить, що відповідь пройшла перевірку формату" in html  # T1: the honest wording
+    assert "Що це доводить:" in html and "Чого не доводить:" in html and "не може показати саму відповідь" in html  # T1: the honest wording
     assert re.search(r'<script type="module" src="/app/static/js/receipt.js" integrity="sha384-', html)
 
 

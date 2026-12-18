@@ -5,6 +5,8 @@ import uuid
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from veilback.core.run_mode import run_mode
+
 # Mirrors the host application's surveys scopes (RULES R1).
 SURVEYS_SCOPES = frozenset({
     "surveys_admin", "surveys_hr", "surveys_ninebox", "surveys_key_holder", "surveys_exec",
@@ -28,6 +30,8 @@ class Settings:
     test_mode: bool = False  # the test-mode sign-in; never set on a real deployment
     dev_test_launch: bool = False  # real sign-in on dev, TEST cycles may launch
     view_as_admins: frozenset = frozenset()  # who may use «Переглянути як…» (dev / test mode only)
+    impersonation: bool = False  # real-cycle mode (False): view-as is off whatever the allowlist says; dev / test opt in
+    sync_max_age_seconds: int = 24 * 3600  # older directory / grant copies refuse privileged actions
 
 
 TEST_DB_NAME = "surveys_dev"
@@ -56,6 +60,8 @@ def prod_looking_reasons(env) -> list:
 
 ENV_DEV_TEST_LAUNCH = "SURVEYS_DEV_TEST_LAUNCH"
 ENV_VIEW_AS_ADMINS = "SURVEYS_VIEW_AS_ADMINS"  # comma-separated emails: the only people who may view as someone else
+ENV_IMPERSONATION = "SURVEYS_ALLOW_IMPERSONATION"  # "1" = view-as may exist (dev / test); default = real-cycle mode, off
+ENV_SYNC_MAX_AGE = "SURVEYS_SYNC_MAX_AGE_SECONDS"  # default 86400
 
 
 def dev_test_launch_reasons(env, dsn_var="SURVEYS_WEB_DATABASE_URL") -> list:
@@ -81,13 +87,23 @@ def load_settings(env=None) -> Settings:
             raise RuntimeError(f"missing env var {name}")
         return value
 
-    dev_launch = env.get(ENV_DEV_TEST_LAUNCH) == "1"
+    mode = run_mode(env)  # invalid or contradictory value: refuse to start
+    dev_launch = mode == "dev"
     if dev_launch:
         reasons = dev_test_launch_reasons(env)
         if reasons:
             raise RuntimeError(f"{ENV_DEV_TEST_LAUNCH}=1 refused: " + "; ".join(reasons))
     view_as = frozenset(e.strip().lower() for e in env.get(ENV_VIEW_AS_ADMINS, "").split(",") if e.strip())
-    test_mode = env.get("SURVEYS_TEST_MODE") == "1"
+    test_mode = mode == "test"
+    impersonation = env.get(ENV_IMPERSONATION) == "1"
+    if view_as and not impersonation:
+        raise RuntimeError(f"{ENV_VIEW_AS_ADMINS} refused: real-cycle mode; set {ENV_IMPERSONATION}=1 on dev / test only")
+    try:
+        max_age = int(env.get(ENV_SYNC_MAX_AGE) or 24 * 3600)
+        if max_age <= 0:
+            raise ValueError
+    except ValueError:
+        raise RuntimeError(f"{ENV_SYNC_MAX_AGE} must be a positive number of seconds") from None
     if view_as and not (dev_launch or test_mode):  # view-as exists only on dev (surveys_dev) or in the local POC
         raise RuntimeError(f"{ENV_VIEW_AS_ADMINS} refused: only with {ENV_DEV_TEST_LAUNCH}=1 (surveys_dev) or test mode")
     if test_mode:
@@ -98,6 +114,7 @@ def load_settings(env=None) -> Settings:
             database_url=need("SURVEYS_WEB_DATABASE_URL"), entra_client_id="", entra_tenant_id="",
             entra_client_secret="", session_secret=need("SURVEYS_SESSION_SECRET"),
             base_url=need("SURVEYS_BASE_URL").rstrip("/"), test_mode=True, view_as_admins=view_as,
+            impersonation=impersonation, sync_max_age_seconds=max_age,
         )
     tenant = need("SURVEYS_ENTRA_TENANT_ID")
     try:  # a concrete tenant GUID, never common/organizations/consumers
@@ -111,4 +128,5 @@ def load_settings(env=None) -> Settings:
         entra_client_secret=need("SURVEYS_ENTRA_CLIENT_SECRET"),
         session_secret=need("SURVEYS_SESSION_SECRET"),
         base_url=need("SURVEYS_BASE_URL").rstrip("/"), dev_test_launch=dev_launch, view_as_admins=view_as,
+        impersonation=impersonation, sync_max_age_seconds=max_age,
     )

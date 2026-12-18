@@ -21,6 +21,20 @@ export function labelPrefix(ns, version) {
 // HPKE info for a wrapped share; byte-identical to veilback/core/hpke.py share_info().
 export const shareInfo = (ns, cycleId, idx) => enc.encode(`${labelPrefix(ns, 1)}share/${cycleId}/${idx}`);
 
+// HPKE info for the confirmation challenge; byte-identical to veilback/core/holder_pop.py info_for().
+export const popInfo = (ns, email, fingerprint) => enc.encode(`${labelPrefix(ns, 1)}holder-pop/${email.toLowerCase()}/${fingerprint}`);
+
+/** Proof of possession: open the server's HPKE-sealed challenge with the private key from the opened file and return the
+ *  plaintext. Same suite as the key shares; the vendored library is loaded only here (the page's import map pins it). */
+export async function openPopChallenge(privateRaw, sealedB64, ns, email, fingerprint) {
+  const { CipherSuite, DhkemX25519HkdfSha256, HkdfSha256, Aes128Gcm } = await import("../vendor/hpke-core-1.10.1/esm/mod.js");
+  const s = new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new HkdfSha256(), aead: new Aes128Gcm() });
+  const env = unb64(sealedB64);
+  if (env[0] !== 1) throw new Error("unsupported suite");
+  const recipientKey = await s.kem.deserializePrivateKey(privateRaw.buffer.slice(0));
+  return new Uint8Array(await s.open({ recipientKey, enc: env.slice(1, 33), info: popInfo(ns, email, fingerprint) }, env.slice(33)));
+}
+
 export async function fingerprintHex(publicRaw) {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", publicRaw)));
 }
@@ -104,7 +118,11 @@ function wire(root) {
       if (!f) return say("#verify-msg", "Оберіть файл ключа.", "warn");
       const opened = await openKeyFile(JSON.parse(await f.text()), root.querySelector("#pass3").value);
       if (opened.fingerprint !== root.dataset.pendingFp) throw new Error("це не той ключ, що очікує підтвердження");
-      await post("/app/holder/key/verify", { fingerprint: opened.fingerprint }, csrf);
+      const ch = await post("/app/holder/key/challenge", { fingerprint: opened.fingerprint }, csrf);
+      let answer;
+      try { answer = await openPopChallenge(opened.privateRaw, ch.sealed_b64, root.dataset.ns, root.dataset.email, opened.fingerprint); }
+      finally { opened.privateRaw.fill(0); }
+      await post("/app/holder/key/verify", { fingerprint: opened.fingerprint, token_b64: ch.token_b64, response_b64: b64(answer) }, csrf);
       say("#verify-msg", "Файл перевірено: ключ активний. Збережіть файл офлайн.", "ok");
     } catch (e) { say("#verify-msg", "Не перевірено: " + e.message, "bad"); }
   });
