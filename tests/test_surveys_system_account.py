@@ -1,0 +1,88 @@
+"""'Система' (surveys_admin only) and 'Меню акаунта' (everyone signed in): scope gating, demo data only in test mode.
+No DB: a fake connection answers the two queries of the system screen."""
+import contextlib
+import dataclasses
+
+import pytest
+from fastapi.testclient import TestClient
+
+from veilback.web.screens import system
+from veilback.web.screens.shell import nav_groups
+from veilback.web.web import create_app
+from test_surveys_web_shell import SETTINGS, FakeRepo, msal, sign_in  # noqa: F401  (fixtures)
+
+
+class FakeConn:
+    def execute(self, sql, *a):
+        row = ({"total": 5, "active": 2, "finished": 2, "draft": 1} if "FROM cycle" in sql else {"?column?": 1})
+        return type("R", (), {"fetchone": lambda self: row})()
+
+
+class Repo(FakeRepo):
+    def __init__(self):
+        super().__init__()
+        self.people.add("adm@x.test")
+        self.scopes["adm@x.test"] = {"surveys_admin"}
+
+    def get_person(self, conn, email):
+        p = super().get_person(conn, email)
+        return p and {**p, "display_name": "Ann Test"}
+
+
+def make(msal, test_mode):
+    settings = dataclasses.replace(SETTINGS, test_mode=test_mode) if test_mode else SETTINGS
+    app = create_app(settings, connect=lambda: contextlib.nullcontext(FakeConn()), repo=Repo(),
+                     msal_app=None if test_mode else msal)
+    return TestClient(app, base_url="https://surveys.test", follow_redirects=False)
+
+
+def login_test(client, email):
+    client.get("/app/login")
+    client.post("/app/test-login", data={"email": email})
+
+
+def test_system_needs_sign_in_and_the_admin_scope(msal):
+    c = make(msal, False)
+    assert c.get("/app/system").status_code == 401
+    sign_in(c, msal, "ann@x.test")  # only surveys_hr
+    assert c.get("/app/system").status_code == 403
+
+
+def test_system_for_admin_shows_real_counts_and_no_demo_outside_test_mode(msal):
+    c = make(msal, False)
+    sign_in(c, msal, "adm@x.test")
+    r = c.get("/app/system")
+    assert r.status_code == 200 and "<b>5</b>" in r.text and "Циклів усього" in r.text
+    assert "демо-дані" not in r.text and "21 день" not in r.text and "немає даних" in r.text
+    assert "час відповіді" in r.text
+
+
+def test_system_demo_rows_only_in_test_mode(msal):
+    assert [r["name"] for r in system.health_rows(FakeConn(), False) if r["demo"]] == []
+    demo = [r for r in system.health_rows(FakeConn(), True) if r["demo"]]
+    assert len(demo) == 4
+
+
+def test_account_for_everyone_signed_in_with_logout_form(msal):
+    c = make(msal, False)
+    assert c.get("/app/account").status_code == 401
+    sign_in(c, msal, "ann@x.test")
+    r = c.get("/app/account")
+    assert r.status_code == 200 and "Ann Test" in r.text and "ann@x.test" in r.text and "Звіти HR" in r.text
+    assert 'action="/app/logout"' in r.text and "disabled" in r.text
+
+
+@pytest.mark.parametrize("scopes,has_system", [(set(), False), ({"surveys_admin"}, True)])
+def test_nav_entries(scopes, has_system):
+    labels = [i["label"] for g in nav_groups(scopes, "/app/") for i in g["items"]]
+    assert ("Система" in labels) is has_system and "Акаунт" in labels
+
+
+def test_account_theme_options_and_shell_toggle_no_inline_script(msal):
+    c = make(msal, False)
+    sign_in(c, msal, "ann@x.test")
+    text = c.get("/app/account").text
+    for mode in ("light", "dark", "auto"):
+        assert f'data-theme-set="{mode}"' in text
+    assert "Як у системі" in text and "data-theme-toggle" in text
+    assert "<script>" not in text and "onclick" not in text

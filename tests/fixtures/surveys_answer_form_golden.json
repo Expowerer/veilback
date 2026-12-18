@@ -1,0 +1,38 @@
+{
+  "note": "Hand-written golden for the answer form (RULES F4). answer_form.js buildAnswer(reviewee, role, items) must produce `plaintext` byte for byte; Python veilback/core/answer_schema.parse_answer (v2: salt + attempt) must accept it (tests/test_surveys_answer_form.py); `relay_fields` is the relay body of veilback/web/relay.py.",
+  "cycle_id": "6f1d1f0e-0c1e-4c1a-9a53-5d0e8a6b7c11",
+  "reviewee": "bob@x.test",
+  "role": "peer",
+  "questions": [
+    "q1",
+    "q2",
+    "q3"
+  ],
+  "items": [
+    {
+      "q": "q1",
+      "score": 4,
+      "comment": "  Дякую \"так\"  "
+    },
+    {
+      "q": "q2",
+      "score": 5,
+      "comment": ""
+    },
+    {
+      "q": "q3",
+      "score": 1
+    }
+  ],
+  "plaintext": "{\"v\":2,\"reviewee\":\"bob@x.test\",\"role\":\"peer\",\"salt\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\",\"attempt\":0,\"answers\":[{\"q\":\"q1\",\"score\":4,\"comment\":\"Дякую \\\"так\\\"\"},{\"q\":\"q2\",\"score\":5},{\"q\":\"q3\",\"score\":1}]}",
+  "relay_fields": [
+    "cycle_id",
+    "reviewee",
+    "role",
+    "salt",
+    "message",
+    "signature",
+    "ciphertext"
+  ],
+  "salt": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+}

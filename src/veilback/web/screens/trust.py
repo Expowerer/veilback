@@ -1,0 +1,37 @@
+"""'Як захищена анонімність' (scorecard unit `anonymity-page`): a static explanation page for every signed-in person.
+The text states only what is built (RULES A, B, F2, G, H, J, K1, U); the one live part is the published counts of the
+latest closed cycle (`published_counts`, J5; readable by `surveys_web`). Counts are totals, never per person."""
+import hashlib
+from pathlib import Path
+
+from fastapi import Depends, Request
+
+from veilback.web.screens.shell import templates
+
+
+HOLDER_JS = ("holder_key.js", "unlock.js")  # K16: the pages whose code a holder must trust (K6)
+
+
+def holder_js_hashes(js_dir=None) -> list[tuple[str, str]]:
+    """K16: (file name, full SHA-256 hex) of the holder-page scripts exactly as this server serves them, so a second
+    person can compare with `sha256sum` of the same files in the release they reviewed."""
+    js_dir = js_dir or Path(__file__).resolve().parent.parent / "static" / "js"
+    return [(name, hashlib.sha256((js_dir / name).read_bytes()).hexdigest()) for name in HOLDER_JS]
+
+
+def latest_counts(conn):
+    """Counts of the most recent cycle that is closed, released or abandoned (the job fills them at J5), or None.
+    C4: an abandoned cycle names its reason (`abandon_reason`)."""
+    return conn.execute(
+        """SELECT c.name AS cycle_name, p.issued, p.received, p.destroyed, p.abandon_reason
+             FROM cycle c JOIN published_counts p ON p.cycle_id = c.id
+            WHERE c.status IN ('closed', 'released', 'abandoned')
+            ORDER BY c.launched_at DESC NULLS LAST, c.id LIMIT 1""").fetchone()
+
+
+def register(app, get_conn, signed_in_email):
+    js_hashes = holder_js_hashes()  # fixed files of this image: read once
+
+    @app.get("/app/trust")
+    def trust_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        return templates.TemplateResponse(request, "trust.html", {"counts": latest_counts(conn), "js_hashes": js_hashes})

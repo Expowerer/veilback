@@ -1,0 +1,146 @@
+"""SQL of the surveys web app. Runs as `surveys_web`, which has no privilege on the answer or ballot tables;
+nothing here selects per-person answers (RULES R5). Every predicate is scoped by the signed-in email."""
+
+
+def get_person(conn, email):
+    """The directory copy row for this email (W3), or None."""
+    return conn.execute(
+        "SELECT work_email, display_name FROM directory WHERE lower(work_email) = lower(%s)", (email,)
+    ).fetchone()
+
+
+def record_signin(conn, email):
+    """W6: the first-sign-in marker (email only; surveys_web has INSERT only on it)."""
+    conn.execute(
+        "INSERT INTO directory_signin (work_email) VALUES (lower(%s)) ON CONFLICT DO NOTHING", (email,)
+    )
+
+
+def get_scopes(conn, email) -> set:
+    """The `surveys_*` scopes of this email from the synced grant copy (W4)."""
+    rows = conn.execute(
+        "SELECT scope FROM directory_grant WHERE lower(email) = lower(%s)", (email,)
+    ).fetchall()
+    return {r["scope"] for r in rows}
+
+
+def list_my_cycles(conn, email):
+    """Launched cycles this person takes part in, as reviewer or reviewee (W3). Names only."""
+    return conn.execute(
+        """SELECT DISTINCT c.id, c.name
+             FROM participant p JOIN cycle c ON c.id = p.cycle_id
+            WHERE c.status = 'launched'
+              AND (lower(p.reviewer) = lower(%s) OR lower(p.reviewee) = lower(%s))
+            ORDER BY c.name""",
+        (email, email),
+    ).fetchall()
+
+
+def list_my_tasks(conn, email):
+    """The reviewer rows of this person only (never what others review or who reviews them)."""
+    return conn.execute(
+        """SELECT c.id AS cycle_id, p.reviewee, p.role, p.done, COALESCE(d.display_name, p.reviewee) AS reviewee_name
+             FROM participant p JOIN cycle c ON c.id = p.cycle_id
+             LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
+            WHERE c.status = 'launched' AND p.approved AND lower(p.reviewer) = lower(%s)
+            ORDER BY c.name, p.reviewee, p.role""",
+        (email,),
+    ).fetchall()
+
+
+def create_role_keys(conn, cycle_id, master_key, bits=4096):
+    """B4: one RSA key per role for the cycle, private half encrypted under the master key. For the launch
+    step (not wired to a screen yet); a second call for the same cycle fails on the primary key."""
+    from veilback.core import role_keys  # local: keeps the web query module light to import
+    with conn.transaction():
+        for role in role_keys.ROLES:
+            k = role_keys.generate_role_key(master_key, bits)
+            conn.execute(
+                """INSERT INTO cycle_role_key (cycle_id, role, sign_public_key, sign_fingerprint, sign_private_key_enc)
+                   VALUES (%s, %s, %s, %s, %s)""",
+                (cycle_id, role, k["sign_public_key"], k["sign_fingerprint"], k["sign_private_key_enc"]),
+            )
+
+
+def list_cycle_keys(conn, cycle_id, email):
+    """F1: the public keys + fingerprints of a launched cycle, only for a person who takes part in it."""
+    return conn.execute(
+        """SELECT k.role, k.sign_public_key, k.sign_fingerprint
+             FROM cycle_role_key k JOIN cycle c ON c.id = k.cycle_id
+            WHERE k.cycle_id = %s AND c.status = 'launched'
+              AND EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = k.cycle_id
+                           AND (lower(p.reviewer) = lower(%s) OR lower(p.reviewee) = lower(%s)))
+            ORDER BY k.role""",
+        (cycle_id, email, email),
+    ).fetchall()
+
+
+def get_signing_key(conn, cycle_id, role):
+    return conn.execute(
+        "SELECT sign_private_key_enc FROM cycle_role_key WHERE cycle_id = %s AND role = %s", (cycle_id, role)
+    ).fetchone()
+
+
+def find_issuance(conn, cycle_id, reviewer, reviewee, role):
+    """B8: the existing issuance row (its stored reviewee and blinded-message hash) of an approved participant of
+    a launched cycle."""
+    return conn.execute(
+        """SELECT i.reviewee, i.blinded_hash
+             FROM issuance i JOIN cycle c ON c.id = i.cycle_id
+             JOIN participant p ON (p.cycle_id, p.reviewer, p.reviewee, p.role)
+                                 = (i.cycle_id, i.reviewer, i.reviewee, i.role)
+            WHERE c.status = 'launched' AND p.approved
+              AND i.cycle_id = %s AND lower(i.reviewer) = lower(%s)
+              AND lower(i.reviewee) = lower(%s) AND i.role = %s""",
+        (cycle_id, reviewer, reviewee, role),
+    ).fetchone()
+
+
+def claim_issuance(conn, cycle_id, reviewer, reviewee, role, blinded_hash) -> str | None:
+    """D1/B2/B8: insert the issuance row (ids and the hash of the blinded message) if the reviewer is the approved
+    participant of a launched cycle; returns the row's stored reviewee (B7: the ballot's metadata names it). None =
+    not allowed; a repeat raises UniqueViolation (issuance_one_ballot)."""
+    cur = conn.execute(
+        """INSERT INTO issuance (cycle_id, reviewer, reviewee, role, blinded_hash)
+           SELECT p.cycle_id, p.reviewer, p.reviewee, p.role, %s
+             FROM participant p JOIN cycle c ON c.id = p.cycle_id
+            WHERE c.status = 'launched' AND p.approved
+              AND p.cycle_id = %s AND lower(p.reviewer) = lower(%s)
+              AND lower(p.reviewee) = lower(%s) AND p.role = %s
+           RETURNING reviewee""",
+        (blinded_hash, cycle_id, reviewer, reviewee, role),
+    )
+    row = cur.fetchone()
+    return None if row is None else row["reviewee"]
+
+
+def mark_done(conn, cycle_id, reviewer, reviewee, role) -> bool:
+    """G5: flag one reviewer x reviewee x role as done. True only if the reviewer is on the cycle's
+    participant list for that reviewee x role and the cycle is launched."""
+    cur = conn.execute(
+        """UPDATE participant p SET done = true
+             FROM cycle c
+            WHERE c.id = p.cycle_id AND c.status = 'launched'
+              AND p.cycle_id = %s AND lower(p.reviewer) = lower(%s)
+              AND lower(p.reviewee) = lower(%s) AND p.role = %s""",
+        (cycle_id, reviewer, reviewee, role),
+    )
+    return cur.rowcount > 0
+
+
+def search_directory(conn, query, limit=30):
+    """View-as picker: directory people matching a name or email fragment, with their
+    surveys scopes. Names, emails and rights only; never answers."""
+    like = "%" + str(query or "").strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    return conn.execute(
+        "SELECT d.work_email, d.display_name, COALESCE(array_agg(g.scope ORDER BY g.scope) "
+        "FILTER (WHERE g.scope IS NOT NULL), '{}') AS scopes FROM directory d "
+        "LEFT JOIN directory_grant g ON lower(g.email) = lower(d.work_email) "
+        "WHERE d.work_email ILIKE %s OR d.display_name ILIKE %s "
+        "GROUP BY d.work_email, d.display_name ORDER BY d.display_name LIMIT %s", (like, like, limit)).fetchall()
+
+
+def audit_view_as(conn, action, actor, target):
+    """Start / stop of a view-as session: who, as whom, when (cycle_audit; no cycle, no content)."""
+    conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (NULL, %s, lower(%s), %s)",
+                 (action, actor, "як " + str(target).lower()))

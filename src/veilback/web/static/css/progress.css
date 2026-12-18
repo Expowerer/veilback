@@ -1,0 +1,22 @@
+/* Progress screen: bar widths as classes (CSP forbids inline style); only what surveys.css lacks. */
+.bar i.w0{width:0%}
+.bar i.w5{width:5%}
+.bar i.w10{width:10%}
+.bar i.w15{width:15%}
+.bar i.w20{width:20%}
+.bar i.w25{width:25%}
+.bar i.w30{width:30%}
+.bar i.w35{width:35%}
+.bar i.w40{width:40%}
+.bar i.w45{width:45%}
+.bar i.w50{width:50%}
+.bar i.w55{width:55%}
+.bar i.w60{width:60%}
+.bar i.w65{width:65%}
+.bar i.w70{width:70%}
+.bar i.w75{width:75%}
+.bar i.w80{width:80%}
+.bar i.w85{width:85%}
+.bar i.w90{width:90%}
+.bar i.w95{width:95%}
+.bar i.w100{width:100%}

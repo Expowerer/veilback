@@ -1,0 +1,292 @@
+"""Unit tests (TestClient, fake repos, no DB) of the cycle-setup screen: RULES C1-C3, R2, R3. SQL: tests/integration."""
+import contextlib
+import dataclasses
+from datetime import datetime, timezone
+import re
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from veilback.web.screens.cycle_setup import apply_action
+from veilback.web.settings import Settings
+from veilback.web.web import create_app
+from test_surveys_web_shell import STATE, FakeMsal
+
+SETTINGS = Settings("postgresql://surveys_web@h/surveys", "cid", "tid", "sec", "s" * 32, "https://surveys.test")
+
+
+class FakeCycles:
+    """In-memory stand-in for veilback.web.repo_cycles, with the same draft-only contract."""
+
+    def __init__(self):
+        self.cycles = {}
+        self.questions = {}
+
+    def add(self, name, status="draft", view="summary", hr=False):
+        cid = uuid.uuid4()
+        self.cycles[cid] = {"id": cid, "name": name, "status": status, "manager_report_view": view,
+                            "hr_sees_comments": hr, "ai_paraphrase": False, "closes_at": None}
+        self.questions[cid] = []
+        return cid
+
+    def list_cycles(self, conn):
+        return [{**c, "question_count": len(self.questions[i])} for i, c in self.cycles.items()]
+
+    def create_draft(self, conn, name):
+        return self.add(name)
+
+    def get_cycle(self, conn, cid):
+        return self.cycles.get(cid)
+
+    def list_questions(self, conn, cid):
+        return [{"position": i, "text": t, "has_comment": c} for i, (t, c) in enumerate(self.questions[cid], 1)]
+
+    def save_draft(self, conn, cid, name, view, hr, closes_at, questions, ai_paraphrase=False):
+        if self.cycles[cid]["status"] != "draft":
+            return False
+        self.cycles[cid].update(name=name, manager_report_view=view, hr_sees_comments=hr, closes_at=closes_at,
+                                  ai_paraphrase=ai_paraphrase)
+        self.questions[cid] = list(questions)
+        return True
+
+
+    # step 3 (C6-C9): the SQL is tested in tests/integration/test_surveys_cycle_setup_db.py
+    people = ()
+    calls = ()
+
+    def list_people(self, conn, cid):
+        return list(self.people)
+
+    def directory_options(self, conn):
+        return [{"work_email": "m@x.test", "display_name": "Mia"}]
+
+    def generate_participants(self, conn, cid, actor):
+        self.calls += (("generate", cid, actor),)
+        return None if self.cycles[cid]["status"] != "draft" else {"self": 1, "manager": 1, "report": 1}
+
+    def set_manager(self, conn, cid, reviewee, manager, actor):
+        self.calls += (("set_manager", reviewee, manager, actor),)
+        return "bad_manager" if manager == reviewee else "ok"
+
+
+class FakeRepo:
+    def __init__(self):
+        self.scopes = {"ann@x.test": {"surveys_admin"}, "bob@x.test": {"surveys_hr"}}
+        self.signins = []
+
+    def record_signin(self, conn, email):  # FIXWEB sign-in marker (merged before SCRCYCLE)
+        self.signins.append(email.lower())
+
+    def get_person(self, conn, email):
+        return {"work_email": email} if email in self.scopes else None
+
+    def get_scopes(self, conn, email):
+        return set(self.scopes.get(email, ()))
+
+    def list_my_cycles(self, conn, email):  # the landing page, used here only to read the session's CSRF token
+        return []
+
+    list_my_tasks = list_my_cycles
+
+
+@pytest.fixture
+def cycles():
+    return FakeCycles()
+
+
+@pytest.fixture
+def msal():
+    return FakeMsal()
+
+
+@pytest.fixture
+def client(cycles, msal):
+    app = create_app(SETTINGS, connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=msal, cycles_repo=cycles)
+    return TestClient(app, base_url="https://surveys.test", follow_redirects=False)
+
+
+def sign_in(client, msal, email="ann@x.test"):
+    msal.email = email
+    client.get("/app/login")
+    client.get("/app/auth/callback", params={"state": STATE, "code": "c"})
+    return re.search(r'name="csrf" value="([^"]+)"', client.get("/app/").text).group(1)
+
+
+def test_c1_only_surveys_admin_reaches_any_cycle_route(client, msal, cycles):  # rule: C1
+    cid = cycles.add("c1")
+    assert client.get("/app/admin/cycles").status_code == 401  # not signed in
+    token = sign_in(client, msal, "bob@x.test")  # signed in, scope is surveys_hr only
+    assert client.get("/app/admin/cycles").status_code == 403
+    assert client.get(f"/app/admin/cycles/{cid}").status_code == 403
+    assert client.post("/app/admin/cycles", data={"csrf": token, "name": "n"}).status_code == 403
+    assert client.post(f"/app/admin/cycles/{cid}", data={"csrf": token, "name": "n"}).status_code == 403
+    assert len(cycles.cycles) == 1 and cycles.cycles[cid]["name"] == "c1"
+
+
+def test_c1_csrf_required_on_create_and_save(client, msal, cycles):  # rule: C1
+    cid = cycles.add("c1")
+    sign_in(client, msal)
+    assert client.post("/app/admin/cycles", data={"name": "n"}).status_code == 403
+    assert client.post(f"/app/admin/cycles/{cid}", data={"name": "n", "csrf": "wrong"}).status_code == 403
+    assert len(cycles.cycles) == 1 and cycles.cycles[cid]["name"] == "c1"
+
+
+def test_c1_admin_creates_a_draft_with_r2_r3_defaults(client, msal, cycles):  # rule: C1, R2, R3
+    token = sign_in(client, msal)
+    r = client.post("/app/admin/cycles", data={"csrf": token, "name": "  Annual 2027 "})
+    assert r.status_code == 303
+    (cycle,) = cycles.cycles.values()
+    assert r.headers["location"] == f"/app/admin/cycles/{cycle['id']}"
+    assert (cycle["name"], cycle["status"], cycle["manager_report_view"], cycle["hr_sees_comments"]) == (
+        "Annual 2027", "draft", "summary", False)
+    assert client.post("/app/admin/cycles", data={"csrf": token, "name": "  "}).status_code == 400
+
+
+def test_c2_save_keeps_question_order_comment_flag_and_settings(client, msal, cycles):  # rule: C2, R2, R3
+    cid = cycles.add("c1")
+    token = sign_in(client, msal)
+    data = {"csrf": token, "name": "Renamed", "manager_report_view": "full", "hr_sees_comments": "1",
+            "q_text": ["Third?", "", "First?", "Second?"], "comment": ["2"], "action": "save"}
+    assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
+    assert cycles.questions[cid] == [("Third?", False), ("First?", True), ("Second?", False)]  # blank dropped
+    assert cycles.cycles[cid]["name"] == "Renamed"
+    assert (cycles.cycles[cid]["manager_report_view"], cycles.cycles[cid]["hr_sees_comments"]) == ("full", True)
+    # an unknown view falls back to the R2 default, an absent checkbox is off (R3)
+    data.update(manager_report_view="raw")
+    del data["hr_sees_comments"]
+    client.post(f"/app/admin/cycles/{cid}", data=data)
+    assert (cycles.cycles[cid]["manager_report_view"], cycles.cycles[cid]["hr_sees_comments"]) == ("summary", False)
+    page = client.get(f"/app/admin/cycles/{cid}").text
+    assert page.index("Third?") < page.index("First?") < page.index("Second?")
+    assert "disabled" in page  # launch button: later unit (C3)
+
+
+def test_c2_closing_time_is_kyiv_wall_time_future_only_and_optional(client, msal, cycles):  # rule: C2
+    cid = cycles.add("c1")
+    token = sign_in(client, msal)
+    data = {"csrf": token, "name": "n", "q_text": ["Q?"], "action": "save", "closes_at": "2099-12-20T18:00"}
+    assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
+    assert cycles.cycles[cid]["closes_at"] == datetime(2099, 12, 20, 16, 0, tzinfo=timezone.utc)  # Kyiv winter = UTC+2
+    assert 'value="2099-12-20T18:00"' in client.get(f"/app/admin/cycles/{cid}").text
+    for bad in ("2020-01-01T10:00", "soon", "2099-12-20T18:00+05:00"):
+        r = client.post(f"/app/admin/cycles/{cid}", data={**data, "closes_at": bad})
+        assert r.status_code == 400 and 'value="%s"' % bad in r.text
+        assert cycles.cycles[cid]["closes_at"] == datetime(2099, 12, 20, 16, 0, tzinfo=timezone.utc)
+    assert client.post(f"/app/admin/cycles/{cid}", data={**data, "closes_at": ""}).status_code == 303
+    assert cycles.cycles[cid]["closes_at"] is None
+
+
+def test_c2_list_editing_buttons_reorder_add_and_remove():  # rule: C2
+    rows = [{"text": t, "has_comment": False} for t in "abc"]
+    order = lambda rs: "".join(r["text"] for r in rs)
+    assert order(apply_action(rows, "up:2")) == "acb"
+    assert order(apply_action(rows, "down:0")) == "bac"
+    assert order(apply_action(rows, "up:0")) == order(apply_action(rows, "down:2")) == "abc"
+    assert order(apply_action(rows, "remove:1")) == "ac"
+    assert order(apply_action(rows, "remove:9")) == order(apply_action(rows, "nonsense")) == "abc"
+    assert order(apply_action(rows, "add")) == "abc" and len(apply_action(rows, "add")) == 4
+
+
+def test_c1_c3_a_cycle_that_is_not_a_draft_refuses_edits(client, msal, cycles):  # rule: C1, C3
+    cid = cycles.add("launched one", status="launched")
+    token = sign_in(client, msal)
+    assert client.post(f"/app/admin/cycles/{cid}", data={"csrf": token, "name": "x", "q_text": ["q"]}).status_code == 409
+    assert client.post(f"/app/admin/cycles/{cid}", data={"csrf": token, "name": "x", "action": "add"}).status_code == 409
+    assert cycles.cycles[cid]["name"] == "launched one" and cycles.questions[cid] == []
+    page = client.get(f"/app/admin/cycles/{cid}").text
+    assert "не чернетка" in page and "Зберегти" not in page
+
+
+def test_c3_no_route_changes_status_and_unknown_cycle_is_404(client, msal, cycles):  # rule: C3
+    token = sign_in(client, msal)
+    cid = cycles.add("c1")
+    client.post(f"/app/admin/cycles/{cid}", data={"csrf": token, "name": "c1", "status": "launched"})
+    assert cycles.cycles[cid]["status"] == "draft"
+    assert client.get(f"/app/admin/cycles/{uuid.uuid4()}").status_code == 404
+
+
+def test_p3_ai_switch_saves_only_in_test_mode_and_is_disabled_otherwise(client, msal, cycles):  # rule: P3
+    cid = cycles.add("c1")
+    token = sign_in(client, msal)
+    data = {"csrf": token, "name": "n", "q_text": ["Q?"], "action": "save", "ai_paraphrase": "1"}
+    page = client.get(f"/app/admin/cycles/{cid}").text
+    assert "Перефразувати коментарі ШІ" in page and "Потрібне підтвердження CEO" in page
+    assert re.search(r'name="ai_paraphrase"[^>]*disabled', page)
+    assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
+    assert cycles.cycles[cid]["ai_paraphrase"] is False  # a forged field is ignored outside test mode
+    client.app.state.pulse_demo = True  # what pulse.register sets from settings.test_mode
+    assert not re.search(r'name="ai_paraphrase"[^>]*disabled', client.get(f"/app/admin/cycles/{cid}").text)
+    assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
+    assert cycles.cycles[cid]["ai_paraphrase"] is True
+    assert re.search(r'name="ai_paraphrase"[^>]*checked', client.get(f"/app/admin/cycles/{cid}").text)
+
+
+def test_c6_c8_c9_participants_routes_draft_only_admin_only_and_step_is_enabled(client, msal, cycles):  # rule: C6, C8, C9
+    cid, locked = cycles.add("c1"), cycles.add("l", status="launched")
+    token = sign_in(client, msal, "bob@x.test")
+    assert client.post(f"/app/admin/cycles/{cid}/participants", data={"csrf": token}).status_code == 403
+    token = sign_in(client, msal)
+    page = client.get(f"/app/admin/cycles/{cid}").text
+    assert 'data-tab="p"' in page and "Згенерувати з довідника" in page and "Додати гостя" in page
+    r = client.post(f"/app/admin/cycles/{cid}/participants", data={"csrf": token, "action": "generate"})
+    assert r.status_code == 303 and cycles.calls[-1] == ("generate", cid, "ann@x.test")
+    data = {"csrf": token, "action": "set_manager", "reviewee": "Eve@x.test", "manager": " M@x.test "}
+    assert client.post(f"/app/admin/cycles/{cid}/participants", data=data).status_code == 303
+    assert cycles.calls[-1] == ("set_manager", "eve@x.test", "m@x.test", "ann@x.test")  # lower-cased, actor = session
+    r = client.post(f"/app/admin/cycles/{cid}/participants", data={**data, "manager": "eve@x.test"})
+    assert r.headers["location"].endswith("?p=bad")
+    n = len(cycles.calls)
+    for action in ("generate", "set_manager"):
+        assert client.post(f"/app/admin/cycles/{locked}/participants",
+                           data={**data, "action": action}).status_code == 409
+    assert len(cycles.calls) == n
+    assert "Згенерувати" not in client.get(f"/app/admin/cycles/{locked}").text
+
+
+def test_c8_c10_list_marks_a_manager_changed_for_this_cycle(client, msal, cycles):  # rule: C8, C10
+    cid = cycles.add("c1")
+    cycles.people = [
+        {"work_email": "a@x.test", "display_name": "Ann A", "department": "Dev", "directory_manager": "m@x.test",
+         "manager": "m@x.test", "manager_name": "Mia", "reports": 0},
+        {"work_email": "b@x.test", "display_name": "Bob B", "department": None, "directory_manager": "m@x.test",
+         "manager": "z@x.test", "manager_name": "Zed", "reports": 2}]
+    sign_in(client, msal)
+    page = client.get(f"/app/admin/cycles/{cid}").text
+    assert page.count("змінено для цього циклу") == 1 and page.index("Bob B") < page.index("змінено для цього циклу")
+    assert "2 працівників у циклі" in page
+
+
+def test_c11_close_only_a_launched_test_cycle_in_test_mode(client, msal, cycles, monkeypatch):  # rule: C11
+    closed = []
+    monkeypatch.setattr(cycles, "close_cycle", lambda conn, cid: closed.append(str(cid)) or True, raising=False)
+    real = cycles.add("Річне ревʼю", status="launched")
+    test = cycles.add("TEST H2", status="launched")
+    draft = cycles.add("TEST draft")
+    token = sign_in(client, msal)
+    assert client.post(f"/app/admin/cycles/{test}/close", data={"csrf": token}).status_code == 409  # test mode off
+    client.app.state.pulse_demo = True  # what pulse.register sets from settings.test_mode
+    assert "Закрити цикл" in client.get(f"/app/admin/cycles/{test}").text
+    assert "Закрити цикл" not in client.get(f"/app/admin/cycles/{draft}").text
+    assert client.post(f"/app/admin/cycles/{real}/close", data={"csrf": token}).status_code == 409  # not TEST
+    assert client.post(f"/app/admin/cycles/{draft}/close", data={"csrf": token}).status_code == 409  # not launched
+    assert client.post(f"/app/admin/cycles/{test}/close", data={"csrf": "wrong"}).status_code == 403  # CSRF
+    assert closed == []
+    r = client.post(f"/app/admin/cycles/{test}/close", data={"csrf": token})
+    assert r.status_code == 303 and closed == [str(test)]
+    sign_in(client, msal, "bob@x.test")  # surveys_hr only
+    assert client.post(f"/app/admin/cycles/{test}/close", data={"csrf": token}).status_code == 403
+
+
+def test_c11_dev_flag_closes_a_launched_test_cycle_with_real_sign_in(cycles, msal, monkeypatch):  # rule: C11 (K10.1)
+    closed = []
+    monkeypatch.setattr(cycles, "close_cycle", lambda conn, cid: closed.append(str(cid)) or True, raising=False)
+    real = cycles.add("Річне ревʼю", status="launched")
+    test = cycles.add("TEST H2", status="launched")
+    app = create_app(dataclasses.replace(SETTINGS, dev_test_launch=True), connect=contextlib.nullcontext, repo=FakeRepo(),
+                     msal_app=msal, cycles_repo=cycles)
+    c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
+    token = sign_in(c, msal)
+    assert c.post(f"/app/admin/cycles/{real}/close", data={"csrf": token}).status_code == 303  # any name on dev
+    assert c.post(f"/app/admin/cycles/{test}/close", data={"csrf": token}).status_code == 303
+    assert closed == [str(real), str(test)]

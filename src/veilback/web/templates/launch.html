@@ -1,0 +1,27 @@
+{% extends "shell.html" %}
+{% block title %}Запуск циклу · {{ brand.title }}{% endblock %}
+{% block css %}<link rel="stylesheet" href="/app/static/css/holder.css">{% endblock %}
+{% block body %}
+<div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> › <a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>
+<h1>Запуск: {{ cycle.name }}</h1></div></div>
+<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> {% if dev_launch %}На dev відповіді тестові, назва циклу не важлива.{% else %}Запуск працює лише для тестових циклів (назва починається з TEST) у тестовому режимі.{% endif %}</div>
+{% if error %}<div class="note bad">{{ error }}</div>{% endif %}
+{% if refused %}<div class="note bad" id="refused">{{ refused }}</div>
+{% elif cycle.status != "draft" %}
+<div class="card"><h2>Цикл запущено <span class="chip ok">{{ cycle.status }}</span></h2>
+<p class="muted">Ключ відповідей розділено на {{ 'дві частини (2 з 2, тест на dev)' if frozen|length == 2 else 'три частини (2 з 3)' }}, кожну зашифровано на публічний ключ свого тримача. Ключі тримачів зафіксовано на момент запуску. Кожен тримач звіряє свій відбиток: розбіжність, про яку повідомлено до закриття, переводить цикл у «залишений».</p>
+<ul class="timeline">{% for h in frozen %}<li><span class="dot">{{ h.idx }}</span><div><b>{{ h.name }}</b><div class="muted small">відбиток <code>{{ h.fp }}</code></div>{% if h.left %}<div class="note warn left-warning">Немає в довіднику: доступу не має. Результати циклу відкриваються двома, що лишилися.</div>{% endif %}</div></li>
+{% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul></div>
+{% else %}
+<div class="card"><h2>Тримачі ключа</h2>
+<p class="muted">{% if dev_launch %}Тест на dev: 2 тримачі, відкриття результатів потребує обох. Частину ключа 3 можна лишити порожньою; з трьома тримачами діє звичайне 2 з 3.{% else %}Оберіть трьох різних людей з активним ключем.{% endif %} Запуск не потребує, щоб вони були онлайн. Адміністратор частин ключа не отримує. Після запуску тримачів і налаштування змінити не можна.</p>
+{% set need = 2 if dev_launch else 3 %}{% if candidates|length < need %}<div class="note warn">Активних ключів: {{ candidates|length }}. Потрібно щонайменше {{ need }}: кожен тримач реєструє ключ на сторінці «Ключ тримача».</div>{% endif %}
+<form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-busy-submit data-busy-note="launch-busy" data-busy-text="Запуск триває, 1–2 хвилини…"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% for i in (1, 2, 3) %}<div class="pickrow"><label for="holder{{ i }}">Частина ключа {{ i }}</label>
+<select id="holder{{ i }}" name="holder{{ i }}"{% if not (dev_launch and i == 3) %} required{% endif %}><option value="">{{ 'Без третього тримача (2 з 2)' if dev_launch and i == 3 else 'Оберіть тримача' }}</option>
+{% for c in candidates %}<option value="{{ c.email }}">{{ c.name }} ({{ c.email }}){% if c.left %} ⚠ немає в довіднику{% endif %}</option>{% endfor %}</select></div>{% endfor %}
+{% if candidates | selectattr('left') | list %}<div class="note warn left-warning">Деяких кандидатів уже немає в довіднику (звільнені): вони не матимуть доступу. Не призначайте їх тримачами.</div>{% endif %}
+<div class="note">Запуск створює ключі підпису ролей і ключ відповідей, ділить його, шифрує частини й блокує налаштування циклу. Це незворотно.</div>
+<button class="btn primary" type="submit"{% if candidates|length < need %} disabled title="Потрібно {{ need }} активні ключі"{% endif %}>Запустити тестовий цикл</button><div class="note warn" id="launch-busy" role="status" hidden></div></form></div>
+{% endif %}
+{% endblock %}

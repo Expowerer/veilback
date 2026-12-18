@@ -1,0 +1,4 @@
+/* Cycle setup: only what the shared mock stylesheet (surveys.css) does not have. */
+.switch label{cursor:pointer}
+label.switch{cursor:pointer}
+.row.top{margin-top:12px}

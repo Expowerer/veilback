@@ -1,0 +1,464 @@
+// Answer form (RULES F1-F8, L1). ES module; imports ONLY the vendored files (SRI in vendor/MANIFEST.json, import map
+// for @hpke/common in the page). Nothing leaves the browser in plaintext: the answer is HPKE-encrypted
+// (H1/H2) and the ballot is blind-signed (B1/B6) before any network call that carries them.
+// The pure functions are exported so tests/test_surveys_answer_form.py can run them under node.
+import { CipherSuite, DhkemX25519HkdfSha256, HkdfSha256, Aes128Gcm } from "../vendor/hpke-core-1.10.1/esm/mod.js";
+import { RSAPBSSA } from "../vendor/blindrsa-ts-0.4.6/lib/src/index.js";
+
+/** `<namespace>/v<N>/`: the deployment's crypto label prefix (veilback/core/protocol.py). The page hands the namespace
+ *  over as data-ns; nothing is hardcoded here. */
+export function labelPrefix(ns, version) {
+  if (typeof ns !== "string" || !/^[a-z0-9-]{3,40}$/.test(ns)) throw new Error("protocol namespace missing or invalid");
+  return `${ns}/v${version}/`;
+}
+const SUITE_BYTE = 0x01; // H1
+const enc = new TextEncoder();
+
+export class FlowError extends Error {
+  constructor(code) { super(code); this.code = code; }
+}
+
+export const b64 = (u8) => { let s = ""; for (const x of u8) s += String.fromCharCode(x); return btoa(s); };
+export const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const hex = (u8) => [...u8].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+// --- F1/F2: fingerprints (S2 display: first 16 hex chars of SHA-256 as 4 groups of 4)
+export async function sha256hex(bytes) { return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))); }
+export const displayFingerprint = (h) => h.slice(0, 16).match(/.{4}/g).join(" ");
+const norm = (s) => s.replace(/\s+/g, "").toLowerCase();
+/** True iff the key bytes (DER SPKI for role keys, raw 32 bytes for the HPKE key) hash to the fingerprint. */
+export async function keyMatchesFingerprint(keyBytes, fingerprint) {
+  const full = await sha256hex(keyBytes), given = norm(String(fingerprint));
+  // canonical stored form is the full SHA-256 hex (aggregate/unlock compare it); the 4x4 display form is also accepted
+  return given.length === 64 ? given === full : given === norm(displayFingerprint(full));
+}
+
+// F2 (amended): the expected code comes from the launch announcement, not from the key endpoint. It is the FULL
+// SHA-256 over the SHA-256 digests of the four role keys (DER SPKI, order below) and the HPKE key; the 4x4 form is
+// display only. Python: veilback/core/blind_ballot.py keyset_code.
+const ROLE_ORDER = ["self", "manager", "peer", "report"];
+export const normCode = (s) => String(s).replace(/[\s:-]+/g, "").toLowerCase();
+export const isFullCode = (s) => /^[0-9a-f]{64}$/.test(normCode(s));
+export async function keysetCode(roleKeys, hpkeRaw) {
+  const digests = [];
+  for (const r of ROLE_ORDER) digests.push(new Uint8Array(await crypto.subtle.digest("SHA-256", roleKeys[r])));
+  digests.push(new Uint8Array(await crypto.subtle.digest("SHA-256", hpkeRaw)));
+  const all = new Uint8Array(32 * digests.length);
+  digests.forEach((d, i) => all.set(d, 32 * i));
+  return sha256hex(all);
+}
+
+/** F3: X25519 must exist in WebCrypto; there is no fallback. */
+export async function x25519Supported() {
+  try {
+    await crypto.subtle.generateKey({ name: "X25519" }, false, ["deriveBits"]);
+    return true;
+  } catch { return false; }
+}
+
+// --- B6 message, B7 partially blind: blind, finalize
+const cat = (parts) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
+};
+/** B7: the public metadata = len2||cycle || len2||reviewee || len2||role (veilback/core/blind_ballot.py ballot_info). */
+export function ballotInfo(cycle, reviewee, role) {
+  return cat([cycle, reviewee, role].flatMap((s) => {
+    const raw = enc.encode(s);
+    return [Uint8Array.of(raw.length >> 8, raw.length & 255), raw];
+  }));
+}
+/** B6: the message = info || 32-byte nonce. */
+export function ballotMessage(cycle, reviewee, role, nonce) {
+  if (nonce.length !== 32) throw new Error("nonce must be 32 bytes");
+  return cat([ballotInfo(cycle, reviewee, role), nonce]);
+}
+// RSAPBSSA-SHA384-PSS-Randomized, draft-irtf-cfrg-partially-blind-rsa-02 (vendored partially_blindrsa.js)
+const rsa = () => RSAPBSSA.SHA384.PSS.Randomized();
+const importRolePublicKey = (spki) =>
+  crypto.subtle.importKey("spki", spki, { name: "RSA-PSS", hash: "SHA-384" }, true, ["verify"]);
+
+export async function blindBallot(spki, message, info) {
+  const prepared = rsa().prepare(message);
+  const { blindedMsg, inv } = await rsa().blind(await importRolePublicKey(spki), prepared, info);
+  return { prepared, blindedMsg, inv };
+}
+
+// Finalize + verify without WebCrypto RSA verify: the draft's derived public exponent is ~n/2 bits, which some
+// engines (BoringSSL: 33-bit limit) refuse. BigInt does the one modular power; PSS is checked here (RFC 8017 9.1.2).
+const toBig = (u8) => BigInt("0x" + (hex(u8) || "0"));
+const fromBig = (x, len) => Uint8Array.from(x.toString(16).padStart(len * 2, "0").match(/../g).map((h) => parseInt(h, 16)));
+function modPow(b, e, m) {
+  let r = 1n; b %= m;
+  for (; e > 0n; e >>= 1n, b = (b * b) % m) if (e & 1n) r = (r * b) % m;
+  return r;
+}
+const sha384 = async (u8) => new Uint8Array(await crypto.subtle.digest("SHA-384", u8));
+async function pbExponent(nBytes, info) { // draft 4.6 DerivePublicKey
+  const lam = nBytes.length >> 1;
+  const key = await crypto.subtle.importKey("raw", cat([enc.encode("key"), info, Uint8Array.of(0)]), "HKDF", false, ["deriveBits"]);
+  const okm = new Uint8Array(await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-384", salt: nBytes, info: enc.encode("PBRSA") }, key, (lam + 16) * 8));
+  okm[0] &= 0x3f; okm[lam - 1] |= 1;
+  return toBig(okm.slice(0, lam));
+}
+async function pssVerify(msg, em, emBits) { // SHA-384, MGF1-SHA-384, 48-byte salt
+  const emLen = Math.ceil(emBits / 8), top = 8 * emLen - emBits;
+  if (em.length < emLen || em.slice(0, em.length - emLen).some(Boolean)) return false;
+  em = em.slice(em.length - emLen);
+  if (emLen < 98 || em[emLen - 1] !== 0xbc) return false;
+  const masked = em.slice(0, emLen - 49), h = em.slice(emLen - 49, emLen - 1);
+  if (top && masked[0] >> (8 - top)) return false;
+  let mask = new Uint8Array(0);
+  for (let c = 0; mask.length < masked.length; c++) mask = cat([mask, await sha384(cat([h, Uint8Array.of(0, 0, c >> 8, c & 255)]))]);
+  const db = masked.map((x, i) => x ^ mask[i]);
+  db[0] &= 0xff >> top;
+  const pad = emLen - 98;
+  if (db.slice(0, pad).some(Boolean) || db[pad] !== 1) return false;
+  const again = await sha384(cat([new Uint8Array(8), await sha384(msg), db.slice(pad + 1)]));
+  return again.every((x, i) => x === h[i]);
+}
+export async function finalizeBallot(spki, prepared, info, blindSig, inv) {
+  try {
+    const jwk = await crypto.subtle.exportKey("jwk", await importRolePublicKey(spki));
+    const nBytes = unb64(jwk.n.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (jwk.n.length % 4)) % 4));
+    const n = toBig(nBytes), k = nBytes.length;
+    if (blindSig.length !== k || inv.length !== k) throw new Error("size");
+    const s = (toBig(blindSig) * toBig(inv)) % n; // unblind
+    const em = fromBig(modPow(s, await pbExponent(nBytes, info), n), k);
+    if (await pssVerify(cat([enc.encode("msg"), Uint8Array.of(info.length >>> 24, (info.length >> 16) & 255, (info.length >> 8) & 255, info.length & 255), info, prepared]), em, 8 * k - 1)) {
+      return fromBig(s, k);
+    }
+  } catch { /* falls through to the one error */ }
+  throw new FlowError("bad-signature");
+}
+
+// --- answer plaintext (veilback/core/answer_schema.py) and HPKE envelope (H1/H2)
+// Schema v2: the target and a per-answer salt live only inside the encrypted payload; the stored row
+// holds SHA-256(cycle|reviewee|role|salt) that the relay derives from the same salt. `salt` is base64 of 32 bytes.
+export function buildAnswer(reviewee, role, items, salt, attempt) {
+  const answers = items.map((i) => {
+    const a = { q: i.q, score: i.score };
+    const c = (i.comment ?? "").trim();
+    if (c) a.comment = c;
+    return a;
+  });
+  return JSON.stringify({ v: 2, reviewee, role, salt, attempt, answers });
+}
+/** H5: trailing spaces up to the next bucket (veilback/core/answer_schema.py PAD_BUCKETS; 46 KiB on top, as 48 KiB can't fit the relay body). */
+export const PAD_BUCKETS = [2, 4, 8, 16, 32, 46].map((k) => k * 1024);
+export function padBytes(u8) {
+  const size = PAD_BUCKETS.find((n) => u8.length <= n);
+  if (size === undefined) return u8;
+  const out = new Uint8Array(size).fill(0x20);
+  out.set(u8);
+  return out;
+}
+export async function encryptAnswer(hpkeRaw, ns, cycleId, plaintext) {
+  if (hpkeRaw.length !== 32) throw new FlowError("keys-mismatch");
+  const suite = new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new HkdfSha256(), aead: new Aes128Gcm() });
+  const pk = await suite.kem.deserializePublicKey(hpkeRaw);
+  const { enc: e, ct } = await suite.seal({ recipientPublicKey: pk, info: enc.encode(labelPrefix(ns, 1) + cycleId) }, padBytes(enc.encode(plaintext)));
+  const out = new Uint8Array(1 + e.byteLength + ct.byteLength);
+  out[0] = SUITE_BYTE; out.set(new Uint8Array(e), 1); out.set(new Uint8Array(ct), 1 + e.byteLength);
+  return out;
+}
+/** Relay body (veilback/web/relay.py docstring); `message` is the prepared message the signature covers. */
+export function relayBody({ cycleId, reviewee, role, salt, prepared, sig, ciphertext }) {
+  return JSON.stringify({
+    cycle_id: cycleId, reviewee, role, salt: b64(salt), message: b64(prepared), signature: b64(sig),
+    ciphertext: b64(ciphertext),
+  });
+}
+
+// --- F1/F2: fetch + check the keys; the caller shows `shown`
+export async function verifyKeys(cfg, io) {
+  const [kr, hr] = await Promise.all([io.getJson(cfg.keysUrl), io.getJson(cfg.hpkeUrl)]);
+  const roleKeys = {}, shown = [];
+  for (const k of kr.keys) {
+    const der = unb64(k.public_key);
+    if (!(await keyMatchesFingerprint(der, k.fingerprint))) throw new FlowError("keys-mismatch");
+    roleKeys[k.role] = der; shown.push({ label: k.role, fingerprint: k.fingerprint });
+  }
+  const hpke = unb64(hr.public_key);
+  if (hpke.length !== 32 || !(await keyMatchesFingerprint(hpke, hr.fingerprint))) throw new FlowError("keys-mismatch");
+  shown.push({ label: "answers", fingerprint: hr.fingerprint });
+  if (!ROLE_ORDER.every((r) => roleKeys[r])) throw new FlowError("keys-mismatch");
+  const code = await keysetCode(roleKeys, hpke);
+  shown.push({ label: "keys", fingerprint: displayFingerprint(code) });
+  return { roleKeys, hpke, shown, code };
+}
+/** F2: the keys must hash to the code the person pasted from the announcement (stored once per cycle). */
+export function requireCode(cfg, io, code) {
+  const want = io.storage.getItem(codeKey(cfg));
+  if (!want) throw new FlowError("need-code");
+  if (normCode(want) !== code) throw new FlowError("keys-mismatch");
+}
+
+/** F2: the launch link carries the code in its URL fragment (`#k=<64 hex>`; a fragment never reaches
+ *  the server). Read it and remove it from the address bar before anything else; returns the normalised code, "" when
+ *  the fragment carries a `k` that is not a full code, or null when there is no `#k=`. */
+export function takeFragmentCode(loc, hist) {
+  const m = /(?:^#|&)k=([^&]*)/.exec(loc.hash || "");
+  if (!m) return null;
+  hist.replaceState(null, "", loc.pathname + loc.search);
+  return isFullCode(m[1]) ? normCode(m[1]) : "";
+}
+/** The fragment code is stored (same key as a pasted one) only if the keys hash to it; otherwise it is the one error. */
+export function adoptFragmentCode(cfg, io, fragCode, keysCode) {
+  if (fragCode !== keysCode) throw new FlowError("keys-mismatch");
+  io.storage.setItem(codeKey(cfg), keysCode);
+}
+
+/** The code box: the MESSAGES key for what is wrong with the pasted text, or null when it equals the keys' code. */
+export function codeInputError(text, keysCode) {
+  if (!isFullCode(text)) return "code-format";
+  return normCode(text) === keysCode ? null : "keys-mismatch";
+}
+
+const load = (st, key) => { const v = st.getItem(key); return v ? JSON.parse(v) : {}; };
+// F6: browser state is per signed-in reviewer (rh = the server's hash of the reviewer).
+export const ballotKey = (cfg) => `sv-ballot:${cfg.rh}:${cfg.cycleId}:${cfg.role}:${cfg.reviewee}`;
+export const codeKey = (cfg) => `sv-code:${cfg.rh}:${cfg.cycleId}`;
+const wipe = (st) => { for (const f of Object.keys(st)) delete st[f]; };
+
+/** F6: page load. Drops this reviewer's entries whose row is done or whose cycle is not launched
+ *  (`openRows` = "cycle:role:reviewee" of the rows that are launched and not done). */
+export function wipeStale(storage, rh, openRows) {
+  const open = new Set(openRows), cycles = new Set(openRows.map((r) => r.split(":")[0]));
+  for (let i = storage.length - 1; i >= 0; i--) {
+    const k = storage.key(i);
+    if (k.startsWith(`sv-ballot:${rh}:`) && !open.has(k.slice(`sv-ballot:${rh}:`.length))) storage.removeItem(k);
+    else if (k.startsWith(`sv-code:${rh}:`) && !cycles.has(k.slice(`sv-code:${rh}:`.length))) storage.removeItem(k);
+  }
+}
+/** T2: receipt of one ballot = SHA-256("<namespace>/v1/receipt/" + SHA-384(finalized message)), hex.
+ *  The relay's spent token is that SHA-384 (B3). */
+export async function receiptHash(prepared, ns) {
+  const token = new Uint8Array(await crypto.subtle.digest("SHA-384", prepared));
+  const pre = new TextEncoder().encode(labelPrefix(ns, 1) + "receipt/");
+  const msg = new Uint8Array(pre.length + token.length); msg.set(pre); msg.set(token, pre.length);
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", msg))].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+/** L1/T4 exception: its own per-reviewer, per-cycle key; unlabeled (a sorted list of hashes, no reviewee, role or
+ *  question). wipeStale never touches it; receipt.js removes entries once the check found them. */
+export const receiptKey = (rh, cycleId) => `sv-receipt:${rh}:${cycleId}`;
+export function addReceipt(storage, rh, cycleId, hash) {
+  const k = receiptKey(rh, cycleId), list = new Set(load(storage, k).list || []);
+  list.add(hash);
+  storage.setItem(k, JSON.stringify({ list: [...list].sort() })); // sorted: the order does not tell when each was sent
+}
+/** F6: "discard this attempt". */
+export const discardAttempt = (storage, cfg) => storage.removeItem(ballotKey(cfg));
+
+/** F4. Retry-safe: the blinded message, the signature and the salt are stored before the call that needs them, so a
+ *  retry sends the SAME ballot and commitment. The answer is never stored, not even encrypted (P5): every try encrypts
+ *  it afresh (the relay accepts the same ballot once, so a fresh ciphertext of a retry is harmless).
+ *  F6: one send at a time (Web Lock), "not accepted" is final, a re-issued ballot starts clean.
+ *  L1: right after "stored" everything but `sent` is wiped, before "done" is called. */
+export function runSubmit(cfg, items, io) {
+  return io.withLock(ballotKey(cfg), () => submitLocked(cfg, items, io));
+}
+async function submitLocked(cfg, items, io) {
+  const key = ballotKey(cfg);
+  const st = load(io.storage, key);
+  const save = () => io.storage.setItem(key, JSON.stringify(st));
+  if (st.gen !== undefined && st.gen !== cfg.gen) wipe(st); // F6: state of an earlier ballot generation (re-issue)
+  if (st.failed) throw new FlowError("not-accepted"); // F6: final until the person discards the attempt
+  if (!st.sent) {
+    const k = await verifyKeys(cfg, io); // F1: before anything is blinded or encrypted
+    requireCode(cfg, io, k.code);
+    const roleKey = k.roleKeys[cfg.role];
+    const info = ballotInfo(cfg.cycleId, cfg.reviewee, cfg.role); // B7: the metadata the signer signs for
+    if (!st.sig) {
+      if (!st.blinded) {
+        const msg = ballotMessage(cfg.cycleId, cfg.reviewee, cfg.role, crypto.getRandomValues(new Uint8Array(32)));
+        const { prepared, blindedMsg, inv } = await blindBallot(roleKey, msg, info);
+        Object.assign(st, { gen: cfg.gen, prepared: b64(prepared), blinded: b64(blindedMsg), inv: b64(inv) });
+        save();
+      }
+      let blindSig;
+      try {
+        blindSig = await io.postIssue(cfg.issueUrl, { reviewee: cfg.reviewee, role: cfg.role, blinded: st.blinded });
+      } catch (e) {
+        if (e.code === "already-issued") io.storage.removeItem(key); // B8: another blinded message was issued; ours is stale
+        throw e;
+      }
+      st.sig = b64(await finalizeBallot(roleKey, unb64(st.prepared), info, unb64(blindSig), unb64(st.inv)));
+      save();
+    }
+    if (!st.salt) { // P5: only the salt is kept, so a retry sends the same commitment (J3); never the ciphertext
+      st.salt = b64(crypto.getRandomValues(new Uint8Array(32)));
+      save();
+    }
+    delete st.ciphertext; // a state saved by an older build: drop it, the answer is encrypted afresh below
+    // J8: attempt = ballot generation; re-encrypted on every try, held in memory only
+    const ciphertext = await encryptAnswer(k.hpke, cfg.ns, cfg.cycleId, buildAnswer(cfg.reviewee, cfg.role, items, st.salt, Number(cfg.gen) || 0));
+    const receipt = cfg.receipt ? await receiptHash(unb64(st.prepared), cfg.ns) : null; // T2, TEST cycles only (T7)
+    try {
+      await io.postSubmit(relayBody({
+        cycleId: cfg.cycleId, reviewee: cfg.reviewee, role: cfg.role, salt: unb64(st.salt),
+        prepared: unb64(st.prepared), sig: unb64(st.sig), ciphertext,
+      }));
+    } catch (e) {
+      if (e.code === "not-accepted") { wipe(st); st.failed = true; save(); }
+      throw e;
+    }
+    if (receipt) addReceipt(io.storage, cfg.rh, cfg.cycleId, receipt); // L1 exception (T4): the hash only
+    wipe(st); st.sent = true; save(); // L1
+  }
+  await io.postDone(); // G5; on failure the next try skips straight here
+  io.storage.removeItem(key);
+}
+
+export const hasPending = (storage, cfg) => !!storage.getItem(ballotKey(cfg));
+
+// --- browser wiring (not run under node)
+const MESSAGES = {
+  "keys-mismatch": "Не вдалося перевірити захист циклу — нічого не надіслано. Повідомте HR.",
+  "need-code": "Спершу вставте код ключів із повідомлення про запуск.",
+  "network": "Немає звʼязку із сервером. Нічого не втрачено: натисніть «Надіслати» ще раз, буде надіслано ту саму відповідь.",
+  "server": "Сервер тимчасово недоступний. Натисніть «Надіслати» ще раз за хвилину.",
+  "not-allowed": "Для цього оцінювання немає дозволу, або цикл уже закрито. Оновіть сторінку або зверніться до HR.",
+  "already-issued": "Дозвіл для цього оцінювання вже видано. Якщо відповідь не дійшла, зверніться до HR.",
+  "bad-signature": "Не вдалося підтвердити дозвіл на відповідь. Нічого не надіслано. Повідомте HR.",
+  "not-accepted": "Відповідь не прийнято, ця спроба завершена. Натисніть «Скасувати цю спробу»; щоб надіслати відповідь знову, зверніться до HR (потрібен новий анонімний дозвіл).",
+  "busy": "Ця відповідь уже надсилається в іншій вкладці.",
+  "code-format": "Код має містити 64 шістнадцяткові символи (пробіли можна лишити).",
+};
+
+function browserIo(cfg) {
+  const call = async (url, init) => {
+    try { return await fetch(url, init); } catch { throw new FlowError("network"); }
+  };
+  const post = (url, body, type) => call(url, { method: "POST", headers: { "x-csrf-token": cfg.csrf, "content-type": type }, body });
+  return {
+    storage: window.localStorage,
+    withLock(name, fn) { // F6: two tabs can't send the same row at once
+      if (!navigator.locks) return fn();
+      return navigator.locks.request("sv:" + name, { ifAvailable: true }, (lock) => {
+        if (!lock) throw new FlowError("busy");
+        return fn();
+      });
+    },
+    async getJson(url) {
+      const r = await call(url, { headers: { accept: "application/json" } });
+      if (r.status === 403) throw new FlowError("not-allowed");
+      if (!r.ok) throw new FlowError("server");
+      return r.json();
+    },
+    async postIssue(url, payload) { // N4: the target travels in the body, never in the URL
+      const r = await post(url, JSON.stringify(payload), "application/json");
+      if (r.status === 409) throw new FlowError("already-issued");
+      if (r.status === 403) throw new FlowError("not-allowed");
+      if (!r.ok) throw new FlowError("server");
+      return (await r.text()).trim();
+    },
+    async postSubmit(body) { // G1: no cookies to the relay
+      const r = await call("/b/submit", { method: "POST", credentials: "omit", headers: { "content-type": "application/json" }, body });
+      if (r.status === 400) throw new FlowError("not-accepted");
+      if (!r.ok) throw new FlowError("server");
+      const j = await r.json();
+      if (j.status !== "stored" && j.status !== "already_stored") throw new FlowError("server");
+    },
+    async postDone() {
+      const r = await post(cfg.doneUrl, new URLSearchParams({ reviewee: cfg.reviewee, role: cfg.role }), "application/x-www-form-urlencoded");
+      if (!r.ok) throw new FlowError("server");
+    },
+  };
+}
+
+async function init() {
+  const root = document.getElementById("af");
+  const d = root.dataset;
+  const cfg = {
+    ns: d.ns, cycleId: d.cycleId, reviewee: d.reviewee, role: d.role, csrf: d.csrf, rh: d.rh, gen: d.gen, receipt: d.receipt === "1",
+    keysUrl: `/app/cycles/${d.cycleId}/keys`, hpkeUrl: `/app/reviews/${d.cycleId}/hpke-key`,
+    issueUrl: `/app/cycles/${d.cycleId}/ballots`,
+    doneUrl: `/app/cycles/${d.cycleId}/done`,
+  };
+  const form = document.getElementById("af-form"), send = document.getElementById("af-send"), status = document.getElementById("af-status");
+  const discard = document.getElementById("af-discard");
+  const say = (text, cls) => { status.textContent = text; status.className = "small " + (cls || ""); };
+  const io = browserIo(cfg);
+  const lock = (on) => { for (const el of form.elements) if (el !== send && el !== discard) el.disabled = on; };
+
+  const fragCode = takeFragmentCode(window.location, window.history); // first: the code leaves the address bar
+  wipeStale(io.storage, cfg.rh, JSON.parse(d.open || "[]")); // F6: done rows and closed cycles leave nothing behind
+  if (d.closed === "1") { send.disabled = true; lock(true); return; } // F8: the page already says so
+
+  if (!(await x25519Supported())) { // F3
+    document.getElementById("af-unsupported").hidden = false;
+    document.getElementById("af-card").hidden = true;
+    return;
+  }
+  let keys;
+  try { // F2: show the fingerprints, after checking them
+    keys = await verifyKeys(cfg, io);
+    document.getElementById("af-fp-list").replaceChildren(...keys.shown.map((s) => {
+      const li = document.createElement("li"), code = document.createElement("code");
+      code.textContent = s.fingerprint; li.append(`${s.label}: `, code); return li;
+    }));
+    if (d.done !== "1" && fragCode !== null) adoptFragmentCode(cfg, io, fragCode, keys.code); // F2: silent check
+    else if (d.done !== "1" && io.storage.getItem(codeKey(cfg))) requireCode(cfg, io, keys.code);
+  } catch (e) { send.disabled = true; say(MESSAGES[e.code] || MESSAGES.server, "err"); return; }
+
+  if (d.done !== "1") { // F2 (amended): the code comes from the announcement; the matched state stays on the page
+    const ask = document.getElementById("af-ask"), input = document.getElementById("af-code"), msg = document.getElementById("af-code-msg");
+    const okLine = document.getElementById("af-code-done"), secure = document.getElementById("af-secure");
+    const showMatched = () => {
+      document.getElementById("af-code-shown").textContent = keys.code;
+      okLine.hidden = false; secure.hidden = false; ask.hidden = true; msg.textContent = ""; send.disabled = false;
+    };
+    if (io.storage.getItem(codeKey(cfg))) showMatched(); // checked earlier (requireCode above passed)
+    else { ask.hidden = false; send.disabled = true; }
+    document.getElementById("af-code-ok").addEventListener("click", () => {
+      msg.className = "small err";
+      const bad = codeInputError(input.value, keys.code);
+      if (bad) { msg.textContent = MESSAGES[bad]; return; } // the box stays open with the reason
+      io.storage.setItem(codeKey(cfg), keys.code);
+      showMatched();
+    });
+    document.getElementById("af-code-change").addEventListener("click", () => {
+      io.storage.removeItem(codeKey(cfg));
+      okLine.hidden = true; secure.hidden = true; ask.hidden = false; send.disabled = true; input.value = ""; input.focus();
+    });
+  }
+  const st = load(io.storage, ballotKey(cfg));
+  if (d.done !== "1" && st.failed) { // F6: final; the only way on is to discard
+    lock(true); send.disabled = true; say(MESSAGES["not-accepted"], "err");
+  } else if (d.done !== "1" && hasPending(io.storage, cfg)) {
+    lock(true); say("Відповідь уже зашифровано: натисніть «Надіслати», щоб повторити.");
+  }
+  const offerDiscard = () => { discard.hidden = false; };
+  discard.addEventListener("click", () => { discardAttempt(io.storage, cfg); window.location.reload(); });
+  if (st.failed) offerDiscard();
+
+  form.addEventListener("change", (ev) => { // the mock's "Оберіть оцінку" line follows the pick
+    const stat = ev.target.type === "radio" && ev.target.closest("fieldset.q")?.querySelector(".stat");
+    if (stat) stat.textContent = ev.target.value === "" ? "Без оцінки" : "Оцінку обрано";
+  });
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const items = [...form.querySelectorAll("fieldset.q")].map((fs) => {
+      const picked = fs.querySelector("input[type=radio]:checked");
+      const box = fs.querySelector("textarea");
+      // F7: "can't judge" (value "") and no choice are both a blank answer (A5); nothing forces a score
+      return { q: fs.dataset.q, score: picked && picked.value !== "" ? Number(picked.value) : null, comment: box ? box.value : "" };
+    });
+    send.disabled = true; lock(true); say("Надсилаємо…");
+    try {
+      await runSubmit(cfg, items, io);
+      window.location.assign("/app/reviews/submitted");
+    } catch (e) {
+      say(MESSAGES[e.code] || MESSAGES.server, "err");
+      if (e.code === "network" || e.code === "server" || e.code === "busy") send.disabled = false; // retry-safe
+      if (e.code === "not-accepted") offerDiscard();
+    }
+  });
+}
+
+if (typeof document !== "undefined") init();

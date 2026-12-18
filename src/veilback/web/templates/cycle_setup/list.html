@@ -1,0 +1,24 @@
+{% extends "cycle_setup/base.html" %}
+{% from "_icons.html" import icon %}
+{% block body %}
+<div class="pagehead"><div><h1>Цикли оцінювання</h1></div>
+<div class="right row"><a class="btn primary" href="#new">{{ icon("plus") }} Створити цикл</a></div></div>
+{% if error %}<div class="note warn">{{ error }}</div>{% endif %}
+<div class="card"><div class="tablewrap"><table>
+<tr><th>Назва</th><th>Питань</th><th>Вигляд для менеджера</th><th>HR бачить коментарі</th><th>Статус</th></tr>
+{% for c in cycles %}
+<tr><td><a href="/app/admin/cycles/{{ c.id }}"><b>{{ c.name }}</b></a></td>
+<td>{{ c.question_count }}</td>
+<td>{{ "повний" if c.manager_report_view == "full" else "стислий" }}</td>
+<td>{{ "так" if c.hr_sees_comments else "ні" }}</td>
+<td>{% set st = {"draft": ("", "Чернетка"), "launched": ("brand", "Активний"), "closed": ("ok", "Завершено"), "released": ("ok", "Опубліковано"), "abandoned": ("bad", "Скасовано")}.get(c.status, ("", c.status)) %}<span class="chip {{ st[0] }}">{{ st[1] }}</span></td></tr>
+{% else %}<tr><td colspan="5" class="muted">Циклів ще немає.</td></tr>{% endfor %}
+</table></div></div>
+<div class="card" id="new"><h2>Новий цикл</h2>
+<form method="post" action="/app/admin/cycles">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="field"><label for="new-name">Назва циклу</label>
+  <input id="new-name" class="maxw520" type="text" name="name" maxlength="200" required></div>
+  <button class="btn primary" type="submit">Створити цикл</button>
+</form></div>
+{% endblock %}

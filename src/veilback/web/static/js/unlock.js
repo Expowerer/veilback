@@ -1,0 +1,101 @@
+// Unlock confirmation (RULES U2, U4, U5, K6). ES module; imports ONLY the vendored HPKE files and holder_key.js (SRI in the
+// page's import map). A named key holder types the window fingerprint they got from the operator, selects their key file,
+// the browser opens it (K12), unwraps their K4 share in memory, checks it (U4) and encrypts it to the worker's one-time key
+// (U5). Only that ciphertext is posted. No storage, no inline script, no key or share leaves this module in plaintext.
+// Not security audited.
+import { CipherSuite, DhkemX25519HkdfSha256, HkdfSha256, Aes128Gcm } from "../vendor/hpke-core-1.10.1/esm/mod.js";
+import { openKeyFile, shareInfo, labelPrefix, unb64, b64, fingerprintHex } from "./holder_key.js";
+
+const SUITE_BYTE = 0x01;
+const enc = new TextEncoder();
+const dec = new TextDecoder("ascii");
+
+// HPKE info for a share sent to the worker; byte-identical to veilback/core/hpke.py unlock_info().
+export const unlockInfo = (ns, cycleId, windowId, idx) => enc.encode(`${labelPrefix(ns, 1)}unlock/${cycleId}/${windowId}/${idx}`);
+export const display4x4 = (hex) => hex.slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
+const suite = () => new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new HkdfSha256(), aead: new Aes128Gcm() });
+
+export class UnlockError extends Error {}
+
+/** U4 + U5. `win` is the server's GET /app/unlock/<cycle>/window JSON. Returns what to show and the ciphertext to post;
+ * throws UnlockError (nothing is sent) on any mismatch. */
+export async function prepareConfirmation({ file, passphrase, typedCode, win, ns }) {
+  const code = (typedCode || "").replace(/\s+/g, "").toLowerCase();
+  if (!/^[0-9a-f]{16}$/.test(code)) throw new UnlockError("Відбиток вікна: 16 символів (4 × 4).");
+  const workerPub = unb64(win.worker_public_key_b64);
+  if (workerPub.length !== 32 || !(await fingerprintHex(workerPub)).startsWith(code)) {
+    throw new UnlockError("Відбиток не збігається з ключем вікна. Нічого не надіслано.");
+  }
+  const opened = await openKeyFile(file, passphrase);
+  const s = suite();
+  let text;
+  try {
+    const env = unb64(win.wrapped_share_b64);
+    if (env[0] !== SUITE_BYTE) throw new Error("suite");
+    const recipientKey = await s.kem.deserializePrivateKey(opened.privateRaw.buffer.slice(0));
+    const pt = await s.open({ recipientKey, enc: env.slice(1, 33), info: shareInfo(ns, win.cycle_id, win.idx) }, env.slice(33));
+    text = dec.decode(new Uint8Array(pt));
+  } catch (e) {
+    throw new UnlockError(`Цей файл (відбиток ${opened.fingerprint.slice(0, 8)}) не розшифровує вашу частину ключа цього циклу. Потрібний відбиток цього циклу вказано на сторінці «Ключ тримача»; можливо, потрібен старіший файл.`);
+  } finally {
+    opened.privateRaw.fill(0);
+  }
+  const p = text.split(":");
+  if (p.length !== 5 || p[0] !== "fps1" || !/^[0-9a-f]{1,32}$/.test(p[1]) || String(Number(p[2])) !== p[2]
+      || Number(p[2]) !== win.idx || p[4] !== win.cycle_fingerprint) {
+    throw new UnlockError("Частина ключа не відповідає вашому місцю або опублікованому відбитку циклу. Нічого не надіслано.");
+  }
+  const pk = await s.kem.deserializePublicKey(workerPub.buffer.slice(0));
+  const { enc: e, ct } = await s.seal({ recipientPublicKey: pk, info: unlockInfo(ns, win.cycle_id, win.window_id, win.idx) },
+    enc.encode(text));
+  const out = new Uint8Array(1 + e.byteLength + ct.byteLength);
+  out[0] = SUITE_BYTE; out.set(new Uint8Array(e), 1); out.set(new Uint8Array(ct), 1 + e.byteLength);
+  return { display: display4x4(p[4]), splitId: p[1], idx: win.idx, windowId: win.window_id, ciphertextB64: b64(out) };
+}
+
+// ---- page wiring (only in a browser page that has the unlock forms)
+async function call(method, path, body, csrf) {
+  const r = await fetch(path, { method, headers: { "content-type": "application/json", "x-csrf-token": csrf },
+    body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new UnlockError(data.error || "Помилка сервера");
+  return data;
+}
+
+function wire(root) {
+  const csrf = root.dataset.csrf;
+  for (const form of root.querySelectorAll(".unlock-form")) {
+    const q = (c) => form.querySelector(c);
+    const say = (el, text, cls) => { el.textContent = text; el.className = (el.className.split(" ")[0] || "note") + " " + (cls || ""); el.hidden = false; };
+    let prepared = null;
+    q(".u-check").addEventListener("click", async () => {
+      prepared = null; q(".u-send").hidden = true;
+      try {
+        const f = q(".u-file").files[0];
+        if (!f) throw new UnlockError("Оберіть файл ключа.");
+        const win = await call("GET", `/app/unlock/${form.dataset.cycle}/window`, null, csrf);
+        prepared = await prepareConfirmation({ file: JSON.parse(await f.text()), passphrase: q(".u-pass").value,
+          typedCode: q(".u-code").value, win, ns: root.dataset.ns });
+        q(".u-pass").value = "";
+        say(q(".u-fp"), `Відбиток ключа циклу: ${prepared.display} · місце ${prepared.idx} · розділення ${prepared.splitId}. Звірте з тим, що вам оголосили на запуску.`, "ok");
+        q(".u-send").hidden = false;
+        q(".u-msg").hidden = true;
+      } catch (e) { say(q(".u-msg"), "Не перевірено: " + (e instanceof UnlockError ? e.message : "файл або парольна фраза не підійшли."), "bad"); }
+    });
+    q(".u-send").addEventListener("click", async () => {
+      if (!prepared) return;
+      try {
+        await call("POST", `/app/unlock/${form.dataset.cycle}/share`, { window_id: prepared.windowId, ciphertext_b64: prepared.ciphertextB64 }, csrf);
+        prepared = null;
+        say(q(".u-msg"), "Підтверджено: зашифровану частину ключа прийнято.", "ok");
+        q(".u-send").hidden = true;
+        setTimeout(() => location.reload(), 800);
+      } catch (e) { say(q(".u-msg"), "Не надіслано: " + e.message, "bad"); }
+    });
+  }
+}
+
+if (typeof document !== "undefined") {
+  const root = document.getElementById("unlock-root");
+  if (root) wire(root);
+}

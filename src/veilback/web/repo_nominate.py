@@ -1,0 +1,108 @@
+"""SQL of the nomination screen (RULES N1-N7). Runs as `surveys_web`. A nomination is a `participant` row with
+role 'peer' (reviewee = the nominating person, reviewer = the colleague). Every write is guarded by the cycle
+status (draft or launched only); who may decide is part of the statement, not only of the route."""
+
+OPEN = ("draft", "launched")
+
+
+def pick_cycle(conn, cycle_id=None):
+    """The cycle nominations go to: the given one, else the newest launched, else a draft. Draft/launched only."""
+    return conn.execute(
+        """SELECT id, name, status, closes_at FROM cycle
+            WHERE status IN ('draft', 'launched') AND (%s::uuid IS NULL OR id = %s::uuid)
+            ORDER BY (status = 'launched') DESC, name, id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
+
+
+def directory_people(conn):
+    return conn.execute(
+        "SELECT lower(work_email) AS work_email, display_name, department FROM directory ORDER BY display_name"
+    ).fetchall()
+
+
+def get_person(conn, email):
+    """Directory row with the manager's name (N5: the card 'Ваш керівник'), or None."""
+    return conn.execute(
+        """SELECT lower(d.work_email) AS work_email, d.display_name, lower(d.manager_email) AS manager_email,
+                  m.display_name AS manager_name, m.department AS manager_department
+             FROM directory d LEFT JOIN directory m ON lower(m.work_email) = lower(d.manager_email)
+            WHERE lower(d.work_email) = lower(%s)""", (email,)).fetchone()
+
+
+def reviewees(conn, cycle_id, manager=None):
+    """People with a `self` row in the cycle: all of them (admin, manager=None) or the manager's direct reports."""
+    return conn.execute(
+        """SELECT lower(d.work_email) AS work_email, d.display_name
+             FROM participant p JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
+            WHERE p.cycle_id = %s AND p.role = 'self'
+              AND (%s::text IS NULL OR lower(d.manager_email) = lower(%s::text))
+            ORDER BY d.display_name""", (cycle_id, manager, manager)).fetchall()
+
+
+def list_nominations(conn, cycle_id, reviewee_emails):
+    return conn.execute(
+        """SELECT lower(p.reviewee) AS reviewee, lower(p.reviewer) AS reviewer, p.approved, p.nominated_by,
+                  COALESCE(d.display_name, p.reviewer) AS name, d.department
+             FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewer)
+            WHERE p.cycle_id = %s AND p.role = 'peer' AND lower(p.reviewee) = ANY(%s)
+            ORDER BY p.approved, name""", (cycle_id, [e.lower() for e in reviewee_emails])).fetchall()
+
+
+def holds_fixed_role(conn, cycle_id, reviewee, reviewer) -> bool:
+    """W4 (anonymity): the colleague already holds a manager or direct-report row for this reviewee in the cycle, so a
+    peer row would put one person in two groups and the 'colleagues' group could unmask them."""
+    return conn.execute("SELECT 1 FROM participant f WHERE f.cycle_id = %s AND f.role IN ('manager', 'report') "
+                        "AND lower(f.reviewee) = %s AND lower(f.reviewer) = %s",
+                        (cycle_id, reviewee.lower(), reviewer.lower())).fetchone() is not None
+
+
+def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_peers) -> bool:
+    """One statement: only into an open cycle, only for a person who has a `self` row, never past `max_peers`,
+    never a duplicate, never someone who holds a manager/report row for the reviewee (W4). False = nothing inserted."""
+    row = conn.execute(
+        """INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, nominated_by)
+           SELECT c.id, %(rv)s, %(rr)s, 'peer', %(ap)s, %(by)s FROM cycle c
+            WHERE c.id = %(cid)s AND c.status IN ('draft', 'launched')
+              AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = c.id AND s.role = 'self'
+                           AND lower(s.reviewee) = %(rv)s)
+              AND (SELECT count(*) FROM participant q WHERE q.cycle_id = c.id AND q.role = 'peer'
+                    AND lower(q.reviewee) = %(rv)s) < %(mx)s
+              AND NOT EXISTS (SELECT 1 FROM participant f WHERE f.cycle_id = c.id AND f.role IN ('manager', 'report')
+                               AND lower(f.reviewee) = %(rv)s AND lower(f.reviewer) = %(rr)s)
+           ON CONFLICT DO NOTHING RETURNING 1""",
+        {"cid": cycle_id, "rv": reviewee.lower(), "rr": reviewer.lower(), "ap": approved,
+         "by": nominated_by.lower(), "mx": max_peers}).fetchone()
+    return row is not None
+
+
+_MAY_DECIDE = """EXISTS (SELECT 1 FROM cycle c WHERE c.id = p.cycle_id AND c.status IN ('draft', 'launched'))
+              AND p.role = 'peer' AND (%(admin)s OR EXISTS (SELECT 1 FROM directory d
+                    WHERE lower(d.work_email) = lower(p.reviewee) AND lower(d.manager_email) = %(actor)s))"""
+
+
+def approve(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
+    """N4: only the reviewee's manager (directory) or an admin."""
+    return conn.execute(
+        f"""UPDATE participant p SET approved = true
+             WHERE p.cycle_id = %(cid)s AND lower(p.reviewee) = %(rv)s AND lower(p.reviewer) = %(rr)s
+               AND {_MAY_DECIDE}
+               AND NOT EXISTS (SELECT 1 FROM participant f WHERE f.cycle_id = p.cycle_id
+                                AND f.role IN ('manager', 'report')
+                                AND lower(f.reviewee) = lower(p.reviewee) AND lower(f.reviewer) = lower(p.reviewer))
+             RETURNING 1""",
+        {"cid": cycle_id, "rv": reviewee.lower(), "rr": reviewer.lower(), "actor": actor.lower(),
+         "admin": is_admin}).fetchone() is not None
+
+
+def remove(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
+    """N4/N5: the manager or an admin removes any nomination; the reviewee only their own not-yet-approved one.
+    N6: once launched only a PENDING pick can go. An approved one is never deleted, so the answer cannot
+    depend on whether a ballot exists (that would show who has answered); one statement, no issuance read."""
+    return conn.execute(
+        f"""DELETE FROM participant p
+             WHERE p.cycle_id = %(cid)s AND lower(p.reviewee) = %(rv)s AND lower(p.reviewer) = %(rr)s
+               AND p.role = 'peer'
+               AND EXISTS (SELECT 1 FROM cycle c WHERE c.id = p.cycle_id
+                            AND (c.status = 'draft' OR (c.status = 'launched' AND NOT p.approved)))
+               AND (({_MAY_DECIDE}) OR (lower(p.reviewee) = %(actor)s AND NOT p.approved)) RETURNING 1""",
+        {"cid": cycle_id, "rv": reviewee.lower(), "rr": reviewer.lower(), "actor": actor.lower(),
+         "admin": is_admin}).fetchone() is not None

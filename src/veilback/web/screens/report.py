@@ -1,0 +1,169 @@
+"""360 report page (scorecard unit `report-page`): the reviewee's own view, the manager view (R2) and the HR
+view (R3) of one RELEASED report. It shows only what `veilback/core/aggregate.py` published into `report.payload`
+(A1-A8): per group a mean, n and band; a hidden group says only "hidden" (no n). Comments are stripped here
+unless the viewer's right includes them. No raw answers exist for this app (R5). The radar is server-side SVG
+(no JS, no third-party code; the CSP forbids inline style, so colours come from classes)."""
+import math
+import uuid
+from urllib.parse import quote
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+
+from veilback.web.screens.receipt import receipt_context
+from veilback.web.screens.shell import templates
+from veilback.web.security import csrf_token
+
+HR_SCOPE = "surveys_hr"
+GROUPS = ("self", "manager", "peer", "report")  # A7 fixed group order
+GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}
+BAND_TITLES = {"agree": "оцінки збігаються", "mixed": "думки різняться", "split": "думки розділились"}
+RADAR_SIZE, RADAR_R = 320, 110
+
+
+def access(email, reviewee, is_manager, scopes, view, hr_sees_comments):
+    """Who sees what. None = no right at all. Otherwise `{"comments": bool}`: the most permissive of the viewer's
+    relations (own report: comments; manager: R2 `full` only; HR: R3 setting only). Figures are always shown."""
+    comments = []
+    if email.lower() == reviewee.lower():
+        comments.append(True)
+    if is_manager:
+        comments.append(view == "full")  # R2: anything else (incl. an unknown value) is the summary default
+    if HR_SCOPE in scopes:
+        comments.append(hr_sees_comments is True)  # R3
+    return {"comments": any(comments)} if comments else None
+
+
+def _cell(raw, group):
+    """One published cell -> display values. A hidden or malformed cell carries no number at all (A1)."""
+    raw = raw if isinstance(raw, dict) else {}
+    mean = raw.get("mean")
+    if raw.get("shown") is not True or isinstance(mean, bool) or not isinstance(mean, (int, float)):
+        return {"shown": False}
+    n = raw.get("n")
+    band = raw.get("band")
+    return {"shown": True, "mean": mean, "text": f"{mean:.1f}", "cls": f"s{min(5, max(1, round(mean)))}",
+            "n": n if isinstance(n, int) and not isinstance(n, bool) else None,
+            "single": group == "self" or (group == "manager" and n == 1),  # A3: a labelled single answer
+            "band": BAND_TITLES.get(band)}
+
+
+def calibrated_view(value, reason=None):
+    """V7: the HR-calibrated overall value as a display chip, or None when not calibrated."""
+    if value is None or isinstance(value, bool):
+        return None
+    v = float(value)
+    return {"text": f"{v:.1f}", "cls": f"s{min(5, max(1, round(v)))}", "reason": reason or None}
+
+
+def _cells(raw_groups, assigned=None):
+    """`assigned` = {role: assigned raters} or None (unknown). A hidden group with 0 ASSIGNED raters is `none` («немає»)."""
+    raw_groups = raw_groups if isinstance(raw_groups, dict) else {}
+    out = {g: _cell(raw_groups.get(g), g) for g in GROUPS}
+    for g, cell in out.items():
+        if assigned is not None and g != "self" and not cell["shown"] and assigned.get(g, 0) == 0:
+            cell["none"] = True
+    return out
+
+
+def radar(rows):
+    """A8: one axis per question, a series per group from SHOWN cells only (scale 0-5). A series with a hidden
+    axis is drawn through its shown points only, never as 0. Needs 3+ axes."""
+    n = len(rows)
+    if n < 3:
+        return None
+    c = RADAR_SIZE / 2
+
+    def point(i, value):
+        a = -math.pi / 2 + 2 * math.pi * i / n
+        return round(c + RADAR_R * value / 5 * math.cos(a), 1), round(c + RADAR_R * value / 5 * math.sin(a), 1)
+
+    rings = [" ".join(f"{x},{y}" for x, y in (point(i, v) for i in range(n))) for v in (1, 2, 3, 4, 5)]
+    spokes = [point(i, 5) for i in range(n)]
+    labels = [{"n": i + 1, "x": point(i, 5.7)[0], "y": point(i, 5.7)[1]} for i in range(n)]
+    series = []
+    for g in GROUPS:
+        pts = [point(i, r["cells"][g]["mean"]) for i, r in enumerate(rows) if r["cells"][g]["shown"]]
+        if pts:
+            series.append({"group": g, "title": GROUP_TITLES[g], "closed": len(pts) == n, "points": pts,
+                           "path": " ".join(f"{x},{y}" for x, y in pts)})
+    return {"size": RADAR_SIZE, "c": c, "rings": rings, "spokes": spokes, "labels": labels, "series": series}
+
+
+def build_view(payload, questions, include_comments, assigned=None):
+    """Published payload + the cycle form -> everything the template shows. `questions` = [(id, text)] in
+    form order. Comments are included only when `include_comments` (R2/R3); otherwise they never reach the page."""
+    payload = payload if isinstance(payload, dict) else {}
+    by_id = {q.get("question"): q for q in payload.get("questions", []) if isinstance(q, dict)}
+    rows, comments = [], []
+    for i, (qid, text) in enumerate(questions, 1):
+        q = by_id.get(qid, {})
+        row = {"n": i, "text": text or qid, "cells": _cells(q.get("groups"), assigned), "average": _cell(q.get("average"), "avg")}
+        rows.append(row)
+        raw_comments = q.get("comments") if include_comments and isinstance(q.get("comments"), dict) else {}
+        blocks = []
+        for g in GROUPS:
+            items = [s for s in raw_comments.get(g, []) if isinstance(s, str)]  # published order: shuffled once (A6)
+            marks = (q.get("comment_src") or {}).get(g) if isinstance(q.get("comment_src"), dict) else None
+            marks = marks if isinstance(marks, list) and len(marks) == len(items) else []  # P3: "ai" | "quote"
+            kinds = [marks[i] if marks and marks[i] in ("ai", "quote") else None for i in range(len(items))]
+            cell = row["cells"][g]
+            if items or (not cell["shown"] and g != "self" and not cell.get("none")):  # a hidden group says only "hidden" (A1/A6)
+                # A3: a lone assigned manager's comment can exist while the score is blank (cell hidden)
+                single = cell["single"] if cell["shown"] else (g in ("self", "manager") and bool(items))
+                blocks.append({"group": g, "title": GROUP_TITLES[g], "texts": items, "hidden": not items,
+                               "entries": [{"text": t, "kind": k} for t, k in zip(items, kinds)], "ai": "ai" in kinds, "single": single,
+                               "n": cell.get("n")})
+        if include_comments and any(b["texts"] for b in blocks):
+            comments.append({"n": i, "text": row["text"], "blocks": blocks})
+    total = payload.get("total") if isinstance(payload.get("total"), dict) else {}
+    group_n = {}  # the mock puts n in the column header: the largest published n of the group (None = hidden)
+    for g in GROUPS:
+        ns = [r["cells"][g]["n"] for r in rows if r["cells"][g]["shown"] and r["cells"][g]["n"] is not None]
+        group_n[g] = max(ns) if ns else None
+    return {"group_n": group_n, "rows": rows, "total": {"cells": _cells(total.get("groups"), assigned), "average": _cell(total.get("average"), "avg")},
+            "radar": radar(rows), "comments": comments, "group_titles": GROUP_TITLES}
+
+
+def register(app, repo, report_repo, get_conn, signed_in_email):
+    """Mounts the routes. `repo` = the web repo (grant copy, W4); `report_repo` = veilback.web.repo_report."""
+    def page(request, name, **ctx):
+        return templates.TemplateResponse(request, name, {"csrf": csrf_token(request), **ctx})
+
+    @app.get("/app/reports")
+    def report_list(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        is_hr = HR_SCOPE in repo.get_scopes(conn, email)
+        return page(request, "report_list.html", reports=report_repo.list_visible(conn, email, is_hr))
+
+    @app.post("/app/reports/{cycle_id}/{reviewee}/ack")
+    def report_ack(cycle_id: uuid.UUID, reviewee: str, email: str = Depends(signed_in_email),
+                   conn=Depends(get_conn)):
+        """E1: only the reviewee, on their own released report; CSRF is the app-wide dependency. Idempotent (E2)."""
+        if email.lower() != reviewee.lower():
+            raise HTTPException(status_code=403, detail="not allowed")
+        report_repo.acknowledge(conn, cycle_id, email)
+        return RedirectResponse(f"/app/reports/{cycle_id}/{quote(reviewee)}", status_code=303)
+
+    @app.get("/app/reports/{cycle_id}/{reviewee}")
+    def report_page(cycle_id: uuid.UUID, reviewee: str, request: Request,
+                    email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        report = report_repo.get_report(conn, cycle_id, reviewee)
+        # the right is decided from the person's relation to the reviewee first, so a stranger gets the same 403
+        # whether or not a report exists
+        scopes = repo.get_scopes(conn, email)
+        manager = report_repo.is_manager_of(conn, email, cycle_id, reviewee)
+        if report is None:
+            if access(email, reviewee, manager, scopes, "summary", False) is None:
+                raise HTTPException(status_code=403, detail="not allowed")
+            raise HTTPException(status_code=404)
+        right = access(email, reviewee, manager, scopes, report["manager_report_view"], report["hr_sees_comments"])
+        if right is None:
+            raise HTTPException(status_code=403, detail="not allowed")
+        questions = [(q["question_id"], q["text"]) for q in report_repo.get_questions(conn, cycle_id)]
+        own = email.lower() == report["reviewee"].lower()
+        # V7: the calibrated value is shown to every viewer; the reason only to HR (R3), never to the person or manager
+        cal = calibrated_view(report.get("calibrated"), report.get("calibration_reason") if HR_SCOPE in scopes and not own else None)
+        return page(request, "report_page.html", report=report, comments_allowed=right["comments"], cal=cal,
+                    own=own, **receipt_context(request, email),
+                    view=build_view(report["payload"], questions, right["comments"],
+                                    report_repo.assigned_roles(conn, cycle_id, report["reviewee"])))

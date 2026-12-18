@@ -1,0 +1,380 @@
+"""Surveys web ASGI app (RULES W1-W5, G5). Every route lives under /app/ (W2). Connects only as `surveys_web`
+(`veilback.web.db`), reads grants only from the synced copy (W4), imports nothing from the host application (W1)."""
+import base64
+import hashlib
+import json
+import os
+import re
+import uuid
+
+from fastapi.exception_handlers import http_exception_handler
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.sessions import SessionMiddleware
+
+from veilback.web import auth, db, dev_gate, issuance, repo_cycles, repo_report, repo_web
+from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, receipt, reissue, report, results, signin_ballot, system, team, trust, unlock, view_as
+from veilback.web.screens import shell
+from veilback.web.screens.shell import templates
+from veilback.web.security import csp_middleware, csrf_token, require_csrf
+from veilback.web.settings import (
+    LOGIN_COOKIE_MAX_AGE_SECONDS, LOGIN_COOKIE_NAME, SESSION_COOKIE_NAME, SESSION_COOKIE_PATH, SESSION_MAX_AGE_SECONDS, Settings, load_settings,
+)
+
+ROLES = ("self", "manager", "peer", "report")
+# W3: screen -> the R1 scope that opens it (employee/manager views need no scope).
+SCREEN_SCOPES = {
+    "admin": "surveys_admin", "hr": "surveys_hr", "ninebox": "surveys_ninebox",
+    "heatmap": "surveys_exec", "exec": "surveys_exec", "holder": "surveys_key_holder",
+}
+# Test mode only. The banner goes on every HTML page; the only launch step that exists
+# in test mode refuses any cycle whose name does not start with TEST_CYCLE_PREFIX (a real cycle).
+BANNER_HTML = ('<div class="test-mode-banner" role="alert">ТЕСТОВИЙ РЕЖИМ: реальні оцінювання не збираються. '
+               'Усі дані вигадані.</div>')
+BANNER_CSS = (".test-mode-banner{position:sticky;top:0;z-index:9999;background:#b00020;color:#fff;"
+              "font:700 14px/1.4 sans-serif;text-align:center;padding:6px 10px}\n"
+              ".top{top:31px}.side{top:31px;height:calc(100vh - 31px)}\n")  # the shell's sticky bars sit below it
+TEST_CYCLE_PREFIX = "TEST"
+
+
+class RealLaunchRefused(Exception):
+    """Test mode launches test cycles only."""
+
+
+ROLE_LABELS = {"surveys_hr": "HR", "surveys_admin": "Адмін циклів", "surveys_exec": "Керівництво",
+               "surveys_key_holder": "Тримач ключа", "surveys_ninebox": "9-box"}
+
+
+def list_test_users(conn):
+    """Test mode only: every directory person with their surveys rights as plain role labels (who is HR, exec...)."""
+    rows = conn.execute(
+        "SELECT d.work_email, d.display_name, COALESCE(array_agg(g.scope ORDER BY g.scope) "
+        "FILTER (WHERE g.scope IS NOT NULL), '{}') AS scopes FROM directory d "
+        "LEFT JOIN directory_grant g ON lower(g.email) = lower(d.work_email) "
+        "GROUP BY d.work_email, d.display_name "
+        "ORDER BY (count(g.scope) = 0), d.display_name").fetchall()
+    return [dict(r, roles=[ROLE_LABELS.get(s, s) for s in r["scopes"]]) for r in rows]
+
+
+def inject_banner(html: str) -> str:
+    html = re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + BANNER_HTML, html, count=1, flags=re.I)
+    return html.replace("</head>", '<link rel="stylesheet" href="/app/test-mode.css"></head>', 1)
+
+
+def launch_test_cycle(conn, cycle_id, master_key, repo=repo_web, cycles_repo=repo_cycles, bits=4096) -> str:
+    """The test-only launch step: role signing keys + the cycle's HPKE key, then draft -> launched. Returns the
+    HPKE private key (hex, shown once; the POC has no key-holder ceremony). HARD CHECKS, before anything is written:
+    the process must run in test mode (env SURVEYS_TEST_MODE=1) AND the cycle must be named TEST...; otherwise
+    RealLaunchRefused. So the private key (which breaks anonymity, RULES K/S) can never leave a real deployment or a
+    real cycle. Used only by the seed scripts and tests."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+    if os.environ.get("SURVEYS_TEST_MODE") != "1":
+        raise RealLaunchRefused("not in test mode")
+
+    cycle = cycles_repo.get_cycle(conn, cycle_id)
+    if cycle is None:
+        raise HTTPException(status_code=404)
+    if not str(cycle["name"]).startswith(TEST_CYCLE_PREFIX):
+        raise RealLaunchRefused(cycle["name"])
+    if cycle["status"] != "draft":
+        raise HTTPException(status_code=409, detail="the cycle is not a draft")
+    sk = X25519PrivateKey.generate()
+    pub = sk.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    priv = sk.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
+    with conn.transaction():
+        repo.create_role_keys(conn, cycle_id, master_key, bits)
+        conn.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
+                     (cycle_id, pub, hashlib.sha256(pub).hexdigest()))
+        conn.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cycle_id,))
+    return priv.hex()
+
+
+PAGE_ERRORS = {403: ("Немає доступу", "У вас немає права відкрити цю сторінку."),
+               404: ("Сторінку не знайдено", "Такої сторінки немає, або вона вам недоступна.")}
+
+
+def wants_page(request: Request) -> bool:
+    return "text/html" in request.headers.get("accept", "") and not request.url.path.startswith("/b/")
+
+
+def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, master_key=None,
+               cycles_repo=repo_cycles) -> FastAPI:
+    """`connect()` returns a context manager yielding a connection (default: the real surveys_web connection).
+    `master_key` decrypts a role signing key per issuance request; None = issuance answers 503."""
+    connect = connect or (lambda: db.connect(settings.database_url))
+    test_mode = settings.test_mode
+    if not test_mode:  # test mode has no Entra; building the client would also call out
+        msal_app = msal_app or auth.build_msal_app(
+            settings.entra_client_id, settings.entra_tenant_id, settings.entra_client_secret)
+    stash = auth.FlowStash()
+    redirect_uri = f"{settings.base_url}/app/auth/callback"
+
+    # view-as: only on dev (SURVEYS_DEV_TEST_LAUNCH=1, surveys_dev) or in test mode, only for the allowlist
+    view_as_admins = settings.view_as_admins if (test_mode or settings.dev_test_launch) else frozenset()
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
+                  dependencies=[Depends(require_csrf), Depends(view_as.refuse_writes)])
+    app.state.view_as_admins = view_as_admins
+    app.add_middleware(  # W2
+        SessionMiddleware, secret_key=settings.session_secret, session_cookie=SESSION_COOKIE_NAME,
+        path=SESSION_COOKIE_PATH, same_site="lax", https_only=not test_mode,  # test mode: http://localhost tunnel
+        max_age=SESSION_MAX_AGE_SECONDS,
+    )
+    csp_middleware(app)  # W5
+
+    @app.exception_handler(StarletteHTTPException)
+    async def page_errors(request: Request, exc: StarletteHTTPException):
+        """Browser page requests (Accept: text/html) get a sign-in redirect / a Ukrainian page; API and fetch routes
+        (Accept */*, JSON) and the /b/ ballot API keep the JSON answer."""
+        if wants_page(request) and (exc.status_code == 401 or exc.status_code in PAGE_ERRORS):
+            if exc.status_code == 401:
+                return RedirectResponse("/app/", status_code=303)
+            heading, text = PAGE_ERRORS[exc.status_code]
+            if isinstance(exc, view_as.ViewAsReadOnly):
+                heading, text = "Лише для читання", exc.detail
+            return templates.TemplateResponse(request, "error.html", {"heading": heading, "text": text},
+                                              status_code=exc.status_code)
+        return await http_exception_handler(request, exc)
+    if test_mode:
+        @app.middleware("http")
+        async def test_banner(request, call_next):
+            response = await call_next(request)
+            if not response.headers.get("content-type", "").startswith("text/html"):
+                return response
+            body = b"".join([chunk async for chunk in response.body_iterator]).decode("utf-8")
+            out = Response(inject_banner(body), status_code=response.status_code)
+            out.raw_headers = [(k, v) for k, v in response.raw_headers if k.lower() != b"content-length"] + [
+                (b"content-length", str(len(out.body)).encode())]
+            return out
+
+        @app.get("/app/test-mode.css")
+        def banner_css():
+            return Response(BANNER_CSS, media_type="text/css")
+
+    if view_as_admins:  # outer than the test banner: the bar goes in after it
+        @app.middleware("http")
+        async def view_as_bar(request, call_next):
+            response = await call_next(request)
+            bar = getattr(request.state, "view_as", None)
+            if not bar or not response.headers.get("content-type", "").startswith("text/html"):
+                return response
+            body = b"".join([chunk async for chunk in response.body_iterator]).decode("utf-8")
+            out = Response(view_as.inject_bar(body, bar["name"], bar["email"], bar["csrf"]), status_code=response.status_code)
+            out.raw_headers = [(k, v) for k, v in response.raw_headers if k.lower() != b"content-length"] + [
+                (b"content-length", str(len(out.body)).encode())]
+            return out
+
+    @app.get("/healthz", include_in_schema=False)
+    def healthz():  # compose healthcheck: fixed text, no session, no database
+        return PlainTextResponse("ok")
+
+    def get_conn(request: Request):
+        with connect() as conn:
+            if request.session.get("view_as"):
+                view_as.restrict_to_test_cycles(conn)  # TEST cycles only while viewing as someone
+            yield conn
+
+    def current_identity(request: Request, conn):
+        """The person the pages are rendered for: the signed-in one, or, in a valid view-as session, the viewed one
+        (re-checked on every request: feature on, signed-in person on the allowlist, viewed person in the directory).
+        None = not signed in."""
+        email = request.session.get("email")
+        if not email or repo.get_person(conn, email) is None:
+            return None
+        if dev_gate.denied_message(settings, repo, conn, email):  # dev only: the SIGNED-IN person (never the
+            request.state.dev_gate_denied = True                   # viewed one) must hold a surveys grant
+            return None
+        target = request.session.get("view_as")
+        if not target:
+            return email
+        person = repo.get_person(conn, target) if str(email).lower() in view_as_admins else None
+        if person is None:
+            request.session.pop("view_as", None)
+            request.session.pop("view_as_name", None)
+            return email
+        name = person["display_name"] or str(target)
+        request.session["view_as_name"] = name
+        request.state.view_as = {"name": name, "email": str(target), "csrf": csrf_token(request)}
+        return str(target)
+
+    def signed_in_email(request: Request, conn=Depends(get_conn)) -> str:
+        """W3: the session email, re-checked against the directory copy on every request."""
+        email = current_identity(request, conn)
+        if email is None:
+            request.session.clear()
+            raise HTTPException(status_code=401, detail="sign in required")
+        request.state.scopes = repo.get_scopes(conn, email)  # for the sidebar: which screens to offer
+        return email
+
+    @app.get("/app/")
+    def landing(request: Request, conn=Depends(get_conn)):
+        email = current_identity(request, conn)
+        ctx = {"email": None, "error": request.session.pop("error", None), "role_titles": answer_form.ROLE_TITLES}
+        if getattr(request.state, "dev_gate_denied", False):  # dev only: grant removed -> signed out
+            request.session.clear()
+            ctx["error"] = dev_gate.DENIED_MESSAGE
+        if email:
+            request.state.scopes = repo.get_scopes(conn, email)
+            tasks = repo.list_my_tasks(conn, email)
+            my_cycles = repo.list_my_cycles(conn, email)
+            ids = answer_form.link_code_cycle_ids([t["cycle_id"] for t in tasks if not t["done"]],
+                                                  {str(c["id"]): c["name"] for c in my_cycles},
+                                                  test_mode, settings.dev_test_launch)
+            codes = (answer_form.cycle_codes(conn, email, ids, lambda *a: repo.list_cycle_keys(*a))
+                     if ids else None)  # test mode / dev TEST cycles: link carries #k=
+            tasks = [{**t, "href": answer_form.form_href(t["cycle_id"], t["role"], t["reviewee"], codes)} for t in tasks]
+            ctx.update(email=email, csrf=csrf_token(request), cycles=my_cycles, tasks=tasks,
+                       **receipt.receipt_context(request, email))
+        return templates.TemplateResponse(request, "landing.html", ctx)
+
+    if test_mode:
+        @app.get("/app/login")
+        def login(request: Request, conn=Depends(get_conn)):
+            return templates.TemplateResponse(
+                request, "test_login.html", {"users": list_test_users(conn), "csrf": csrf_token(request)})
+
+        @app.post("/app/test-login")
+        def test_login(request: Request, email: str = Form(), conn=Depends(get_conn)):
+            try:
+                picked = auth.pick_test_user(email, [u["work_email"] for u in list_test_users(conn)])
+            except auth.SignInError:
+                request.session.clear()
+                request.session["error"] = "Sign-in failed."
+                return RedirectResponse("/app/", status_code=303)
+            request.session.clear()  # no session fixation
+            repo.record_signin(conn, picked)
+            request.session["email"] = picked
+            csrf_token(request)
+            return RedirectResponse("/app/", status_code=303)
+    else:
+        @app.get("/app/login")
+        def login():
+            auth_uri, nonce = auth.start_sign_in(msal_app, redirect_uri, stash)
+            resp = RedirectResponse(auth_uri, status_code=303)
+            resp.set_cookie(  # binds the OIDC state to this browser; never reaches /b/
+                LOGIN_COOKIE_NAME, nonce, max_age=LOGIN_COOKIE_MAX_AGE_SECONDS, path=SESSION_COOKIE_PATH,
+                httponly=True, secure=True, samesite="lax")
+            return resp
+
+        @app.get("/app/auth/callback")
+        def callback(request: Request, conn=Depends(get_conn)):
+            def back(message=None):
+                if message:
+                    request.session["error"] = message
+                resp = RedirectResponse("/app/", status_code=303)
+                resp.delete_cookie(LOGIN_COOKIE_NAME, path=SESSION_COOKIE_PATH)
+                return resp
+
+            try:
+                email = auth.complete_sign_in(
+                    msal_app, stash, request.query_params, request.cookies.get(LOGIN_COOKIE_NAME),
+                    settings.entra_tenant_id)
+            except auth.SignInError:
+                request.session.clear()
+                return back("Sign-in failed.")
+            request.session.clear()  # no session fixation
+            if repo.get_person(conn, email) is None:  # W3: not in the directory -> refused
+                return back("Your account is not in the directory.")
+            if msg := dev_gate.denied_message(settings, repo, conn, email):  # dev only: grant holders
+                return back(msg)
+            repo.record_signin(conn, email)  # W6 (autocommit connection)
+            request.session["email"] = email
+            csrf_token(request)
+            return back()
+
+    @app.post("/app/logout")
+    def logout(request: Request):
+        request.session.clear()
+        return RedirectResponse("/app/", status_code=303)
+
+    @app.post("/app/cycles/{cycle_id}/done")
+    def done(cycle_id: uuid.UUID, reviewee: str = Form(), role: str = Form(),
+             email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """G5: only the participant reviewer for this reviewee x role may set the flag."""
+        if role not in ROLES or not repo.mark_done(conn, cycle_id, email, reviewee, role):
+            raise HTTPException(status_code=403, detail="not allowed")
+        return RedirectResponse("/app/", status_code=303)
+
+    @app.get("/app/cycles/{cycle_id}/keys")
+    def cycle_keys(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """F1: public data the form checks against the fingerprints published before launch (B4)."""
+        rows = repo.list_cycle_keys(conn, cycle_id, email)
+        if not rows:
+            raise HTTPException(status_code=403, detail="not allowed")
+        return {"keys": [{"role": r["role"], "public_key": base64.b64encode(bytes(r["sign_public_key"])).decode(),
+                          "fingerprint": r["sign_fingerprint"]} for r in rows]}
+
+    @app.post("/app/cycles/{cycle_id}/ballots")
+    async def issue(cycle_id: uuid.UUID, request: Request,
+                    email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """D1/B2: body (JSON) = {"reviewee", "role", "blinded": the blinded message, base64}, answer = the blind
+        signature (base64). The target is in the body only, never in the URL (N4). Never logged."""
+        if master_key is None:
+            raise HTTPException(status_code=503, detail="issuance is not configured")
+        raw = await request.body()
+        try:
+            data = json.loads(raw)
+            reviewee, role, body = data["reviewee"], data["role"], data["blinded"]
+            ok = set(data) == {"reviewee", "role", "blinded"} and all(isinstance(v, str) for v in (reviewee, role, body))
+        except (ValueError, KeyError, TypeError):
+            ok, reviewee, role, body = False, "", "", ""
+        if not ok:
+            raise HTTPException(status_code=400, detail="bad request")
+        if role not in ROLES:
+            raise HTTPException(status_code=403, detail="not allowed")
+        body = body.strip()
+        try:
+            sig = await run_in_threadpool(
+                issuance.issue_ballot, conn, master_key, cycle_id, email, reviewee, role, body, repo)
+        except issuance.NotAllowed:
+            raise HTTPException(status_code=403, detail="not allowed") from None
+        except issuance.AlreadyIssued:
+            raise HTTPException(status_code=409, detail="already issued") from None
+        except issuance.BadMessage:
+            raise HTTPException(status_code=400, detail="bad request") from None
+        return PlainTextResponse(sig)
+
+    if shell.BRAND.static_dir:  # the host overlay's files, before the catch-all mount below
+        app.mount("/app/static/overlay", StaticFiles(directory=shell.BRAND.static_dir), name="static_overlay")
+    app.mount("/app/static", StaticFiles(directory=str(answer_form.STATIC)), name="static")  # one mount, all screens
+    cycle_setup.register(app, repo, cycles_repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)
+    report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
+    trust.register(app, get_conn, signed_in_email)  # anonymity-page
+    nominate.register(app, repo, get_conn, signed_in_email)  # N1-N7
+    system.register(app, repo, get_conn, signed_in_email, test_mode)  # Система (surveys_admin)
+    account.register(app, repo, get_conn, signed_in_email)  # Меню акаунта
+    if view_as_admins:
+        view_as.register(app, repo, get_conn, test_mode)  # «Переглянути як…» (dev / test mode only)
+    unlock.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # U1-U9 unlock window (TEST cycles)
+    progress.register(app, repo, get_conn, signed_in_email, master_key, settings.dev_test_launch, connect)  # Q10 fake fill: dev only; mock «Прогрес»
+    reissue.register(app, repo, get_conn, signed_in_email)  # L4 mark done + L5 re-issue (surveys_hr)
+    team.register(app, get_conn, signed_in_email, test_mode)  # team screen (R2, N4)
+    heatmap.register(app, repo, get_conn, signed_in_email, test_mode)  # M: exec heatmap + 9-box
+    results.register(app, repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)  # results: heatmap, 9-box, calibration, release
+    holder_keys.register(app, repo, get_conn, signed_in_email, master_key=master_key)  # K2, K3, K8: holder key page
+    launch.register(app, repo, get_conn, signed_in_email, test_mode, master_key, cycles_repo, dev_launch=settings.dev_test_launch)  # K4, K7 launch + K9 reminders
+    receipt.register(app, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # T: receipt list (test mode only)
+
+    @app.get("/app/screen/{area}")
+    def screen(area: str, request: Request, conn=Depends(get_conn)):
+        scope = SCREEN_SCOPES.get(area)
+        if scope is None:
+            raise HTTPException(status_code=404)
+        if scope not in repo.get_scopes(conn, signed_in_email(request, conn)):
+            raise HTTPException(status_code=403, detail="not allowed")
+        return {"screen": area}
+
+    pulse.register(app, repo, get_conn, signed_in_email, test_mode)  # pulse demo screens (test mode only)
+    answer_form.register(app, get_conn, signed_in_email, templates, test_mode, settings.session_secret,
+                         dev_launch=settings.dev_test_launch)  # F1-F5
+    signin_ballot.register(app, get_conn, signed_in_email, templates, test_mode, dev_launch=settings.dev_test_launch)  # sign-in + ballot state
+    return app
+
+
+def app_factory() -> FastAPI:
+    """`uvicorn veilback.web.web:app_factory --factory`"""
+    return create_app(load_settings(), master_key=os.environ.get("SURVEYS_MASTER_KEY") or None)

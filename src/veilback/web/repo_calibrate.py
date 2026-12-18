@@ -1,0 +1,80 @@
+"""SQL of calibration and release (RULES V). Runs as `surveys_web`. Every write is one transaction that first locks the
+cycle row and needs it `closed`; migration 0019 repeats those guards in the database. Audit `detail` is a count, never a
+name or an answer."""
+
+
+class NotClosed(Exception):
+    """The cycle is not `closed` (or not there): nothing was changed."""
+
+
+class NotAggregated(Exception):
+    """The cycle has no reports or its raw answers are not destroyed yet (V4): nothing was changed."""
+
+
+def _lock_closed(conn, cycle_id):
+    row = conn.execute("SELECT name, status FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
+    if row is None or row["status"] != "closed":
+        raise NotClosed()
+    return row
+
+
+def _audit(conn, cycle_id, action, actor, detail):
+    conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, %s, %s, %s)",
+                 (cycle_id, action, actor, detail))
+
+
+def get_cycle(conn, cycle_id):
+    return conn.execute("SELECT id, name, status FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+
+
+def list_state(conn, cycle_id):
+    """reviewee -> {calibrated, calibration_reason, released_at, acknowledged_at, payload}."""
+    rows = conn.execute("SELECT reviewee, calibrated, calibration_reason, released_at, acknowledged_at, payload "
+                        "FROM report WHERE cycle_id = %s", (cycle_id,)).fetchall()
+    return {r["reviewee"]: r for r in rows}
+
+
+def save_calibration(conn, cycle_id, actor, items) -> int:
+    """items = [(reviewee, calibrated or None, reason or None)] with the V2 checks already done. An unreleased report is
+    updated in place; a RELEASED one is frozen (V3): its old version is archived in `report_version` and
+    the report becomes version + 1, both done by the database trigger (0031; web cannot write either itself). Returns how many reports differ from before."""
+    with conn.transaction():
+        _lock_closed(conn, cycle_id)
+        changed = corrected = 0
+        for reviewee, value, reason in items:
+            diff = (value, reason, cycle_id, reviewee, value, reason)
+            cur = conn.execute(
+                "UPDATE report SET calibrated = %s, calibration_reason = %s WHERE cycle_id = %s AND reviewee = %s "
+                "AND released_at IS NULL AND (calibrated, calibration_reason) IS DISTINCT FROM (%s::numeric, %s::text)", diff)
+            changed += cur.rowcount
+            if cur.rowcount:
+                continue
+            # a released report: the database trigger (0031) archives the old version and sets version/corrected_at
+            corrected += conn.execute(
+                "UPDATE report SET calibrated = %s, calibration_reason = %s WHERE cycle_id = %s AND reviewee = %s "
+                "AND released_at IS NOT NULL AND (calibrated, calibration_reason) IS DISTINCT FROM (%s::numeric, %s::text)",
+                diff).rowcount
+        if changed:
+            _audit(conn, cycle_id, "calibrate", actor, f"змінено оцінок: {changed}")
+        if corrected:
+            _audit(conn, cycle_id, "correct", actor, f"виправлено випущених звітів (нова версія): {corrected}")
+    return changed + corrected
+
+
+def release(conn, cycle_id, actor, reviewee=None) -> int:
+    """One reviewee, or (None) every report of the cycle, which also moves the cycle to `released` (C3)."""
+    with conn.transaction():
+        _lock_closed(conn, cycle_id)
+        if reviewee is None and not conn.execute(
+                "SELECT EXISTS (SELECT 1 FROM report WHERE cycle_id = %s) AND EXISTS "
+                "(SELECT 1 FROM published_counts WHERE cycle_id = %s AND destroyed > 0) AS ok",
+                (cycle_id, cycle_id)).fetchone()["ok"]:
+            raise NotAggregated()  # the database trigger of 0022 repeats this
+        n = conn.execute(
+            "UPDATE report SET released_at = now() WHERE cycle_id = %s AND released_at IS NULL "
+            "AND (%s::text IS NULL OR reviewee = %s)", (cycle_id, reviewee, reviewee)).rowcount
+        if reviewee is None:
+            conn.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (cycle_id,))
+        if n:
+            _audit(conn, cycle_id, "release", actor, f"випущено звітів: {n}" + (" (весь цикл)" if reviewee is None else ""))
+    return n

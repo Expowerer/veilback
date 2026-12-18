@@ -1,0 +1,15 @@
+{% extends "answer_form/base.html" %}
+{% block title %}Мої оцінювання · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Мої оцінювання</h1><div class="muted">Лише ваші власні завдання.</div></div><div class="right row"></div></div>
+<div class="card"><div class="tablewrap"><table>
+<tr><th>Форма</th><th>Тип</th><th>Цикл</th><th></th></tr>
+{% for r in reviews %}
+<tr><td><div class="row"><span class="avatar">{{ r.reviewee_name|initials }}</span><b>{{ r.reviewee_name }}</b></div></td>
+<td><span class="chip brand">{{ role_titles.get(r.role, r.role) }}</span></td>
+<td>{{ r.cycle_name }}</td>
+<td>{% if r.done %}<span class="chip ok">Надіслано ✓</span>
+{% else %}<a class="btn sm primary" href="{{ r.href }}">Заповнити</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Зараз немає форм для заповнення.</td></tr>{% endfor %}
+</table></div></div>
+{% endblock %}

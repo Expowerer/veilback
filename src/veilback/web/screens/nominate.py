@@ -1,0 +1,160 @@
+"""Nomination screen (RULES N1-N7): a reviewee proposes peers, the manager approves or removes, an admin sees all.
+Server-rendered, no script (W5). Pure rules at the top; routes below; SQL in `veilback.web.repo_nominate`."""
+import uuid
+
+import psycopg
+from fastapi import Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import RedirectResponse
+
+from veilback.web import repo_nominate
+from veilback.web.screens.answer_form import closes_label
+from veilback.web.screens import shell
+from veilback.web.screens.shell import templates
+from veilback.web.security import csrf_token
+
+ADMIN_SCOPE = "surveys_admin"
+MIN_PEERS, MAX_PEERS = 3, 6  # N2: the mock's "3-6"
+
+
+def resolve_colleague(text: str, people: list[dict], me: str) -> tuple[str | None, str | None]:
+    """N2: the typed text -> (email, None) or (None, error). Matches an email exactly or a display name
+    (case-insensitive, must be unique); never yourself."""
+    text = (text or "").strip().lower()
+    if not text:
+        return None, "Оберіть колегу зі списку."
+    hits = [p["work_email"].lower() for p in people
+            if p["work_email"].lower() == text or p["display_name"].strip().lower() == text]
+    hits = sorted(set(hits))
+    if not hits:
+        return None, "Такої людини немає в довіднику."
+    if len(hits) > 1:
+        return None, "Імені відповідає кілька людей: введіть робочу пошту."
+    if hits[0] == me.lower():
+        return None, "Себе пропонувати не потрібно."
+    return hits[0], None
+
+
+def check_add(colleague: str, current: list[str]) -> str | None:
+    """N2: no duplicates, at most MAX_PEERS."""
+    if colleague in current:
+        return "Цю людину вже запропоновано."
+    if len(current) >= MAX_PEERS:
+        return f"Не більше {MAX_PEERS} колег."
+    return None
+
+
+PEER_CONFLICT = ("Ця людина вже є керівником або підлеглим цієї особи в циклі, тому не може бути колегою: "
+                 "інакше її відповідь можна буде впізнати (анонімність).")
+
+
+REMOVE_FIXED = "Після запуску циклу список рецензентів зафіксовано: затвердженого колегу вилучити не можна."
+
+
+def status_of(row: dict) -> tuple[str, str]:
+    """(chip class, label) of one nomination, N3."""
+    if not row["approved"]:
+        return "warn", "Очікує рішення"
+    if row["nominated_by"] and row["nominated_by"].lower() != row["reviewee"].lower():
+        return "brand", "Додано керівником"
+    return "ok", "Затверджено"
+
+
+def initials(name: str) -> str:
+    return shell.name_initials(name)
+
+
+def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
+    """Mounts the routes. `repo` = the web repo (grant copy); `nrepo` = SQL of this screen (fakes in unit tests)."""
+
+    def ctx(request, conn, email, cycle_id=None):
+        """Everything the page needs, or an HTTP error. Rights: any signed-in person for their own list (N1), their
+        direct reports' lists as manager (N4), everything with the admin scope (N5)."""
+        cycle = nrepo.pick_cycle(conn, cycle_id)
+        if cycle is None:
+            raise HTTPException(status_code=404, detail="no open cycle")
+        is_admin = ADMIN_SCOPE in repo.get_scopes(conn, email)
+        return cycle, is_admin
+
+    def build(request, conn, email, cycle, is_admin, error=None, status_code=200):
+        me = email.lower()
+        everyone = nrepo.reviewees(conn, cycle["id"], None)
+        in_cycle = any(r["work_email"] == me for r in everyone)  # N1: only a person with a self row nominates
+        team = everyone if is_admin else nrepo.reviewees(conn, cycle["id"], me)  # N4 reports / N5 all
+        team = [t for t in team if t["work_email"] != me]
+        rows = nrepo.list_nominations(conn, cycle["id"], [me] + [t["work_email"] for t in team])
+        mine_rows = [dict(r, chip=status_of(r), initials=initials(r["name"])) for r in rows if r["reviewee"] == me]
+        groups = [{"person": t, "rows": [dict(r, chip=status_of(r), initials=initials(r["name"]))
+                                         for r in rows if r["reviewee"] == t["work_email"]]} for t in team]
+        return templates.TemplateResponse(request, "nominate.html", {
+            "csrf": csrf_token(request), "cycle": cycle, "person": nrepo.get_person(conn, me), "in_cycle": in_cycle,
+            "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin,
+            "closes": closes_label(cycle["closes_at"]), "min_peers": MIN_PEERS, "max_peers": MAX_PEERS, "error": error, "me": me, "initials": initials, "saved": request.query_params.get("saved")}, status_code=status_code)
+
+    @app.get("/app/nominate")
+    def page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        cid = request.query_params.get("cycle")
+        try:
+            cycle_id = uuid.UUID(cid) if cid else None
+        except ValueError:
+            raise HTTPException(status_code=404) from None
+        cycle, is_admin = ctx(request, conn, email, cycle_id)
+        return build(request, conn, email, cycle, is_admin)
+
+    @app.post("/app/nominate/add")
+    async def add(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        form = await request.form()
+        try:
+            cycle_id = uuid.UUID(form.get("cycle") or "")
+        except ValueError:
+            raise HTTPException(status_code=404) from None
+        cycle, is_admin = await run_in_threadpool(ctx, request, conn, email, cycle_id)
+        me = email.lower()
+        reviewee = (form.get("reviewee") or me).strip().lower()
+        by_manager = reviewee != me
+        if by_manager:  # N4: a manager adds for a direct report, an admin for anyone
+            allowed = is_admin or any(r["work_email"] == reviewee
+                                      for r in await run_in_threadpool(nrepo.reviewees, conn, cycle["id"], me))
+            if not allowed:
+                raise HTTPException(status_code=403, detail="not allowed")
+        people = await run_in_threadpool(nrepo.directory_people, conn)
+        colleague, error = resolve_colleague(form.get("colleague"), people, reviewee)
+        if error is None:
+            current = [r["reviewer"] for r in await run_in_threadpool(nrepo.list_nominations, conn, cycle["id"], [reviewee])]
+            error = check_add(colleague, current)
+        if error is None and await run_in_threadpool(nrepo.holds_fixed_role, conn, cycle["id"], reviewee, colleague):
+            error = PEER_CONFLICT  # W4
+        if error is None:
+            ok = await run_in_threadpool(nrepo.add_peer, conn, cycle["id"], reviewee, colleague, me, by_manager,
+                                         MAX_PEERS)
+            if not ok:
+                raise HTTPException(status_code=409, detail="cannot add")  # N6: closed, not in the cycle, or raced
+            return RedirectResponse(f"/app/nominate?cycle={cycle['id']}&saved=1", status_code=303)
+        return await run_in_threadpool(build, request, conn, email, cycle, is_admin, error, 400)
+
+    @app.post("/app/nominate/decide")
+    async def decide(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        form = await request.form()
+        action = form.get("action")
+        try:
+            cycle_id = uuid.UUID(form.get("cycle") or "")
+        except ValueError:
+            raise HTTPException(status_code=404) from None
+        if action not in ("approve", "remove"):
+            raise HTTPException(status_code=400)
+        cycle, is_admin = await run_in_threadpool(ctx, request, conn, email, cycle_id)
+        reviewee_in, reviewer_in = form.get("reviewee") or "", form.get("reviewer") or ""
+        if action == "approve" and await run_in_threadpool(nrepo.holds_fixed_role, conn, cycle["id"], reviewee_in,
+                                                           reviewer_in):
+            return await run_in_threadpool(build, request, conn, email, cycle, is_admin, PEER_CONFLICT, 400)  # W4
+        fn = nrepo.approve if action == "approve" else nrepo.remove
+        try:
+            ok = await run_in_threadpool(fn, conn, cycle["id"], reviewee_in, reviewer_in, email, is_admin)
+        except psycopg.errors.RaiseException:  # the delete trigger's refusal (N6): same answer as the SQL refusal below
+            ok = False
+        if not ok and action == "remove" and cycle["status"] == "launched":
+            # N6: one fixed answer, whether or not the peer has a ballot; the row stays
+            return await run_in_threadpool(build, request, conn, email, cycle, is_admin, REMOVE_FIXED, 400)
+        if not ok:
+            raise HTTPException(status_code=403, detail="not allowed")  # not your report / already gone / cycle closed
+        return RedirectResponse(f"/app/nominate?cycle={cycle['id']}&saved=1", status_code=303)

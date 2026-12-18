@@ -1,0 +1,19 @@
+{
+  "note": "JS (vendored @hpke/core) encrypts to a fixed test key; Python veilback/core/hpke.py decrypts (H1,H2). Regenerate: node scripts/surveys_js_fixtures.mjs --generate. TEST KEY ONLY.",
+  "suite": "DHKEM(X25519,HKDF-SHA256)/HKDF-SHA256/AES-128-GCM",
+  "info_prefix": "veilback/v1/",
+  "public_key_hex": "7bb9b4565e23e458ae55967d6ab58b60178ba03e22e70473aa0d4d06f2d2d059",
+  "private_key_hex": "80266dc050d9f91413fb1c3c6eb09aca36115208869409219fbd2472c873eb75",
+  "cases": [
+    {
+      "cycle_id": "cycle-2026-q4",
+      "plaintext_hex": "4772656174207465616d776f726b2c20d0b4d18fd0bad183d18e21",
+      "envelope_hex": "01219b58f88306974079090b7b476e192ffd93e0ca34b284bc16e161328906a915be6965a329e56a551c8a90714c0a963ba0670f5ed1afb9868428be1f4267378497b56cf183780a84540a1e"
+    },
+    {
+      "cycle_id": "c2",
+      "plaintext_hex": "7b227131223a342c227132223a226f6b227d",
+      "envelope_hex": "01fbf9998a894ee27f8e0e297588268ccbc510b753dd5ebebd6f4d2c8d5177fe45b7c5897336651efa4da2489e527261b47af3af5bc03f7992426f946be21d495a9447"
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{% extends "shell.html" %}
+{% block title %}{{ brand.title }}{% endblock %}
+{% block body %}
+{% set types = role_titles %}
+{% if email %}
+{% set names = {} %}{% for c in cycles %}{% set _ = names.update({c.id|string: c.name}) %}{% endfor %}
+<div class="pagehead"><div><h1>Вітаємо</h1><div class="muted">Форми оцінювання, які чекають на вас. <span>Ви увійшли як {{ email }}.</span></div></div><div class="right row"></div></div>
+<div class="banner brand">{% from "_icons.html" import icon %}{{ icon("shield") }}<div><b>Ваші відповіді анонімні.</b> Система знає лише, що ви взяли участь. <a href="/app/trust">Докладніше: як захищена анонімність</a>.</div></div>
+<div class="card"><h2>Форми до заповнення</h2><div class="tablewrap"><table>
+<tr><th>Форма</th><th>Тип</th><th>Цикл</th><th></th></tr>
+{% for t in tasks if not t.done %}
+<tr><td><div class="row"><span class="avatar">{{ (t.reviewee_name or t.reviewee)|initials }}</span><b>{{ t.reviewee_name or t.reviewee }}</b></div></td>
+<td><span class="chip brand">{{ types.get(t.role, t.role) }}</span></td>
+<td>{{ names.get(t.cycle_id|string, "") }}</td>
+<td><div class="row"><a class="btn sm primary" href="{{ t.href }}" aria-label="Заповнити: {{ t.reviewee_name or t.reviewee }} ({{ types.get(t.role, t.role) }})">Заповнити</a>
+<form method="post" action="/app/cycles/{{ t.cycle_id }}/done"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="reviewee" value="{{ t.reviewee }}"><input type="hidden" name="role" value="{{ t.role }}"><button class="btn sm" type="submit">Позначити виконаним</button></form></div></td></tr>
+{% else %}<tr><td colspan="4" class="muted">Зараз немає форм для заповнення.</td></tr>{% endfor %}
+</table></div>
+{% if cycles %}<p class="muted small mt12">Ваші цикли: {% for c in cycles %}{{ c.name }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}</div>
+{% if tasks|selectattr("done")|list %}
+<div class="card"><h2>Надіслані форми</h2><p class="muted small">Подану форму неможливо відкрити чи змінити: на сервері немає звʼязку між вами й відповіддю.</p>
+<div class="tablewrap"><table><tr><th>Форма</th><th>Тип</th><th>Цикл</th><th>Статус</th></tr>
+{% for t in tasks if t.done %}
+<tr><td><b>{{ t.reviewee_name or t.reviewee }}</b></td><td>{{ types.get(t.role, t.role) }}</td><td>{{ names.get(t.cycle_id|string, "") }}</td>
+<td><span class="chip ok">✓ Надіслано</span></td></tr>{% endfor %}
+</table></div></div>
+{% endif %}
+{% include "_receipt.html" %}
+{% else %}
+<div class="pagehead"><div><h1>Вхід</h1><div class="muted">Корпоративний акаунт.</div></div><div class="right row"></div></div>
+{% if error %}<div class="note warn">{{ error }}</div>{% endif %}
+<div class="card maxw520"><h2>Увійдіть через корпоративний акаунт</h2>
+<p class="muted">Вхід потрібен, щоб перевірити, що ви працівник.</p>
+<a class="btn primary" href="/app/login">Увійти через корпоративний акаунт</a></div>
+{% endif %}
+{% endblock %}

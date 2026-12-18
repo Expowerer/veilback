@@ -1,0 +1,2 @@
+# Vendored bytes are hash-pinned in MANIFEST.json: never convert line endings (core.autocrlf).
+* -text
