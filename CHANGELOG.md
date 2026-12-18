@@ -27,8 +27,8 @@ Migrations 0045 to 0048 (run them in order; all additive).
 - Receipt check wording no longer says an answer was "counted"; it says the answer was stored and was in the set
   the count read.
 - Signing key size is `SURVEYS_SIGNER_KEY_BITS` (default 4096 in real mode, 2048 in test and dev). Pure-Python
-  generation is slow: measured on a developer laptop, one 3072-bit key took 36 to 69 s and one 4096-bit key did
-  not finish within 9 minutes; a launch makes four keys (one per role). The launch screen generates them inside
+  generation is slow: measured on a developer laptop, one 3072-bit key took 36 to 69 s and two 4096-bit keys took
+  150 s and 380 s; a launch makes four keys (one per role). The launch screen generates them inside
   the request, so only test and dev launches use it; a real-mode deployment should set the size on purpose and
   allow for the launch time.
 - Dependency: `cryptography` >= 47. Security notes refreshed (see SECURITY.md).
