@@ -23,7 +23,7 @@ def latest_counts(conn):
     """Counts of the most recent cycle that is closed, released or abandoned (the job fills them at J5), or None.
     C4: an abandoned cycle names its reason (`abandon_reason`)."""
     return conn.execute(
-        """SELECT c.name AS cycle_name, p.issued, p.received, p.destroyed, p.abandon_reason
+        """SELECT c.name AS cycle_name, p.issued, p.received, p.rejected, p.destroyed, p.abandon_reason
              FROM cycle c JOIN published_counts p ON p.cycle_id = c.id
             WHERE c.status IN ('closed', 'released', 'abandoned')
             ORDER BY c.launched_at DESC NULLS LAST, c.id LIMIT 1""").fetchone()

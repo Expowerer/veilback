@@ -26,7 +26,8 @@ class FakeCycles:
     def add(self, name, status="draft", view="summary", hr=False):
         cid = uuid.uuid4()
         self.cycles[cid] = {"id": cid, "name": name, "status": status, "manager_report_view": view,
-                            "hr_sees_comments": hr, "ai_paraphrase": False, "closes_at": None}
+                            "hr_sees_comments": hr, "ai_paraphrase": False, "free_text": False,
+                            "closes_at": None}
         self.questions[cid] = []
         return cid
 
@@ -42,11 +43,11 @@ class FakeCycles:
     def list_questions(self, conn, cid):
         return [{"position": i, "text": t, "has_comment": c} for i, (t, c) in enumerate(self.questions[cid], 1)]
 
-    def save_draft(self, conn, cid, name, view, hr, closes_at, questions, ai_paraphrase=False):
+    def save_draft(self, conn, cid, name, view, hr, closes_at, questions, ai_paraphrase=False, free_text=False):
         if self.cycles[cid]["status"] != "draft":
             return False
         self.cycles[cid].update(name=name, manager_report_view=view, hr_sees_comments=hr, closes_at=closes_at,
-                                  ai_paraphrase=ai_paraphrase)
+                                  ai_paraphrase=ai_paraphrase, free_text=free_text)
         self.questions[cid] = list(questions)
         return True
 
@@ -147,7 +148,7 @@ def test_c2_save_keeps_question_order_comment_flag_and_settings(client, msal, cy
     cid = cycles.add("c1")
     token = sign_in(client, msal)
     data = {"csrf": token, "name": "Renamed", "manager_report_view": "full", "hr_sees_comments": "1",
-            "q_text": ["Third?", "", "First?", "Second?"], "comment": ["2"], "action": "save"}
+            "q_text": ["Third?", "", "First?", "Second?"], "comment": ["2"], "free_text": "1", "action": "save"}
     assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
     assert cycles.questions[cid] == [("Third?", False), ("First?", True), ("Second?", False)]  # blank dropped
     assert cycles.cycles[cid]["name"] == "Renamed"
@@ -209,9 +210,9 @@ def test_c3_no_route_changes_status_and_unknown_cycle_is_404(client, msal, cycle
 def test_p3_ai_switch_saves_only_in_test_mode_and_is_disabled_otherwise(client, msal, cycles):  # rule: P3
     cid = cycles.add("c1")
     token = sign_in(client, msal)
-    data = {"csrf": token, "name": "n", "q_text": ["Q?"], "action": "save", "ai_paraphrase": "1"}
+    data = {"csrf": token, "name": "n", "q_text": ["Q?"], "action": "save", "ai_paraphrase": "1", "free_text": "1"}
     page = client.get(f"/app/admin/cycles/{cid}").text
-    assert "Перефразувати коментарі ШІ" in page and "Потрібне підтвердження CEO" in page
+    assert "Зовнішній ШІ для перефразування" in page and "Недоступно, поки не підтверджено" in page
     assert re.search(r'name="ai_paraphrase"[^>]*disabled', page)
     assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
     assert cycles.cycles[cid]["ai_paraphrase"] is False  # a forged field is ignored outside test mode
@@ -290,3 +291,15 @@ def test_c11_dev_flag_closes_a_launched_test_cycle_with_real_sign_in(cycles, msa
     assert c.post(f"/app/admin/cycles/{real}/close", data={"csrf": token}).status_code == 303  # any name on dev
     assert c.post(f"/app/admin/cycles/{test}/close", data={"csrf": token}).status_code == 303
     assert closed == [str(real), str(test)]
+
+
+def test_free_text_and_ai_default_off_and_off_means_no_comment_fields_saved(client, msal, cycles):  # product rule: opt-in
+    cid = cycles.add("c1")
+    token = sign_in(client, msal)
+    page = client.get(f"/app/admin/cycles/{cid}").text
+    assert re.search(r'name="free_text"(?![^>]*checked)', page) and not re.search(r'name="ai_paraphrase"[^>]*checked', page)
+    client.app.state.pulse_demo = True
+    data = {"csrf": token, "name": "n", "q_text": ["A?", "B?"], "comment": ["0", "1"], "ai_paraphrase": "1", "action": "save"}
+    assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
+    assert cycles.questions[cid] == [("A?", False), ("B?", False)]  # free text off: the comment flags are dropped
+    assert cycles.cycles[cid]["free_text"] is False and cycles.cycles[cid]["ai_paraphrase"] is False  # AI needs free text

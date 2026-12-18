@@ -13,11 +13,14 @@ def test_trust_needs_sign_in(client):
 
 def test_trust_page_for_a_person_with_no_scopes_and_counts_are_the_published_ones(client, msal, monkeypatch):
     monkeypatch.setattr(trust, "latest_counts",
-                        lambda conn: {"cycle_name": "H2 2026", "issued": 412, "received": 389, "destroyed": 388})
+                        lambda conn: {"cycle_name": "H2 2026", "issued": 412, "received": 389, "rejected": 1, "destroyed": 388})
     sign_in(client, msal)
     r = client.get("/app/trust")
     assert r.status_code == 200 and "Як захищена анонімність" in r.text
     assert "<b>412</b>" in r.text and "<b>389</b>" in r.text and "<b>388</b>" in r.text and "H2 2026" in r.text
+    assert "<b>1</b>відхилено" in r.text  # HOW_IT_WORKS lists rejected
+    assert "жодна окрема людина" not in r.text and "лише агрегати" not in r.text  # no absolute promise
+    assert "14 днів" in r.text and "5 років" in r.text and "90 днів" in r.text  # retention stated
     assert 'href="/app/trust"' in r.text  # the shell nav entry, current page
 
 
