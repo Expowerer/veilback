@@ -9,6 +9,13 @@ def get_person(conn, email):
     ).fetchone()
 
 
+def sync_ages(conn) -> dict:
+    """Seconds since the last successful sync of each copy ('directory', 'grants'); a never-synced type is absent."""
+    rows = conn.execute(
+        "SELECT sync_type, extract(epoch FROM now() - last_success_at)::float8 AS age FROM sync_status").fetchall()
+    return {r["sync_type"]: r["age"] for r in rows}
+
+
 def record_signin(conn, email):
     """W6: the first-sign-in marker (email only; surveys_web has INSERT only on it)."""
     conn.execute(

@@ -1,8 +1,16 @@
 """Dev-only sign-in gate: with SURVEYS_DEV_TEST_LAUNCH on, only people who hold at
 least one `surveys_*` grant (the synced `directory_grant` copy, `repo.get_scopes`) may sign in or stay signed in.
-Flag off = no query, no effect (prod unchanged)."""
+Flag off = no query, no effect (prod unchanged).
+
+Also the freshness gate of the synced copies: a privileged action is refused when either copy (directory, grants)
+was last synced successfully longer ago than the configured maximum age, or never."""
+import re
 
 DENIED_MESSAGE = "Доступ до тестування на dev лише для учасників тесту"
+SYNC_TYPES = ("directory", "grants")
+# Routes that stay open to a grant holder when the copies are stale: the employee's own flows, incl. ballot issuance.
+BALLOT_FLOW = re.compile(
+    r"^/app(/|/reviews(/.*)?|/signin|/account|/trust|/nominate(/.*)?|/team|/cycles/[^/]+/(ballots|keys|done|receipts))?$")
 
 
 def denied_message(settings, repo, conn, email):
@@ -10,3 +18,21 @@ def denied_message(settings, repo, conn, email):
     if not settings.dev_test_launch:
         return None
     return None if repo.get_scopes(conn, email) else DENIED_MESSAGE
+
+
+def stale_message(settings, repo, conn):
+    """The refusal text when a synced copy is older than the maximum age (or was never synced), else None.
+    Test mode has no sync job, so it is exempt."""
+    if settings.test_mode:
+        return None
+    ages = repo.sync_ages(conn)
+    limit = settings.sync_max_age_seconds
+    bad = [t for t in SYNC_TYPES if ages.get(t) is None or ages[t] > limit]
+    if not bad:
+        return None
+    return ("Дані прав доступу застаріли або ще не синхронізовані (" + ", ".join(bad) + "); "
+            "привілейовані дії тимчасово недоступні.")
+
+
+def privileged_path(path: str) -> bool:
+    return not BALLOT_FLOW.match(path.rstrip("/") or "/")

@@ -30,7 +30,15 @@ def sync_grants(grants_source, surveys_conn):
         surveys_conn.execute("DELETE FROM directory_grant")
         with surveys_conn.cursor() as cur:
             cur.executemany("INSERT INTO directory_grant (email, scope) VALUES (%s,%s)", grants)
+        stamp_success(surveys_conn, "grants")
     return len(grants)
+
+
+def stamp_success(surveys_conn, sync_type):
+    """Record this copy's last successful sync (inside the replace transaction; a failed run leaves the old stamp)."""
+    surveys_conn.execute(
+        "INSERT INTO sync_status (sync_type, last_success_at) VALUES (%s, now()) "
+        "ON CONFLICT (sync_type) DO UPDATE SET last_success_at = excluded.last_success_at", (sync_type,))
 
 
 def sync_directory(surveys_conn, zoho_records, email_domains=None):
@@ -50,6 +58,7 @@ def sync_directory(surveys_conn, zoho_records, email_domains=None):
                 directory)
             cur.executemany(
                 "INSERT INTO directory_mismatch (work_email, display_name, reason) VALUES (%s,%s,%s)", mismatches)
+        stamp_success(surveys_conn, "directory")
     return len(directory), len(mismatches)
 
 
