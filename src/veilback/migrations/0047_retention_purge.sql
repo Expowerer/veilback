@@ -1,4 +1,4 @@
--- Migration 0049: retention purge job (veilback.jobs.retention_purge). No BEGIN/COMMIT (the applier wraps the file).
+-- Migration 0047: retention purge job (veilback.jobs.retention_purge). No BEGIN/COMMIT (the applier wraps the file).
 --
 -- 1. A dedicated least-privilege role `surveys_retention`. It can delete only the rows of the retention classes and read
 --    only the columns those deletes filter on. It has no privilege on submission, spent_token, wrapped_share, cycle_key
