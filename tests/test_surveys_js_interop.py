@@ -105,6 +105,11 @@ if (inp.mode === "blind") { // the browser side: B6 message, B7 info, vendored p
   try {
     out.sig = hx(await af.finalizeBallot(un(inp.spki), un(inp.prepared), un(inp.info), un(inp.blind_sig), un(inp.inv)));
   } catch (e) { out.error = e.code; }
+} else if (inp.mode === "pop") { // the holder page: open the sealed confirmation challenge with the key file's private key
+  const hk = await import(at("js/holder_key.js"));
+  try {
+    out.answer = hx(await hk.openPopChallenge(un(inp.priv), inp.sealed_b64, inp.ns, inp.email, inp.fingerprint));
+  } catch (e) { out.error = "refused"; }
 } else if (inp.mode === "sign") { // the vendored library's BlindSign, as a reference signer
   const priv = await crypto.subtle.importKey("jwk", inp.jwk, { name: "RSA-PSS", hash: "SHA-384" }, true, ["sign"]);
   out.blind_sig = hx(await RSAPBSSA.SHA384.PSS.Randomized().blindSign(priv, un(inp.blinded), un(inp.info)));
@@ -147,6 +152,24 @@ def test_partially_blind_ballot_python_and_vendored_js_interoperate(tmp_path):
     ballot = bb.blind(pk, bb.prepare(bb.ballot_message(*who)), info)
     s = _node(tmp_path, mode="sign", jwk=safe_jwk(), blinded=ballot.blinded_msg.hex(), info=info.hex())
     assert bb.verify(pk, ballot.message, bb.finalize(pk, ballot, bytes.fromhex(s["blind_sig"])), info)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_holder_page_opens_the_pythons_sealed_challenge_and_only_with_the_right_key(tmp_path):
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    from veilback.core import holder_pop
+    raw = serialization.Encoding.Raw
+    sk = X25519PrivateKey.generate()
+    priv = sk.private_bytes(raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
+    pub = sk.public_key().public_bytes(raw, serialization.PublicFormat.Raw)
+    fp, email = hashlib.sha256(pub).hexdigest(), "Holder@x.test"
+    token, sealed = holder_pop.issue("mk", email, pub, fp, 1000)
+    arg = {"sealed_b64": base64.b64encode(sealed).decode(), "ns": protocol.namespace(), "email": email, "fingerprint": fp}
+    got = _node(tmp_path, mode="pop", priv=priv.hex(), **arg)
+    assert holder_pop.check("mk", email, fp, token, bytes.fromhex(got["answer"]), 1001)
+    other = X25519PrivateKey.generate().private_bytes(raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
+    assert _node(tmp_path, mode="pop", priv=other.hex(), **arg)["error"] == "refused"
+    assert _node(tmp_path, mode="pop", priv=priv.hex(), **{**arg, "email": "b@x.test"})["error"] == "refused"
 
 
 def _sign_stage() -> None:

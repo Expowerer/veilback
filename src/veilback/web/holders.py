@@ -139,6 +139,22 @@ def register_pending(conn, email, pub, fp):
         conn.execute("INSERT INTO holder_key (email, public_key, fingerprint) VALUES (lower(%s), %s, %s)", (email, pub, fp))
 
 
+def pending_public_key(conn, email, fp):
+    """The public key of this person's unconfirmed key with this fingerprint, or None."""
+    row = conn.execute("SELECT public_key FROM holder_key WHERE email = lower(%s) AND fingerprint = %s "
+                       "AND verified_at IS NULL AND revoked_at IS NULL", (email, fp)).fetchone()
+    return None if row is None else bytes(row["public_key"])
+
+
+def parse_proof(body) -> tuple[bytes, bytes]:
+    """The browser's confirmation JSON {token_b64, response_b64} -> raw bytes; malformed input is refused (400)."""
+    try:
+        return (base64.b64decode(str(body.get("token_b64", "")), validate=True),
+                base64.b64decode(str(body.get("response_b64", "")), validate=True))
+    except (binascii.Error, ValueError, AttributeError):
+        raise Refused("Некоректний запит.", 400) from None
+
+
 def verify_key(conn, email, fp, master_key) -> bool:
     """K3: the browser matched the re-selected file; the key becomes the active one, stamped with its MAC.
     An older active key is only marked superseded (K8): the cycles frozen to it still need its file, see
