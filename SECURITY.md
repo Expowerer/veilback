@@ -16,7 +16,7 @@ vendored browser crypto bundle and its build manifest).
 Out of scope: a particular deployment's infrastructure (reverse proxy, identity provider configuration,
 database hosting, backups), and third-party dependencies (report those upstream).
 
-## Known limitations (v0.1.1)
+## Known limitations (v0.1.2)
 
 These are known and tracked for a later release:
 
@@ -34,6 +34,10 @@ These are known and tracked for a later release:
    holds the whole result key before it is split and wrapped to the holders, and during aggregation the job
    holds the rebuilt key in memory. Whoever controls those processes at those moments can read answers; run
    them on a host with limited administrator access and no debugger or core-dump collection.
+5. **The participant's browser keeps local traces.** The receipt and its check data stay in the browser's local
+   storage, and the browser's history and cache may show that the survey pages were opened. Anyone with access
+   to that device or browser profile can see that this person took part (not what they answered). Use a private
+   window on a shared device, or clear the site data after the survey.
 
 Fixed and no longer limitations: the sign-in `state` is bound to the browser that started it (a pre-auth nonce
 cookie checked in constant time), the launch-time check that a key holder is not an administrator of the same

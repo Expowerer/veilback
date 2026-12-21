@@ -12,7 +12,7 @@ admin can switch off.
 
 Product line: **Veilback 360** (360° review cycles).
 
-Status: v0.1.1, early release. Extracted from a running deployment; this repository is the single source of
+Status: v0.1.2, early release. Extracted from a running deployment; this repository is the single source of
 the core. Known limitations: [SECURITY.md](SECURITY.md).
 
 ## Quickstart (tests)

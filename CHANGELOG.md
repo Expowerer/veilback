@@ -1,8 +1,11 @@
 # Changelog
 
-## v0.1.2 (unreleased)
+## v0.1.2 (2026-12-21)
 
 Wording only; no protocol, schema or behaviour change.
+
+- SECURITY.md: new known limitation 5, local browser traces (receipt data in local storage, history and cache show
+  that a person took part, not what they answered).
 
 - Trust page: the admin claim now states the real limits (key split three ways, two holders needed, but the web and
   aggregation processes hold the whole key in memory for a moment; a host admin with memory, debugger or dump access
