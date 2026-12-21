@@ -75,3 +75,14 @@ def test_trust_page_names_the_reason_an_abandoned_cycle_was_abandoned(client, ms
         "cycle_name": "H2", "issued": 3, "received": 2, "destroyed": 2, "abandon_reason": "holder_leak"})
     sign_in(client, msal)
     assert "двоє тримачів повідомили про витік" in client.get("/app/trust").text
+
+
+# GL#106.3: the page states the real limits, not an absolute admin claim
+def test_trust_page_states_the_real_limits_of_the_admin_and_the_ballot_profile(client, msal, monkeypatch):
+    monkeypatch.setattr(trust, "latest_counts", lambda conn: None)
+    sign_in(client, msal)
+    text = client.get("/app/trust").text
+    assert "адміністратор порталу сам прочитати відповіді не може" not in text and "(RFC 9474)" not in text
+    assert "двох тримачів" in text and "цілий ключ" in text and "памʼяті" in text  # quorum, whole key in memory
+    assert "draft-irtf-cfrg-partially-blind-rsa" in text and "Незалежної криптографічної перевірки немає" in text
+    assert "локальні сліди" in text  # browser traces remain

@@ -1,4 +1,5 @@
 """Retention purge: delete data that outlived its retention period, one transaction per class.
+Each class commits on its own: a failure or an alert later in the run does not undo classes already purged.
 
     python -m veilback.jobs.retention_purge                  # scheduled run (daily is plenty)
     python -m veilback.jobs.retention_purge --dry-run        # counts per class, nothing changes
@@ -20,7 +21,8 @@ Classes (days are counted from the anchor; a row is removed once its anchor is M
                  first run that found them missing (the directory keeps no
                  history, so a first run starts that clock)                      SURVEYS_RETENTION_DIRECTORY_DAYS      365
   raw_answers    not a purge: raw answers, spent tokens and key shares must not exist for an aggregated cycle. Any
-                 that do are a violation: it is recorded and reported, exit code 3, nothing is deleted.
+                 that do are a violation: it is recorded and reported, exit code 3, and the raw rows are NOT deleted.
+                 This check runs last. Every other class has already been purged and committed by then.
 
 Not covered: an unreleased report has no release to count from and is left alone.
 

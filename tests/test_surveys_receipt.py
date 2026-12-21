@@ -4,6 +4,7 @@ import base64
 import contextlib
 import hashlib
 import json
+import pathlib
 import re
 import shutil
 import subprocess
@@ -118,6 +119,7 @@ def test_landing_shows_the_check_with_the_audit_label_in_test_mode(monkeypatch):
     html = c.get("/app/").text
     assert 'id="rc"' in html and "аудит безпеки ще не пройдено" in html
     assert "Що це доводить:" in html and "Чого не доводить:" in html and "не може показати саму відповідь" in html  # T1: the honest wording
+    assert "вашу відповідь збережено" not in html and "Пакет відповідей може бути втрачено" in html and "дозвіл прийнято" in html  # GL#107.2
     assert re.search(r'<script type="module" src="/app/static/js/receipt.js" integrity="sha384-', html)
 
 
@@ -139,3 +141,10 @@ def test_receipt_dev_flag_serves_every_cycle_name_with_real_sign_in(monkeypatch,
     sign_in(c, msal)
     assert c.get(f"/app/cycles/{CYC}/receipts").status_code == status
     assert 'id="rc"' in c.get("/app/").text  # the browser block gets its reviewer hash on dev (T7)
+
+
+def test_receipt_js_texts_do_not_claim_the_answer_is_saved():  # GL#107.2
+    js = (pathlib.Path(__file__).resolve().parent.parent / "src/veilback/web/static/js/receipt.js").read_text(encoding="utf-8")
+    assert "відповідь збережено" not in js and "відповідей збережено" not in js
+    assert "дозвіл враховано в підрахунку" in js and "Це не доводить, що саму відповідь зараховано" in js
+    assert "пакет відповідей втрачено" in js
