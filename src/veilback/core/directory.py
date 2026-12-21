@@ -50,8 +50,15 @@ def _manager_email(record):
 
 
 def source_id(record) -> str:
-    """The source system's immutable record id (`Zoho_ID`). Not `EmployeeID`: a staff number is editable and reused."""
-    return _text(record.get("Zoho_ID"))
+    """The source system's immutable record id (`Zoho_ID`, falling back to `Record_ID`). Not `EmployeeID`: a staff
+    number is editable and reused. Zoho People sends `Zoho_ID` as a number, so an int is accepted (a bool is not)."""
+    for key in ("Zoho_ID", "Record_ID"):
+        value = record.get(key)
+        if isinstance(value, int) and not isinstance(value, bool):
+            return str(value)
+        if _text(value):
+            return _text(value)
+    return ""
 
 
 def _by_address(records, email_domains):

@@ -44,6 +44,15 @@ def test_w6_two_active_people_on_one_address_are_not_merged_and_get_no_row():  #
     assert build_directory([rec("c@x.test", Zoho_ID="")]) == []
 
 
+def test_w6_numeric_source_id_as_zoho_people_sends_it():  # rule: W6
+    # Zoho People returns `Zoho_ID` as an int; a str-only read dropped every person (empty directory, sync refused).
+    rows = build_directory([rec("a@x.test", Zoho_ID=412345000001234567)])
+    assert [(r[0], r[4]) for r in rows] == [("a@x.test", "412345000001234567")]
+    assert build_directory([rec("b@x.test", Zoho_ID=None, Record_ID="412345000009")])[0][4] == "412345000009"
+    assert build_directory([rec("c@x.test", Zoho_ID=True)]) == []
+    assert build_ambiguous([rec("c@x.test", Zoho_ID=True)]) == [("c@x.test", "Pat Doe", "no_source_id")]
+
+
 def test_w6_rename_keeps_the_key_reused_address_gets_a_new_one():  # rule: W6
     rows = build_directory([rec("new.name@x.test", Zoho_ID="7")])
     keys, new = assign_person_keys(rows, {"7": "p:7"}, {})

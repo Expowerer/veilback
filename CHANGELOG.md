@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.3 (2026-12-21)
+
+Directory sync fix; no protocol or schema change.
+
+- Directory: the source record id is read when the source sends it as a number (Zoho People sends `Zoho_ID` as an
+  int). Before, every active person was dropped, the directory came out empty and the sync refused to run, so nobody
+  could sign in. Falls back to `Record_ID` when `Zoho_ID` is missing. A boolean is never an id.
+
 ## v0.1.2 (2026-12-21)
 
 Wording only; no protocol, schema or behaviour change.
