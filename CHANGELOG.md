@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.1.2 (2026-12-21)
+
+Wording only; no protocol, schema or behaviour change.
+
+- SECURITY.md: new known limitation 5, local browser traces (receipt data in local storage, history and cache show
+  that a person took part, not what they answered).
+
+- Trust page: the admin claim now states the real limits (key split three ways, two holders needed, but the web and
+  aggregation processes hold the whole key in memory for a moment; a host admin with memory, debugger or dump access
+  could read answers). The ballot is named as the partially blind RSA draft, not RFC 9474, and as not independently
+  reviewed. Local browser traces are listed.
+- Receipt check: the text no longer says "your answer is saved". It says the permit was counted at aggregation, that
+  this does not prove the answer was counted (receipts also exist for rejected or replaced answers), and that a lost
+  batch is possible and counted.
+- `retention_purge` docstring: each class commits separately; on the raw-leftover alert (exit 3) the other classes are
+  already purged and only the raw rows were not deleted.
+
 ## v0.1.1
 
 Migrations 0045 to 0048 (run them in order; all additive).
