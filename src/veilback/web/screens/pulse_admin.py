@@ -114,6 +114,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         qs = pulse.CATALOGUE[series["template_code"]]["questions"]
         return {"series": series, "waves": pulse.list_waves(conn, series_id), "min_close": pulse.earliest_close(today(), mode == "real"), "real_mode": mode == "real",
                 "options": mode != "real", "segments_on": segments, "test_mode": test_mode,
+                "departments": pulse.department_counts(conn), "form": None,
                 "trends": [{"code": c, "scale": s, "points": trend_total(results, c)} for c, s in qs], **extra}
 
     @app.get(PREFIX + "/series/{series_id}")
@@ -132,11 +133,17 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
             if dimension != "none" and not segments:
                 raise pulse.Refused(SEGMENTS_OFF)
             name = form.get("name")
+            audience = form.get("audience") or "all"
+            picks = await run_in_threadpool(pulse.audience_picks, conn, audience, form.getlist("department"),
+                                            form.get("people_list") or "")
             cid = await run_in_threadpool(
-                once, (series_id, (name or "").strip(), closes_on, dimension, open_question),
-                partial(pulse.draft_wave, conn, series_id, name, closes_on, dimension, open_question))
+                once, (series_id, (name or "").strip(), closes_on, dimension, open_question, audience, tuple(picks)),
+                partial(pulse.draft_wave, conn, series_id, name, closes_on, dimension, open_question, audience, picks))
         except pulse.Refused as e:
-            return page(request, "pulse_series.html", conn, e.status, **series_ctx(conn, series_id, error=e.message))
+            kept = {"audience": form.get("audience") or "all", "departments": form.getlist("department"),
+                    "people_list": form.get("people_list") or ""}
+            return page(request, "pulse_series.html", conn, e.status,
+                        **series_ctx(conn, series_id, error=e.message, form=kept))
         return RedirectResponse(f"{PREFIX}/waves/{cid}", status_code=303)
 
     def wave_ctx(conn, wave, **extra):
@@ -144,7 +151,11 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         system = not draft and testkeys.is_flagged(conn, wave["cycle_id"])  # the flag alone decides the warning
         extra = {"test_keys_option": draft and tk_enabled(), "system_keys": system, "no_anonymity": testkeys.NO_ANONYMITY,
                  "system_holder": testkeys.SYSTEM_HOLDER, **extra}
-        return {"wave": wave, "questions": pulse.wave_questions(conn, wave["cycle_id"]),
+        picks = pulse.audience_labels(conn, wave["cycle_id"]) if wave["audience_kind"] != "all" else []
+        asked = pulse.AUDIENCES[wave["audience_kind"]]
+        if picks:
+            asked += ": " + (", ".join(picks) if wave["audience_kind"] == "departments" else str(len(picks)))
+        return {"wave": wave, "questions": pulse.wave_questions(conn, wave["cycle_id"]), "asked": asked,
                 "candidates": holders.list_candidates(conn) if draft else [], "dev_launch": dev_launch,
                 "issued": None if draft else issued_label(wave),
                 "real_off": mode == "real", "test_mode": test_mode, "segments_on": segments,

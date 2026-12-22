@@ -135,6 +135,7 @@ def test_every_table_that_points_at_a_cycle_is_decided(conns):  # noqa: F811
     admin = conns[0]
     found = {r[0] for r in admin.execute(
         "SELECT conrelid::regclass::text FROM pg_constraint WHERE contype = 'f' "
+        "AND confdeltype <> 'c' "  # ON DELETE CASCADE: the database itself removes the rows with the draft
         "AND confrelid IN ('cycle'::regclass, 'pulse_wave'::regclass, 'participant'::regclass)")}
     body = one(admin, "SELECT prosrc FROM pg_proc WHERE proname = 'delete_draft_cycle'")
     deleted = set(re.findall(r"DELETE FROM (\w+)", body))

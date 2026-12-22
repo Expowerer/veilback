@@ -1,0 +1,10 @@
+<fieldset class="field" id="audience"><legend>Кого опитати</legend>
+{% set chosen = form.audience if form else "all" %}
+<div class="row"><label><input type="radio" name="audience" value="all"{% if chosen == "all" %} checked{% endif %}> Уся компанія</label></div>
+<div class="row"><label><input type="radio" name="audience" value="departments"{% if chosen == "departments" %} checked{% endif %}> Обрані відділи</label></div>
+<details{% if chosen == "departments" %} open{% endif %}><summary>Список відділів</summary>
+{% for d in departments %}<div class="row"><label><input type="checkbox" name="department" value="{{ d.label }}"{% if form and d.label in form.departments %} checked{% endif %}> {{ d.label }} <span class="muted small">({{ d.n }})</span></label></div>{% endfor %}</details>
+<div class="row"><label><input type="radio" name="audience" value="people"{% if chosen == "people" %} checked{% endif %}> Окремі люди</label></div>
+<details{% if chosen == "people" %} open{% endif %}><summary>Список людей</summary>
+<div class="field"><label for="people_list">Робочі адреси або повні імена, по одному в рядку чи через кому</label><textarea id="people_list" name="people_list" rows="6">{{ form.people_list if form else "" }}</textarea></div></details>
+<p class="muted small">В аудиторії має бути щонайменше {{ thresholds[0][1] }} людей; список фіксується під час запуску. Розбивка рахується лише серед обраних: група менш ніж із {{ thresholds[1][1] }} відповідями прихована, тож у невеликій аудиторії вона здебільшого порожня.</p></fieldset>

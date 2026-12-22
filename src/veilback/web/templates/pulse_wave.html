@@ -4,13 +4,14 @@
 <div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> › <a href="/app/pulse/series/{{ wave.series_id }}">серія</a> ›</div><h1>{{ wave.wave_no }}. {{ wave.name }} <span class="chip {{ status_chip(wave.status)[0] }}">{{ status_chip(wave.status)[1] }}</span></h1><div class="muted">Закриття: {{ wave.closes_on|ua_date }}</div></div>{% if can_edit %}<div class="right row"><a class="btn" href="/app/admin/manage/{{ wave.cycle_id }}">Змінити або скасувати</a></div>{% endif %}</div>
 <div class="card"><h2>Питання (зафіксовані при запуску)</h2><ol>{% for q in questions %}<li>{{ p.QUESTION_TEXT[q.code].format(org=brand.org_acc) }} <span class="muted small">({{ "відкрита відповідь, необовʼязково" if q.scale == "text" else scale_labels.get(q.scale, q.scale) }})</span></li>{% endfor %}</ol>
 <p class="muted small" id="wave-dimension">Розбивка результатів: {{ p.DIMENSIONS.get(wave.seg_dim, "Без розбивки") if segments_on or wave.status != "draft" else "вимкнена на цьому сервері" }}.</p></div>
+<p class="muted" id="wave-audience">Кого опитати: {{ asked }}.</p>
 {% if wave.status == "draft" %}
 {% if real_off %}<div class="note bad" id="refused">У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому та dev режимах.</div>{% endif %}
 {% if can_edit %}
 {% if test_keys_option %}<form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/launch" class="card pulse-top" id="test-keys-card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="test_keys" value="1"><h2>Запуск із тестовими ключами</h2><div class="note bad" id="test-keys-note">{{ no_anonymity }}</div><p class="muted">Три частини ключа створює і зберігає система; тримачів обирати не потрібно. Лише для тестових хвиль. Запуск незворотний.</p><div class="row"><button class="btn primary" type="submit"{% if real_off %} disabled{% endif %}>Запустити хвилю з ключами системи</button></div></form>
 <details class="card pulse-top" id="real-holders"><summary>Запуск зі справжніми тримачами ключа (троє людей)</summary>{% endif %}
 <form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/launch" class="card pulse-top"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Запуск</h2>
-<p class="muted">Аудиторія: уся компанія за довідником на момент запуску, фіксується й після цього не змінюється. Ключ відповідей ділиться між тримачами так само, як у 360°. Запуск незворотний.</p>
+<p class="muted">Аудиторія («{{ asked }}») береться з довідника на момент запуску, фіксується й після цього не змінюється. Ключ відповідей ділиться між тримачами так само, як у 360°. Запуск незворотний.</p>
 {% set need = 2 if dev_launch else 3 %}{% if candidates|length < need %}<div class="note warn">Активних ключів: {{ candidates|length }}. Потрібно щонайменше {{ need }}.</div>{% endif %}
 {% for i in (1, 2, 3) %}<div class="pickrow"><label for="holder{{ i }}">Частина ключа {{ i }}</label>
 <select id="holder{{ i }}" name="holder{{ i }}"{% if not (dev_launch and i == 3) %} required{% endif %}><option value="">{{ 'Без третього тримача (2 з 2)' if dev_launch and i == 3 else 'Оберіть тримача' }}</option>

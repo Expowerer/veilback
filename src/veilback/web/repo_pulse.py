@@ -8,12 +8,12 @@ import hmac
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from veilback.core import db_guard, notify, role_keys
+from veilback.core import db_guard, notify, people as people_rules, role_keys
 from veilback.core.blind_ballot import BallotError, ballot_info, pulse_keyset_code
 from veilback.core.pulse_aggregate import K_DELTA, K_SEG, K_THEME, K_TOTAL, Agree, Enps, QuestionTotal, WaveResult
 from veilback.core.directory import TENURE_BANDS
 from veilback.core.pulse_schema import PULSE_TARGET, SEG_DIM, SEG_DIMS, TEXT_SCALE
-from veilback.web import issuance
+from veilback.web import issuance, repo_people
 from veilback.web.holders import audit
 
 MIN_OPEN_WORKDAYS = 3  # P19
@@ -44,6 +44,10 @@ _LABEL_SQL = {
     "tenure": ("coalesce(tenure_band, %s)", NOT_SPECIFIED),
 }
 THRESHOLDS = (("k_total", K_TOTAL), ("k_seg", K_SEG), ("k_theme", K_THEME), ("k_delta", K_DELTA))  # shown as text, never inputs
+
+
+AUDIENCES = {"all": "Уся компанія", "departments": "Обрані відділи", "people": "Окремі люди"}
+MAX_SHOWN_UNMATCHED = 10
 
 
 class Refused(Exception):
@@ -133,6 +137,7 @@ def get_series(conn, series_id):
 
 
 _WAVE = """SELECT w.cycle_id, w.series_id, w.wave_no, w.closes_on, w.audience_count, c.name, c.status, w.seg_dim,
+                  w.audience_kind,
                   EXISTS (SELECT 1 FROM pulse_wave_question q WHERE q.cycle_id = w.cycle_id AND q.scale = 'text') AS open_question,
                   (SELECT count(*) FROM pulse_issuance i WHERE i.cycle_id = w.cycle_id)::integer AS issued_live,
                   p.issued AS issued_final, p.received, coalesce(p.destroyed, 0) AS destroyed, p.abandon_reason,
@@ -154,7 +159,51 @@ def wave_questions(conn, cycle_id):
                         "ORDER BY position", (cycle_id,)).fetchall()
 
 
-def draft_wave(conn, series_id, name, closes_on: date, dimension=SEG_DIM, open_question=False) -> str:
+def department_counts(conn) -> list:
+    """The departments of the directory with the number of people a wave could ask in each."""
+    label_sql, no_value = _LABEL_SQL["department"]
+    return conn.execute("SELECT " + label_sql + " AS label, count(*)::integer AS n FROM directory "
+                        "WHERE person_key IS NOT NULL GROUP BY 1 ORDER BY 1", (no_value,)).fetchall()
+
+
+def audience_picks(conn, kind, departments=(), people_list="") -> list[str]:
+    """The stored picks of a chosen audience: department labels, or person keys of the pasted addresses / full names.
+    A name is never guessed: what matches nobody or several people is listed back and nothing is saved."""
+    if kind not in AUDIENCES:
+        raise Refused("Оберіть, кого опитати.", 400)
+    if kind == "all":
+        return []
+    if kind == "departments":
+        picks = sorted(set(departments) & {d["label"] for d in department_counts(conn)})
+        if not picks:
+            raise Refused("Оберіть хоча б один відділ.", 400)
+        return picks
+    if len(people_list) > people_rules.MAX_LIST_CHARS:
+        raise Refused("Список задовгий.", 400)
+    found, unknown, ambiguous = people_rules.match_list(repo_people.directory(conn), people_list)
+    if unknown or ambiguous:
+        parts = []
+        if unknown:
+            parts.append("не знайдено: " + "; ".join(unknown[:MAX_SHOWN_UNMATCHED]))
+        if ambiguous:
+            parts.append("кілька людей з таким імʼям, впишіть адресу: " + "; ".join(
+                f"{a['line']} ({', '.join(p['email'] for p in a['people'])})" for a in ambiguous[:MAX_SHOWN_UNMATCHED]))
+        raise Refused("Список не збережено, " + ". ".join(parts) + ".", 400)
+    rows = conn.execute("SELECT person_key FROM directory WHERE lower(work_email) = ANY(%s) AND person_key IS NOT NULL",
+                        (found,)).fetchall()
+    if not rows:
+        raise Refused("Впишіть людей, яких опитати.", 400)
+    return sorted({r["person_key"] for r in rows})
+
+
+def audience_labels(conn, cycle_id) -> list[str]:
+    """The picks of a wave: department labels (kept), or person keys (only while it is a draft)."""
+    return [r["value"] for r in conn.execute("SELECT value FROM pulse_audience_pick WHERE cycle_id = %s ORDER BY value",
+                                             (cycle_id,)).fetchall()]
+
+
+def draft_wave(conn, series_id, name, closes_on: date, dimension=SEG_DIM, open_question=False, audience="all",
+               picks=()) -> str:
     """P6: one open (draft or launched) wave per series. The cycle name is the wave name; a TEST name is what the test
     cycle rule needs in test mode."""
     name = (name or "").strip()
@@ -174,8 +223,10 @@ def draft_wave(conn, series_id, name, closes_on: date, dimension=SEG_DIM, open_q
                           (series_id,)).fetchone()["n"]
         cid = conn.execute("INSERT INTO cycle (name, kind, closes_at) VALUES (%s, 'pulse', %s) RETURNING id",
                            (name, closes_at)).fetchone()["id"]
-        conn.execute("INSERT INTO pulse_wave (cycle_id, series_id, wave_no, closes_on, seg_dim) VALUES (%s, %s, %s, %s, %s)",
-                     (cid, series_id, no, closes_on, dimension))
+        conn.execute("INSERT INTO pulse_wave (cycle_id, series_id, wave_no, closes_on, seg_dim, audience_kind) "
+                     "VALUES (%s, %s, %s, %s, %s, %s)", (cid, series_id, no, closes_on, dimension, audience))
+        for value in picks:
+            conn.execute("INSERT INTO pulse_audience_pick (cycle_id, value) VALUES (%s, %s)", (cid, value))
         questions = CATALOGUE[s["template_code"]]["questions"] + (((OPEN_CODE, TEXT_SCALE),) if open_question else ())
         for pos, (code, scale) in enumerate(questions, 1):
             conn.execute("INSERT INTO pulse_wave_question (cycle_id, position, question_code, scale) VALUES (%s, %s, %s, %s)",
@@ -189,7 +240,7 @@ def _wave_row(conn, cycle_id, lock=""):
 
 def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, signing_key=None, segments=False) -> None:
     """The signing key takes long to make, so it is made first, with no transaction and no lock held (a caller that
-    wraps this in its own transaction passes `signing_key`, made before it). Then ONE transaction (the order the schema guard needs): audience = every directory person by person key, its count on
+    wraps this in its own transaction passes `signing_key`, made before it). Then ONE transaction (the order the schema guard needs): audience = the directory people the wave asks, by person key, its count on
     the wave, then the single 'pulse' signing key, the answer key, the frozen holders and wrapped shares (as a 360 launch),
     then the draft -> launched flip. A wave whose audience could never reach k_total is refused before anything is written.
     `segments`: each person's label in the wave's dimension (department, location or length of service) is frozen with
@@ -205,7 +256,8 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, sign
             raise Refused("Хвиля вже не чернетка.")
         if row != seen:  # renamed meanwhile: the name is what the screen's admission read
             raise Refused("Хвиля змінилася під час запуску. Перевірте її і запустіть ще раз.")
-        dim = conn.execute("SELECT seg_dim FROM pulse_wave WHERE cycle_id = %s", (cycle_id,)).fetchone()["seg_dim"]
+        w = conn.execute("SELECT seg_dim, audience_kind FROM pulse_wave WHERE cycle_id = %s", (cycle_id,)).fetchone()
+        dim, asked = w["seg_dim"], w["audience_kind"]
         segments = segments and dim != NONE_DIM
         label_sql, label_args = "NULL", ()
         if segments:
@@ -213,10 +265,15 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, sign
             label_args = (no_value,)
         n = conn.execute(
             "INSERT INTO pulse_audience (cycle_id, person_key, seg_label) SELECT %s, person_key, " + label_sql +
-            " FROM directory WHERE person_key IS NOT NULL", (cycle_id, *label_args)).rowcount
+            " FROM directory WHERE person_key IS NOT NULL AND (%s = 'all' "
+            "OR (%s = 'departments' AND " + _LABEL_SQL["department"][0] + " IN (SELECT value FROM pulse_audience_pick WHERE cycle_id = %s)) "
+            "OR (%s = 'people' AND person_key IN (SELECT value FROM pulse_audience_pick WHERE cycle_id = %s)))",
+            (cycle_id, *label_args, asked, asked, NO_DEPARTMENT, cycle_id, asked, cycle_id)).rowcount
         if n < K_TOTAL:
             raise Refused(f"В аудиторії {n} людей: потрібно щонайменше {K_TOTAL}, інакше результат не буде показано.", 400)
         conn.execute("UPDATE pulse_wave SET audience_count = %s WHERE cycle_id = %s", (n, cycle_id))
+        if asked == "people":  # the frozen audience is the one record from here on
+            conn.execute("DELETE FROM pulse_audience_pick WHERE cycle_id = %s", (cycle_id,))
         if segments:  # before the flip: the frame is frozen with the wave
             conn.execute("INSERT INTO pulse_segment_frame (cycle_id, dim, label, headcount) "
                          "SELECT cycle_id, %s, seg_label, count(*) FROM pulse_audience WHERE cycle_id = %s "

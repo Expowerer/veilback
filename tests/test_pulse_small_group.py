@@ -1,0 +1,78 @@
+"""A wave that asks a part of the company (0078): the picks, the frozen audience and the threshold of 10."""
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+
+from test_pulse_e2e import MASTER, PEOPLE, SK, admin, count, dbname, env  # noqa: F401  (module fixtures)
+from test_pulse_fill import app_for
+from test_pulse_migrations import ADMIN_URL
+from veilback.core import blind_ballot as bb
+from veilback.core.shamir import new_secret, public_key_fingerprint
+from veilback.web import repo_manage, repo_pulse
+
+pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
+DAY = date(2099, 1, 5)
+
+
+def launch_of(env, monkeypatch, cid, segments=False):
+    monkeypatch.setattr(bb, "generate_keypair", lambda bits: SK)
+    secret = new_secret()
+    pub = X25519PrivateKey.from_private_bytes(secret).public_key().public_bytes_raw()
+    keys = SimpleNamespace(hpke_public_key=pub, hpke_fingerprint=public_key_fingerprint(secret), wrapped=[])
+    with env.connect("surveys_web") as c:
+        repo_pulse.launch_wave(c, cid, PEOPLE[0], [], MASTER, 1024, keys, segments=segments)
+
+
+def asked(admin, cid):  # noqa: F811
+    return sorted(r[0] for r in admin.execute("SELECT person_key FROM pulse_audience WHERE cycle_id = %s", (cid,)))
+
+
+def draft(env, series, kind, departments=(), text=""):
+    with env.connect("surveys_web") as c:
+        picks = repo_pulse.audience_picks(c, kind, departments, text)
+        sid = repo_pulse.create_series(c, series, "enps", "ek1")
+        return str(repo_pulse.draft_wave(c, sid, "TEST " + series, DAY, audience=kind, picks=picks))
+
+
+def test_named_people_are_the_frozen_audience_and_their_pick_rows_go(env, admin, monkeypatch):  # noqa: F811
+    cid = draft(env, "People", "people", text="\n".join(PEOPLE[:9] + ["emp 10"]))
+    assert count(admin, "pulse_audience_pick", cid) == 10
+    launch_of(env, monkeypatch, cid)
+    assert asked(admin, cid) == sorted(f"ek{i}" for i in range(1, 11))
+    assert count(admin, "pulse_audience_pick", cid) == 0
+
+
+def test_departments_under_ten_are_refused_and_an_unknown_name_saves_nothing(env, admin, monkeypatch):  # noqa: F811
+    admin.execute("UPDATE directory SET department = CASE WHEN person_key IN ('ek1','ek2','ek3') THEN 'Small' ELSE 'Big' END")
+    small = draft(env, "Dept", "departments", ["Small"])
+    with pytest.raises(repo_pulse.Refused, match="щонайменше 10"):
+        launch_of(env, monkeypatch, small)
+    assert count(admin, "pulse_audience", small) == 0
+    both = draft(env, "Depts", "departments", ["Small", "Big", "no such"])
+    launch_of(env, monkeypatch, both, segments=True)
+    assert len(asked(admin, both)) == 12
+    with env.connect("surveys_web") as c, pytest.raises(repo_pulse.Refused, match="не знайдено: nobody@x.test"):
+        repo_pulse.audience_picks(c, "people", people_list=f"{PEOPLE[0]}, nobody@x.test")
+
+
+def test_the_series_page_takes_the_audience_and_keeps_what_was_typed_on_an_error(env, admin):  # noqa: F811
+    web = app_for(env, True, False)
+    with env.connect("surveys_web") as c:
+        sid = repo_pulse.create_series(c, "Form", "enps", "ek1")
+    url = f"/app/pulse/series/{sid}/waves"
+    data = {"name": "TEST form", "closes_on": "2099-01-05", "audience": "people", "people_list": "Nobody At All"}
+    r = web.post(url, data=data)
+    assert r.status_code == 400 and "Nobody At All</textarea>" in r.text
+    r = web.post(url, data={**data, "people_list": "\n".join(PEOPLE[:10])})
+    assert r.status_code == 303
+    assert "Кого опитати: Окремі люди: 10." in web.get(r.headers["location"]).text
+
+
+def test_deleting_a_draft_wave_takes_its_picks_with_it(env, admin):  # noqa: F811
+    cid = draft(env, "Deleted", "people", text=PEOPLE[0])
+    name = "TEST Deleted"
+    with env.connect("surveys_web") as c:
+        assert repo_manage.delete_draft(c, cid, "adm", name) == "ok"
+    assert count(admin, "pulse_audience_pick", cid) == 0
