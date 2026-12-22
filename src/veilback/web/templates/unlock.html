@@ -7,7 +7,7 @@
 {% block body %}
 <div class="pagehead"><div><h1>Відкриття результатів після закриття</h1><div class="muted">Вікно відкриття результатів на 48 годин для закритого {% if not real_mode %}тестового {% endif %}циклу.</div></div></div>
 {% if real_mode %}<div class="note warn">Код цієї сторінки є точкою довіри: скрипт лише з власних файлів.</div>
-{% else %}<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> {% if dev_launch %}На dev відповіді тестові, назва циклу не важлива.{% else %}Лише тестові цикли (назва починається з TEST): у POC і на dev.{% endif %} Код цієї сторінки є точкою довіри: скрипт лише з власних файлів.</div>{% endif %}
+{% else %}<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> {% if dev_launch %}На dev відповіді тестові, назва циклу не важлива.{% else %}Лише тестові цикли (назва починається з TEST).{% endif %} Код цієї сторінки є точкою довіри: скрипт лише з власних файлів.</div>{% endif %}
 {% if refused %}<div class="note bad" id="refused">{{ refused }}</div>{% endif %}
 {% for l in leaks %}<div class="note bad leak-warning">Витік ключа: у циклі «{{ l.name }}» повідомлено про витік файлу ключа ({{ l.reports }} з 3 тримачів). Другий звіт іншого тримача залишить цикл без розкриття: відповіді буде знищено нечитаними.</div>{% endfor %}
 <div id="unlock-root" data-ns="{{ protocol_namespace }}" data-csrf="{{ csrf }}">

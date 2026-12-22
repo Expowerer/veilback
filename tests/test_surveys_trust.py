@@ -37,7 +37,7 @@ def test_trust_page_does_not_claim_unbuilt_features(client, msal, monkeypatch):
     sign_in(client, msal)
     text = client.get("/app/trust").text
     assert "k ≥ 4" not in text and "9f2c" not in text  # mock's segment threshold and invented code hash
-    assert text.count("не в POC") >= 1  # independent verification of the form code stays marked unbuilt
+    assert "POC" not in text and text.count("поки немає") >= 1  # independent verification of the form code stays marked unbuilt
     assert "disabled" not in text and "data-fp-run" in text  # the fingerprint button is real, not a disabled stub
 
 
