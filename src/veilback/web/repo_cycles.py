@@ -158,6 +158,14 @@ def add_extra_reviewer(conn, cycle_id, reviewee, reviewer, actor, max_peers) -> 
     return "ok"
 
 
+def get_questions(conn, cycle_id, role=None):
+    """The form's questions in order; with `role`, only those put to that role (0065)."""
+    return conn.execute(
+        "SELECT question_id, text, has_comment FROM cycle_question "
+        "WHERE cycle_id = %s AND (%s::text IS NULL OR %s = ANY(roles)) ORDER BY position", (cycle_id, role, role)
+    ).fetchall()
+
+
 def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, closes_at, questions,
                ai_paraphrase=False, free_text=False, reviewer_mode="employee",
                report_access_level="share", cycle_type=None, peer_approver=None, question_roles=None) -> bool:
