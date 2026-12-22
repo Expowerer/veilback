@@ -11,10 +11,10 @@ from veilback.web import testkeys
 from veilback.web.screens.shell import templates
 
 
-HOLDER_JS = ("holder_key.js", "unlock.js")  # K16: the pages whose code a holder must trust (K6)
+HOLDER_JS = ("holder_key.js", "unlock.js", "holder_code.js")  # K16: the pages whose code a holder must trust (K6)
 
 
-FORM_JS = ("answer_form.js", "signin_ballot.js", "receipt.js")  # the form scripts the in-browser check hashes
+FORM_JS = ("answer_form.js", "signin_ballot.js", "receipt.js", "announce_code.js")  # the form scripts the in-browser check hashes
 JS_DIR = Path(__file__).resolve().parent.parent / "static" / "js"
 FINGERPRINT_JS_SRI = "sha384-" + base64.b64encode(hashlib.sha384((JS_DIR / "trust_fingerprint.js").read_bytes()).digest()).decode()
 
