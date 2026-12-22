@@ -1,0 +1,30 @@
+{% extends "cycle_setup/base.html" %}
+{% block body %}
+<div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> › <a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>
+<h1>Завантажити питання</h1><div class="muted">Зараз у циклі питань: {{ existing|length }} із {{ max_questions }}. Нові додаються в кінець списку.</div></div>
+<div class="right row"><a class="btn" href="/app/admin/cycles/{{ cycle.id }}/questions.json">Експортувати питання</a></div></div>
+{% if saved %}<div class="note ok">Додано питань: {{ saved }}.</div>{% endif %}
+{% if errors %}<div class="note warn">Нічого не збережено.<ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if items %}
+<div class="card"><h2>Перевірте перед додаванням</h2>
+{% if dropped %}<div class="note warn">Вільний текст у циклі вимкнено, тому поля коментарів не буде додано.</div>{% endif %}
+<div class="tablewrap"><table><tr><th>Питання</th><th>Коментар</th><th>Хто відповідає</th></tr>
+{% for q in items %}<tr><td>{{ q.text }}{% if q.text in known %} <span class="chip warn">таке вже є в циклі</span>{% endif %}</td>
+<td>{{ "так" if q.has_comment else "ні" }}</td>
+<td>{% for r in q.roles %}{{ roles[r] }}{{ ", " if not loop.last }}{% endfor %}</td></tr>{% endfor %}</table></div>
+<form method="post" action="/app/admin/cycles/{{ cycle.id }}/questions/add">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="payload" value="{{ payload }}">
+<div class="row mt12"><button class="btn primary" type="submit">Додати питання</button>
+<a class="btn" href="/app/admin/cycles/{{ cycle.id }}/questions">Скасувати</a></div></form></div>
+{% else %}
+<form class="card" method="post" enctype="multipart/form-data" action="/app/admin/cycles/{{ cycle.id }}/questions/preview">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="q-text">Вставте питання: по одному в рядку</label>
+<textarea id="q-text" name="text" rows="8">{{ text or "" }}</textarea></div>
+<div class="field"><label for="q-file">Або файл .json чи .csv (UTF-8, до {{ max_kb }} КБ)</label>
+<input id="q-file" type="file" name="file" accept=".json,.csv"></div>
+<p class="muted small">CSV: перший рядок <code>text,scale,comment,roles</code> (обовʼязковий лише text). scale: 1-5. comment: так або ні. roles: self, manager, peer, report через пробіл; порожньо означає всі.</p>
+<button class="btn primary" type="submit">Переглянути</button>
+</form>
+{% endif %}
+{% endblock %}

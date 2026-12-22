@@ -1,0 +1,17 @@
+{% extends "cycle_setup/base.html" %}
+{% block body %}
+<div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> › <a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>
+<h1>Копіювати цикл</h1><div class="muted">Буде створено нову чернетку з тими самими питаннями та налаштуваннями.</div></div></div>
+{% if error %}<div class="note warn">{{ error }}</div>{% endif %}
+<form class="card" method="post" action="/app/admin/cycles/{{ cycle.id }}/copy">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="copy-name">Назва нового циклу</label>
+<input id="copy-name" class="maxw520" type="text" name="name" maxlength="200" value="{{ name }}" required></div>
+<fieldset class="plain"><legend>Учасники</legend>
+{% for value, label in [("none", "Не копіювати"), ("reviewed", "Ті самі люди, яких оцінюють"), ("peers", "Разом з обраними колегами")] %}
+<label><input type="radio" name="people" value="{{ value }}" {{ "checked" if people == value }}> {{ label }}</label><br>{% endfor %}</fieldset>
+<p class="muted small">Самооцінка, керівник і підлеглі створюються заново з сьогоднішнього довідника; змінені вручну керівники не переносяться. Колеги переносяться лише затверджені. Людей, яких уже немає в довіднику, буде пропущено.</p>
+<p class="muted small">Відповіді, ключі, дати, звіти й журнал дій не копіюються.</p>
+<button class="btn primary" type="submit">Створити копію</button>
+</form>
+{% endblock %}
