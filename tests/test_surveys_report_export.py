@@ -12,7 +12,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from veilback.web import holders
+from veilback.web import holders, repo_report
 from veilback.web.screens import report_export, view_as
 from veilback.web.web import create_app
 from test_surveys_cycle_setup import FakeRepo
@@ -23,6 +23,7 @@ SCOPES = {"ann@x.test": set(), "mgr@x.test": set(), "hr@x.test": {"surveys_hr"},
           "exec@x.test": {"surveys_exec"}, "box@x.test": {"surveys_ninebox"}, "key@x.test": {"surveys_key_holder"},
           "eve@x.test": set()}
 NO_RIGHT = ["adm@x.test", "exec@x.test", "box@x.test", "key@x.test", "eve@x.test"]
+REF = uuid.UUID("00000000-0000-4000-8000-00000000a0d1")  # the report's audit_ref
 COMMENTS = {"self": ["своє-самооцінка"], "manager": ["слово-керівника"], "peer": [SECRET]}
 
 
@@ -30,6 +31,7 @@ def signed_in(monkeypatch, email, released=True, level=None, view="summary", hr=
     fake = FakeReports(released=released, view=view, hr=hr)
     if fake.row:
         fake.row["payload"]["questions"][0]["comments"] = COMMENTS
+        fake.row["audit_ref"] = REF
         if level:
             fake.row["report_access_level"] = level
         if calibrated:
@@ -91,7 +93,7 @@ def test_the_export_holds_exactly_what_the_page_shows_this_viewer(monkeypatch, e
     assert ("причина-калібрування" in cells) == ("причина-калібрування" in page.text) == (email == "hr@x.test")
     assert ["Після калібрування", "3,8"] in rows
     assert csv_table(rows) == page_table(page.text)
-    assert audits == [(fake.cid, "report_export", email, "report 360 csv")]
+    assert audits == [(fake.cid, "report_export", email, f"report 360 csv; report {REF}")]
     assert response.headers["content-disposition"] == f'attachment; filename="report-360-{fake.cid}.csv"'
 
 
@@ -156,7 +158,7 @@ def test_the_print_view_is_the_page_with_every_section_open(monkeypatch):
     assert not re.search(r"<details\b(?![^>]*\sopen\b)", response.text)
     assert report_export.PRINT_CSS in response.text and " style=" not in response.text  # the CSP forbids inline style
     assert client.get("/app/static/css/report_print.css").status_code == 200
-    assert audits == [(fake.cid, "report_export", "mgr@x.test", "report 360 print")]
+    assert audits == [(fake.cid, "report_export", "mgr@x.test", f"report 360 print; report {REF}")]
 
 
 def test_under_view_as_the_audit_row_names_the_real_person_and_the_viewed_one(monkeypatch):  # rule: W7
@@ -169,10 +171,10 @@ def test_under_view_as_the_audit_row_names_the_real_person_and_the_viewed_one(mo
 
     app = type("App", (), {"routes": [], "get": lambda self, path: (lambda f: self.routes.append(f) or f)})()
     app.routes.append(type("R", (), {"path": report_export.PAGE_PATH, "methods": {"GET"}, "endpoint": staticmethod(
-        lambda **kw: type("P", (), {"body": b"<head></head>", "context": {"own": True, "report": {}}})())})())
+        lambda **kw: type("P", (), {"body": b"<head></head>", "context": {"own": True, "report": {"audit_ref": REF}}})())})())
     report_export.register(app, None, None)
     app.routes[-1](cycle_id=uuid.uuid4(), reviewee="ann@x.test", request=Request(), email="ann@x.test", conn=None)
-    assert seen == [("adm@x.test", "report 360 print; view-as ann@x.test")]
+    assert seen == [("adm@x.test", f"report 360 print; report {REF}; view-as ann@x.test")]
 
 
 PG = os.environ.get("VEILBACK_TEST_PG_DSN")
@@ -198,11 +200,23 @@ def test_db_the_web_role_may_write_the_export_audit_row_for_a_360_cycle(monkeypa
         assert apply_migrations.main() == 0
         with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as db:
             cid = db.execute("INSERT INTO cycle (name, status) VALUES ('TEST x', 'released') RETURNING id").fetchone()["id"]
+            for who in ("ann@x.test", "bob@x.test"):
+                db.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, %s, '{}', now())",
+                           (cid, who))
             db.execute("SET ROLE surveys_web")
-            holders.audit(db, cid, report_export.AUDIT_ACTION, "hr@x.test", "report 360 csv")
+            ref = repo_report.get_report(db, cid, "ann@x.test")["audit_ref"]
+            holders.audit(db, cid, report_export.AUDIT_ACTION, "hr@x.test", f"report 360 csv; report {ref}")
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):  # the reference cannot be moved to another report
+                db.execute("UPDATE report SET audit_ref = gen_random_uuid() WHERE cycle_id = %s", (cid,))
             db.execute("RESET ROLE")
             assert db.execute("SELECT actor, detail FROM cycle_audit WHERE cycle_id = %s", (cid,)).fetchall() == [
-                {"actor": "hr@x.test", "detail": "report 360 csv"}]
+                {"actor": "hr@x.test", "detail": f"report 360 csv; report {ref}"}]
+            # the row leads to exactly the exported report, and holds neither the name nor the address
+            assert db.execute("SELECT r.reviewee FROM cycle_audit a JOIN report r ON a.detail LIKE '%%' || r.audit_ref "
+                              "|| '%%' WHERE a.cycle_id = %s", (cid,)).fetchall() == [{"reviewee": "ann@x.test"}]
+            for role in ("surveys_notify", "surveys_retention"):  # no new reader of the reference
+                assert not db.execute("SELECT has_column_privilege(%s, 'report', 'audit_ref', 'SELECT') AS y",
+                                      (role,)).fetchone()["y"]
     finally:
         with psycopg.connect(PG, autocommit=True) as admin:
             admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')

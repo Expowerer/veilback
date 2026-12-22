@@ -3,7 +3,8 @@
 Both are made from the report page itself: the page's own endpoint runs first, so the access check, the «published
 only» rule and the viewer-filtered data are the page's, not a copy of them. The export only re-formats what that
 endpoint handed to its template (CSV) or the HTML it rendered (print). On top of the page's check: a person exports
-their own report at every `report_access_level`, anyone else only at `full`. Each export writes one audit row."""
+their own report at every `report_access_level`, anyone else only at `full`. Each export writes one audit row; it says
+whose report it was by the report's `audit_ref` (migration 0084), never by a name or an address."""
 import csv
 import io
 import re
@@ -134,8 +135,9 @@ def register(app, get_conn, signed_in_email):
             raise HTTPException(status_code=403, detail="not allowed")
         return page
 
-    def audit(conn, request, cycle_id, email, what):
+    def audit(conn, request, cycle_id, email, what, ref):
         """Under view-as the actor is the REAL signed-in person and the detail names the viewed one."""
+        what = f"{what}; report {ref}"  # before the view-as text: the cut to 200 never drops it
         if request.session.get("view_as"):
             holders.audit(conn, cycle_id, AUDIT_ACTION, request.session["email"],
                           f"report 360 {what}; view-as {email}"[:200])
@@ -147,7 +149,7 @@ def register(app, get_conn, signed_in_email):
                    email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         page = export_page(cycle_id=cycle_id, reviewee=reviewee, request=request, email=email, conn=conn)
         data = to_csv(page.context)
-        audit(conn, request, cycle_id, email, "csv")
+        audit(conn, request, cycle_id, email, "csv", page.context["report"]["audit_ref"])
         return Response(data, media_type="text/csv; charset=utf-8", headers={  # the name holds a parsed UUID only
             "Content-Disposition": f'attachment; filename="report-360-{cycle_id}.csv"', "Cache-Control": "no-store"})
 
@@ -156,5 +158,5 @@ def register(app, get_conn, signed_in_email):
                    email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         page = export_page(cycle_id=cycle_id, reviewee=reviewee, request=request, email=email, conn=conn)
         html = printable(page.body.decode("utf-8"))
-        audit(conn, request, cycle_id, email, "print")
+        audit(conn, request, cycle_id, email, "print", page.context["report"]["audit_ref"])
         return HTMLResponse(html)

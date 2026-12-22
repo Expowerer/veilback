@@ -294,6 +294,13 @@ executions for these mails. The link's token is after `#` and never reaches a se
 
 ## Upgrading
 
+### To 0.1.12
+
+`0084_report_audit_ref.sql`: apply it before the new app starts. From 0084 the audit row of a report export reads
+`report 360 csv; report <id>`, where the id is `report.audit_ref`. To see whose report it was:
+`SELECT reviewee FROM report WHERE audit_ref = '<id>'` (needs read access to `report`; after retention has removed
+the report the id resolves to nothing).
+
 ### To 0.1.11
 
 Install the new wheel and restart the web app. No migration.

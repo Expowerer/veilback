@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.12
+
+- Export of a 360 report (CSV and print view): the audit row now says whose report was exported, by a random id of the
+  report, not by a name or an address. New migration 0084 (`report.audit_ref`): apply it before the new app starts.
+
 ## v0.1.11 (2026-12-22)
 
 - Answer form: after a send that did not finish, a reloaded page showed locked, empty fields, said the answer was encrypted,
