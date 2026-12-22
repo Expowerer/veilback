@@ -160,7 +160,7 @@ def test_two_launches_at_once_one_passes_and_the_screen_warns_the_next(env, admi
         with env.connect("surveys_web") as c:
             yield c
 
-    pulse_admin.register(app, repo_web, get_conn, lambda request=None, conn=None: ADM["x-user"], True, MASTER, bits=512, segments=True)
+    pulse_admin.register(app, repo_web, get_conn, lambda request=None, conn=None: ADM["x-user"], True, MASTER, bits=512, segments=True, connect=lambda: env.connect("surveys_web"))
     web = TestClient(app, follow_redirects=False)
     page = web.get(f"/app/pulse/waves/{lost}")
     assert page.status_code == 200 and 'id="breakdown-overlap"' in page.text and "іншою розбивкою" in page.text

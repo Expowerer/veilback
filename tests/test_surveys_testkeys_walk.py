@@ -3,6 +3,7 @@ TEST cycle goes setup -> launch with system keys -> real encrypted answers throu
 window -> worker -> «Відкрити тестовими ключами» -> aggregated, on the real screens and the real database; a pulse wave goes
 launch -> close -> unlock (its respondent path is another lane's). The second walk: with the setting OFF every step still
 demands holders. Needs VEILBACK_TEST_PG_ADMIN_URL (skipped without it)."""
+import contextlib
 import random
 from types import SimpleNamespace
 from datetime import datetime, timezone
@@ -41,10 +42,10 @@ def make_app(web, enabled):
     app.add_middleware(SessionMiddleware, secret_key="s" * 32)
     get_conn = lambda: web  # noqa: E731
     cycle_setup.register(app, Repo(), repo_cycles, get_conn, me, True)
-    launch_screen.register(app, Repo(), get_conn, me, True, MASTER, bits=1024, test_keys=enabled)  # web.py wiring line 1
+    launch_screen.register(app, Repo(), get_conn, me, True, MASTER, bits=1024, test_keys=enabled, connect=lambda: contextlib.nullcontext(web))  # web.py wiring line 1
     unlock_screen.register(app, Repo(), get_conn, me, True, test_keys=enabled, master_key=MASTER)  # web.py wiring line 2
     pulse.register(app, Repo(), get_conn, me, True, master_key=MASTER)
-    pulse_admin.register(app, Repo(), get_conn, me, True, MASTER, bits=1024)  # reads the setting the launch screen recorded
+    pulse_admin.register(app, Repo(), get_conn, me, True, MASTER, bits=1024, connect=lambda: contextlib.nullcontext(web))  # reads the setting the launch screen recorded
     answer_form.register(app, get_conn, me, templates, True, "form-secret")
     receipt.register(app, get_conn, me, True)
     trust.register(app, get_conn, me)

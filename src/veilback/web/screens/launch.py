@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.core.run_mode import REAL, mode_for
-from veilback.web import holders as holders_repo, repo_cycles, testkeys
+from veilback.web import holders as holders_repo, launch_jobs, repo_cycles, testkeys
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -39,7 +39,7 @@ def signer_key_bits(mode: str, env=None) -> int:
 
 
 def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, cycles=repo_cycles, holders=holders_repo,
-             bits=None, dev_launch=False, test_keys=False):
+             bits=None, dev_launch=False, test_keys=False, *, connect):
     mode = mode_for(test_mode, dev_launch)
     if bits is None:
         bits = signer_key_bits(mode)
@@ -78,7 +78,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
             return page(request, 409, cycle=cycle, refused=refusal)
         shown = holders.list_cycle_holders(conn, cycle_id) if cycle["status"] != "draft" else []
         flagged = bool(cycle.get("test_keys"))  # the flag alone: the warning stays even if the setting is later turned off
-        return page(request, cycle=cycle, refused=None, candidates=candidates_for_launch(conn),
+        draft = cycle["status"] == "draft"
+        return page(request, cycle=cycle, refused=None, launching=draft and launch_jobs.is_running(cycle_id),
+                    error=launch_jobs.failure(cycle_id) if draft else None, candidates=candidates_for_launch(conn),
                     ready=holders.readiness(conn, cycle_id) if cycle["status"] == "draft" else None,
                     frozen=[{**dict(h), "fp": holders.display_fp(h["fingerprint"]), "left": h["left"] and not flagged} for h in shown],
                     test_keys_option=test_keys, system_keys=flagged, no_anonymity=testkeys.NO_ANONYMITY,
@@ -89,6 +91,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         cycle = get_cycle_or_404(conn, cycle_id)
         form = await request.form()
         picks = [form.get(f"holder{i}") or "" for i in (1, 2, 3)]
+        if launch_jobs.is_running(cycle_id):  # a second click while the first one works
+            return RedirectResponse(f"/app/admin/cycles/{cycle_id}/launch", status_code=303)
         try:
             if form.get("test_keys") == "1":  # the admin chose system-held keys: all three admission checks, then the same launch path
                 testkeys.require_admission(cycle, test_mode, dev_launch, test_keys)
@@ -100,7 +104,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
                     raise holders.Refused(holders.NO_QUESTIONS, 400)
                 if not (await run_in_threadpool(holders.readiness, conn, cycle_id))["rows"]:
                     raise holders.Refused(holders_repo.NO_PARTICIPANTS, 400)
-                await run_in_threadpool(testkeys.launch, conn, cycle_id, email, master_key, bits)
+                await launch_jobs.run(cycle_id, connect, lambda c: testkeys.launch(c, cycle_id, email, master_key, bits))
                 return RedirectResponse(f"/app/admin/cycles/{cycle_id}/launch", status_code=303)
             active = {r["email"]: r for r in await run_in_threadpool(candidates_for_launch, conn)}
             admins = await run_in_threadpool(holders.admin_emails, conn)
@@ -116,8 +120,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
                 await run_in_threadpool(holders.check_real_cycle, conn, cycle)
             holders.check_keys_intact(rows, master_key)  # MAC + fingerprint of every holder row, BEFORE any share is built
             keys = holders.build_keys(cycle_id, rows)
-            await run_in_threadpool(holders.launch, conn, cycle_id, email, rows, master_key, bits, keys,
-                                    **({"real_run": True} if mode == REAL else {}))
+            await launch_jobs.run(cycle_id, connect, lambda c: holders.launch(
+                c, cycle_id, email, rows, master_key, bits, keys, **({"real_run": True} if mode == REAL else {})))
         except holders.Refused as e:
             if e.message == holders.NOT_DRAFT:  # a second click on a launch that already went through
                 return RedirectResponse(f"/app/admin/progress/{cycle_id}", status_code=303)

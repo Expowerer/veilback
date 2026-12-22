@@ -2,6 +2,7 @@
 flagged cycle through the real screens, the real database and the real unlock worker. The database tests need a scratch
 Postgres: set VEILBACK_TEST_PG_ADMIN_URL to a superuser DSN (one fresh database per module); without it they are skipped."""
 import base64
+import contextlib
 import hashlib
 import logging
 import os
@@ -186,7 +187,8 @@ def make_app(web, test_mode=True, dev=False, enabled=True):
     get_conn = lambda: web  # noqa: E731
     def me(request: Request):
         return "admin@x.test"
-    launch_screen.register(app, Repo(), get_conn, me, test_mode, MASTER, bits=1024, dev_launch=dev, test_keys=enabled)
+    launch_screen.register(app, Repo(), get_conn, me, test_mode, MASTER, bits=1024, dev_launch=dev, test_keys=enabled,
+                           connect=lambda: contextlib.nullcontext(web))
     unlock_screen.register(app, Repo(), get_conn, me, test_mode, dev_launch=dev, test_keys=enabled, master_key=MASTER)
     return TestClient(app, follow_redirects=False)
 

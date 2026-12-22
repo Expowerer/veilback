@@ -447,7 +447,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     if (code := holder_code_screen()) is not None:  # «Код циклу»: the seated holder's code page, once it exists
         code.register(app, repo, get_conn, signed_in_email, cycles_repo=cycles_repo, base_url=settings.base_url)
     launch.register(app, repo, get_conn, signed_in_email, test_mode, master_key, cycles_repo, dev_launch=settings.dev_test_launch,
-                    test_keys=settings.test_keys)  # K4, K7 launch + K9 reminders
+                    test_keys=settings.test_keys, connect=connect)  # K4, K7 launch + K9 reminders
     receipt.register(app, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # T: receipt list
 
     @app.get("/app/screen/{area}")

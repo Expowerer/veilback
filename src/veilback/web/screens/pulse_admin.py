@@ -16,7 +16,7 @@ from fastapi.responses import RedirectResponse, Response
 from veilback.core import notify
 from veilback.core.pulse_aggregate import trend_total
 from veilback.core.run_mode import DEV, TEST, mode_for
-from veilback.web import dev_fake_fill, holders as holders_repo, repo_cycles, repo_pulse, testkeys
+from veilback.web import dev_fake_fill, holders as holders_repo, launch_jobs, repo_cycles, repo_pulse, testkeys
 from veilback.web.demo import pulse as geometry
 from veilback.web.once import Once
 from veilback.web.screens.launch import signer_key_bits
@@ -50,7 +50,7 @@ def issued_label(wave) -> str:
 
 def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, dev_launch=False,
              bits=None, pulse=repo_pulse, holders=holders_repo, cycles=repo_cycles, today=None, test_keys=None, segments=None,
-             connect=None):
+             *, connect):
     mode = mode_for(test_mode, dev_launch)
     # None = the deployment setting (load_settings refuses it in real mode, and real mode launches no wave at all)
     segments = pulse_segments_enabled(os.environ) if segments is None else bool(segments)
@@ -157,6 +157,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
             asked += ": " + (", ".join(picks) if wave["audience_kind"] == "departments" else str(len(picks)))
         return {"wave": wave, "questions": pulse.wave_questions(conn, wave["cycle_id"]), "asked": asked,
                 "candidates": holders.list_candidates(conn) if draft else [], "dev_launch": dev_launch,
+                "launching": draft and launch_jobs.is_running(wave["cycle_id"]),
+                "error": launch_jobs.failure(wave["cycle_id"]) if draft else None,
                 "issued": None if draft else issued_label(wave),
                 "real_off": mode == "real", "test_mode": test_mode, "segments_on": segments,
                 "overlap": pulse.overlap_warning(conn, wave["cycle_id"]) if draft and segments and mode != "real" else None,
@@ -176,6 +178,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         wave = wave_or_404(conn, cycle_id)
         form = await request.form()
         picks = [form.get(f"holder{i}") or "" for i in (1, 2, 3)]
+        if launch_jobs.is_running(cycle_id):  # a second click while the first one works
+            return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
         try:
             if mode == "real":  # the real-mode gate is Python, not SQL (design: Modes)
                 raise pulse.Refused(REAL_OFF)
@@ -183,8 +187,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 raise pulse.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
             if form.get("test_keys") == "1":  # system-held keys: the same three admissions as a 360 cycle, then one transaction
                 testkeys.require_admission({"name": wave["name"], "status": wave["status"]}, test_mode, dev_launch, tk_enabled())
-                await run_in_threadpool(testkeys.launch_wave, conn, cycle_id, email, master_key, bits,
-                                        partial(pulse.launch_wave, segments=segments))
+                await launch_jobs.run(cycle_id, connect, lambda c: testkeys.launch_wave(
+                    c, cycle_id, email, master_key, bits, partial(pulse.launch_wave, segments=segments)))
                 return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
             active = {r["email"]: r for r in await run_in_threadpool(holders.list_candidates, conn)}
             admins = await run_in_threadpool(holders.admin_emails, conn)
@@ -196,8 +200,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 raise pulse.Refused(e.message, e.status) from None
             holders.check_keys_intact(rows, master_key)
             keys = holders.build_keys(cycle_id, rows)
-            await run_in_threadpool(partial(pulse.launch_wave, segments=segments), conn, cycle_id, email, rows,
-                                    master_key, bits, keys)
+            await launch_jobs.run(cycle_id, connect, lambda c: pulse.launch_wave(
+                c, cycle_id, email, rows, master_key, bits, keys, segments=segments))
         except (pulse.Refused, holders.Refused) as e:
             if e.message in ("Хвиля вже не чернетка.", holders.NOT_DRAFT):  # a second click on a launch that went through
                 return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
@@ -219,7 +223,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 raise HTTPException(status_code=409, detail="the wave is not launched")
             if not wave["test_keys"]:  # the canned texts would single out the real ones; only this form says "no anonymity"
                 raise HTTPException(status_code=409, detail="only a wave with system-held keys is filled")
-            if master_key is None or connect is None:
+            if master_key is None:
                 raise HTTPException(status_code=503, detail="issuance is not configured")
             base = f"{PREFIX}/waves/{cycle_id}"
             if dev_fake_fill.is_running(cycle_id):
