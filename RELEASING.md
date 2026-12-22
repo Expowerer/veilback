@@ -6,6 +6,8 @@ Releases are manual and tagged. Deployments pin an exact wheel by sha256; nothin
 2. Pre-publish scan (every push is public): no deployment-specific names, hosts, emails or secrets
    (`trufflehog filesystem .` reports nothing verified; placeholders never look like credentials).
 3. Update `CHANGELOG.md` and the version in `pyproject.toml`.
+   Then write the hash list of the scripts for that version and commit it (a test fails until it is current):
+   `python tools/verify_form.py --release . --write-manifest`.
 4. Tag: `git tag -a vX.Y.Z -m "vX.Y.Z"` and push the tag.
 5. Build the wheel from a clean checkout of the tag, reproducibly, **on Linux** (e.g. inside `python:3.14`),
    with setuptools pinned and no build isolation:
