@@ -16,6 +16,8 @@ import json
 from dataclasses import dataclass
 from typing import Any, Mapping
 
+from veilback.core.answer_schema import target_commit
+
 SCHEMA_VERSION = 1
 KIND = "pulse"
 MAX_PLAINTEXT_BYTES = 64 * 1024
@@ -31,8 +33,17 @@ class PulseSchemaError(ValueError):
         super().__init__("pulse answer does not match the schema")
 
 
+PULSE_TARGET = "pulse"  # the one fixed "reviewee" of every pulse ballot; the wave is told apart by its cycle id
+
+
+def pulse_target_commit(cycle_id: str, salt: bytes) -> bytes:
+    """The commitment a pulse ballot's relay stores: the 360 `target_commit` for the fixed pulse target and role."""
+    return target_commit(cycle_id, PULSE_TARGET, "pulse", salt)
+
+
 @dataclass(frozen=True)
 class ParsedPulse:
+    salt: bytes
     attempt: int
     answers: dict[str, int | None]  # question code -> score; blanks kept as None; only codes that were sent
 
@@ -95,4 +106,4 @@ def _check(doc: Any, questions: Mapping[str, str]) -> ParsedPulse:
             if type(score) is not int or not lo <= score <= hi:  # ints only, no 4.0 / True
                 raise PulseSchemaError()
         out[q] = score
-    return ParsedPulse(attempt, out)
+    return ParsedPulse(salt, attempt, out)
