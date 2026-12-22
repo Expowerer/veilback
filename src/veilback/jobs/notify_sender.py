@@ -108,7 +108,7 @@ def guest_link(app_url: str, token: str | None) -> str:
     """The mailed link under the app's `/app/` path, whether or not the configured home link ends with it."""
     base = app_url.rstrip("/")
     base = base if base.endswith("/app") else base + "/app"
-    return f"{base}/guest/i/{token}" if token else base + "/"
+    return f"{base}/guest/i#{token}" if token else base + "/"
 
 
 def send_pending(conn, now, cfg, send=None) -> dict[str, int]:

@@ -1,22 +1,26 @@
 {% extends "shell.html" %}
 {% block title %}Запрошення · {{ brand.title }}{% endblock %}
+{% block head %}{% if step == "open" %}<script type="module" src="/app/static/js/guest_link.js" integrity="{{ link_js_sri }}"></script>{% endif %}{% endblock %}
 {% block body %}
 <div class="pagehead"><div><h1>Запрошення відповісти на опитування</h1></div></div>
 <div class="card maxw560">
 {% if step == "bye" %}<p>Ви вийшли. Щоб повернутися, відкрийте посилання з листа ще раз.</p>
+{% elif step == "open" %}<p id="guest-note">Відкриваємо запрошення…</p>
+<noscript><p class="note warn">Увімкніть JavaScript і відкрийте посилання з листа ще раз: без нього відповісти не можна.</p></noscript>
+<form id="guest-open" method="post" action="/app/guest/i"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value=""></form>
 {% elif step == "dead" %}<div class="note warn">Це посилання вже не діє або опитування ще не розпочате.</div>
 {% elif test_link %}<p>Тестове посилання: код не потрібен, увійти ним можна один раз, після запуску опитування.</p>
-<form method="post" action="/app/guest/i/{{ token }}/enter"><input type="hidden" name="csrf" value="{{ csrf }}">
+<form method="post" action="/app/guest/i/enter"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}">
 <button class="btn primary" type="submit">Увійти</button></form>
 {% elif step == "start" %}<p>Щоб увійти, отримайте одноразовий код на пошту, на яку прийшло запрошення.</p>
-<form method="post" action="/app/guest/i/{{ token }}/code"><input type="hidden" name="csrf" value="{{ csrf }}">
+<form method="post" action="/app/guest/i/code"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}">
 <button class="btn primary" type="submit">Надіслати код</button></form>
 {% else %}{% if wrong %}<div class="note warn">Код не підходить або вже не діє.</div>{% endif %}
-<p>Якщо запрошення чинне й опитування розпочате, ми надіслали код на вашу пошту. Лист може йти кілька хвилин. Код діє 10 хвилин, спроб 5. Новий код можна замовити не частіше ніж раз на хвилину.</p>
-<form method="post" action="/app/guest/i/{{ token }}/verify"><input type="hidden" name="csrf" value="{{ csrf }}">
+<p>Якщо запрошення чинне й опитування розпочате, ми надіслали код на вашу пошту. Лист може йти кілька хвилин. Код діє 10 хвилин, спроб 5, і лише в цьому браузері. Новий код можна замовити не частіше ніж раз на хвилину.</p>
+<form method="post" action="/app/guest/i/verify"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}">
 <div class="field"><label for="code">Код із листа</label><input id="code" type="text" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required></div>
 <button class="btn primary" type="submit">Увійти</button></form>
-<form method="post" action="/app/guest/i/{{ token }}/code" class="mt12"><input type="hidden" name="csrf" value="{{ csrf }}">
+<form method="post" action="/app/guest/i/code" class="mt12"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="token" value="{{ token }}">
 <button class="btn sm" type="submit">Надіслати новий код</button></form>
 {% endif %}
 </div>

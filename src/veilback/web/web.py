@@ -161,7 +161,6 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         max_age=SESSION_MAX_AGE_SECONDS,
     )
     csp_middleware(app)  # W5
-    guest.mask_access_log()
 
     def refusal_page(request, status, detail):
         """400 / 409 / 422 of a page route: a plain sentence and a way back."""
