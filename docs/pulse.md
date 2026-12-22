@@ -1,7 +1,7 @@
 # Pulse / eNPS
 
 A pulse wave is a short, repeated anonymous survey: eNPS (0-10) and agreement (1-5) questions, answered by the
-whole active directory. On this branch the back end of slice 1 exists. The screens do not.
+whole active directory. Slice 1 is built: back end and screens.
 
 ## What is built
 
@@ -37,19 +37,31 @@ It refuses to run when:
 
 ## Limited to test and dev
 
-Pulse has not had an independent security review ([SECURITY.md](../SECURITY.md), item 3). On this branch a
-wave cannot reach real mode:
+Pulse has not had an independent security review ([SECURITY.md](../SECURITY.md), item 3). In real run mode:
 
-- the web app has no route that creates, launches or issues ballots for a pulse wave;
-- the unlock window refuses any cycle that is not a test cycle in test or dev mode.
+- the launch of a wave is refused unless `SURVEYS_PULSE_REAL_LAUNCH=1` (default off);
+- the unlock window refuses every cycle that is not a test cycle in test or dev mode, so a wave launched with that
+  setting cannot have its results opened in this release.
 
-The pulse aggregation job has no run-mode check of its own. The limit comes from the missing routes and the
-test-cycle gate on the unlock window.
+The pulse aggregation job has no run-mode check of its own. The limit comes from the launch setting and the
+test-cycle gate on the unlock window. In test mode a wave's name must start with `TEST`.
 
 ## Screens
 
-The screens on this branch are still the demo: «Пульс-форма», «Пульс: конструктор», «Пульс: результати»
-render fixed demo data with a «демо-дані» [demo data] chip, only in test mode. Save, launch, submit and
-export are disabled. In other modes the routes do not exist.
+| Screen | Who | What |
+|---|---|---|
+| «Пульс-форма», `/app/pulse` | every signed-in person | only their own open waves, and whether their ballot was taken |
+| wave form, `/app/pulse/answer/<id>` | people in the wave's frozen audience | the questions (each may be left «Без відповіді»), sent encrypted from the browser |
+| «Пульс: конструктор», `/app/pulse/new` | `surveys_admin` | the list of series; a new series from the catalogue: «eNPS» or «Пульс місяця» (eNPS + 3 agreement questions) |
+| «Пульс: результати», `/app/pulse/results` | `surveys_admin`, `surveys_hr` | the same list; open a series |
+| series page | `surveys_admin`, `surveys_hr` | its waves and the trend; the admin drafts a wave (name, closing date at least 3 workdays ahead). One open wave per series |
+| wave page | `surveys_admin`, `surveys_hr` | the questions, counts, key-set code and holder fingerprints; the admin launches and closes |
+| wave results and CSV | `surveys_admin`, `surveys_hr` | only after close and aggregation; hidden cells stay hidden in both; each export is audited |
 
-TODO(release 0.1.4): screens
+- A launch freezes the audience (the whole directory at that moment) and needs key holders as a 360 cycle does, or
+  [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders).
+- A wave is closed by hand with «Закрити хвилю». The closing date does not close it.
+- Results are opened on «Відкриття результатів» like a 360 cycle
+  ([operator-guide.md](operator-guide.md#unlock-worker-and-reshuffle)).
+- No notification mail is sent for a wave. The wave page shows the key-set code for your own announcement.
+- Segments and free text are not built.

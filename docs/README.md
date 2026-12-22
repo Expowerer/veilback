@@ -13,7 +13,7 @@ Ukrainian UI shows them, with an English gloss in brackets the first time a labe
 | [respondent-guide.md](respondent-guide.md) / [respondent-guide.uk.md](respondent-guide.uk.md) | every employee who answers |
 | [operator-guide.md](operator-guide.md) | the person who installs and runs the service |
 | [anonymity.md](anonymity.md) | anyone who asks "is this really anonymous?" |
-| [pulse.md](pulse.md) | pulse / eNPS: what exists on this branch |
+| [pulse.md](pulse.md) | pulse / eNPS waves: rules, screens, limits |
 | [test-mode.md](test-mode.md) | trying the whole flow on test data |
 
 Security limits and how to report a vulnerability: [SECURITY.md](../SECURITY.md).
@@ -26,7 +26,8 @@ cycles**. A test cycle is:
 - in **test** run mode: a cycle whose name starts with `TEST`;
 - in **dev** run mode: every cycle (on dev all answers are test data).
 
-In **real** run mode these steps refuse with «Лише для тестових циклів у POC» [Test cycles only in the POC].
+In test and dev mode, [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) can replace the key
+holders, with no anonymity. In **real** run mode these steps refuse with «Лише для тестових циклів у POC» [Test cycles only in the POC].
 In real mode you can create and set up draft cycles, register holder keys, nominate peers and use the
 screens that only read data. You cannot run a real cycle from start to finish. The protocol has not had an
 independent security review ([SECURITY.md](../SECURITY.md), item 3). The run modes are described in

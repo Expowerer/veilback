@@ -8,14 +8,14 @@
 <div class="tabs">{% for key, title in tabs %}<a href="/app/heatmap?tab={{ key }}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
 {% if tab == "nb" %}
 <div class="card"><h2>9-box: результат і потенціал</h2>
-<p class="muted">Результат бере каліброване значення, а якщо його немає, розраховану загальну оцінку; потенціал задає HR-директор. Лише цикл, опублікований повністю. Імена бачить лише HR; Керівництво бачить кількості, а клітинку, де менше ніж k={{ k }} осіб, приховано («замало даних»). Людина без заданого потенціалу в сітці не враховується.</p>
+<p class="muted">Результат бере каліброване значення, а якщо його немає, розраховану загальну оцінку; потенціал задає HR. Лише цикл, опублікований повністю. Імена бачить лише HR; Керівництво бачить кількості, а клітинку, де менше ніж k={{ k }} осіб, приховано («замало даних»). Людина без заданого потенціалу в сітці не враховується.</p>
 {% if nine %}<div class="nine">
 {% for row in nine %}<div class="lab vert">{{ result_titles[loop.index0] }}</div>
 {% for c in row %}<div class="cell {{ c.tone }}"><b>{{ c.title }}</b>{% if c.hidden %}<span class="muted" title="замало даних">замало даних</span>{% else %}{{ c.n }} {{ "особа" if c.n == 1 else "особи" if c.n in (2, 3, 4) else "осіб" }}{% for name in c.names %}<br><span class="small">{{ name }}</span>{% endfor %}{% endif %}</div>{% endfor %}{% endfor %}
 <div></div><div class="lab">Потенціал: низький</div><div class="lab">середній</div><div class="lab">високий</div></div>
 {% elif not real_cycle %}<p class="muted">Опублікованого циклу ще немає: сітки немає.</p>{% endif %}</div>
 {% if is_hr and real_cycle %}<div class="card" id="potential"><h2>Потенціал: задає HR</h2>
-<p class="muted">Кожну зміну записано в журнал. Бачать лише HR-директор.</p>
+<p class="muted">Кожну зміну записано в журнал. Бачить лише HR.</p>
 <table><tr><th>Особа</th><th>Потенціал</th></tr>
 {% for p in people %}<tr><td>{{ p.name }}</td><td><form method="post" action="/app/heatmap/potential" class="row">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="person" value="{{ p.person_key }}">

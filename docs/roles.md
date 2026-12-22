@@ -60,5 +60,5 @@ at launch. It only narrows the two older settings (manager view, HR sees comment
 | «Перегляд і передавання» [View and share] (`share`, default) | the manager-view and HR-comments settings apply as set |
 | «Перегляд, передавання й експорт» [View, share and export] (`full`) | same as `share` |
 
-The person's own report is never narrowed. No share or export function exists on this branch. `share` and
+The person's own report is never narrowed. The answer form states the level before the person answers. No share or export function exists on this branch. `share` and
 `full` differ only in name.

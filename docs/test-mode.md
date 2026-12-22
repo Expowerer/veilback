@@ -60,14 +60,36 @@ viewer sees the app as that person, read-only. Start and stop are audited.
 
 ## Test keys (launch and unlock without key holders)
 
-TODO(release 0.1.4): test keys
+**Warning:** a cycle run with test keys gives **no anonymity guarantee**. The server holds all three holder keys, so
+it can open every answer. Use it only with made-up data.
 
-This option is being built on another branch and is not on this one. When it lands, an admin will be able to
-launch and unlock a TEST cycle without key holders, and only when all three of these hold:
+With test keys the three "holders" are the system itself. Nobody needs a key file, and one admin can run the whole
+cycle. All three must hold, and they are checked again at launch and at unlock:
 
-1. a deployment setting that is **off by default** is switched on;
-2. the process runs in **test** run mode;
-3. the cycle is a **TEST** cycle.
+1. the setting `SURVEYS_TEST_KEYS=1` (**off by default**);
+2. test or dev run mode (a real-mode process refuses to start with the setting);
+3. a TEST cycle (in test mode the name starts with `TEST`; on dev every cycle).
 
-**Warning:** a cycle run with test keys gives **no anonymity guarantee**. The admin can open its answers
-alone. Use it only with made-up data.
+The server also needs `SURVEYS_MASTER_KEY`. The seat keys are derived from it and the cycle id and are never stored.
+
+### A run
+
+1. Create the cycle as usual. The setup page says that the next step offers test keys.
+2. On the launch page use the card «Запуск із тестовими ключами» [Launch with test keys] and press «Запустити
+   тестовий цикл із ключами системи». The choice of real holders is folded under «Запуск зі справжніми тримачами
+   ключа (троє людей)» and still works; a cycle launched that way behaves as usual.
+3. Answer, then close the cycle.
+4. Reshuffle, open the unlock window and start the unlock worker as in [the full run](#a-full-run).
+5. When the worker has published its key, the admin presses «Відкрити тестовими ключами» [Open with test keys] on
+   «Відкриття результатів». No holder step follows. The worker builds the reports and destroys the raw answers.
+
+A pulse wave has the same option: «Запустити хвилю з ключами системи» on the wave page, then the same unlock button.
+
+### What you see on a flagged cycle
+
+The "no anonymity" warning appears on the setup, launch and unlock pages, on the answer form, in the receipt check
+and on the trust page. No holder names or fingerprints are shown, and no notification goes to a holder. The flag is
+fixed once the cycle leaves draft, and the launch and unlock are recorded in the audit journal.
+
+**Keep the setting and the master key until the results are open.** A flagged cycle has no human holders: with the
+setting off the unlock button is gone, and with another master key the shares cannot be decrypted.

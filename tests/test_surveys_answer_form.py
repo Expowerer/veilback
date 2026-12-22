@@ -156,6 +156,18 @@ def test_r4_text_comes_from_the_cycles_locked_settings(client, setting, view, hr
     assert "менші за 3" in note and 'href="/app/trust"' in note  # F5: a group below k = 3 stays hidden
 
 
+@pytest.mark.parametrize("level,sentence,hr_text", [
+    ("view", "«Лише перегляд у порталі»", "звіти без коментарів"),
+    ("share", "«Перегляд і передавання»", "звіти разом із коментарями"),
+    ("full", "«Перегляд, передавання й експорт»", "звіти разом із коментарями"),
+])
+def test_form_states_the_report_access_level_and_view_narrows_the_r4_line(client, setting, level, sentence, hr_text):
+    setting["review"] = {**review("full", True), "report_access_level": level}
+    html = client.get(form_url()).text
+    assert sentence in re.search(r'<div [^>]*id="af-level">.*?</div>', html, re.S).group(0)
+    assert hr_text in re.search(r'<div [^>]*id="af-r4".*?</div>', html, re.S).group(0)
+
+
 def test_hpke_key_endpoint_is_for_participants_only(client, monkeypatch):  # rule: F1
     body = client.get(f"/app/reviews/{CYCLE}/hpke-key").json()
     assert base64.b64decode(body["public_key"]) == b"\x01" * 32 and body["fingerprint"] == "aaaa bbbb cccc dddd"

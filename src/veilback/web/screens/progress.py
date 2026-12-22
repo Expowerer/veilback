@@ -95,6 +95,15 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
             raise HTTPException(status_code=403, detail="not allowed")
         return conn
 
+    def cycle_360(conn, cycle_id):
+        """(the started 360 cycle of this id, the list of all started ones), else 404. `get_cycle` does not check `kind`;
+        `list_cycles` holds neither drafts nor pulse waves."""
+        cycles = repo_progress.list_cycles(conn)
+        cycle = repo_progress.get_cycle(conn, cycle_id)
+        if cycle is None or cycle["status"] == "draft" or all(c["id"] != cycle_id for c in cycles):
+            raise HTTPException(status_code=404)
+        return cycle, cycles
+
     @app.get("/app/admin/progress")
     def latest(request: Request, conn=Depends(admin)):
         cycles = repo_progress.list_cycles(conn)
@@ -104,12 +113,10 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
 
     @app.get("/app/admin/progress/{cycle_id}")
     def show(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
-        cycle = repo_progress.get_cycle(conn, cycle_id)
-        if cycle is None or cycle["status"] == "draft":
-            raise HTTPException(status_code=404)
+        cycle, cycles = cycle_360(conn, cycle_id)
         data = build(repo_progress.reviewer_rows(conn, cycle_id), exact=cycle["status"] != "launched")  # N8
         return templates.TemplateResponse(request, "progress.html", {
-            "cycle": cycle, "cycles": repo_progress.list_cycles(conn),
+            "cycle": cycle, "cycles": cycles,
             "deadline": deadline_line(cycle["closes_at"], status=cycle["status"]),
             "dev_fill": dev_launch and cycle["status"] == "launched", "shares": dev_fake_fill.SHARES,
             "default_share": dev_fake_fill.DEFAULT_SHARE, **data})
@@ -123,6 +130,7 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
                 raise HTTPException(status_code=404)
             if cycle["status"] != "launched":
                 raise HTTPException(status_code=409, detail="the cycle is not launched")
+            cycle_360(conn, cycle_id)  # a launched pulse wave has no 360 forms to fill
             if share not in dev_fake_fill.SHARES:
                 raise HTTPException(status_code=400, detail="bad share")
             if master_key is None or connect is None:

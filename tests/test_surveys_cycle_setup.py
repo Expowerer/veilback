@@ -347,3 +347,14 @@ def test_guest_reviewer_route_is_draft_only_admin_only_directory_only(client, ms
     assert client.post(url, data=data).status_code == 409
     other = sign_in(client, msal, "bob@x.test")
     assert client.post(url, data={**data, "csrf": other}).status_code == 403
+
+
+def test_a_pulse_wave_id_is_not_opened_by_the_360_setup_screens(client, msal, cycles):
+    cid = cycles.add("TEST wave", status="draft")
+    listed = cycles.list_cycles
+    cycles.list_cycles = lambda conn: [c for c in listed(conn) if c["id"] != cid]  # the real one filters kind = '360'
+    token = sign_in(client, msal)
+    assert client.get(f"/app/admin/cycles/{cid}").status_code == 404
+    for tail in ("", "/participants", "/guest", "/close", "/notify-closed"):
+        assert client.post(f"/app/admin/cycles/{cid}{tail}", data={"csrf": token}).status_code == 404, tail
+    assert not cycles.calls

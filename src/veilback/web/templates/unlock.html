@@ -27,7 +27,7 @@
 {% endif %}
 {% if is_admin %}
 {% if w and w.status == 'open' %}
-<p class="muted small">Службову програму розблокування запускає оператор: <code>python -m jobs.surveys.unlock_worker --window {{ w.id }}</code> (POC: <code>docker compose ... run --rm unlock_worker --window {{ w.id }}</code>). {% if it.system_keys %}Тримачів-людей у цього циклу немає: коли програма опублікує ключ вікна, натисніть «Відкрити тестовими ключами».{% else %}Вона друкує відбиток ключа вікна лише оператору; той передає його тримачам поза застосунком.{% endif %}{% if not w.has_key %} Програму ще не запущено.{% endif %}</p>
+<p class="muted small">Службову програму розблокування запускає оператор: <code>python -m veilback.jobs.unlock_worker --window {{ w.id }}</code>. {% if it.system_keys %}Тримачів-людей у цього циклу немає: коли програма опублікує ключ вікна, натисніть «Відкрити тестовими ключами».{% else %}Вона друкує відбиток ключа вікна лише оператору; той передає його тримачам поза застосунком.{% endif %}{% if not w.has_key %} Програму ще не запущено.{% endif %}</p>
 <form method="post" action="/app/unlock/{{ it.cycle.id }}/cancel"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Скасувати вікно</button></form>
 {% if it.system_keys and test_keys_on and w.has_key %}<form method="post" action="/app/unlock/{{ it.cycle.id }}/test-keys"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Відкрити тестовими ключами</button></form>{% endif %}
 {% elif w and w.status == 'done' %}<div class="note ok">Результати цього циклу вже відкрито. Нового вікна не буде.</div>
