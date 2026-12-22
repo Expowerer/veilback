@@ -61,7 +61,7 @@ def _clean(admin):
     admin.execute("SET session_replication_role = replica")  # skips triggers and FKs: the version guard refuses deletes
     for t in ("retention_purge_record", "directory_gone", "directory_signin", "directory", "receipt", "issuance",
               "ballot_reissue", "participant", "report_access_override", "report_version", "report", "cycle_audit",
-              "reminder_record", "cycle_aggregation_time", "submission", "published_counts", "cycle"):
+              "reminder_record", "cycle_change", "cycle_cancel_request", "cycle_aggregation_time", "submission", "published_counts", "cycle"):
         admin.execute(f"DELETE FROM {t}")
     admin.execute("RESET session_replication_role")
 
@@ -178,3 +178,21 @@ def test_days_from_env():
     assert rp.retention_days({"SURVEYS_RETENTION_REPORT_DAYS": "10"})["reports"] == 10
     with pytest.raises(rp.PurgeRefused):
         rp.retention_days({"SURVEYS_RETENTION_AUDIT_DAYS": "0"})
+
+
+def test_audit_takes_the_change_journal_and_only_finished_cancel_requests(admin, job):  # migration 0079
+    old, new = (NOW - dt.timedelta(days=DAYS["audit"]) + d for d in (-HOUR, HOUR))
+    done, open_, fresh = cycle(admin), cycle(admin), cycle(admin)
+    admin.execute("SET session_replication_role = replica")  # status is forward-only
+    for cid, status in ((done, "abandoned"), (open_, "closed"), (fresh, "abandoned")):
+        admin.execute("UPDATE cycle SET status = %s WHERE id = %s", (status, cid))
+    admin.execute("RESET session_replication_role")
+    for cid, at in ((done, old), (open_, old), (fresh, new)):
+        admin.execute("INSERT INTO cycle_cancel_request (cycle_id, requested_by, reason, at) VALUES (%s, 'a', 'r', %s)",
+                      (cid, at))
+        admin.execute("INSERT INTO cycle_change (cycle_id, action, actor, at) VALUES (%s, 'rename', 'a', %s)", (cid, at))
+    rp.run(job, DAYS, now=NOW)
+    left = lambda t: {r[0] for r in admin.execute(f"SELECT cycle_id FROM {t}").fetchall()}  # noqa: E731
+    assert left("cycle_cancel_request") == {open_, fresh}
+    assert left("cycle_change") == {fresh}
+

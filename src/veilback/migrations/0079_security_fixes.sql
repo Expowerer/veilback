@@ -114,3 +114,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
 $$;
 REVOKE ALL ON FUNCTION report_share_ended(text, uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION report_share_ended(text, uuid, text) TO surveys_web;
+
+-- 4. Retention, class `audit`: the change journal and the cancel requests of 0076 (both name who did it).
+GRANT SELECT (cycle_id, at), DELETE ON cycle_change TO surveys_retention;
+GRANT SELECT (cycle_id, at), DELETE ON cycle_cancel_request TO surveys_retention;
