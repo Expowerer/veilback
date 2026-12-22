@@ -15,8 +15,8 @@ from fastapi.responses import RedirectResponse, Response
 
 from veilback.core import notify
 from veilback.core.pulse_aggregate import trend_total
-from veilback.core.run_mode import mode_for
-from veilback.web import holders as holders_repo, repo_cycles, repo_pulse, testkeys
+from veilback.core.run_mode import DEV, TEST, mode_for
+from veilback.web import dev_fake_fill, holders as holders_repo, repo_cycles, repo_pulse, testkeys
 from veilback.web.demo import pulse as geometry
 from veilback.web.once import Once
 from veilback.web.screens.launch import signer_key_bits
@@ -49,7 +49,8 @@ def issued_label(wave) -> str:
 
 
 def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, dev_launch=False,
-             bits=None, pulse=repo_pulse, holders=holders_repo, cycles=repo_cycles, today=None, test_keys=None, segments=None):
+             bits=None, pulse=repo_pulse, holders=holders_repo, cycles=repo_cycles, today=None, test_keys=None, segments=None,
+             connect=None):
     mode = mode_for(test_mode, dev_launch)
     # None = the deployment setting (load_settings refuses it in real mode, and real mode launches no wave at all)
     segments = pulse_segments_enabled(os.environ) if segments is None else bool(segments)
@@ -153,7 +154,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
 
     @app.get(PREFIX + "/waves/{cycle_id}")
     def wave_page(cycle_id: uuid.UUID, request: Request, conn=Depends(viewer)):
-        return page(request, "pulse_wave.html", conn, **wave_ctx(conn, wave_or_404(conn, cycle_id)))
+        wave = wave_or_404(conn, cycle_id)
+        return page(request, "pulse_wave.html", conn, fill=mode != "real" and wave["status"] == "launched",
+                    fill_state=request.query_params.get("fakefill"), fill_result=dev_fake_fill.last_result(cycle_id),
+                    **wave_ctx(conn, wave))
 
     @app.post(PREFIX + "/waves/{cycle_id}/launch")
     async def launch(cycle_id: uuid.UUID, request: Request, email: str = Depends(signed_in_email), conn=Depends(admin)):
@@ -194,6 +198,22 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         if not await run_in_threadpool(cycles.close_cycle, conn, cycle_id):
             raise HTTPException(status_code=409, detail="the wave is not launched")
         return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
+
+    if mode != "real":  # the route does not exist in real mode (404), like the 360 fill off dev
+        @app.post(PREFIX + "/waves/{cycle_id}/fake-fill")
+        def fake_fill(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(admin)):
+            if wave_or_404(conn, cycle_id)["status"] != "launched":
+                raise HTTPException(status_code=409, detail="the wave is not launched")
+            if master_key is None or connect is None:
+                raise HTTPException(status_code=503, detail="issuance is not configured")
+            base = f"{PREFIX}/waves/{cycle_id}"
+            if dev_fake_fill.is_running(cycle_id):
+                return RedirectResponse(f"{base}?fakefill=running", status_code=303)
+            todo = dev_fake_fill.plan_wave(conn, cycle_id)
+            holders.audit(conn, cycle_id, dev_fake_fill.ACTION, email, f"за тих, хто не відповідав: форм {len(todo)}")
+            dev_fake_fill.start_background(connect, master_key, cycle_id, todo, run=dev_fake_fill.run_wave_fill,
+                                           modes=(mode,))
+            return RedirectResponse(f"{base}?fakefill=started", status_code=303)
 
     def aggregated_result(conn, cycle_id):
         wave = wave_or_404(conn, cycle_id)
