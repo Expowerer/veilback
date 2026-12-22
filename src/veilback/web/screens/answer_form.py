@@ -11,7 +11,7 @@ import json
 import mimetypes
 import pathlib
 import uuid
-from datetime import timezone
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, HTTPException, Request
@@ -254,6 +254,8 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         open_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in list_reviews(conn, email) if not r["done"]]
         return render(request, "form.html", email=email, review=review, title=ROLE_TITLES[role],
                       closed=review["cycle_status"] != "launched", closes=closes_label(review["closes_at"]),
+                      auto_close=mode != "real" and not review["real_run"] and review["closes_at"] is not None
+                      and review["closes_at"] > datetime.now(timezone.utc),  # migration 0076: the job closes a test cycle
                       rhash=reviewer_hash(email), open_rows=open_rows,
                       receipt=step_refusal({"name": review["cycle_name"], "real_run": review["real_run"]}, mode) is None,  # T7
                       questions=get_questions(conn, cycle_id, role), scale=SCALE, k_min=K_MIN, importmap=importmap,

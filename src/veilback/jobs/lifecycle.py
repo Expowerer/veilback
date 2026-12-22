@@ -26,6 +26,7 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
 import psycopg
 
 from veilback.core import db_guard, protocol
+from veilback.core.run_mode import REAL, run_mode
 from veilback.jobs import pulse_aggregate_destroy as pulse_job
 from veilback.jobs.aggregate_destroy import ENV_DSN, destroy_cycle_data, set_published_counts
 
@@ -138,6 +139,50 @@ def abandon_confirmed(conn: psycopg.Connection, cycle_id: str, *, operator: str)
         if holder is None:
             raise LifecycleError("this cycle is not a real one waiting for an operator's confirmation, nothing changed")
         return _abandon(conn, cycle_id, operator, holder, LEFT)
+
+
+CANCEL_HOLDER = "system:cancel"  # the audit's second name of a cancel: the request itself is the confirmation
+
+
+def close_due(conn: psycopg.Connection) -> list[str]:
+    """Close every test cycle and wave whose deadline passed (C5: signing keys deleted in the same step). The definer
+    function of migration 0076 does the two writes of `close_cycle`; this role has no UPDATE on a cycle. One
+    transaction each; one failure never stops the rest. Returns the closed ids."""
+    closed = []
+    for (cycle_id,) in conn.execute("SELECT due_cycles()").fetchall():
+        try:
+            with conn.transaction():
+                db_guard.take_transition_lock(conn)
+                if conn.execute("SELECT close_due_cycle(%s)", (cycle_id,)).fetchone()[0]:
+                    closed.append(str(cycle_id))
+        except Exception as exc:
+            if conn.broken:
+                raise
+            print(f"cycle {cycle_id}: not closed ({type(exc).__name__}), will retry", flush=True)
+    return closed
+
+
+def carry_out_cancellations(conn: psycopg.Connection) -> list[str]:
+    """Abandon every test cycle an administrator cancelled: the answers are destroyed unread, counts published with the
+    reason 'cancelled'. A cycle whose relay close flush is not done yet waits. Returns the abandoned ids."""
+    done = []
+    for cycle_id, actor in conn.execute("SELECT cycle_id, actor FROM pending_cycle_cancellations()").fetchall():
+        try:
+            _abandon(conn, str(cycle_id), actor, CANCEL_HOLDER, "cancelled")
+            done.append(str(cycle_id))
+        except Exception as exc:
+            if conn.broken:
+                raise
+            print(f"cycle {cycle_id}: not cancelled ({type(exc).__name__}), will retry", flush=True)
+    return done
+
+
+def run_pending(conn: psycopg.Connection, env=None) -> dict[str, list[str]]:
+    """The step of the test / dev loop service: deadlines first, then cancellations. `conn` = an autocommit
+    surveys_aggregate connection. Refused in real mode, where only people close and nothing is cancelled."""
+    if run_mode(os.environ if env is None else env) == REAL:
+        raise LifecycleError("not available in real mode")
+    return {"closed": close_due(conn), "cancelled": carry_out_cancellations(conn)}
 
 
 def main(argv: Sequence[str] | None = None) -> int:

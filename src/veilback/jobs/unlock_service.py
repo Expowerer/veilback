@@ -99,6 +99,12 @@ class Service:
         self._note(key, f"failed ({type(exc).__name__}), will retry")
 
     def run_once(self) -> None:
+        try:  # deadlines and cancellations first: a cancelled cycle must not be opened below
+            for what, ids in lifecycle.run_pending(self.conn, self.env).items():
+                for cycle_id in ids:
+                    log(f"cycle {cycle_id}: {what}")
+        except Exception as exc:
+            self._failed("deadlines and cancellations", exc)
         try:
             for cycle_id in lifecycle.abandon_unopenable(self.conn):
                 log(f"cycle {cycle_id}: can never be opened, abandoned")

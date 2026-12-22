@@ -128,7 +128,7 @@ def get_series(conn, series_id):
 _WAVE = """SELECT w.cycle_id, w.series_id, w.wave_no, w.closes_on, w.audience_count, c.name, c.status, w.seg_dim,
                   EXISTS (SELECT 1 FROM pulse_wave_question q WHERE q.cycle_id = w.cycle_id AND q.scale = 'text') AS open_question,
                   (SELECT count(*) FROM pulse_issuance i WHERE i.cycle_id = w.cycle_id)::integer AS issued_live,
-                  p.issued AS issued_final, p.received, coalesce(p.destroyed, 0) AS destroyed,
+                  p.issued AS issued_final, p.received, coalesce(p.destroyed, 0) AS destroyed, p.abandon_reason,
                   EXISTS (SELECT 1 FROM pulse_result r WHERE r.cycle_id = w.cycle_id) AS aggregated
              FROM pulse_wave w JOIN cycle c ON c.id = w.cycle_id AND c.kind = 'pulse'
              LEFT JOIN published_counts p ON p.cycle_id = w.cycle_id"""

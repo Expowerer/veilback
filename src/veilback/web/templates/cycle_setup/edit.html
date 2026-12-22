@@ -3,7 +3,7 @@
 {% block body %}{% set dis = "" if editable else "disabled" %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> ›</div>
 <h1>{{ cycle.name }}</h1>
-<div class="muted">Конструктор у 4 кроки. Після запуску налаштування заблоковано.</div></div><div class="right row"><a class="btn" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/copy">Копіювати цикл</a></div></div>
+<div class="muted">Конструктор у 4 кроки. Після запуску налаштування заблоковано.</div></div><div class="right row"><a class="btn" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/copy">Копіювати цикл</a> <a class="btn" data-needs-saved href="/app/admin/manage/{{ cycle.id }}">Змінити або скасувати</a></div></div>
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
 {% if not editable %}<div class="note warn">Цикл уже не чернетка: змінювати його не можна.</div>{% endif %}
@@ -52,7 +52,7 @@
 <fieldset class="plain" {{ dis }}>
 <div class="field"><label for="closes_at">Дедлайн (за Києвом, необовʼязково)</label>
 <input id="closes_at" type="datetime-local" name="closes_at" value="{{ closes_value }}">
-<span class="muted small">Респонденти бачать його у формі відповіді. Лише підказка: цикл закриває адміністратор.</span></div>
+<span class="muted small">Респонденти бачать його у формі відповіді. {% if request.app.state.run_mode != 'real' and not cycle.real_run %}Невдовзі після дедлайну приймання відповідей закриється саме; без дедлайну цикл закриває лише адміністратор.{% else %}Лише підказка: цикл закриває адміністратор.{% endif %}</span></div>
 <div class="field"><label for="view">Що менеджер бачить у звіті підлеглого</label>
 <select id="view" name="manager_report_view">
 <option value="summary" {{ "selected" if cycle.manager_report_view == "summary" }}>Стислий звіт (за замовчуванням)</option>
@@ -90,6 +90,7 @@
 {% if cycle.test_keys %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 </form>
 {% if cycle.status == "launched" %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/close" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="row"><button class="btn" type="submit">Закрити цикл</button><span class="muted small">{% if not cycle.real_run and request.app.state.run_mode != 'real' %}{% if dev_launch %}на dev відповіді тестові{% else %}лише тестові цикли (TEST…){% endif %}; {% endif %}після закриття відповіді більше не приймаються, далі {{ "адміністратор відкриває результати однією кнопкою" if cycle.test_keys else "тримачі ключа відкривають результати" }}</span></div></form>{% endif %}
+{% if cycle.status in ("closed", "released", "abandoned") %}<div class="note" id="no-reopen">Відкрити приймання відповідей знову неможливо: ключі підпису знищено під час закриття. <a href="/app/admin/cycles/{{ cycle.id }}/copy">Копіювати цикл</a></div>{% endif %}
 {% if closed %}<div class="note ok">Цикл закрито. Далі: <a href="/app/unlock">«Відкриття результатів»</a>.</div>{% endif %}
 {% if cycle.status in ("closed", "released") %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/notify-closed" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="row"><button class="btn" type="submit">Надіслати повідомлення про завершення</button><span class="muted small">один лист усім учасникам циклу; повторно не надсилається</span></div></form>
 {% if closenotice == "queued" %}<div class="note ok" id="closenotice">Повідомлення про завершення поставлено в чергу: його буде надіслано всім учасникам циклу.</div>{% elif closenotice == "already" %}<div class="note ok" id="closenotice">Повідомлення про завершення для цього циклу вже в черзі або надіслане: повторно його не надсилають.</div>{% endif %}{% endif %}
