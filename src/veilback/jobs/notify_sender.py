@@ -120,7 +120,10 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
     send = send or notifier.send
     counts = {"sent": 0, "dropped_dev": 0, "failed": 0, "retry": 0, "blocked": 0}
     rows = conn.execute(
-        "SELECT o.id, o.kind, o.recipient, o.slot, o.attempts, o.secret, c.name, c.real_run FROM notify_outbox o "
+        "SELECT o.id, o.kind, o.recipient, o.slot, o.attempts, o.secret, c.name, c.real_run, "
+        # the person's saved language, read now; kept nowhere else (no outbox column, audit row or log line)
+        "(SELECT l.lang FROM directory d JOIN person_language l ON l.person_key = d.person_key "
+        "WHERE lower(d.work_email) = o.recipient LIMIT 1) AS lang FROM notify_outbox o "
         "JOIN cycle c ON c.id = o.cycle_id WHERE o.status = 'pending' "
         "AND (o.kind <> %s OR c.status = 'launched') "  # the invitation waits for the launch
         "AND (o.kind <> ALL(%s) OR NOT c.real_run) "
@@ -132,7 +135,8 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
             link = guest_link(link, r["secret"] if r["kind"] == n.GUEST_INVITE else None)
             subject, text = n.render_guest(r["kind"], r["name"], link, r["secret"])
         else:
-            subject, text = n.render(r["kind"], r["name"], link, r["real_run"], cfg.get("announce_place", ""))
+            subject, text = n.render(r["kind"], r["name"], link, r["real_run"], cfg.get("announce_place", ""),
+                                     lang=r["lang"] or "uk")
         payload = {"kind": r["kind"], "template": r["kind"], "recipient_email": r["recipient"], "subject": subject,
                    "text": text, "cycle_name": r["name"], "link": link}
         try:

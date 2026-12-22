@@ -145,6 +145,18 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
 
     redirect_uri = f"{settings.base_url}/app/auth/callback"
 
+    def signed_in_language(request: Request, conn, email: str, response: Response) -> Response:
+        """After a sign-in: the saved language becomes the browser's cookie (same attributes as shell.js); with none
+        saved, the cookie's value is saved. Never blocks the sign-in: on an error the page keeps the browser's language."""
+        try:
+            saved = repo.sign_in_language(conn, email, request.cookies.get(i18n.COOKIE))
+        except Exception as exc:
+            logging.getLogger("surveys.web").warning("saved language not applied: %s", type(exc).__name__)
+            return response
+        if saved in i18n.LANGS:
+            response.set_cookie(i18n.COOKIE, saved, max_age=31536000, path="/app", secure=not test_mode, samesite="lax")
+        return response
+
     # view-as: only on dev (SURVEYS_DEV_TEST_LAUNCH=1, surveys_dev) or in test mode, only for the allowlist
     # and only when impersonation is switched on (real-cycle mode = off: the routes do not exist)
     view_as_admins = (settings.view_as_admins if settings.impersonation and (test_mode or settings.dev_test_launch)
@@ -320,7 +332,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             repo.record_signin(conn, picked)
             request.session["email"] = picked
             csrf_token(request)
-            return RedirectResponse("/app/", status_code=303)
+            return signed_in_language(request, conn, picked, RedirectResponse("/app/", status_code=303))
     else:
         @app.get("/app/login")
         def login():
@@ -363,7 +375,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             request.session["email"] = email
             request.session["account"] = who.key
             csrf_token(request)
-            return back()
+            return signed_in_language(request, conn, email, back())
 
     @app.post("/app/logout")
     def logout(request: Request):

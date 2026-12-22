@@ -93,12 +93,21 @@
     });
   });
 
-  // Language: a cookie the server reads (veilback/i18n.py); the page is rendered again in the chosen language.
+  // Language: a cookie the server reads (veilback/i18n.py); the page is rendered again in the chosen language. A
+  // signed-in person's choice is also saved in their account (for their mails); only their pages have the sign-out form.
   all("[data-lang-set]").forEach(function (b) {
     b.addEventListener("click", function () {
-      document.cookie = "sv-lang=" + b.getAttribute("data-lang-set") + "; path=/app; max-age=31536000; samesite=lax"
+      var lang = b.getAttribute("data-lang-set");
+      document.cookie = "sv-lang=" + lang + "; path=/app; max-age=31536000; samesite=lax"
         + (location.protocol === "https:" ? "; secure" : "");
-      location.reload();
+      var reload = function () { location.reload(); };
+      var token = document.querySelector('form[action="/app/logout"] input[name="csrf"]');
+      if (!token || !window.fetch) { reload(); return; }
+      window.setTimeout(reload, 3000); // a post that never answers must not keep the old page
+      window.fetch("/app/account/language", {
+        method: "POST", credentials: "same-origin", headers: { "x-csrf-token": token.value },
+        body: new URLSearchParams({ lang: lang })
+      }).then(reload, reload);
     });
   });
 
