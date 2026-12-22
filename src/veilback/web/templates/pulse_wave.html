@@ -1,0 +1,27 @@
+{% extends "pulse_base.html" %}
+{% block title %}Пульс: {{ wave.name }} · {{ brand.title }}{% endblock %}
+{% block pulse %}
+<div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> › <a href="/app/pulse/series/{{ wave.series_id }}">серія</a> ›</div><h1>{{ wave.wave_no }}. {{ wave.name }} <span class="chip">{{ wave.status }}</span></h1><div class="muted">Закриття: {{ wave.closes_on }}</div></div></div>
+<div class="card"><h2>Питання (зафіксовані при запуску)</h2><ol>{% for q in questions %}<li>{{ p.QUESTION_TEXT[q.code].format(org=brand.org_acc) }} <span class="muted small">({{ q.scale }})</span></li>{% endfor %}</ol></div>
+{% if wave.status == "draft" %}
+{% if real_off %}<div class="note bad" id="refused">У реальному режимі пульс вимкнено: запуск потребує окремого дозволу в налаштуваннях і незалежної перевірки безпеки.</div>{% endif %}
+{% if can_edit %}
+<form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/launch" class="card pulse-top"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Запуск</h2>
+<p class="muted">Аудиторія: уся компанія за довідником на момент запуску, фіксується й після цього не змінюється. Ключ відповідей ділиться між тримачами так само, як у 360°. Запуск незворотний.</p>
+{% set need = 2 if dev_launch else 3 %}{% if candidates|length < need %}<div class="note warn">Активних ключів: {{ candidates|length }}. Потрібно щонайменше {{ need }}.</div>{% endif %}
+{% for i in (1, 2, 3) %}<div class="pickrow"><label for="holder{{ i }}">Частина ключа {{ i }}</label>
+<select id="holder{{ i }}" name="holder{{ i }}"{% if not (dev_launch and i == 3) %} required{% endif %}><option value="">{{ 'Без третього тримача (2 з 2)' if dev_launch and i == 3 else 'Оберіть тримача' }}</option>
+{% for c in candidates %}<option value="{{ c.email }}">{{ c.name }} ({{ c.email }})</option>{% endfor %}</select></div>{% endfor %}
+<div class="row"><button class="btn primary" type="submit"{% if candidates|length < need or real_off %} disabled{% endif %}>Запустити хвилю</button></div></form>
+{% endif %}
+{% else %}
+<div class="card pulse-top"><h2>Лише підсумки</h2>
+{% if wave.aggregated %}<p>Запрошено: {{ wave.audience_count }} · видано бюлетенів: {{ wave.issued_final }} · отримано відповідей: {{ wave.received }}</p>
+<a class="btn" href="/app/pulse/waves/{{ wave.cycle_id }}/results">Результати</a>
+{% else %}<p>Запрошено: {{ wave.audience_count }} · видано бюлетенів: {{ wave.issued_live }}</p>
+<p class="muted small">Скільки відповідей прийнято, стане відомо після закриття й підсумку. Результат не показується до підсумку; імен і списку «хто відповів» немає.</p>{% endif %}</div>
+{% if wave.status == "launched" and can_edit %}
+<form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/close"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Закрити хвилю</button></form>{% endif %}
+<div class="card pulse-top"><h2>Тримачі ключа</h2><ul>{% for h in frozen %}<li>Частина {{ h.idx }} <span class="muted small">відбиток <code>{{ h.fp }}</code></span></li>{% endfor %}</ul></div>
+{% endif %}
+{% endblock %}

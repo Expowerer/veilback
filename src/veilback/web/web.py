@@ -20,7 +20,7 @@ import logging
 from veilback.core import db_guard
 from veilback.core.run_mode import mode_for, run_mode, startup_line
 from veilback.web import auth, db, dev_gate, issuance, repo_cycles, repo_report, repo_web
-from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, receipt, reissue, report, results, signin_ballot, system, team, trust, unlock, view_as
+from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csp_middleware, csrf_token, require_csrf
@@ -402,7 +402,9 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             raise HTTPException(status_code=403, detail="not allowed")
         return {"screen": area}
 
-    pulse.register(app, repo, get_conn, signed_in_email, test_mode)  # pulse demo screens (test mode only)
+    pulse.register(app, repo, get_conn, signed_in_email, test_mode)  # pulse respondent screen
+    pulse_admin.register(app, repo, get_conn, signed_in_email, test_mode, master_key, settings.dev_test_launch,
+                         settings.pulse_real_launch)  # pulse builder, launch, close, results, CSV
     answer_form.register(app, get_conn, signed_in_email, templates, test_mode, settings.session_secret,
                          dev_launch=settings.dev_test_launch)  # F1-F5
     signin_ballot.register(app, get_conn, signed_in_email, templates, test_mode, dev_launch=settings.dev_test_launch)  # sign-in + ballot state
