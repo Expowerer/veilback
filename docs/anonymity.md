@@ -47,6 +47,8 @@ From the trust page:
 - The name an operator types when abandoning a real cycle is not verified.
 - The last answers are written in a batch that may be smaller than 10. On a crash, answers waiting to be
   written are lost (counted in the published figures).
+- Finished reports are not encrypted in the database. Whoever can read the database can read them, including the self
+  review, a single manager's answers and the comments.
 - Database backups can hold raw answers until they expire. The trust page states the period the deployment
   promises.
 

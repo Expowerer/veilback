@@ -27,7 +27,12 @@ database hosting, backups), and third-party dependencies (report those upstream)
   gives no anonymity.** Use made-up data only. **Test keys have had no independent review either.**
 - Failed sign-ins are logged with a fixed reason class only.
 
-## Known limitations (v0.1.4)
+## Added in v0.1.5
+
+- **Questions by role, the manager and approver peer modes, the report export and pulse results by department.** None has
+  had an independent review. Pulse by department is off by default and real run mode refuses it.
+
+## Known limitations (v0.1.5)
 
 These are known and tracked for a later release:
 
@@ -63,6 +68,12 @@ These are known and tracked for a later release:
     the code cannot send an answer, so this delays a cycle; it does not reveal anything.
 11. **The operator's name in an abandon is self-stated.** Whoever holds the job's database credential can type any
     work e-mail as `--operator`.
+
+12. **Finished reports are stored readable in the database.** Raw answers are encrypted, but the report built from them is
+    not: whoever can read the database can read every report, including the self review, a single manager's answers and
+    the comments word for word.
+13. **An address longer than work e-mails can change the stored length of an answer.** With 60 questions and a reviewee
+    address of more than about 320 bytes, the ciphertext falls into a larger size class, which can hint at the role.
 
 Fixed and no longer limitations: the sign-in `state` is bound to the browser that started it (a pre-auth nonce
 cookie checked in constant time), the launch-time check that a key holder is not an administrator of the same

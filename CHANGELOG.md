@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.1.5 (2026-12-22)
+
+Cycle types, questions by role, two more ways to choose peers, an export of a published report, pulse results by
+department, and fixes from a full walk through the screens. Migrations 0064 to 0067. The protocol that blinds, signs and
+encrypts answers is unchanged. None of this has had an independent review (see SECURITY.md).
+
+360 cycles
+
+- Cycle type: annual, half-year, quarterly or probation. Optional, shown in the cycle list, locked at launch.
+- Questions by role: each question says who answers it (self, manager, peers, direct reports). The form shows a person
+  only the questions of their role, and an answer to any other question rejects that submission. The report shows a dash
+  where a group was not asked, and says that the groups' totals then cover different questions. Existing cycles keep all
+  questions for all roles, and their reports do not change.
+- Peer selection «Колег обирає керівник» (only the manager or an admin adds) and «Працівник пропонує, затверджує
+  призначена людина» (one named person decides instead of the manager, never on their own list).
+- Export of one published report: CSV and a print view. A person can always export their own report; anyone else only
+  when the cycle's access level is «Перегляд, передавання й експорт». Every export is written to the audit log.
+
+Pulse
+
+- Results by department, off by default (`SURVEYS_PULSE_SEGMENTS=1`, test and dev only). A department shows from 5
+  answers. Limits: docs/pulse.md.
+
+Fixes
+
+- Cycle setup no longer drops typed but unsaved questions when a participant button is pressed.
+- «Результати циклу» has a cycle switcher. «Обрати колег для оцінки» shows an empty page instead of an error when there
+  is no open cycle.
+- The launch, results, heatmap and unlock pages say what is true in each state, including the operator steps needed
+  before results can be opened.
+- Every right has a readable name on «Акаунт».
+
 ## v0.1.4 (2026-12-22)
 
 Real 360 cycles with a verification code posted by the key holders, pulse / eNPS waves, test keys for test cycles,

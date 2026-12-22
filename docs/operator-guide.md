@@ -274,6 +274,13 @@ PYTHONPATH=src python -m pytest -q tests
 
 ## Upgrading
 
+### To 0.1.5
+
+1. Back up the database.
+2. Install the new wheel, then apply migrations 0064 to 0067 before the new web app and jobs serve anything.
+3. Restart web, relay and the scheduled jobs. The unlock worker must run the same version as the web app.
+4. Optional, test and dev only: `SURVEYS_PULSE_SEGMENTS=1` gives waves launched from then on results by department.
+
 ### To 0.1.4
 
 1. Back up the database.
