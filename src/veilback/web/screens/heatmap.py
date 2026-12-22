@@ -1,10 +1,14 @@
 """Executive heatmap and 9-box (mock results.html, tabs «Теплова карта» / «9-box»). Figures come only from RELEASED
-reports (`report.payload`, already aggregated under A1-A8; the raw answers are gone, R5). Rules: RULES section M. Tabs are plain links (?tab=), no script (W5). The 9-box has no table: demo data, test mode only."""
+reports (`report.payload`, already aggregated under A1-A8; the raw answers are gone, R5). Rules: RULES section M. Tabs are plain links (?tab=), no script (W5). The 9-box: result = the real calibrated score, potential = set by HR per person (table report_potential,
+migration 0052); HR sees names, exec only counts (a cell under k is blank). Demo data stays for the heatmap in test mode only."""
 import uuid
 
 from fastapi import Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import RedirectResponse
 
 from veilback.web import repo_heatmap
+from veilback.web.security import csrf_token
 from veilback.web.demo import results as demo
 from veilback.web.screens.report import _cell
 from veilback.web.screens.shell import templates
@@ -77,6 +81,54 @@ def performance(reports, k=K_MIN):
     return [{"title": title, "n": None if key in hidden else counts[key]} for key, title, _ in PERF_BANDS]
 
 
+# 9-box: rows from the top (high result first), columns from the left (low potential first): (title, tone)
+NINE_ROWS = (
+    (("Потенційні зірки", "g"), ("Зірки", "g"), ("Ключові гравці", "g")),
+    (("Недореалізований потенціал", "y"), ("Стабільні виконавці", "y"), ("Сильні виконавці", "g")),
+    (("Ризик", "r"), ("Потребує підтримки", "y"), ("Фахівці", "y")),
+)
+NINE_RESULT = ("high", "mid", "low")  # row order, as PERF_BANDS
+NINE_POTENTIAL = ("low", "mid", "high")  # column order
+POTENTIAL_TITLES = {"low": "низький", "mid": "середній", "high": "високий"}
+
+
+def result_value(row):
+    """The result axis of one person: the calibrated value when set, else the calculated overall (shown cells only)."""
+    cal = row.get("calibrated")
+    if cal is not None and not isinstance(cal, bool):
+        return float(cal)
+    payload = row["payload"] if isinstance(row["payload"], dict) else {}
+    total = payload.get("total") if isinstance(payload.get("total"), dict) else {}
+    c = _cell(total.get("average"), "avg")
+    return c["mean"] if c["shown"] else None
+
+
+def result_band(value):
+    return "high" if value >= 4.0 else "mid" if value >= 3.5 else "low"
+
+
+def ninebox(rows, with_names, k=K_MIN):
+    """The 9 cells from released reports that have both a result and a potential. HR (with_names): names and the count of
+    every cell. Everyone else (exec): a count only, and a cell under k shows no count at all ('too little data', n None)."""
+    grid = [[[] for _ in NINE_POTENTIAL] for _ in NINE_RESULT]
+    for r in rows:
+        value = result_value(r)
+        if value is None or r["potential"] not in NINE_POTENTIAL:
+            continue
+        grid[NINE_RESULT.index(result_band(value))][NINE_POTENTIAL.index(r["potential"])].append(r["name"])
+    out = []
+    for ri, row in enumerate(NINE_ROWS):
+        cells = []
+        for ci, (title, tone) in enumerate(row):
+            names = grid[ri][ci]
+            cell = {"title": title, "tone": tone, "n": len(names), "names": names if with_names else [], "hidden": False}
+            if not with_names and len(names) < k:
+                cell.update(n=None, hidden=True)
+            cells.append(cell)
+        out.append(cells)
+    return out
+
+
 def demo_heat():
     heat = []
     for i, (team, n) in enumerate(demo.TEAMS):
@@ -86,22 +138,48 @@ def demo_heat():
     return heat
 
 
-def register(app, repo, get_conn, signed_in_email, test_mode=False):
+def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap=repo_heatmap):
+    @app.post("/app/heatmap/potential")
+    async def set_potential(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        if "surveys_hr" not in repo.get_scopes(conn, email):  # only HR sets it; exec and managers never
+            raise HTTPException(status_code=403, detail="not allowed")
+        form = await request.form()
+        try:
+            cycle_id = uuid.UUID(str(form.get("cycle", "")))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="bad request") from None
+        person, potential = str(form.get("person", ""))[:200], str(form.get("potential", ""))
+        if not person or potential not in (*repo_heatmap.POTENTIALS, ""):
+            raise HTTPException(status_code=400, detail="bad request")
+        try:
+            await run_in_threadpool(repo_heatmap.set_potential, conn, cycle_id, person, potential or None, email)
+        except repo_heatmap.NotReleased:
+            raise HTTPException(status_code=409, detail="the cycle is not fully released") from None
+        return RedirectResponse(f"/app/heatmap?tab=nb&cycle={cycle_id}", status_code=303)
+
     @app.get("/app/heatmap")
     def heatmap_page(request: Request, tab: str = "hm", cycle: uuid.UUID | None = None,
                      email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        if not repo.get_scopes(conn, email) & HEAT_SCOPES:
+        scopes = repo.get_scopes(conn, email)
+        if not scopes & HEAT_SCOPES:
             raise HTTPException(status_code=403, detail="not allowed")
         tab = tab if tab in dict(TABS) else "hm"
         found = repo_heatmap.latest_cycle(conn, cycle)
+        nine, nine_rows, is_hr = None, [], "surveys_hr" in scopes
         if found:
             questions, reports = repo_heatmap.load(conn, found["id"])
             head, heat, demo_heat_on = [q["text"] for q in questions], heatmap(questions, reports), False
             perf = performance(reports)
+            if tab == "nb":
+                nine_rows = repo_heatmap.load_nine(conn, found["id"])
+                nine = ninebox(nine_rows, with_names=is_hr)
         else:
             head, heat, demo_heat_on = (demo.COMPETENCIES, demo_heat(), True) if test_mode else ([], [], False)
             perf = None
         ctx = {"tabs": TABS, "tab": tab, "cycle_name": found["name"] if found else (demo.CYCLE_NAME if test_mode else None),
                "heat": heat, "heat_head": head, "demo": demo_heat_on, "k": K_MIN,
-               "nine": demo.NINE_BOX if test_mode else None, "perf": perf, "real_cycle": bool(found)}
+               "nine": nine, "perf": perf, "real_cycle": bool(found), "is_hr": is_hr, "csrf": csrf_token(request),
+               "cycle_id": found["id"] if found else None, "people": nine_rows if is_hr else [],
+               "potentials": [(key, POTENTIAL_TITLES[key]) for key in NINE_POTENTIAL], "potential_titles": POTENTIAL_TITLES,
+               "result_titles": ("Результат: високий", "середній", "низький")}
         return templates.TemplateResponse(request, "heatmap.html", ctx)

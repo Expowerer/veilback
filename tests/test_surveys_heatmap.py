@@ -40,6 +40,7 @@ def test_surveys_heatmap_M2_cell_under_k_shown_averages_is_blank():
 def real_cycle(monkeypatch):
     monkeypatch.setattr(repo_heatmap, "latest_cycle", lambda conn, cycle=None: {"id": uuid.uuid4(), "name": "TEST H2"})
     monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid: (Q, REPORTS))
+    monkeypatch.setattr(repo_heatmap, "load_nine", lambda conn, cid: [])
 
 
 def get(client, msal, repo, scopes, path="/app/heatmap"):
@@ -66,12 +67,13 @@ def test_surveys_heatmap_M4_M6_empty_state_and_demo_only_in_test_mode(monkeypatc
     sign_in(real, msal)
     assert "Опублікованих звітів ще немає" in real.get("/app/heatmap").text
     text = real.get("/app/heatmap?tab=nb").text
-    assert "не зберігаються" in text and "Потенційні зірки" not in text
+    assert "Опублікованого циклу ще немає" in text and "Потенційні зірки" not in text
     test = TestClient(create_app(dataclasses.replace(SETTINGS, test_mode=True), connect=contextlib.nullcontext, repo=repo),
                       base_url="http://localhost", follow_redirects=False)
     csrf = re.search(r'name="csrf" value="([^"]+)"', test.get("/app/login").text).group(1)
     test.post("/app/test-login", data={"email": "ann@x.test", "csrf": csrf})
-    assert "демо-дані" in test.get("/app/heatmap").text and "Потенційні зірки" in test.get("/app/heatmap?tab=nb").text
+    assert "демо-дані" in test.get("/app/heatmap").text  # the demo heatmap stays; the 9-box has no demo grid any more
+    assert "Потенційні зірки" not in test.get("/app/heatmap?tab=nb").text
 
 
 def test_surveys_heatmap_R6_exec_scope_opens_it_a_manager_never(client, msal, repo, real_cycle):  # rule: R6

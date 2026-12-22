@@ -1,0 +1,173 @@
+"""9-box (lane N). Screen rules run on the fake client (queries patched at the repo boundary, as test_surveys_heatmap);
+the SQL, the audit, the guard and the retention cascade only run against a real scratch Postgres: set
+VEILBACK_TEST_PG_ADMIN_URL (those tests are skipped without it)."""
+import datetime as dt
+import os
+import uuid
+
+import psycopg
+import pytest
+from psycopg.rows import dict_row
+
+from veilback.core import protocol
+from veilback.jobs import apply_migrations, retention_purge as rp
+from veilback.web import repo_heatmap
+from veilback.web.screens import heatmap
+from test_surveys_web_shell import client, repo, msal, sign_in, csrf_of  # noqa: F401  (fixtures)
+from test_surveys_heatmap import Q, REPORTS, get
+
+CYC = uuid.uuid4()
+
+
+def person(name, potential, calibrated):
+    return {"person_key": "k-" + name, "name": name, "calibrated": calibrated, "payload": {}, "potential": potential}
+
+
+# 3 high-result/high-potential people (a cell at k), 1 low/low (under k), 1 without potential (not in the grid)
+ROWS = [person("Анна", "high", 4.5), person("Борис", "high", 4.2), person("Віра", "high", 4.0),
+        person("Гліб", "low", 3.0), person("Дана", None, 4.5)]
+
+
+@pytest.fixture
+def real_cycle(monkeypatch):
+    monkeypatch.setattr(repo_heatmap, "latest_cycle", lambda conn, cycle=None: {"id": CYC, "name": "TEST H2"})
+    monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid: (Q, REPORTS))
+    monkeypatch.setattr(repo_heatmap, "load_nine", lambda conn, cid: ROWS)
+
+
+def test_hr_sees_names_exec_sees_counts_and_a_thin_cell_is_blank(client, msal, repo, real_cycle):
+    hr = get(client, msal, repo, {"surveys_hr"}, "/app/heatmap?tab=nb").text
+    assert "Анна" in hr and "Гліб" in hr and "Дана" in hr and "/app/heatmap/potential" in hr  # names, setter form
+    ex = get(client, msal, repo, {"surveys_exec"}, "/app/heatmap?tab=nb").text
+    assert "3 особи" in ex and "<b>Потенційні зірки</b>3" not in ex  # the full cell: a count
+    assert "Анна" not in ex and "Гліб" not in ex and "/app/heatmap/potential" not in ex  # no names, no form
+    assert ex.count("замало даних") >= 8  # the 8 other cells are under k (incl. Гліб's single person)
+
+
+def test_manager_and_employee_get_403_on_page_and_on_set(client, msal, repo, real_cycle, monkeypatch):
+    calls = []
+    monkeypatch.setattr(repo_heatmap, "set_potential", lambda *a: calls.append(a))
+    assert get(client, msal, repo, set(), "/app/heatmap?tab=nb").status_code == 403
+    for scopes in (set(), {"surveys_exec"}, {"surveys_admin"}):
+        repo.scopes["ann@x.test"] = scopes
+        body = {"cycle": str(CYC), "person": "k-Анна", "potential": "low", "csrf": csrf_of(client)}
+        assert client.post("/app/heatmap/potential", data=body).status_code == 403
+    assert calls == []
+
+
+def test_hr_set_goes_through_the_repo_and_bad_input_or_unreleased_cycle_is_refused(client, msal, repo, real_cycle, monkeypatch):
+    calls = []
+    monkeypatch.setattr(repo_heatmap, "set_potential", lambda conn, c, p, pot, actor: calls.append((p, pot, actor)))
+    get(client, msal, repo, {"surveys_hr"})
+    body = {"cycle": str(CYC), "person": "k-Анна", "potential": "mid", "csrf": csrf_of(client)}
+    assert client.post("/app/heatmap/potential", data=body).status_code == 303
+    assert client.post("/app/heatmap/potential", data={**body, "potential": ""}).status_code == 303  # clear
+    assert client.post("/app/heatmap/potential", data={**body, "potential": "top"}).status_code == 400
+    assert calls == [("k-Анна", "mid", "ann@x.test"), ("k-Анна", None, "ann@x.test")]
+
+    def refuse(*a):
+        raise repo_heatmap.NotReleased()
+    monkeypatch.setattr(repo_heatmap, "set_potential", refuse)
+    assert client.post("/app/heatmap/potential", data=body).status_code == 409
+
+
+# ---- real Postgres -------------------------------------------------------------------------------------------------
+ADMIN_URL = os.environ.get("VEILBACK_TEST_PG_ADMIN_URL")
+db = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
+NOW = dt.datetime(2030, 6, 1, 12, 0, tzinfo=dt.timezone.utc)
+
+
+@pytest.fixture(scope="module")
+def dbname():
+    name = "ninebox_" + uuid.uuid4().hex[:10]
+    with psycopg.connect(ADMIN_URL, autocommit=True) as c:
+        c.execute(f'CREATE DATABASE "{name}"')
+    try:
+        yield name
+    finally:
+        with psycopg.connect(ADMIN_URL, autocommit=True) as c:
+            c.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+
+
+@pytest.fixture(scope="module")
+def admin(dbname):
+    with psycopg.connect(psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=dbname), autocommit=True, row_factory=dict_row) as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations (filename text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())")
+        for f in sorted((f for f in apply_migrations.MIGRATIONS.iterdir() if f.name.endswith(".sql")), key=lambda f: f.name):
+            with conn.transaction():
+                conn.execute("SELECT set_config('surveys.protocol_namespace', %s, true)", (protocol.namespace(),))
+                conn.execute(f.read_text(encoding="utf-8"))
+                conn.execute("INSERT INTO schema_migrations (filename) VALUES (%s)", (f.name,))
+        yield conn
+
+
+@pytest.fixture
+def web(dbname, admin):
+    with psycopg.connect(psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=dbname), autocommit=True, row_factory=dict_row) as conn:
+        conn.execute("SET ROLE surveys_web")
+        yield conn
+
+
+@pytest.fixture(autouse=True)
+def _clean(request):
+    yield
+    if "admin" in request.fixturenames:
+        admin = request.getfixturevalue("admin")
+        admin.execute("SET session_replication_role = replica")
+        for t in ("report_potential", "report_version", "report", "cycle_audit", "cycle"):
+            admin.execute(f"DELETE FROM {t}")
+        admin.execute("RESET session_replication_role")
+
+
+def seed(admin, status="released", released=True, left=False, released_at=NOW):
+    cid = uuid.uuid4()
+    admin.execute("INSERT INTO cycle (id, name, status) VALUES (%s, 'c', %s)", (cid, status))
+    admin.execute("INSERT INTO report (cycle_id, reviewee, reviewee_person, payload, released_at, reviewee_left) "
+                  "VALUES (%s, 'p@example.test', 'pk1', '{}', %s, %s)", (cid, released_at if released else None, left))
+    return cid
+
+
+@db
+def test_set_change_clear_is_audited_without_naming_anyone(admin, web):
+    cid = seed(admin)
+    assert repo_heatmap.set_potential(web, cid, "pk1", "low", "hr@example.test") is True
+    assert repo_heatmap.set_potential(web, cid, "pk1", "low", "hr@example.test") is False  # no change, no audit row
+    assert repo_heatmap.set_potential(web, cid, "pk1", "high", "hr@example.test") is True
+    assert repo_heatmap.set_potential(web, cid, "pk1", None, "hr@example.test") is True
+    rows = admin.execute("SELECT actor, detail FROM cycle_audit WHERE action = 'potential' ORDER BY id").fetchall()
+    assert [r["detail"] for r in rows] == ["потенціал: - -> low", "потенціал: low -> high", "потенціал: high -> -"]
+    assert {r["actor"] for r in rows} == {"hr@example.test"}
+    assert not any("pk1" in r["detail"] or "example.test" in r["detail"] for r in rows)
+    assert admin.execute("SELECT count(*) AS n FROM report_potential").fetchone()["n"] == 0
+
+
+@db
+@pytest.mark.parametrize("kwargs", [dict(status="closed"), dict(released=False), dict(left=True)],
+                         ids=["cycle-not-released", "report-not-released", "reviewee-left"])
+def test_only_a_fully_released_cycle_and_a_released_report(admin, web, kwargs):
+    cid = seed(admin, **kwargs)
+    with pytest.raises(repo_heatmap.NotReleased):
+        repo_heatmap.set_potential(web, cid, "pk1", "mid", "hr@example.test")
+    assert admin.execute("SELECT count(*) AS n FROM report_potential").fetchone()["n"] == 0
+    assert admin.execute("SELECT count(*) AS n FROM cycle_audit WHERE action = 'potential'").fetchone()["n"] == 0
+
+
+@db
+def test_unknown_person_is_refused_and_load_nine_returns_the_set_potential(admin, web):
+    cid = seed(admin)
+    with pytest.raises(repo_heatmap.NotReleased):
+        repo_heatmap.set_potential(web, cid, "nobody", "mid", "hr@example.test")
+    repo_heatmap.set_potential(web, cid, "pk1", "mid", "hr@example.test")
+    [row] = repo_heatmap.load_nine(web, cid)
+    assert row["person_key"] == "pk1" and row["potential"] == "mid"
+
+
+@db
+def test_retention_purge_of_the_report_removes_the_potential(admin, dbname):
+    cid = seed(admin, released_at=NOW - dt.timedelta(days=rp.DEFAULT_DAYS["reports"]) - dt.timedelta(hours=1))
+    admin.execute("INSERT INTO report_potential (cycle_id, person_key, potential) VALUES (%s, 'pk1', 'mid')", (cid,))
+    with psycopg.connect(psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=dbname), autocommit=True) as job:
+        job.execute("SET ROLE surveys_retention")
+        rp.run(job, dict(rp.DEFAULT_DAYS), now=NOW)
+    assert admin.execute("SELECT count(*) AS n FROM report").fetchone()["n"] == 0
+    assert admin.execute("SELECT count(*) AS n FROM report_potential").fetchone()["n"] == 0
