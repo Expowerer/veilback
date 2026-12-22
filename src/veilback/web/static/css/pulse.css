@@ -13,4 +13,7 @@ svg.pulse-bar{display:block;height:8px;width:100%;background:var(--soft);border:
 svg.pulse-bar rect{fill:var(--orange)}
 .badge-soon{font-size:11.5px;color:var(--muted);font-style:italic}
 .phone textarea{width:100%;min-height:80px}
+.pulse-scale{display:flex;flex-wrap:wrap;gap:6px}
+.pulse-scale label{display:inline-flex;flex-direction:column;align-items:center;cursor:pointer}
+#pf fieldset.q{border:0;padding:0;margin:0 0 14px}
 @media (max-width:700px){.pulse-wide{grid-column:auto}}

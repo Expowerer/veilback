@@ -103,6 +103,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         return {"wave": wave, "questions": pulse.wave_questions(conn, wave["cycle_id"]),
                 "candidates": holders.list_candidates(conn) if draft else [], "dev_launch": dev_launch,
                 "real_off": mode == "real" and not real_launch, "test_mode": test_mode,
+                "code": pulse.launched_code(conn, wave["cycle_id"]) if wave["status"] == "launched" else None,
                 "frozen": [{**dict(h), "fp": holders.display_fp(h["fingerprint"])}
                            for h in holders.list_cycle_holders(conn, wave["cycle_id"])] if wave["status"] != "draft" else [], **extra}
 

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from test_surveys_web_shell import IdentityFake
 from veilback.core.pulse_aggregate import aggregate_wave
 from veilback.web import repo_pulse, web
+from veilback.web.screens import answer_form
 from veilback.web.settings import Settings, load_settings
 from veilback.web.web import create_app
 
@@ -47,17 +48,28 @@ def client(monkeypatch, email=None):
     return c
 
 
-def test_form_shows_only_own_waves_read_only_with_the_honest_wording(monkeypatch):
+CID = "00000000-0000-0000-0000-0000000000c1"
+
+
+def test_own_waves_link_to_a_working_form_with_the_honest_wording(monkeypatch):
     monkeypatch.setattr(repo_pulse, "my_waves", lambda conn, email: [
-        {"cycle_id": "c1", "name": "TEST Pulse", "closes_on": date(2099, 1, 5), "issued": False}])
+        {"cycle_id": CID, "name": "TEST Pulse", "closes_on": date(2099, 1, 5), "issued": False}])
+    monkeypatch.setattr(repo_pulse, "wave_keys", lambda conn, cid, email: None)  # no key row: the link has no code
     monkeypatch.setattr(repo_pulse, "wave_questions", lambda conn, cid: [
         {"position": 1, "code": "enps", "scale": "nps11"}, {"position": 2, "code": "impact", "scale": "agree5"}])
-    text = client(monkeypatch, "emp@x.test").get("/app/pulse").text
-    page = text.split("<main", 1)[1]
-    buttons = re.findall(r"<button[^>]*>", page)
-    assert len(buttons) == 11 + 5 + 1 and all("disabled" in b for b in buttons)  # nothing can be sent yet
-    assert "Бюлетень ще не отримано" in page and "не проходив незалежної перевірки безпеки" in page
-    assert "style=" not in page and "демо-дані" not in text
+    c = client(monkeypatch, "emp@x.test")
+    page = c.get("/app/pulse").text.split("<main", 1)[1]
+    assert f'href="/app/pulse/answer/{CID}"' in page and "Бюлетень ще не отримано" in page
+    assert "не проходив незалежної перевірки безпеки" in page and "style=" not in page
+    form = c.get(f"/app/pulse/answer/{CID}")
+    body = form.text.split("<main", 1)[1]
+    radios = re.findall(r'<input type="radio"[^>]*>', body)
+    assert len(radios) == (11 + 1) + (5 + 1) and not [r for r in radios if "disabled" in r]  # every score + a blank
+    assert "Модель така сама, як у 360°" in body and "не проходив незалежної перевірки безпеки" in body
+    assert "pulse_form.js" in form.text and '<script type="importmap">' in form.text and "style=" not in body
+    importmap = re.search(r'<script type="importmap">(.*?)</script>', form.text, re.S).group(1)
+    assert form.headers["content-security-policy"] == answer_form.page_csp(importmap)  # its hash only, no unsafe-inline
+    assert c.get("/app/pulse/answer/00000000-0000-0000-0000-0000000000c2").status_code == 404  # not my wave
     assert client(monkeypatch).get("/app/pulse").status_code == 401
 
 

@@ -346,6 +346,19 @@ def keyset_code(role_keys_der: dict[str, bytes], hpke_public: bytes) -> str:
     return h.hexdigest()
 
 
+PULSE_KEYSET_LABEL = b"pulse-keyset"
+
+
+def pulse_keyset_code(sign_key_der: bytes, hpke_public: bytes) -> str:
+    """F2 for a pulse wave (one `pulse` signing key, no 360 roles): full SHA-256 (hex) over the SHA-256 digests of the
+    label `pulse-keyset`, the wave's signing key (DER SPKI) and the 32-byte HPKE public key. The label keeps a pulse code
+    apart from a 360 code; `keyset_code` above is unchanged."""
+    h = hashlib.sha256()
+    for part in (PULSE_KEYSET_LABEL, sign_key_der, hpke_public):
+        h.update(hashlib.sha256(part).digest())
+    return h.hexdigest()
+
+
 def ballot_token(prepared_msg: bytes) -> bytes:
     # rule: B3
     return hashlib.sha384(prepared_msg).digest()

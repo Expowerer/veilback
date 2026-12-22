@@ -13,6 +13,7 @@ import uuid
 import psycopg
 
 from veilback.core import db_guard
+from veilback.jobs import pulse_aggregate_destroy as pulse_job
 from veilback.jobs.aggregate_destroy import destroy_cycle_data, set_published_counts
 
 WEB_ROLE = "surveys_web"
@@ -70,11 +71,15 @@ def _abandon(conn: psycopg.Connection, cycle_id: str, actor: str, holder: str, r
         db_guard.take_transition_lock(conn)
         if _current_user(conn) != ABANDON_ROLE:
             raise LifecycleError(f"must run as {ABANDON_ROLE}")
-        row = conn.execute("SELECT status FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+        row = conn.execute("SELECT status, kind FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
         if row is None or row[0] != "closed":
             raise LifecycleError("cycle is not closed")
         destroyed = destroy_cycle_data(conn, cycle_id)
-        set_published_counts(conn, cycle_id, destroyed, 0, destroyed)
+        if row[1] == "pulse":  # pulse rule P16: issued from the pulse roster (before it goes), then the roster goes
+            pulse_job._publish_counts(conn, cycle_id, destroyed, 0, destroyed)
+            conn.execute("SELECT pulse_destroy_roster(%s)", (cycle_id,))
+        else:
+            set_published_counts(conn, cycle_id, destroyed, 0, destroyed)
         if reason is not None:  # C4: the published counts say why
             conn.execute("UPDATE published_counts SET abandon_reason = %s WHERE cycle_id = %s", (reason, cycle_id))
         conn.execute("SELECT abandon_cycle_finish(%s, %s, %s)", (cycle_id, actor, holder))  # status + audit, last

@@ -16,12 +16,14 @@
 {% endif %}
 {% else %}
 <div class="card pulse-top"><h2>Лише підсумки</h2>
-{% if wave.aggregated %}<p>Запрошено: {{ wave.audience_count }} · видано бюлетенів: {{ wave.issued_final }} · отримано відповідей: {{ wave.received }}</p>
-<a class="btn" href="/app/pulse/waves/{{ wave.cycle_id }}/results">Результати</a>
+{% if wave.aggregated or wave.destroyed %}<p>Запрошено: {{ wave.audience_count }} · видано бюлетенів: {{ wave.issued_final }} · отримано відповідей: {{ wave.received }}</p>
+{% if wave.aggregated %}<a class="btn" href="/app/pulse/waves/{{ wave.cycle_id }}/results">Результати</a>
+{% else %}<p class="muted" id="abandoned">Хвилю скасовано: відповідей менше за поріг, тож їх знищено непрочитаними й нічого не показано.</p>{% endif %}
 {% else %}<p>Запрошено: {{ wave.audience_count }} · видано бюлетенів: {{ wave.issued_live }}</p>
 <p class="muted small">Скільки відповідей прийнято, стане відомо після закриття й підсумку. Результат не показується до підсумку; імен і списку «хто відповів» немає.</p>{% endif %}</div>
 {% if wave.status == "launched" and can_edit %}
 <form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/close"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Закрити хвилю</button></form>{% endif %}
+{% if code %}<div class="card pulse-top" id="keyset-code"><h2>Код ключів для оголошення</h2><p class="muted small">Додайте його до повідомлення про запуск: форма звіряє з ним ключі, які видає сервер.</p><code>{{ code }}</code></div>{% endif %}
 <div class="card pulse-top"><h2>Тримачі ключа</h2><ul>{% for h in frozen %}<li>Частина {{ h.idx }} <span class="muted small">відбиток <code>{{ h.fp }}</code></span></li>{% endfor %}</ul></div>
 {% endif %}
 {% endblock %}
