@@ -16,13 +16,16 @@
 <div class="row mb6 top-row"><a href="/app/reports" title="Назад">←</a><span class="avatar lg">{{ report.reviewee_name|initials }}</span>
 <h1 class="m0">{{ report.reviewee_name }}{% if own %} (це ви){% endif %}, {{ report.cycle_name }}</h1></div>
 <div class="row chips mt8 mb12"><span class="chip ok">Завершено</span><span class="chip brand">Опубліковано {{ report.released_at.strftime("%d.%m.%Y") }}</span>{% if report.corrected_at %}<span class="chip warn" id="corrected">оновлено {{ report.corrected_at.strftime("%d.%m.%Y") }}</span>{% endif %}
-{% if report.reviewee_left %}<span class="chip" id="ack-status">Не працює в компанії</span>{% elif report.acknowledged_at %}<span class="chip ok" id="ack-status">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% else %}<span class="chip" id="ack-status">Очікує ознайомлення</span>{% endif %}
+{% if shared_until %}<span class="chip">Доступ для вас до {{ shared_until.strftime("%d.%m.%Y") }}</span>
+{% elif report.reviewee_left %}<span class="chip" id="ack-status">Не працює в компанії</span>{% elif report.acknowledged_at %}<span class="chip ok" id="ack-status">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% else %}<span class="chip" id="ack-status">Очікує ознайомлення</span>{% endif %}
 {% if own %}<span class="chip">Ваш звіт</span>{% elif not comments_allowed %}<span class="chip">Без коментарів</span>{% endif %}</div>
-<div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint">{% if own or report.report_access_level == "full" %}<a class="btn sm" id="export-csv" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/export.csv">Завантажити CSV</a> <a class="btn sm" id="export-print" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/print">Версія для друку</a> {% endif %}<button class="btn sm" type="button" data-print>Друк або PDF</button></span></div>
+<div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint">{% if not shared_until %}{% if own or report.report_access_level == "full" %}<a class="btn sm" id="export-csv" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/export.csv">Завантажити CSV</a> <a class="btn sm" id="export-print" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/print">Версія для друку</a> {% endif %}<button class="btn sm" type="button" data-print>Друк або PDF</button>{% endif %}</span></div>
 
 {% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 {% if own %}{% include "_receipt.html" %}{% endif %}
-{% if not comments_allowed %}
+{% if shared_until %}
+<div class="note" id="shared-note">Вам відкрили доступ лише до оцінок, без коментарів. Передати звіт далі чи експортувати його не можна.</div>
+{% elif not comments_allowed %}
 <div class="note">Це версія звіту без коментарів: тільки оцінки. Дослівні коментарі в цій версії не показуються.</div>
 {% endif %}
 
@@ -79,5 +82,24 @@
 <div class="card row"><div><b>Ознайомлення зі звітом</b><div class="muted small">Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату.</div></div>
 {% if report.acknowledged_at %}<span class="chip ok right">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>
 {% else %}<form method="post" action="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/ack" class="right"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Ознайомився</button></form>{% endif %}</div>
+{% endif %}
+{% if share %}{% set base = "/app/reports/" ~ report.cycle_id ~ "/" ~ (report.reviewee | urlencode) ~ "/share" %}
+<div class="card noprint" id="share">
+<b>Поділитися звітом</b>
+<div class="muted small">Людина, якій ви відкриєте доступ, бачить лише оцінки, без коментарів, і не може передати чи експортувати звіт. Доступ закінчується сам через 90 днів.{% if not own %} Працівника повідомлять, що ви поділилися його звітом.{% endif %}</div>
+{% if share_message %}<div class="note" id="share-message">{{ share_message }}</div>{% endif %}
+{% if share.shares %}<div class="tablewrap"><table>
+<tr><th>Хто має доступ</th><th>Хто відкрив</th><th>З якої дати</th><th>Діє до</th><th></th></tr>
+{% for s in share.shares %}<tr><td>{{ s.name }}</td><td>{% if s.mine %}Ви{% elif s.relation == "manager" %}Керівник{% else %}Працівник{% endif %}</td>
+<td>{{ s.created_at.strftime("%d.%m.%Y") }}</td><td>{{ s.expires_at.strftime("%d.%m.%Y") }}</td>
+<td><form method="post" action="{{ base }}/{{ s.id }}/withdraw"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Забрати доступ</button></form></td></tr>
+{% endfor %}</table></div>
+{% else %}<p class="muted">Доступ нікому не відкрито.</p>{% endif %}
+{% if share.can_share %}<form method="post" action="{{ base }}" class="row mt8"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="recipient">Кому</label><select id="recipient" name="recipient" required><option value="">Виберіть людину</option>
+{% for p in share.people %}<option value="{{ p.email }}">{{ p.name }}{% if p.department %} · {{ p.department }}{% endif %}</option>
+{% endfor %}</select>
+<button class="btn primary" type="submit">Поділитися звітом</button></form>{% endif %}
+</div>
 {% endif %}
 {% endblock %}

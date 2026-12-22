@@ -68,6 +68,11 @@ def queue_events(conn, now) -> dict[str, int]:
                             "WHERE released_at > %s GROUP BY cycle_id, released_at", (now - EVENT_WINDOW,)).fetchall():
         out[n.REPORT_RELEASED] += _queue(conn, n.REPORT_RELEASED, row["cycle_id"], row["people"],
                                          row["released_at"].astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S"))
+    # the manager shared a report: its person is told, at most once per cycle and Kyiv day, never whom it was shared with
+    for row in conn.execute("SELECT cycle_id, reviewee, created_at FROM report_share "
+                            "WHERE relation = 'manager' AND created_at > %s", (now - EVENT_WINDOW,)).fetchall():
+        out[n.REPORT_SHARED] += _queue(conn, n.REPORT_SHARED, row["cycle_id"], [row["reviewee"]],
+                                       n.slot_label(n.today_kyiv(row["created_at"])))
     for req in conn.execute("SELECT cycle_id, slot FROM notify_request WHERE processed_at IS NULL").fetchall():
         c = conn.execute("SELECT c.status, c.real_run, a.announced_at FROM cycle c LEFT JOIN cycle_code_announced a "
                          "ON a.cycle_id = c.id WHERE c.id = %s", (req["cycle_id"],)).fetchone()
