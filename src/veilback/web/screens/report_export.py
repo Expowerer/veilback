@@ -2,19 +2,20 @@
 
 Both are made from the report page itself: the page's own endpoint runs first, so the access check, the «published
 only» rule and the viewer-filtered data are the page's, not a copy of them. The export only re-formats what that
-endpoint handed to its template (CSV) or the HTML it rendered (print). Each export writes one audit row."""
+endpoint handed to its template (CSV) or the HTML it rendered (print). On top of the page's check: a person exports
+their own report at every `report_access_level`, anyone else only at `full`. Each export writes one audit row."""
 import csv
 import io
 import re
 import uuid
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
 from veilback.web import holders
 
 PAGE_PATH = "/app/reports/{cycle_id}/{reviewee}"
-AUDIT_ACTION = "pulse_export"  # the closest action cycle_audit's CHECK allows; the detail says it is a 360 report
+AUDIT_ACTION = "report_export"  # migration 0067
 TOO_FEW = "Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)"
 NOT_ASKED = "не питали"
 NOT_ANONYMOUS = "не анонімно"
@@ -114,6 +115,13 @@ def register(app, get_conn, signed_in_email):
     report_page = next(r.endpoint for r in app.routes
                        if getattr(r, "path", None) == PAGE_PATH and "GET" in r.methods)
 
+    def export_page(**kw):
+        page = report_page(**kw)  # 403 / 404
+        # «Перегляд, передавання й експорт»: `own` and the level are the page's own context; a missing level refuses
+        if not (page.context["own"] or page.context["report"].get("report_access_level") == "full"):
+            raise HTTPException(status_code=403, detail="not allowed")
+        return page
+
     def audit(conn, request, cycle_id, email, what):
         """Under view-as the actor is the REAL signed-in person and the detail names the viewed one."""
         if request.session.get("view_as"):
@@ -125,7 +133,7 @@ def register(app, get_conn, signed_in_email):
     @app.get(PAGE_PATH + "/export.csv")
     def export_csv(cycle_id: uuid.UUID, reviewee: str, request: Request,
                    email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        page = report_page(cycle_id=cycle_id, reviewee=reviewee, request=request, email=email, conn=conn)  # 403 / 404
+        page = export_page(cycle_id=cycle_id, reviewee=reviewee, request=request, email=email, conn=conn)
         data = to_csv(page.context)
         audit(conn, request, cycle_id, email, "csv")
         return Response(data, media_type="text/csv; charset=utf-8", headers={  # the name holds a parsed UUID only
@@ -134,7 +142,7 @@ def register(app, get_conn, signed_in_email):
     @app.get(PAGE_PATH + "/print")
     def print_view(cycle_id: uuid.UUID, reviewee: str, request: Request,
                    email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        page = report_page(cycle_id=cycle_id, reviewee=reviewee, request=request, email=email, conn=conn)  # 403 / 404
+        page = export_page(cycle_id=cycle_id, reviewee=reviewee, request=request, email=email, conn=conn)
         html = printable(page.body.decode("utf-8"))
         audit(conn, request, cycle_id, email, "print")
         return HTMLResponse(html)

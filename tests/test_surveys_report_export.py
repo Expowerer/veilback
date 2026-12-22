@@ -73,9 +73,9 @@ def csv_table(rows):
     return [[re.sub(r"\((?!потрібно)(.*?)\)$", r"\1", re.sub(r"^(\d),(\d)", r"\1.\2", c)) for c in r] for r in rows[start:end]]
 
 
-VIEWERS = [("ann@x.test", {}), ("ann@x.test", {"level": "view"}),
-           *(("mgr@x.test", {"view": v, "level": lv}) for v in ("summary", "full") for lv in ("view", "share", "full")),
-           *(("hr@x.test", {"hr": h, "level": lv}) for h in (False, True) for lv in ("view", "share", "full"))]
+VIEWERS = [*(("ann@x.test", {"level": lv}) for lv in (None, "view", "share", "full")),
+           *(("mgr@x.test", {"view": v, "level": "full"}) for v in ("summary", "full")),
+           *(("hr@x.test", {"hr": h, "level": "full"}) for h in (False, True))]
 
 
 @pytest.mark.parametrize("email,kw", VIEWERS)
@@ -91,8 +91,20 @@ def test_the_export_holds_exactly_what_the_page_shows_this_viewer(monkeypatch, e
     assert ("причина-калібрування" in cells) == ("причина-калібрування" in page.text) == (email == "hr@x.test")
     assert ["Після калібрування", "3,8"] in rows
     assert csv_table(rows) == page_table(page.text)
-    assert audits == [(fake.cid, "pulse_export", email, "report 360 csv")]
+    assert audits == [(fake.cid, "report_export", email, "report 360 csv")]
     assert response.headers["content-disposition"] == f'attachment; filename="report-360-{fake.cid}.csv"'
+
+
+@pytest.mark.parametrize("email,kw", [
+    *(("mgr@x.test", {"view": v, "level": lv}) for v in ("summary", "full") for lv in (None, "view", "share")),
+    *(("hr@x.test", {"hr": h, "level": lv}) for h in (False, True) for lv in (None, "view", "share"))])
+def test_below_full_only_the_person_exports_their_report(monkeypatch, email, kw):
+    client, url, _, audits = signed_in(monkeypatch, email, **kw)
+    assert client.get(url).status_code == 200
+    for path in ("/export.csv", "/print"):
+        response = client.get(url + path)
+        assert response.status_code == 403 and SECRET not in response.text
+    assert audits == []
 
 
 def test_hidden_not_assigned_and_not_asked_cells_say_so_and_carry_no_number():  # rule: A1
@@ -138,13 +150,13 @@ def test_text_a_spreadsheet_would_run_is_neutralised(monkeypatch, start):
 
 
 def test_the_print_view_is_the_page_with_every_section_open(monkeypatch):
-    client, url, fake, audits = signed_in(monkeypatch, "mgr@x.test", view="full")
+    client, url, fake, audits = signed_in(monkeypatch, "mgr@x.test", view="full", level="full")
     response = client.get(url + "/print")
     assert response.status_code == 200 and SECRET in response.text
     assert not re.search(r"<details\b(?![^>]*\sopen\b)", response.text)
     assert report_export.PRINT_CSS in response.text and " style=" not in response.text  # the CSP forbids inline style
     assert client.get("/app/static/css/report_print.css").status_code == 200
-    assert audits == [(fake.cid, "pulse_export", "mgr@x.test", "report 360 print")]
+    assert audits == [(fake.cid, "report_export", "mgr@x.test", "report 360 print")]
 
 
 def test_under_view_as_the_audit_row_names_the_real_person_and_the_viewed_one(monkeypatch):  # rule: W7
@@ -157,7 +169,7 @@ def test_under_view_as_the_audit_row_names_the_real_person_and_the_viewed_one(mo
 
     app = type("App", (), {"routes": [], "get": lambda self, path: (lambda f: self.routes.append(f) or f)})()
     app.routes.append(type("R", (), {"path": report_export.PAGE_PATH, "methods": {"GET"}, "endpoint": staticmethod(
-        lambda **kw: type("P", (), {"body": b"<head></head>"})())})())
+        lambda **kw: type("P", (), {"body": b"<head></head>", "context": {"own": True, "report": {}}})())})())
     report_export.register(app, None, None)
     app.routes[-1](cycle_id=uuid.uuid4(), reviewee="ann@x.test", request=Request(), email="ann@x.test", conn=None)
     assert seen == [("adm@x.test", "report 360 print; view-as ann@x.test")]
