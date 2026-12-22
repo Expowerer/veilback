@@ -100,3 +100,11 @@ def test_nav_entries_are_links():
     items = {i["label"]: i for g in nav_groups({"surveys_admin", "surveys_exec"}, "/app/results") for i in g["items"]}
     assert items["Результати циклу"]["href"] == "/app/results" and items["Теплова карта й 9-box"]["href"] == "/app/heatmap"
     assert items["Результати циклу"]["on"]
+
+
+def test_publish_button_counts_only_what_is_left_and_the_map_link_opens_the_same_released_cycle(client, msal, repo, real_cycle, monkeypatch):
+    left = sum(1 for r in REPORTS if r["released_at"] is None)
+    text = page(client, msal, repo, {"surveys_hr"}, "/app/results?tab=rel").text
+    assert 0 < left < len(REPORTS) and f"Опублікувати весь цикл ({left})" in text
+    monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "TEST H2", "real_run": False, "status": "released"})
+    assert f'href="/app/heatmap?cycle={CID}"' in page(client, msal, repo, {"surveys_hr"}).text

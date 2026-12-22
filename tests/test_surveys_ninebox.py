@@ -29,6 +29,12 @@ ROWS = [person("Анна", "high", 4.5), person("Борис", "high", 4.2), pers
         person("Єва", "low", 4.1), person("Гліб", "low", 3.0), person("Дана", None, 4.5)]
 
 
+@pytest.fixture(autouse=True)
+def no_switcher(monkeypatch, request):
+    if "web" not in request.fixturenames:  # a database test reads the real list
+        monkeypatch.setattr(repo_heatmap, "released_cycles", lambda conn: [])
+
+
 @pytest.fixture
 def real_cycle(monkeypatch):
     monkeypatch.setattr(repo_heatmap, "latest_cycle", lambda conn, cycle=None: {"id": CYC, "name": "TEST H2"})
@@ -180,6 +186,26 @@ def seed(admin, status="released", released=True, left=False, released_at=NOW):
     admin.execute("INSERT INTO report (cycle_id, reviewee, reviewee_person, payload, released_at, reviewee_left) "
                   "VALUES (%s, 'p@example.test', 'pk1', '{}', %s, %s)", (cid, released_at if released else None, left))
     return cid
+
+
+def test_the_page_offers_every_released_cycle_and_the_tabs_keep_the_chosen_one(client, msal, repo, real_cycle, monkeypatch):
+    other = uuid.uuid4()
+    monkeypatch.setattr(repo_heatmap, "released_cycles", lambda conn: [{"id": CYC, "name": "TEST H2"}, {"id": other, "name": "TEST H1"}])
+    text = get(client, msal, repo, {"surveys_hr"}, f"/app/heatmap?tab=nb&cycle={CYC}").text
+    assert f'href="/app/heatmap?tab=nb&amp;cycle={other}">TEST H1' in text  # the switcher stays on the same tab
+    assert f'cycle={CYC}" aria-current="true">TEST H2' in text
+    assert f'href="/app/heatmap?tab=hm&amp;cycle={CYC}"' in text  # changing the tab does not change the cycle
+    monkeypatch.setattr(repo_heatmap, "released_cycles", lambda conn: [{"id": CYC, "name": "TEST H2"}])
+    assert 'aria-label="Цикл"' not in get(client, msal, repo, {"surveys_hr"}, "/app/heatmap").text  # one cycle: nothing to choose
+
+
+@db
+def test_the_switcher_lists_exactly_the_cycles_the_page_can_show(admin, web):
+    shown = {seed(admin), seed(admin)}
+    seed(admin, status="closed", released=False)
+    seed(admin, status="released", released=False)
+    listed = [r["id"] for r in repo_heatmap.released_cycles(web)]
+    assert set(listed) == shown and listed[0] == repo_heatmap.latest_cycle(web)["id"]
 
 
 @db

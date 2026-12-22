@@ -23,7 +23,6 @@
 <div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint">{% if not shared_until %}{% if own or report.report_access_level == "full" %}<a class="btn sm" id="export-csv" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/export.csv">Завантажити CSV</a> <a class="btn sm" id="export-print" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/print">Версія для друку</a> {% endif %}<button class="btn sm" type="button" data-print>Друк або PDF</button>{% endif %}</span></div>
 
 {% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
-{% if own %}{% include "_receipt.html" %}{% endif %}
 {% if shared_until %}
 <div class="note" id="shared-note">Вам відкрили доступ лише до оцінок, без коментарів. Передати звіт далі чи експортувати його не можна.</div>
 {% elif not comments_allowed %}
@@ -80,7 +79,6 @@
 </div></details>
 {% endif %}
 {% if own %}
-{# RECEIPT slot #}
 <div class="card row"><div><b>Ознайомлення зі звітом</b><div class="muted small">Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату.</div></div>
 {% if report.acknowledged_at %}<span class="chip ok right">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>
 {% else %}<form method="post" action="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/ack" class="right"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Ознайомився</button></form>{% endif %}</div>
@@ -109,4 +107,5 @@
 <button class="btn primary" type="submit">Поділитися звітом</button></form>{% endif %}
 </div>
 {% endif %}
+{% if own %}{% include "_receipt.html" %}{% endif %}
 {% endblock %}

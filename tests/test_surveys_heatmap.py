@@ -36,6 +36,12 @@ def test_surveys_heatmap_M2_cell_under_k_shown_averages_is_blank():
     assert mobile["cells"][0]["text"] == "4.0" and mobile["cells"][1] is None  # q2: only 2 shown averages
 
 
+@pytest.fixture(autouse=True)
+def no_switcher(monkeypatch, request):
+    if "web" not in request.fixturenames:  # a database test reads the real list
+        monkeypatch.setattr(repo_heatmap, "released_cycles", lambda conn: [])
+
+
 @pytest.fixture
 def real_cycle(monkeypatch):
     monkeypatch.setattr(repo_heatmap, "latest_cycle", lambda conn, cycle=None: {"id": uuid.uuid4(), "name": "TEST H2"})
