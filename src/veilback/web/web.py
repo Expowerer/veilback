@@ -383,14 +383,16 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     account.register(app, repo, get_conn, signed_in_email)  # Меню акаунта
     if view_as_admins:
         view_as.register(app, repo, get_conn, test_mode, settings)  # «Переглянути як…» (dev / test mode only)
-    unlock.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # U1-U9 unlock window (TEST cycles)
+    unlock.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch,
+                    test_keys=settings.test_keys, master_key=master_key)  # U1-U9 unlock window (TEST cycles)
     progress.register(app, repo, get_conn, signed_in_email, master_key, settings.dev_test_launch, connect)  # Q10 fake fill: dev only; mock «Прогрес»
     reissue.register(app, repo, get_conn, signed_in_email)  # L4 mark done + L5 re-issue (surveys_hr)
     team.register(app, get_conn, signed_in_email, test_mode)  # team screen (R2, N4)
     heatmap.register(app, repo, get_conn, signed_in_email, test_mode)  # M: exec heatmap + 9-box
     results.register(app, repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)  # results: heatmap, 9-box, calibration, release
     holder_keys.register(app, repo, get_conn, signed_in_email, master_key=master_key)  # K2, K3, K8: holder key page
-    launch.register(app, repo, get_conn, signed_in_email, test_mode, master_key, cycles_repo, dev_launch=settings.dev_test_launch)  # K4, K7 launch + K9 reminders
+    launch.register(app, repo, get_conn, signed_in_email, test_mode, master_key, cycles_repo, dev_launch=settings.dev_test_launch,
+                    test_keys=settings.test_keys)  # K4, K7 launch + K9 reminders
     receipt.register(app, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # T: receipt list (test mode only)
 
     @app.get("/app/screen/{area}")

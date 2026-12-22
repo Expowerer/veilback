@@ -87,7 +87,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
             if w and w["status"] == "open" and w["has_key"] and not is_admin:
                 mine_open = unlock.holder_window_data(conn, c["id"], email)
             frozen = holders_repo.list_cycle_holders(conn, c["id"])  # the holders stored at launch: 3, or 2 (dev TEST only)
-            system = bool(test_keys and testkeys.is_flagged(conn, c["id"]))  # system-held keys: queried only when the setting is on
+            system = bool(c.get("test_keys"))  # system-held keys: the flag alone, so the warning stays if the setting is turned off
             gone = 0 if system else sum(1 for h in frozen if h["left"])  # U3-L warning; synthetic seats are no leavers
             items.append({"cycle": c, "window": w, "slot": mine.get(c["id"]), "gone": gone, "n": len(frozen), "system_keys": system,
                           "holders": unlock.window_holders(conn, c["id"], w["id"]) if w else [],
@@ -98,7 +98,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         return templates.TemplateResponse(request, "unlock.html", {
             "csrf": csrf_token(request), "items": items, "is_admin": is_admin, "refused": refused, "email": email, "leaks": leaks,
             "importmap": importmap, "unlock_js_sri": js_sri, "dev_launch": dev_launch,
-            "no_anonymity": testkeys.NO_ANONYMITY}, status_code=status)
+            "no_anonymity": testkeys.NO_ANONYMITY, "system_holder": testkeys.SYSTEM_HOLDER, "test_keys_on": test_keys},
+            status_code=status)
 
     @app.get("/app/unlock")
     def unlock_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):

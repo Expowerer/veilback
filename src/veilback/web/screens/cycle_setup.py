@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
+from veilback.web import testkeys
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 from veilback.core.cycle_kind import is_test_cycle
@@ -105,7 +106,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         return conn
 
     def page(request, name, status_code=200, **ctx):
-        return templates.TemplateResponse(request, f"cycle_setup/{name}", {"csrf": csrf_token(request), "dev_launch": dev_launch, **ctx},
+        return templates.TemplateResponse(request, f"cycle_setup/{name}", {"csrf": csrf_token(request), "dev_launch": dev_launch,
+                                          "test_keys_on": testkeys.enabled_on(app), "no_anonymity": testkeys.NO_ANONYMITY, **ctx},
                                           status_code=status_code)
 
     @app.get("/app/admin/cycles")

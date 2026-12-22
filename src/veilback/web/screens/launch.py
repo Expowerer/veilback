@@ -42,6 +42,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
              bits=None, dev_launch=False, test_keys=False):
     if bits is None:
         bits = signer_key_bits(mode_for(test_mode, dev_launch))
+    app.state.test_keys = bool(test_keys)  # read by the other screens of a flagged cycle (testkeys.enabled_on)
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         if SCOPE not in repo.get_scopes(conn, email):
             raise HTTPException(status_code=403, detail="not allowed")
@@ -71,10 +72,11 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         except holders.Refused as e:
             return page(request, e.status, cycle=cycle, refused=e.message)
         shown = holders.list_cycle_holders(conn, cycle_id) if cycle["status"] != "draft" else []
-        flagged = test_keys and testkeys.is_flagged(conn, cycle_id)  # queried only when the setting is on
+        flagged = bool(cycle.get("test_keys"))  # the flag alone: the warning stays even if the setting is later turned off
         return page(request, cycle=cycle, refused=None, candidates=holders.list_candidates(conn),
                     frozen=[{**dict(h), "fp": holders.display_fp(h["fingerprint"]), "left": h["left"] and not flagged} for h in shown],
-                    test_keys_option=test_keys, system_keys=flagged, no_anonymity=testkeys.NO_ANONYMITY)
+                    test_keys_option=test_keys, system_keys=flagged, no_anonymity=testkeys.NO_ANONYMITY,
+                    system_holder=testkeys.SYSTEM_HOLDER)
 
     @app.post("/app/admin/cycles/{cycle_id}/launch")
     async def launch(cycle_id: uuid.UUID, request: Request, email: str = Depends(signed_in_email), conn=Depends(admin)):
@@ -106,7 +108,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
             if e.message == holders.NOT_DRAFT:  # a second click on a launch that already went through
                 return RedirectResponse(f"/app/admin/progress/{cycle_id}", status_code=303)
             return page(request, e.status, cycle=cycle, refused=None, error=e.message, frozen=[],
-                        candidates=await run_in_threadpool(holders.list_candidates, conn))
+                        candidates=await run_in_threadpool(holders.list_candidates, conn),
+                        test_keys_option=test_keys, no_anonymity=testkeys.NO_ANONYMITY)
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}/launch", status_code=303)
 
     @app.post("/app/admin/progress/{cycle_id}/remind")

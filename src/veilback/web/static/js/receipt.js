@@ -59,6 +59,7 @@ async function run(root) {
     if (r.status === 409) { say("", TEXT.refused, "warn"); continue; }
     if (!r.ok) { say("", TEXT.error, "warn"); continue; }
     const answer = await r.json();
+    if (typeof answer.no_anonymity === "string") say(answer.name || "", answer.no_anonymity, "bad"); // test keys (0057)
     const res = checkCycle(window.localStorage, root.dataset.rh, h, answer);
     say(answer.name || "", res.state === "found" ? foundText(res.found) : res.state === "pending" ? TEXT.pending
       : res.found ? mixedText(res.found, res.missing) : TEXT.missing,

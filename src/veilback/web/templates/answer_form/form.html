@@ -18,6 +18,7 @@
 
   <div class="card" id="af-card">
     <h2>{{ title }}</h2>
+    {% if no_anonymity %}<div class="note bad" id="af-test-keys">{{ no_anonymity }}</div>{% endif %}
     <p class="muted">Ви оцінюєте: {{ review.reviewee_name }}{% if review.role == "report" %} (ваш керівник){% elif review.role == "manager" %} (ваш підлеглий){% elif review.role == "peer" %} (колега){% endif %}.</p>
     {% if closed %}<div class="banner" id="af-closed"><div><b>Цикл закрито.</b> Відповідь більше не можна надіслати.</div></div>
     {% elif closes %}<div class="note" id="af-closes">Відповіді приймаються до {{ closes }}. Після цього надіслати відповідь буде неможливо.</div>{% endif %}

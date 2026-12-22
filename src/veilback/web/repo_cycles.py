@@ -20,7 +20,7 @@ def create_draft(conn, name) -> str:
 def get_cycle(conn, cycle_id):
     return conn.execute(
         "SELECT id, name, status, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at, "
-        "reviewer_mode, report_access_level FROM cycle WHERE id = %s",
+        "reviewer_mode, report_access_level, test_keys FROM cycle WHERE id = %s",
         (cycle_id,)
     ).fetchone()
 

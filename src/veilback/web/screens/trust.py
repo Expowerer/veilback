@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastapi import Depends, Request
 
+from veilback.web import testkeys
 from veilback.web.screens.shell import templates
 
 
@@ -42,4 +43,4 @@ def register(app, get_conn, signed_in_email):
     @app.get("/app/trust")
     def trust_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         return templates.TemplateResponse(request, "trust.html", {"counts": latest_counts(conn), "js_hashes": js_hashes,
-            "form_hashes": form_hashes, "fingerprint_js_sri": FINGERPRINT_JS_SRI})
+            "form_hashes": form_hashes, "fingerprint_js_sri": FINGERPRINT_JS_SRI, "test_keys_note": testkeys.TRUST_NOTE})
