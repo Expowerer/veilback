@@ -65,8 +65,10 @@ def make_answers(rng: random.Random, questions, bias: float) -> list:
 def plan(conn, cycle_id, share: int, rng: random.Random | None = None) -> list:
     """The still-open approved assignments to fill, chosen at random: [{reviewer, reviewee, role}, ...]."""
     rng = rng or random.Random()
-    rows = conn.execute("SELECT reviewer, reviewee, role, done FROM participant WHERE cycle_id = %s AND approved",
-                        (cycle_id,)).fetchall()
+    # an outside reviewer (0069) answers for themselves: no ballot exists for them without their own consent
+    rows = conn.execute("SELECT p.reviewer, p.reviewee, p.role, p.done FROM participant p WHERE p.cycle_id = %s "
+                        "AND p.approved AND NOT EXISTS (SELECT 1 FROM external_reviewer e WHERE "
+                        "e.cycle_id = p.cycle_id AND e.email = lower(p.reviewer))", (cycle_id,)).fetchall()
     open_rows = [{"reviewer": r["reviewer"], "reviewee": r["reviewee"], "role": r["role"]} for r in rows if not r["done"]]
     need = target_count(len(rows), len(rows) - len(open_rows), share)
     return rng.sample(open_rows, min(need, len(open_rows)))  # a random order too: no pattern in the write order

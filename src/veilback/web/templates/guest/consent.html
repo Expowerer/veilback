@@ -1,0 +1,15 @@
+{% extends "shell.html" %}
+{% block title %}Згода на участь · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Згода на участь</h1><div class="muted">{{ guest.name }}. Ви оцінюєте: {{ guest.reviewee_name }}.</div></div></div>
+<div class="card maxw560">
+<p>Вас запросили відповісти на кілька запитань про співпрацю з людиною з компанії. Участь добровільна.</p>
+<p>Вашу пошту й імʼя зберігаємо, щоб надіслати запрошення та код, і видаляємо за строками зберігання. Відповіді шифруються у вашому браузері й показуються лише в групі «колеги» разом із відповідями щонайменше трьох людей. Текст коментаря може видати автора за змістом чи стилем.</p>
+{% if guest.consent_at %}<p><a class="btn primary" href="{{ form_url }}">Перейти до форми</a></p>
+{% else %}{% if missing %}<div class="note warn">Без згоди відповісти не можна.</div>{% endif %}
+<form method="post" action="/app/guest/consent"><input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label><input type="checkbox" name="agree" value="1" required> Я погоджуюся взяти участь</label></p>
+<button class="btn primary" type="submit">Продовжити</button></form>{% endif %}
+<form method="post" action="/app/guest/logout" class="mt12"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Вийти</button></form>
+</div>
+{% endblock %}

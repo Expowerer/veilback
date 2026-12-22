@@ -1,0 +1,7 @@
+{% extends "shell.html" %}
+{% block title %}Надіслано · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Надіслано ✓</h1></div></div>
+<div class="card maxw560"><p>Дякуємо. Змінити відповідь неможливо.</p>
+<form method="post" action="/app/guest/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Вийти</button></form></div>
+{% endblock %}
