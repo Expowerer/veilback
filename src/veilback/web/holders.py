@@ -253,24 +253,28 @@ def audit(conn, cycle_id, action, actor, detail=None):
                  (cycle_id, action, actor, detail))
 
 
-def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys) -> None:
+def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, test_keys=False) -> None:
     """One transaction: role signing keys, the answer key's public half, the frozen holders (K7), the 3 wrapped shares
-    (K4), the status flip and an audit row. The draft -> launched flip is guarded in SQL, so a double click writes nothing twice."""
+    (K4), the status flip and an audit row. The draft -> launched flip is guarded in SQL, so a double click writes nothing twice.
+    `test_keys` (only veilback.web.testkeys.launch, after its admission checks) also flags the cycle (migration 0057)."""
     from veilback.web import repo_web
     try:
-        _launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, repo_web)
+        _launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, repo_web, test_keys)
     except psycopg.errors.CheckViolation as e:  # the cycle_holder trigger (migration 0024): a surveys_admin was named (U3)
         if "rule U3" not in str(e):
             raise
         raise Refused("Адміністратор опитувань не може бути тримачем ключа.", 400) from None
 
 
-def _launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, repo_web) -> None:
+def _launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, repo_web, test_keys=False) -> None:
     with conn.transaction():
         db_guard.take_transition_lock(conn)
         row = conn.execute("SELECT status FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
         if row is None or row["status"] != "draft":  # the row lock makes a double click wait, then refuse here
             raise Refused(NOT_DRAFT)
+        if test_keys:  # fixed from here on (the 0057 trigger); the audit row is the visible record of the choice
+            conn.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cycle_id,))
+            audit(conn, cycle_id, "launch_test_keys", actor, "test keys: the system holds this cycle's keys, no anonymity, testing only")
         repo_web.create_role_keys(conn, cycle_id, master_key, bits)
         conn.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
                      (cycle_id, keys.hpke_public_key, keys.hpke_fingerprint))

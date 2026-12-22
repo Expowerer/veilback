@@ -15,6 +15,7 @@
 {% if w and w.status == 'open' %}<span class="chip ok">вікно відкрито до {{ w.expires_at.strftime("%d.%m.%Y %H:%M UTC") }}</span>
 {% elif w %}<span class="chip later">{{ {'expired': 'вікно минуло', 'cancelled': 'вікно скасовано', 'done': 'результати відкрито', 'refused': 'відмовлено'}[w.status] }}</span>
 {% else %}<span class="chip warn">вікна немає</span>{% endif %}</h2>
+{% if it.system_keys %}<div class="note bad system-keys-note">{{ no_anonymity }}</div>{% endif %}
 {% set gone = it.gone %}{% if gone %}<div class="note warn left-warning">Тримачів, яких уже немає в довіднику: {{ gone }}. Вони не мають доступу.{% if gone >= 2 or it.n == 2 %} Двох тримачів втрачено: результати цього циклу не можна відкрити, його буде залишено.{% else %} Результати відкриваються двома, що лишилися.{% endif %}</div>{% endif %}
 {% if w %}<p class="muted">Потрібно {{ 2 }} з {{ it.n }} тримачів ключа{% if it.n == 2 %} (тест на dev: потрібні обидва){% endif %}: ключ перевірено в <b>{{ it.holders | selectattr('received_at') | list | length }}</b> з {{ it.n }}.</p>
 <ul class="timeline">{% for h in it.holders %}
@@ -27,6 +28,7 @@
 {% if w and w.status == 'open' %}
 <p class="muted small">Службову програму розблокування запускає оператор: <code>python -m jobs.surveys.unlock_worker --window {{ w.id }}</code> (POC: <code>docker compose ... run --rm unlock_worker --window {{ w.id }}</code>). Вона друкує відбиток ключа вікна лише оператору; той передає його тримачам поза застосунком.{% if not w.has_key %} Програму ще не запущено.{% endif %}</p>
 <form method="post" action="/app/unlock/{{ it.cycle.id }}/cancel"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Скасувати вікно</button></form>
+{% if it.system_keys and w.has_key %}<form method="post" action="/app/unlock/{{ it.cycle.id }}/test-keys"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Відкрити тестовими ключами</button></form>{% endif %}
 {% elif w and w.status == 'done' %}<div class="note ok">Результати цього циклу вже відкрито. Нового вікна не буде.</div>
 {% elif not it.reshuffled %}<div class="note warn awaiting-step">Очікує службового кроку перед відкриттям результатів. Оператор перемішує відповіді циклу (службова команда, див. інструкцію встановлення); після цього тут з’явиться кнопка відкриття вікна.</div>
 {% else %}

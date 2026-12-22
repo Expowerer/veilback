@@ -12,7 +12,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from veilback.web import holders as holders_repo, repo_cycles, repo_unlock
+from veilback.web import holders as holders_repo, repo_cycles, repo_unlock, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -49,7 +49,8 @@ def parse_share_post(body) -> tuple[uuid.UUID, bytes]:
     return window_id, ct
 
 
-def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles, unlock=repo_unlock, dev_launch=False):
+def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles, unlock=repo_unlock, dev_launch=False,
+             test_keys=False, master_key=None):
     importmap = unlock_import_map()
     js_sri = answer_form._sri(UNLOCK_JS.read_bytes())
 
@@ -86,8 +87,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
             if w and w["status"] == "open" and w["has_key"] and not is_admin:
                 mine_open = unlock.holder_window_data(conn, c["id"], email)
             frozen = holders_repo.list_cycle_holders(conn, c["id"])  # the holders stored at launch: 3, or 2 (dev TEST only)
-            gone = sum(1 for h in frozen if h["left"])  # U3-L warning
-            items.append({"cycle": c, "window": w, "slot": mine.get(c["id"]), "gone": gone, "n": len(frozen),
+            system = bool(test_keys and testkeys.is_flagged(conn, c["id"]))  # system-held keys: queried only when the setting is on
+            gone = 0 if system else sum(1 for h in frozen if h["left"])  # U3-L warning; synthetic seats are no leavers
+            items.append({"cycle": c, "window": w, "slot": mine.get(c["id"]), "gone": gone, "n": len(frozen), "system_keys": system,
                           "holders": unlock.window_holders(conn, c["id"], w["id"]) if w else [],
                           "reshuffled": bool(c.get("reshuffled", True)),  # U1a: the operator step before a window
                           "can_confirm": mine_open is not None and not mine_open["confirmed"],
@@ -95,7 +97,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         request.state.importmap = importmap
         return templates.TemplateResponse(request, "unlock.html", {
             "csrf": csrf_token(request), "items": items, "is_admin": is_admin, "refused": refused, "email": email, "leaks": leaks,
-            "importmap": importmap, "unlock_js_sri": js_sri, "dev_launch": dev_launch}, status_code=status)
+            "importmap": importmap, "unlock_js_sri": js_sri, "dev_launch": dev_launch,
+            "no_anonymity": testkeys.NO_ANONYMITY}, status_code=status)
 
     @app.get("/app/unlock")
     def unlock_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
@@ -124,6 +127,20 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         except holders_repo.Refused as e:
             return await run_in_threadpool(render_page, request, conn, email, scopes_of(conn, email), e.message, e.status)
         await run_in_threadpool(unlock.cancel_window, conn, cycle_id, email)
+        return RedirectResponse("/app/unlock", status_code=303)
+
+    @app.post("/app/unlock/{cycle_id}/test-keys")
+    async def unlock_with_test_keys(request: Request, cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(admin)):
+        """Test keys: the system confirms every seat of a cycle it holds the keys of. Admission is re-checked here (setting,
+        run mode, TEST cycle); the worker path (key, shares, run) is the normal one."""
+        try:
+            cycle = await run_in_threadpool(test_cycle_or_refuse, conn, cycle_id)
+            testkeys.require_admission(cycle, test_mode, dev_launch, test_keys)
+            if master_key is None:
+                raise holders_repo.Refused("Розблокування не налаштовано (немає майстер-ключа).", 503)
+            await run_in_threadpool(testkeys.unlock, conn, cycle_id, email, master_key)
+        except holders_repo.Refused as e:
+            return await run_in_threadpool(render_page, request, conn, email, scopes_of(conn, email), e.message, e.status)
         return RedirectResponse("/app/unlock", status_code=303)
 
     def holder(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):

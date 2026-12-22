@@ -32,6 +32,7 @@ class Settings:
     view_as_admins: frozenset = frozenset()  # who may use «Переглянути як…» (dev / test mode only)
     impersonation: bool = False  # real-cycle mode (False): view-as is off whatever the allowlist says; dev / test opt in
     sync_max_age_seconds: int = 24 * 3600  # older directory / grant copies refuse privileged actions
+    test_keys: bool = False  # SURVEYS_TEST_KEYS=1: a TEST cycle may be launched with system-held keys (test/dev mode only)
 
 
 TEST_DB_NAME = "surveys_dev"
@@ -62,6 +63,7 @@ ENV_DEV_TEST_LAUNCH = "SURVEYS_DEV_TEST_LAUNCH"
 ENV_VIEW_AS_ADMINS = "SURVEYS_VIEW_AS_ADMINS"  # comma-separated emails: the only people who may view as someone else
 ENV_IMPERSONATION = "SURVEYS_ALLOW_IMPERSONATION"  # "1" = view-as may exist (dev / test); default = real-cycle mode, off
 ENV_SYNC_MAX_AGE = "SURVEYS_SYNC_MAX_AGE_SECONDS"  # default 86400
+ENV_TEST_KEYS = "SURVEYS_TEST_KEYS"  # "1" = system-held test keys may be chosen at launch; test / dev run mode only
 
 
 def dev_test_launch_reasons(env, dsn_var="SURVEYS_WEB_DATABASE_URL") -> list:
@@ -95,6 +97,9 @@ def load_settings(env=None) -> Settings:
             raise RuntimeError(f"{ENV_DEV_TEST_LAUNCH}=1 refused: " + "; ".join(reasons))
     view_as = frozenset(e.strip().lower() for e in env.get(ENV_VIEW_AS_ADMINS, "").split(",") if e.strip())
     test_mode = mode == "test"
+    test_keys = env.get(ENV_TEST_KEYS) == "1"
+    if test_keys and mode == "real":  # real mode refuses to start with it (launch and unlock re-check in Python too)
+        raise RuntimeError(f"{ENV_TEST_KEYS}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
     impersonation = env.get(ENV_IMPERSONATION) == "1"
     if view_as and not impersonation:
         raise RuntimeError(f"{ENV_VIEW_AS_ADMINS} refused: real-cycle mode; set {ENV_IMPERSONATION}=1 on dev / test only")
@@ -114,7 +119,7 @@ def load_settings(env=None) -> Settings:
             database_url=need("SURVEYS_WEB_DATABASE_URL"), entra_client_id="", entra_tenant_id="",
             entra_client_secret="", session_secret=need("SURVEYS_SESSION_SECRET"),
             base_url=need("SURVEYS_BASE_URL").rstrip("/"), test_mode=True, view_as_admins=view_as,
-            impersonation=impersonation, sync_max_age_seconds=max_age,
+            impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
         )
     tenant = need("SURVEYS_ENTRA_TENANT_ID")
     try:  # a concrete tenant GUID, never common/organizations/consumers
@@ -128,5 +133,5 @@ def load_settings(env=None) -> Settings:
         entra_client_secret=need("SURVEYS_ENTRA_CLIENT_SECRET"),
         session_secret=need("SURVEYS_SESSION_SECRET"),
         base_url=need("SURVEYS_BASE_URL").rstrip("/"), dev_test_launch=dev_launch, view_as_admins=view_as,
-        impersonation=impersonation, sync_max_age_seconds=max_age,
+        impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
     )
