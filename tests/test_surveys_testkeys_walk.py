@@ -4,6 +4,7 @@ window -> worker -> «Відкрити тестовими ключами» -> ag
 launch -> close -> unlock (its respondent path is another lane's). The second walk: with the setting OFF every step still
 demands holders. Needs VEILBACK_TEST_PG_ADMIN_URL (skipped without it)."""
 import random
+from types import SimpleNamespace
 from datetime import datetime, timezone
 
 import psycopg
@@ -17,7 +18,7 @@ from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname  # noqa: 
 from veilback.jobs import aggregate_destroy, notify_sender, unlock_worker
 from veilback.web import dev_fake_fill, relay, repo_cycles, repo_pulse, testkeys
 from veilback.web.relay_batch import ConnPool
-from veilback.web.screens import (answer_form, cycle_setup, launch as launch_screen, pulse_admin, receipt, trust,
+from veilback.web.screens import (answer_form, cycle_setup, launch as launch_screen, pulse, pulse_admin, receipt, trust,
                                   unlock as unlock_screen)
 from veilback.web.screens.shell import templates
 
@@ -42,6 +43,7 @@ def make_app(web, enabled):
     cycle_setup.register(app, Repo(), repo_cycles, get_conn, me, True)
     launch_screen.register(app, Repo(), get_conn, me, True, MASTER, bits=1024, test_keys=enabled)  # web.py wiring line 1
     unlock_screen.register(app, Repo(), get_conn, me, True, test_keys=enabled, master_key=MASTER)  # web.py wiring line 2
+    pulse.register(app, Repo(), get_conn, me, True, master_key=MASTER)
     pulse_admin.register(app, Repo(), get_conn, me, True, MASTER, bits=1024)  # reads the setting the launch screen recorded
     answer_form.register(app, get_conn, me, templates, True, "form-secret")
     receipt.register(app, get_conn, me, True)
@@ -155,6 +157,21 @@ def test_a_pulse_wave_launches_and_unlocks_with_system_keys(conns, dbname):  # n
     assert admin.execute("SELECT status, test_keys FROM cycle WHERE id = %s", (cid,)).fetchone() == ("launched", True)
     wave_page = client.get(f"/app/pulse/waves/{cid}", headers=as_(ADMIN)).text
     assert testkeys.NO_ANONYMITY in wave_page and PICKER not in wave_page and "відбиток" not in wave_page
+    # the respondent pages say so too, and none of the anonymity claims is left on them
+    for path in ("/app/pulse", f"/app/pulse/answer/{cid}"):
+        page = client.get(path, headers=as_("w3@x.test")).text
+        assert testkeys.NO_ANONYMITY in page and "TEST pulse" in page, path
+        rest = page.replace(testkeys.NO_ANONYMITY, "")
+        assert not [t for t in ("анонімна", "анонімно", "двома з трьох", "Як це захищено") if t in rest], path
+    # beside an ordinary wave the list warns once and keeps the description, limited to the ordinary one
+    sid2 = client.post("/app/pulse/series", data={"name": "S9", "template": "enps"}, headers=as_(ADMIN)).headers["location"].rsplit("/", 1)[1]
+    plain = client.post(f"/app/pulse/series/{sid2}/waves", data={"name": "TEST plain", "closes_on": "2099-01-05"},
+                        headers=as_(ADMIN)).headers["location"].rsplit("/", 1)[1]
+    repo_pulse.launch_wave(web, plain, ADMIN, [], MASTER, 1024, SimpleNamespace(hpke_public_key=b"\x01" * 32, hpke_fingerprint="f", wrapped=[]))
+    listed = client.get("/app/pulse", headers=as_("w3@x.test")).text
+    assert listed.count(testkeys.NO_ANONYMITY) == 1 and "Опис нижче не стосується" in listed and "двома з трьох" in listed
+    form = client.get(f"/app/pulse/answer/{plain}", headers=as_("w3@x.test")).text
+    assert testkeys.NO_ANONYMITY not in form and "Відповідь анонімна" in form and "двома з трьох" in form
     assert client.post(f"/app/pulse/waves/{cid}/close", headers=as_(ADMIN)).status_code == 303
     admin.execute("INSERT INTO cycle_flushed (cycle_id) VALUES (%s)", (cid,))  # the relay's close write (no pulse answers here)
     aggregate_destroy.reshuffle(agg, cid)

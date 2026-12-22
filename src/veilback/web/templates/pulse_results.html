@@ -3,6 +3,7 @@
 {% block pulse %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> › <a href="/app/pulse/series/{{ wave.series_id }}">{{ series.name }}</a> ›</div><h1>Результати: {{ wave.name }}</h1><div class="muted">Відповіло {{ res.received }} з {{ wave.audience_count }}</div></div>
 <div class="right row"><a class="btn" href="/app/pulse/waves/{{ wave.cycle_id }}/results.csv">Експорт CSV (ті самі клітинки)</a></div></div>
+{% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 <div class="grid3">{% for c in cards %}{% set q = c.q %}<div class="card"><h2>{{ p.QUESTION_TEXT[c.code].format(org=brand.org_acc) }}</h2>
 {% if not c.shown %}<div class="hidden-cell">недостатньо відповідей для анонімності</div>
 {% elif q.enps %}{% set g = c.gauge %}<svg class="chart" viewBox="0 0 260 160" width="260"><path d="M30,130 A100,100 0 0 1 230,130" fill="none" stroke="var(--soft)" stroke-width="22"/>{% for a in g.arcs %}<path d="{{ a.d }}" fill="none" stroke="{{ a.colour }}" stroke-width="22" opacity=".85"/>{% endfor %}<line x1="{{ g.cx }}" y1="{{ g.cy }}" x2="{{ g.nx }}" y2="{{ g.ny }}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/><circle cx="{{ g.cx }}" cy="{{ g.cy }}" r="6" fill="var(--ink)"/></svg>

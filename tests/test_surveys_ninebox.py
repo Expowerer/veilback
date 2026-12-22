@@ -14,24 +14,24 @@ from veilback.jobs import apply_migrations, retention_purge as rp
 from veilback.web import repo_heatmap
 from veilback.web.screens import heatmap
 from test_surveys_web_shell import client, repo, msal, sign_in, csrf_of  # noqa: F401  (fixtures)
-from test_surveys_heatmap import Q, REPORTS, get
+from test_surveys_heatmap import Q, get
 
 CYC = uuid.uuid4()
 
 
 def person(name, potential, calibrated):
-    return {"person_key": "k-" + name, "name": name, "calibrated": calibrated, "payload": {}, "potential": potential}
+    return {"person_key": "k-" + name, "name": name, "department": "X", "calibrated": calibrated, "payload": {}, "potential": potential}
 
 
-# 3 high-result/high-potential people (a cell at k), 1 low/low (under k), 1 without potential (not in the grid)
+# high row: 3 high-potential people (a cell at k) and 1 low-potential; 1 low/low (under k); 1 without potential (not in the grid)
 ROWS = [person("Анна", "high", 4.5), person("Борис", "high", 4.2), person("Віра", "high", 4.0),
-        person("Гліб", "low", 3.0), person("Дана", None, 4.5)]
+        person("Єва", "low", 4.1), person("Гліб", "low", 3.0), person("Дана", None, 4.5)]
 
 
 @pytest.fixture
 def real_cycle(monkeypatch):
     monkeypatch.setattr(repo_heatmap, "latest_cycle", lambda conn, cycle=None: {"id": CYC, "name": "TEST H2"})
-    monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid: (Q, REPORTS))
+    monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid: (Q, ROWS))
     monkeypatch.setattr(repo_heatmap, "load_nine", lambda conn, cid: ROWS)
 
 
@@ -42,6 +42,60 @@ def test_hr_sees_names_exec_sees_counts_and_a_thin_cell_is_blank(client, msal, r
     assert "3 особи" in ex and "<b>Потенційні зірки</b>3" not in ex  # the full cell: a count
     assert "Анна" not in ex and "Гліб" not in ex and "/app/heatmap/potential" not in ex  # no names, no form
     assert ex.count("замало даних") >= 8  # the 8 other cells are under k (incl. Гліб's single person)
+
+
+def people(grid):
+    """One person per count of a result x potential grid, everyone with a potential (the worst case for subtraction)."""
+    value = {"high": 4.5, "mid": 3.7, "low": 2.0}
+    return [person(f"{r}{c}{i}", pot, value[res]) for r, res in enumerate(heatmap.NINE_RESULT)
+            for c, pot in enumerate(heatmap.NINE_POTENTIAL) for i in range(grid[3 * r + c])]
+
+
+def exec_view(grid, k):
+    rows = people(grid)
+    perf = heatmap.performance(rows, k)
+    cells = tuple(c["n"] for row in heatmap.ninebox(rows, False, perf, k) for c in row)
+    return cells, tuple(b["n"] for b in perf) if perf else None
+
+
+def test_exec_cannot_subtract_a_lone_small_cell_from_its_row():
+    # the audit's case: high row [1, 4, 5] with the band total 10 next to it
+    (cells, bands) = exec_view((1, 4, 5, 0, 0, 0, 0, 0, 0), 3)
+    assert cells[0] is None and cells[1] is None  # the small one and the smallest shown one
+    assert exec_view((3, 0, 0, 3, 4, 5, 4, 4, 4), 3)[0][:3] == (None,) * 3  # 3 of a band of 3: the zeros would follow
+    # a hidden band hides its whole row: a shown 4 would say the band is at least 4
+    cells, bands = exec_view((5, 5, 5, 4, 1, 0, 1, 0, 0), 3)
+    assert bands == (15, None, None) and cells == (5, 5, 5) + (None,) * 6
+    # HR is not limited
+    assert [c["n"] for row in heatmap.ninebox(people((1, 4, 5, 0, 0, 0, 0, 0, 0)), True) for c in row][:3] == [1, 4, 5]
+
+
+def grids(total, cells=9):
+    if cells == 1:
+        yield (total,)
+        return
+    for n in range(total + 1):
+        for rest in grids(total - n, cells - 1):
+            yield (n, *rest)
+
+
+@pytest.mark.parametrize("k,total", [(2, 5), (2, 7), (3, 7), (3, 9)])
+def test_no_hidden_cell_or_band_follows_from_everything_the_exec_sees(k, total):
+    """Exhaustive: every way to put `total` people into the 9 cells, grouped by what the exec sees (shown cells, shown bands,
+    and the grand total). In each group a hidden cell and a hidden band must have at least two possible values, so nobody can
+    work one out, not even by knowing the suppression rule."""
+    seen = {}
+    for g in grids(total):
+        full = g + (sum(g[:3]), sum(g[3:6]), sum(g[6:]))
+        cells, bands = exec_view(g, k)
+        shown = cells + (bands or (None,) * 3)
+        assert all(s in (None, n) for s, n in zip(shown, full))
+        values = seen.setdefault(shown, [set() for _ in full])
+        for i, n in enumerate(full):
+            values[i].add(n)
+    for shown, values in seen.items():
+        for s, v in zip(shown, values):
+            assert s is not None or len(v) > 1, (shown, values)
 
 
 def test_manager_and_employee_get_403_on_page_and_on_set(client, msal, repo, real_cycle, monkeypatch):

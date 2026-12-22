@@ -6,10 +6,11 @@ OPEN = ("draft", "launched")
 
 
 def pick_cycle(conn, cycle_id=None):
-    """The cycle nominations go to: the given one, else the newest launched, else a draft. Draft/launched only."""
+    """The 360 cycle nominations go to: the given one, else the newest launched, else a draft. Draft/launched only;
+    never a pulse wave (it has no participants)."""
     return conn.execute(
         """SELECT id, name, status, closes_at, reviewer_mode FROM cycle
-            WHERE status IN ('draft', 'launched') AND (%s::uuid IS NULL OR id = %s::uuid)
+            WHERE kind = '360' AND status IN ('draft', 'launched') AND (%s::uuid IS NULL OR id = %s::uuid)
             ORDER BY (status = 'launched') DESC, name, id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
 
 

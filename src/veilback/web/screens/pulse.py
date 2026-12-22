@@ -13,7 +13,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 
-from veilback.web import issuance, repo_pulse
+from veilback.web import issuance, repo_pulse, testkeys
 from veilback.web.screens.answer_form import STATIC, _sri, import_map, reviewer_hash
 from veilback.web.screens.receipt import receipts_apply
 from veilback.web.screens.shell import templates
@@ -48,7 +48,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, pulse=repo_pulse, 
             href = f"{ANSWER}/{w['cycle_id']}"
             keys = pulse.wave_keys(conn, w["cycle_id"], email) if codes_in_links else None
             waves.append({**w, "href": href + (f"#k={pulse.wave_code(keys)}" if keys else "")})
-        return templates.TemplateResponse(request, "pulse_mine.html", {"waves": waves})
+        return templates.TemplateResponse(request, "pulse_mine.html", {
+            "waves": waves, "no_anonymity": testkeys.NO_ANONYMITY})
 
     @app.get(ANSWER + "/{cycle_id}")
     def pulse_form(cycle_id: uuid.UUID, request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
@@ -61,6 +62,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, pulse=repo_pulse, 
             "scale": range(0, 11), "five": range(1, 6), "importmap": importmap, "form_js_sri": pf_sri,
             "csrf": csrf_token(request), "rhash": reviewer_hash(email),
             "open": [str(w["cycle_id"]) for w in pulse.my_waves(conn, email)],
+            "no_anonymity": testkeys.NO_ANONYMITY if wave.get("test_keys") else None,  # the flag alone decides the warning
             "receipt": receipts_apply(test_mode, wave["name"], dev_launch)})
 
     @app.get(ANSWER + "/{cycle_id}/keys")

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from test_surveys_web_shell import IdentityFake
 from veilback.core.pulse_aggregate import aggregate_wave
-from veilback.web import repo_pulse, web
+from veilback.web import repo_pulse, testkeys, web
 from veilback.web.screens import answer_form
 from veilback.web.settings import Settings, load_settings
 from veilback.web.web import create_app
@@ -84,6 +84,18 @@ def test_builder_launch_close_and_results_need_a_role(monkeypatch, who, status):
         for path in (f"/app/pulse/waves/{cid}/launch", f"/app/pulse/waves/{cid}/close", "/app/pulse/series"):
             assert c.post(path, data={"csrf": c.csrf}).status_code == status
         assert client(monkeypatch, "hr@x.test").get("/app/pulse/new").status_code == 403  # HR reads, never builds
+
+
+@pytest.mark.parametrize("flagged", [True, False])
+def test_the_results_page_of_a_wave_on_test_keys_warns(monkeypatch, flagged):
+    res = aggregate_wave([{"enps": 9}] * 10, {"enps": "nps11"}, k_total=10)
+    monkeypatch.setattr(repo_pulse, "get_wave", lambda conn, cid: {
+        "cycle_id": CID, "series_id": CID, "name": "TEST Pulse", "status": "closed", "aggregated": True, "audience_count": 12})
+    monkeypatch.setattr(repo_pulse, "wave_result", lambda conn, cid: res)
+    monkeypatch.setattr(repo_pulse, "get_series", lambda conn, sid: {"name": "S"})
+    monkeypatch.setattr(testkeys, "is_flagged", lambda conn, cid: flagged)
+    page = client(monkeypatch, "hr@x.test").get(f"/app/pulse/waves/{CID}/results")
+    assert page.status_code == 200 and (testkeys.NO_ANONYMITY in page.text) is flagged
 
 
 def test_close_date_is_three_working_days_ahead():

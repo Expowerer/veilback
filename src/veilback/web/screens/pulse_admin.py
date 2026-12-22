@@ -18,6 +18,7 @@ from veilback.core.run_mode import mode_for
 from veilback.web import holders as holders_repo, repo_cycles, repo_pulse, testkeys
 from veilback.web.demo import pulse as geometry
 from veilback.web.screens.launch import signer_key_bits
+from veilback.web.screens.progress import band, percent
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -25,6 +26,15 @@ ADMIN, HR = "surveys_admin", "surveys_hr"
 PREFIX = "/app/pulse"
 NOT_AGGREGATED = "Результат з'явиться після закриття хвилі й підсумку."
 REAL_OFF = "У реальному режимі пульс вимкнено: запуск потребує окремого дозволу в налаштуваннях і незалежної перевірки безпеки."
+
+
+def issued_label(wave) -> str:
+    """Ballots issued before aggregation. While the wave is launched only the coarse band of the 360 progress page (N8): an
+    exact count that moves by one would tell a watcher who just took a ballot. Exact once it is closed."""
+    n, total = wave["issued_live"], wave["audience_count"] or 0
+    if wave["status"] != "launched":
+        return str(n)
+    return band(max(1, percent(n, total)) if n else 0)[0]  # 1 of 300 rounds to 0%, but is not "nobody"
 
 
 def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, dev_launch=False, real_launch=False,
@@ -108,6 +118,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                  "system_holder": testkeys.SYSTEM_HOLDER, **extra}
         return {"wave": wave, "questions": pulse.wave_questions(conn, wave["cycle_id"]),
                 "candidates": holders.list_candidates(conn) if draft else [], "dev_launch": dev_launch,
+                "issued": None if draft else issued_label(wave),
                 "real_off": mode == "real" and not real_launch, "test_mode": test_mode,
                 "code": pulse.launched_code(conn, wave["cycle_id"]) if wave["status"] == "launched" else None,
                 "frozen": [{**dict(h), "fp": holders.display_fp(h["fingerprint"])}
@@ -172,6 +183,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 card["gauge"] = geometry.gauge(q.enps.score)
             cards.append(card)
         return page(request, "pulse_results.html", conn, wave=wave, res=res, cards=cards,
+                    no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,
                     series=pulse.get_series(conn, wave["series_id"]))
 
     @app.get(PREFIX + "/waves/{cycle_id}/results.csv")

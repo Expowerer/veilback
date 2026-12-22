@@ -7,12 +7,13 @@
 {% endblock %}
 {% block pulse %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/pulse">Пульс</a> ›</div><h1>{{ wave.name }}</h1>
-<div class="muted">Відкрито до {{ wave.closes_on }}. Відповідь анонімна; показується лише підсумок, якщо відповіло щонайменше 10 людей.</div></div></div>
+<div class="muted">Відкрито до {{ wave.closes_on }}. {% if not no_anonymity %}Відповідь анонімна; показується лише підсумок, якщо відповіло щонайменше 10 людей.{% endif %}</div></div></div>
+{% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 <div id="pf" data-ns="{{ protocol_namespace }}" data-cycle-id="{{ wave.cycle_id }}" data-csrf="{{ csrf }}" data-rh="{{ rhash }}"
      data-receipt="{{ 1 if receipt else 0 }}" data-open='{{ open|tojson }}'>
   <div id="pf-unsupported" class="banner" hidden><div><b>Оновіть браузер.</b> Ваш браузер не підтримує шифрування X25519 (WebCrypto), тому відповідь не можна надіслати безпечно. Незашифрований запасний варіант не передбачений.</div></div>
   <div class="card">
-    {% if wave.issued %}<div class="note" id="pf-issued">Бюлетень для цього опитування вам уже видано. Якщо ви не встигли надіслати відповідь і оновили або закрили сторінку, повторно бюлетень не видають.</div>{% endif %}
+    {% if wave.issued %}<div class="note" id="pf-issued">Бюлетень для цього опитування вам уже видано. Якщо ви ще не надіслали відповідь, зробіть це в тій самій вкладці: бюлетень зберігається лише в ній, а повторно його не видають.</div>{% endif %}
     <div class="small af-secure" id="pf-secure" hidden>✓ Відповідь надсилається зашифрованою</div>
     <div class="note" id="pf-ask" hidden>
       <label for="pf-code"><b>Вставте код перевірки з повідомлення про запуск</b> (потрібен один раз для цього опитування: він підтверджує, що ключі від сервера не підмінено).</label>
@@ -29,8 +30,8 @@
         <label class="small"><input type="radio" name="s-{{ q.code }}" value=""> Без відповіді</label>
       </fieldset>
       {% endfor %}
-      <div class="note">Відповідь шифрується в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання змінити її неможливо. Не оновлюйте й не закривайте сторінку, доки не побачите «Вашу відповідь надіслано».</div>
-      <div class="row"><button id="pf-send" class="btn primary" type="submit" disabled>Надіслати анонімно</button>
+      <div class="note">Відповідь шифрується в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання змінити її неможливо. Не закривайте цю вкладку, доки не побачите «Вашу відповідь надіслано»: бюлетень зберігається лише в ній. Якщо сторінка оновиться, позначте відповіді ще раз і надішліть.</div>
+      <div class="row"><button id="pf-send" class="btn primary" type="submit" disabled>{{ "Надіслати" if no_anonymity else "Надіслати анонімно" }}</button>
         <span id="pf-status" class="muted small" role="status" aria-live="polite"></span></div>
     </form>
     <details class="fp small"><summary>Технічні деталі</summary>
@@ -39,5 +40,5 @@
     </details>
   </div>
 </div>
-{% include "pulse_protection.html" %}
+{% if not no_anonymity %}{% include "pulse_protection.html" %}{% endif %}
 {% endblock %}

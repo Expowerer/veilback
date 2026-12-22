@@ -36,23 +36,26 @@ const { RSAPBSSA } = await import(at("vendor/blindrsa-ts-0.4.6/lib/src/index.js"
 const un = (h) => Uint8Array.from(Buffer.from(h, "hex"));
 const b64 = (u) => Buffer.from(u).toString("base64");
 const full = async (u) => Buffer.from(await crypto.subtle.digest("SHA-256", u)).toString("hex");
-const store = new Map();
-const storage = { getItem: (k) => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)),
-  removeItem: (k) => store.delete(k), key: (i) => [...store.keys()][i], get length() { return store.size; } };
+const web_storage = (m) => ({ getItem: (k) => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)),
+  removeItem: (k) => m.delete(k), key: (i) => [...m.keys()][i], get length() { return m.size; } });
+const store = new Map(), tab = new Map(); // localStorage, sessionStorage
+const storage = web_storage(store), session = web_storage(tab);
 const spki = un(inp.spki), hpke = un(inp.hpke);
 const priv = await crypto.subtle.importKey("jwk", inp.jwk, { name: "RSA-PSS", hash: "SHA-384" }, true, ["sign"]);
-const out = { bodies: [], issues: 0, blinded: [], errors: [], stored: [], js_code: await pf.pulseKeysetCode(spki, hpke) };
+const out = { bodies: [], issues: 0, blinded: [], errors: [], stored: [], tab: [], js_code: await pf.pulseKeysetCode(spki, hpke) };
 const io = {
-  storage, withLock: (n, fn) => fn(),
+  storage, session, withLock: (n, fn) => fn(),
   async getJson() { return { sign: { public_key: b64(spki), fingerprint: await full(spki) }, hpke: { public_key: b64(hpke), fingerprint: await full(hpke) } }; },
   async postIssue(url, payload) { // the server: blind-sign under the key derived for the info Python computed
     out.issues++; out.issue_keys = Object.keys(payload); out.blinded.push(payload.blinded);
+    if (inp.refuse_issue) throw new pf_err(inp.refuse_issue);
     if (out.issues === inp.lose_issue) throw new pf_err("network"); // signed on the server, the response is lost
     return b64(await RSAPBSSA.SHA384.PSS.Randomized().blindSign(priv, Buffer.from(payload.blinded, "base64"), un(inp.info)));
   },
   async postSubmit(body) {
     out.bodies.push(JSON.parse(body));
     if (out.bodies.length === inp.lose_submit) throw new pf_err("network");
+    if (inp.refuse_submit) throw new pf_err("not-accepted");
   },
 };
 const cfg = { ns: inp.ns, cycleId: inp.cycle, rh: "rh1", receipt: true, keysUrl: "k", issueUrl: "i" };
@@ -61,13 +64,23 @@ storage.setItem("sv-code:rh1:other-360-cycle", "x"); // a 360 entry: the pulse p
 storage.setItem(pf.pulseKey(cfg), JSON.stringify({ inv: "x", blinded: "y" })); // left by an older build
 pf.wipeStalePulse(storage, "rh1", [inp.cycle]);
 out.old_entry = storage.getItem(pf.pulseKey(cfg));
+session.setItem("sv-pulse:rh2:" + inp.cycle, "another person"); session.setItem("sv-pulse:rh1:closed-wave", "x"); session.setItem("other", "x");
+pf.wipeStaleBallots(session, "rh1", [inp.cycle]);
+out.tab_start = [...tab.keys()];
+let mod = pf;
 for (let i = 0; i < (inp.failures || 0); i++) {
-  try { await pf.runPulseSubmit(cfg, inp.items, io); } catch (e) { out.errors.push(e.code || String(e)); }
+  try { await mod.runPulseSubmit(cfg, inp.items, io); } catch (e) { out.errors.push(e.code || String(e)); }
   out.stored.push([...store.keys()].sort());
+  out.tab.push(JSON.parse(session.getItem(pf.pulseKey(cfg))));
+  // a page reload: a new instance of the module, so nothing kept in memory is left; only the two storages stay
+  mod = await import(at("js/pulse_form.js") + "?reload=" + i);
+  mod.wipeStalePulse(storage, "rh1", [inp.cycle]); mod.wipeStaleBallots(session, "rh1", [inp.cycle]);
 }
-await pf.runPulseSubmit(cfg, inp.items, io);
-await pf.runPulseSubmit(cfg, inp.items, io); // already sent: no second issue, no second submit
-out.storage = Object.fromEntries(store);
+if (!inp.refuse_issue && !inp.refuse_submit) {
+  await mod.runPulseSubmit(cfg, inp.items, io);
+  await mod.runPulseSubmit(cfg, inp.items, io); // already sent: no second issue, no second submit
+}
+out.storage = Object.fromEntries(store); out.tab_end = [...tab.keys()];
 console.log(JSON.stringify(out));
 """
 
@@ -121,7 +134,7 @@ def test_browser_module_builds_a_ballot_the_relay_and_the_pulse_parser_accept(tm
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
-def test_lost_responses_are_retried_with_the_same_ballot_and_no_secret_is_stored(tmp_path):
+def test_lost_responses_are_retried_after_a_reload_with_the_same_ballot_and_no_answer_is_stored(tmp_path):
     sk = bb.private_from_primes(SAFE_P, SAFE_Q)
     der = sk.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
     hpke = X25519PrivateKey.generate().public_key().public_bytes_raw()
@@ -137,8 +150,27 @@ def test_lost_responses_are_retried_with_the_same_ballot_and_no_secret_is_stored
     assert all(first[f] == again[f] for f in ("message", "signature", "salt"))  # one ballot, one commitment
     relay._check(OneKeyStore(cycle, der), json.dumps(again).encode())
     codes = sorted([f"sv-pcode:rh1:{cycle}", "sv-code:rh1:other-360-cycle"])
-    assert out["stored"] == [codes, codes]  # between the tries nothing of the ballot is in storage
+    assert out["stored"] == [codes, codes]  # between the tries nothing of the ballot is in localStorage
     assert json.loads(out["storage"][f"sv-pulse:rh1:{cycle}"]) == {"sent": True}
+    # the tab: exactly these fields (no answer, no score), the blinding inverse only until the signature is there; then nothing
+    assert out["tab_start"] == ["other"]  # another person's ballot and that of a closed wave are dropped on load
+    assert [sorted(t) for t in out["tab"]] == [["blinded", "inv", "prepared"], ["prepared", "salt", "sig"]]
+    assert out["tab_end"] == ["other"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+@pytest.mark.parametrize("refusal,error,state", [({"refuse_issue": "already-issued"}, "already-issued", None),
+                                                 ({"refuse_submit": True}, "not-accepted", {"failed": True})])
+def test_a_refused_ballot_leaves_the_tab(tmp_path, refusal, error, state):
+    sk = bb.private_from_primes(SAFE_P, SAFE_Q)
+    der = sk.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    hpke = X25519PrivateKey.generate().public_key().public_bytes_raw()
+    cycle = "6f1d1f44-0000-4000-8000-0000000000c3"
+    out = _node(tmp_path, spki=der.hex(), hpke=hpke.hex(), jwk=safe_jwk(), info=bb.ballot_info(cycle, PULSE_TARGET, "pulse").hex(),
+                cycle=cycle, ns=protocol.namespace(), code=bb.pulse_keyset_code(der, hpke), items=[{"q": "enps", "score": 9}],
+                failures=1, **refusal)
+    assert out["errors"] == [error] and out["tab"] == [None] and out["tab_end"] == ["other"]
+    assert json.loads(out["storage"].get(f"sv-pulse:rh1:{cycle}", "null")) == state
 
 
 def test_pulse_keyset_code_is_separate_and_the_360_code_is_unchanged():

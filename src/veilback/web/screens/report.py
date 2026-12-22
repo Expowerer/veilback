@@ -10,6 +10,7 @@ from urllib.parse import quote
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from veilback.web import testkeys
 from veilback.web.screens.receipt import receipt_context
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -177,6 +178,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         # V7: the calibrated value is shown to every viewer; the reason only to HR (R3), never to the person or manager
         cal = calibrated_view(report.get("calibrated"), report.get("calibration_reason") if HR_SCOPE in scopes and not own else None)
         return page(request, "report_page.html", report=report, comments_allowed=right["comments"], cal=cal,
+                    no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
                     own=own, **receipt_context(request, email),
                     view=build_view(report["payload"], questions, right["comments"],
                                     report_repo.assigned_roles(conn, cycle_id, report["reviewee"])))
