@@ -157,5 +157,6 @@ In test mode a wave's name must start with `TEST`.
   because the lost answer may have arrived after all.
 - A wave does not launch while another wave with a different breakdown asks some of the same people, or did so in the last 30
   days (migration 0081). With a chosen audience it also does not launch when the two groups of people differ by only 1 to 4.
+  The rule has known gaps; see SECURITY.md.
 - «Заповнити за тих, хто не відповідав» [Fill in for those who did not answer] is a test button for waves with system-held keys; real mode has none. A filled
   person can no longer answer, so the testers answer first.

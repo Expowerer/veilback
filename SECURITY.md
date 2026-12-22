@@ -59,6 +59,10 @@ None of this has had an independent review.
 - **Two pulse waves of almost the same people.** When the audience of either was chosen, a wave does not launch if the two
   differ by 1 to 4 people on one side: subtracting the totals would give those people's answers. After the first wave is
   aggregated only its number of people is left, so then only the numbers are compared.
+  **This rule has known gaps**, and they are one reason a pulse wave runs on test data only: (1) after aggregation, two waves
+  of equal size that differ by one person are not caught; (2) waves are compared in pairs, so three or more overlapping waves
+  can still be combined to single out a person; (3) the rule counts people asked, not answers, so a larger difference in
+  which only one person answered is not caught. It can also refuse a harmless wave whose size is close to an earlier one.
 - **Test answers can be told from real ones.** The buttons that fill in for others write fixed sentences. The pulse button works only on
   a wave with system-held keys, whose form says there is no anonymity. The 360 button exists in dev run mode only.
 
