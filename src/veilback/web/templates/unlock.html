@@ -24,7 +24,7 @@
 <li><div><b>{% if it.system_keys %}Частина {{ h.idx }}: система (тест){% else %}Тримач {{ h.idx }}{% if is_admin or it.slot == h.idx %}: {{ h.name }}{% endif %}{% endif %}</b></div>
 <div class="right">{% if h.received_at %}<span class="chip ok">✓ ключ перевірено {{ h.received_at.strftime("%d.%m.%Y %H:%M UTC") }}</span>{% else %}<span class="chip warn">очікує</span>{% endif %}</div></li>{% endfor %}</ul>{% endif %}
 {% if w.worker_image %}<p class="muted small">Версія службової програми розблокування: <code>{{ w.worker_image }}</code>. Тримач звіряє її з тим, що оператор називає поза застосунком; ключ відповідей може відновити лише ця програма.</p>{% endif %}
-{% if w.result_message %}<div class="note {{ 'ok' if w.status == 'done' else 'bad' }}">Результат: {{ w.result_message }}</div>{% endif %}
+{% if w.result_message %}<div class="note {{ 'ok' if w.status == 'done' else 'bad' }}">Результат: {{ w.result_message|result_text }}</div>{% endif %}
 {% endif %}
 {% if is_admin %}
 {% if w and w.status == 'open' %}

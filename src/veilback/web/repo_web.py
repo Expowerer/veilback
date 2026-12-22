@@ -51,13 +51,19 @@ def get_scopes(conn, email) -> set:
 def list_my_cycles(conn, email):
     """Launched cycles this person takes part in, as reviewer or reviewee (W3). Names only."""
     return conn.execute(
-        """SELECT DISTINCT c.id, c.name
+        """SELECT DISTINCT c.id, c.name, c.test_keys
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
             WHERE c.status = 'launched'
               AND (lower(p.reviewer) = lower(%s) OR lower(p.reviewee) = lower(%s))
             ORDER BY c.name""",
         (email, email),
     ).fetchall()
+
+
+def list_my_waves(conn, email):
+    """Open pulse waves of this person whose ballot was not taken yet: what the home page still asks for."""
+    from veilback.web import repo_pulse  # local, like generate_role_keys: keeps this module light to import
+    return [w for w in repo_pulse.my_waves(conn, email) if not w["issued"]]
 
 
 def list_my_tasks(conn, email):

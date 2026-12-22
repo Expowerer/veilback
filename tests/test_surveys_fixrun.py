@@ -2,16 +2,17 @@
 with unfinished lists, «Позначити виконаним». The database tests need VEILBACK_TEST_PG_ADMIN_URL."""
 import contextlib
 import uuid
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
-from test_surveys_nominate import CID, env  # noqa: F401  (the fixture)
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname  # noqa: F401  (module fixtures)
 from test_surveys_testkeys_walk import ADMIN, as_, make_app
 from test_surveys_web_shell import STATE, FakeMsal
-from veilback.web import holders, repo_nominate, repo_web
-from veilback.web.screens import nominate
+from veilback.web import dev_gate, holders, labels, repo_nominate, repo_report, repo_web
+from veilback.web.once import Once
+from veilback.web.screens import nominate, results
 from veilback.web.settings import load_settings
 from veilback.web.web import create_app
 
@@ -71,14 +72,6 @@ def test_the_named_approver_never_decides_their_own_list_even_as_admin():
     assert not nominate.may_decide(cyc, "eve@x.test", "eve@x.test", "approve", True)
     assert nominate.may_decide(cyc, "eve@x.test", "eve@x.test", "remove", True)
     assert nominate.may_decide(cyc, "boss@x.test", "boss@x.test", "approve", True)
-
-
-def test_an_admin_without_a_manager_gets_the_approve_button_on_her_own_list(env, monkeypatch):  # noqa: F811
-    client, fake, sign_in = env
-    fake.rows = [{"reviewee": "bob@x.test", "reviewer": "dan@x.test", "approved": False, "nominated_by": "bob@x.test"}]
-    monkeypatch.setattr(repo_nominate, "get_person", lambda conn, e: {"display_name": "B", "manager_name": None})
-    sign_in("bob@x.test")
-    assert 'value="approve"' not in client.get(f"/app/nominate?cycle={CID}").text  # not an admin
 
 
 @db
@@ -158,3 +151,212 @@ def test_a_form_is_marked_done_by_its_person_only_after_the_permission_to_send_w
     assert "Позначити виконаним" in page and "Відповідь воно не надсилає" in page and "required>" in page
     assert client.post(f"/app/cycles/{cid}/done", data=data).status_code == 303
     assert admin.execute("SELECT done FROM participant WHERE cycle_id = %s", (cid,)).fetchone()[0]
+
+
+# --- 5: the home page asks for an open pulse wave
+@db
+def test_the_home_page_lists_an_unanswered_pulse_wave_until_the_ballot_is_taken(conns):  # noqa: F811
+    admin, web, _ = conns
+    fresh_sync(admin)
+    me = "wave-me@x.test"
+    person(admin, me, scopes=("surveys_admin",))
+    series = admin.execute("INSERT INTO pulse_series (name, template_code, created_by) VALUES ('s', 'enps', 'k') "
+                           "RETURNING id").fetchone()[0]
+    wid = cycle(admin, "Пульс вдома " + uuid.uuid4().hex)
+    admin.execute("UPDATE cycle SET kind = 'pulse' WHERE id = %s", (wid,))
+    admin.execute("INSERT INTO pulse_wave (cycle_id, series_id, wave_no, closes_on) VALUES (%s, %s, 1, '2031-02-03')",
+                  (wid, series))
+    admin.execute("INSERT INTO pulse_wave_question (cycle_id, position, question_code, scale) "
+                  "VALUES (%s, 1, 'enps', 'nps11')", (wid,))
+    admin.execute("INSERT INTO pulse_audience (cycle_id, person_key) VALUES (%s, %s)", (wid, "pk-" + me))
+    admin.execute("UPDATE pulse_wave SET audience_count = 1 WHERE cycle_id = %s", (wid,))
+    admin.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (wid,))
+    client = signed_in(web, me)
+    page = client.get("/app/").text
+    assert f"/app/pulse/answer/{wid}" in page and "відкрито до 03.02.2031" in page
+    assert "Зараз немає форм" not in page
+    admin.execute("INSERT INTO pulse_issuance (cycle_id, person_key, blinded_hash) VALUES (%s, %s, %s)",
+                  (wid, "pk-" + me, b"p" * 32))
+    assert f"/app/pulse/answer/{wid}" not in client.get("/app/").text
+
+
+# --- 6: double click
+def test_once_makes_one_thing_per_window():
+    now, made = [0.0], []
+    once = Once(window=5, clock=lambda: now[0])
+    make = lambda: made.append(1) or len(made)  # noqa: E731
+    assert (once("k", make), once("k", make), once("other", make)) == (1, 1, 2)
+    now[0] = 6
+    assert once("k", make) == 3
+    with pytest.raises(ZeroDivisionError):
+        once("bad", lambda: 1 / 0)
+    assert once("bad", make) == 4
+
+
+@db
+def test_a_double_click_creates_one_cycle_one_series_and_one_wave(conns):  # noqa: F811
+    admin, web, _ = conns
+    fresh_sync(admin)
+    me = "twice@x.test"
+    person(admin, me, scopes=("surveys_admin",))
+    client = signed_in(web, me)
+    csrf, name = token(client), "Двічі " + uuid.uuid4().hex
+    first, second = (client.post("/app/admin/cycles", data={"csrf": csrf, "name": name}) for _ in range(2))
+    assert first.headers["location"] == second.headers["location"]
+    assert admin.execute("SELECT count(*) FROM cycle WHERE name = %s", (name,)).fetchone()[0] == 1
+    first, second = (client.post("/app/pulse/series", data={"csrf": csrf, "name": name, "template": "enps"})
+                     for _ in range(2))
+    assert first.headers["location"] == second.headers["location"]
+    url = first.headers["location"] + "/waves"
+    data = {"csrf": csrf, "name": name + " 1", "closes_on": "2031-03-03"}
+    first, second = client.post(url, data=data), client.post(url, data=data)
+    assert (first.status_code, second.status_code) == (303, 303)
+    assert first.headers["location"] == second.headers["location"]
+
+
+# --- 7: the manager for report access
+def test_the_reports_manager_is_shown_with_who_chose_it():
+    base = {"released_at": None, "dir_manager": "d@x.test", "override_manager": None, "access_name": None}
+    assert results.access_manager(base) == {"email": "d@x.test", "name": "d@x.test", "by_hr": False, "can_reset": False}
+    assert results.access_manager({**base, "override_manager": "h@x.test"})["can_reset"]
+    assert not results.access_manager({**base, "override_manager": "d@x.test"})["by_hr"]
+    out = results.access_manager({**base, "released_at": 1, "access_manager": "s@x.test", "override_manager": "h@x.test"})
+    assert out["email"] == "s@x.test" and not out["can_reset"]
+
+
+@db
+def test_report_access_takes_only_a_directory_person_and_can_return_to_the_directory(conns):  # noqa: F811
+    admin, web, _ = conns
+    fresh_sync(admin)
+    hr, me, boss = "ov-hr@x.test", "ov-me@x.test", "ov-boss@x.test"
+    person(admin, hr, scopes=("surveys_hr",))
+    person(admin, boss)
+    person(admin, me, manager=boss)
+    cid = cycle(admin, "TEST access " + uuid.uuid4().hex, status="launched", rows=[(me, me, "self")])
+    admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+    client = signed_in(web, hr)
+    csrf = token(client)
+
+    def post(**data):
+        return client.post("/app/results/access", data={"csrf": csrf, "cycle": str(cid), "reviewee": me, **data})
+
+    def override():
+        row = admin.execute("SELECT manager_email FROM report_access_override WHERE cycle_id = %s", (cid,)).fetchone()
+        return row and row[0]
+
+    r = post(manager="stranger@x.test")
+    assert r.status_code == 400 and "немає в довіднику" in r.text and override() is None
+    assert post(manager=hr).status_code == 303 and override() == hr
+    assert post(action="reset").status_code == 303 and override() == boss
+    assert repo_report.directory_manager(web, hr) is None
+
+
+# --- 8: a page, not JSON
+def test_known_refusals_read_as_ukrainian_sentences():
+    assert labels.error_text(409, "the cycle is not a draft").startswith("Цикл уже не чернетка")
+    assert labels.error_text(409, "Лише для тестових циклів") == "Лише для тестових циклів"
+    assert labels.error_text(400, "bad request") == labels.ERROR_BY_STATUS[400]
+    assert labels.ua_date(date(2031, 2, 3)) == labels.ua_date("2031-02-03") == "03.02.2031"
+
+
+@db
+def test_a_refused_page_request_is_a_page_with_a_way_back_and_a_fetch_stays_json(conns):  # noqa: F811
+    admin, web, _ = conns
+    fresh_sync(admin)
+    me = "err@x.test"
+    person(admin, me, scopes=("surveys_admin",))
+    cid = cycle(admin, "TEST err " + uuid.uuid4().hex)
+    client = signed_in(web, me)
+    csrf = token(client)
+    back = f"https://surveys.test/app/admin/cycles/{cid}"
+    r = client.post(f"/app/admin/cycles/{cid}/close", data={"csrf": csrf}, headers={"referer": back})
+    assert r.status_code == 409 and r.headers["content-type"].startswith("text/html")
+    assert f'href="/app/admin/cycles/{cid}"' in r.text and "the cycle is not" not in r.text
+    r = client.post("/app/cycles/not-a-uuid/done", data={"csrf": csrf}, headers={"referer": "https://evil.test/app/x"})
+    assert r.status_code == 422 and "evil.test" not in r.text and 'href="/app/"' in r.text
+    r = client.post(f"/app/admin/cycles/{cid}/close", data={"csrf": csrf}, headers={"accept": "*/*"})
+    assert r.status_code == 409 and r.json()["detail"]
+
+
+# --- 10: stale rights copies and the person's own report
+def test_only_the_own_report_passes_when_the_copies_are_stale():
+    cid = uuid.uuid4()
+    mine = lambda c, who: who == "me@x.test"  # noqa: E731
+    for tail in ("", "/ack", "/print", "/export.csv"):
+        assert dev_gate.own_report_request(f"/app/reports/{cid}/me@x.test{tail}", mine)
+        assert not dev_gate.own_report_request(f"/app/reports/{cid}/other@x.test{tail}", mine)
+    assert dev_gate.own_report_request("/app/reports", mine)
+    for path in ("/app/results", "/app/admin/cycles", "/app/reports/nope/me@x.test", "/app/heatmap",
+                 f"/app/reports/{cid}/me@x.test/anything"):
+        assert not dev_gate.own_report_request(path, mine)
+
+
+@db
+def test_a_scoped_person_with_stale_copies_opens_their_own_report_list_and_nothing_privileged(conns):  # noqa: F811
+    admin, web, _ = conns
+    fresh_sync(admin)
+    me = "stale@x.test"
+    person(admin, me, scopes=("surveys_hr",))
+    client = signed_in(web, me)
+    admin.execute("UPDATE sync_status SET last_success_at = now() - interval '30 days'")
+    try:
+        assert client.get("/app/reports").status_code == 200
+        assert client.get(f"/app/reports/{uuid.uuid4()}/other@x.test").status_code == 503
+        assert client.get("/app/results").status_code == 503
+        assert client.get("/app/admin/progress").status_code == 503
+    finally:
+        fresh_sync(admin)
+
+
+@db
+def test_an_admin_without_a_manager_approves_her_own_list_on_the_page(conns):  # noqa: F811
+    admin, web, _ = conns
+    fresh_sync(admin)
+    hr, boss, peer = "solo-hr@x.test", "solo-boss@x.test", "solo-peer@x.test"
+    person(admin, hr, scopes=("surveys_admin",))
+    person(admin, boss)
+    person(admin, peer)
+    cid = cycle(admin, "solo " + uuid.uuid4().hex, rows=[(hr, hr, "self"), (hr, peer, "peer", False)])
+    client = signed_in(web, hr)
+    page = client.get(f"/app/nominate?cycle={cid}").text
+    assert 'value="approve"' in page.split("Мій список")[1].split("Усі списки")[0]
+    admin.execute("UPDATE directory SET manager_email = %s WHERE work_email = %s", (boss, hr))
+    page = client.get(f"/app/nominate?cycle={cid}").text
+    assert 'value="approve"' not in page.split("Мій список")[1].split("Усі списки")[0]
+    admin.execute("UPDATE directory SET manager_email = NULL WHERE work_email = %s", (hr,))
+    data = {"csrf": token(client), "cycle": str(cid), "reviewee": hr, "reviewer": peer, "action": "approve"}
+    assert client.post("/app/nominate/decide", data=data).status_code == 303
+
+
+# --- 9: words
+@db
+def test_the_pages_speak_ukrainian_and_name_people(conns):  # noqa: F811
+    admin, web, _ = conns
+    fresh_sync(admin)
+    me, ann = "words@x.test", "words-ann@x.test"
+    person(admin, me, scopes=("surveys_admin", "surveys_hr"))
+    person(admin, ann, "Ганна Слово")
+    cid = cycle(admin, "TEST words " + uuid.uuid4().hex, status="launched", rows=[(ann, me, "peer"), (ann, ann, "self")])
+    client = signed_in(web, me)
+    page = client.get(f"/app/admin/cycles/{cid}/launch").text
+    assert ">Активний</span>" in page and ">launched<" not in page
+    assert "Ваші відповіді анонімні." in client.get("/app/").text
+
+    admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, '{}')", (cid, ann))
+    r = client.post("/app/results/calibrate",
+                    data={"csrf": token(client), "cycle": str(cid), f"c:{ann}": "9", f"w:{ann}": "x"})
+    assert r.status_code == 400 and "Ганна Слово: оцінка має бути" in r.text and f"{ann}: оцінка" not in r.text
+
+
+@db
+def test_the_home_page_does_not_promise_anonymity_for_a_cycle_with_system_keys(conns):  # noqa: F811
+    admin, web, _ = conns
+    fresh_sync(admin)
+    me = "keys-me@x.test"
+    person(admin, me, scopes=("surveys_admin",))
+    cid = cycle(admin, "TEST keys " + uuid.uuid4().hex, rows=[(me, me, "self")])
+    admin.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cid,))
+    admin.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cid,))
+    page = signed_in(web, me).get("/app/").text
+    assert 'id="home-test-keys"' in page and "Ваші відповіді анонімні" not in page

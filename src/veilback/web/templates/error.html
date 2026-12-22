@@ -2,5 +2,5 @@
 {% block title %}{{ heading }} · {{ brand.title }}{% endblock %}
 {% block body %}
 <div class="pagehead"><div><h1>{{ heading }}</h1><div class="muted">{{ text }}</div></div></div>
-<div class="card"><a class="btn primary" href="/app/">На головну</a></div>
+<div class="card row">{% if back and back != "/app/" %}<a class="btn primary" href="{{ back }}">Назад</a> <a class="btn" href="/app/">На головну</a>{% else %}<a class="btn primary" href="/app/">На головну</a>{% endif %}</div>
 {% endblock %}

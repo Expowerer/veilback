@@ -1,12 +1,14 @@
 """«Копіювати цикл» (any 360 cycle, any status) and «Завантажити питання» / «Експортувати питання». surveys_admin only.
 A copy and a question upload only ever write a draft; an upload is shown first and saved by a second click."""
 import uuid
+from functools import partial
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 
 from veilback.core import question_file
+from veilback.web.once import Once
 from veilback.web import repo_copy
 from veilback.web.screens.cycle_setup import MAX_NAME, MAX_QUESTIONS, ROLES, SCOPE
 from veilback.web.screens.nominate import MAX_PEERS
@@ -35,6 +37,8 @@ def coverage_refusal(rows: list[dict]) -> str | None:
 def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=repo_copy):
     def ai_allowed() -> bool:  # the same rule as the setup screen (P3)
         return bool(test_mode) or bool(getattr(app.state, "pulse_demo", False))
+
+    once = Once()
 
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         if SCOPE not in repo.get_scopes(conn, email):
@@ -71,8 +75,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         if not name or len(name) > MAX_NAME:
             return page(request, "copy.html", 400, cycle=cycle, name=name, people=people,
                         error=f"Назва обовʼязкова, до {MAX_NAME} символів.")
-        done = await run_in_threadpool(copies.copy_cycle, conn, cycle_id, name, people, request.session["email"],
-                                       MAX_PEERS, ai_allowed())
+        actor = request.session["email"]
+        done = await run_in_threadpool(once, (actor, "copy", cycle_id, name, people),
+                                       partial(copies.copy_cycle, conn, cycle_id, name, people, actor, MAX_PEERS,
+                                               ai_allowed()))
         if done is None:
             raise HTTPException(status_code=404)
         query = "&".join(f"{k}={int(done[k])}" for k in ("people", "gone", "peers", "skipped_peers", "approver_gone"))

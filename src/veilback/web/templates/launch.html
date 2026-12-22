@@ -11,7 +11,7 @@
 {% if error %}<div class="note bad">{{ error }}</div>{% endif %}
 {% if refused %}<div class="note bad" id="refused">{{ refused }}</div>
 {% elif cycle.status != "draft" %}
-<div class="card"><h2>Цикл запущено <span class="chip ok">{{ cycle.status }}</span></h2>
+<div class="card"><h2>Цикл запущено <span class="chip {{ status_chip(cycle.status)[0] }}">{{ status_chip(cycle.status)[1] }}</span></h2>
 {% if system_keys %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>
 <p class="muted" id="system-holder">{{ system_holder }}: три частини ключа відповідей створила й тримає система, тримачів-людей у цього циклу немає. {{ open_steps }}</p></div>
 {% else %}

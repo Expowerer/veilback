@@ -7,7 +7,7 @@
 {% endblock %}
 {% block pulse %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/pulse">Пульс</a> ›</div><h1>{{ wave.name }}</h1>
-<div class="muted">Відкрито до {{ wave.closes_on }}. {% if not no_anonymity %}Відповідь анонімна; показується лише підсумок, якщо відповіло щонайменше 10 людей.{% endif %}</div></div></div>
+<div class="muted">Відкрито до {{ wave.closes_on|ua_date }}. {% if not no_anonymity %}Відповідь анонімна; показується лише підсумок, якщо відповіло щонайменше 10 людей.{% endif %}</div></div></div>
 {% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 <div id="pf" data-ns="{{ protocol_namespace }}" data-cycle-id="{{ wave.cycle_id }}" data-csrf="{{ csrf }}" data-rh="{{ rhash }}"
      data-receipt="{{ 1 if receipt else 0 }}" data-open='{{ open|tojson }}'{% if seg_label %} data-seg='{{ seg_label|tojson }}'{% endif %}>
@@ -16,7 +16,7 @@
     {% if wave.issued %}<div class="note" id="pf-issued">Бюлетень для цього опитування вам уже видано. Якщо ви ще не надіслали відповідь, зробіть це в тій самій вкладці: бюлетень зберігається лише в ній, а повторно його не видають.</div>{% endif %}
     <div class="small af-secure" id="pf-secure" hidden>✓ Відповідь надсилається зашифрованою</div>
     <div class="note" id="pf-ask" hidden>
-      <label for="pf-code"><b>Вставте код перевірки з повідомлення про запуск</b> (потрібен один раз для цього опитування: він підтверджує, що ключі від сервера не підмінено).</label>
+      <label for="pf-code"><b>Потрібен код перевірки.</b> Тестовий режим: код уже є в посиланні на опитування на головній сторінці, відкрийте його звідти. Або вставте код сюди (потрібен один раз для цього опитування).</label>
       <div class="row mt6"><input id="pf-code" type="text" autocomplete="off" spellcheck="false" size="72"> <button id="pf-code-ok" class="btn sm" type="button">Перевірити</button></div>
       <div id="pf-code-msg" class="small" role="status"></div>
     </div>

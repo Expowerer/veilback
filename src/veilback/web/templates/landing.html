@@ -7,7 +7,8 @@
 {% if email %}
 {% set names = {} %}{% for c in cycles %}{% set _ = names.update({c.id|string: c.name}) %}{% endfor %}
 <div class="pagehead"><div><h1>Вітаємо</h1><div class="muted">Форми оцінювання, які чекають на вас. <span>Ви увійшли як {{ email }}.</span></div></div><div class="right row"></div></div>
-<div class="banner brand">{% from "_icons.html" import icon %}{{ icon("shield") }}<div><b>Ваші відповіді анонімні.</b> Система знає лише, що ви взяли участь. <a href="/app/trust">Докладніше: як захищена анонімність</a>.</div></div>
+{% if system_key_cycles %}<div class="note bad" id="home-test-keys">Тестові цикли, ключі яких тримає система: {{ system_key_cycles|join(", ") }}. Анонімність у них не гарантується, пишіть лише вигадані відповіді.</div>{% endif %}
+{% if not system_key_cycles or open_cycles %}<div class="banner brand">{% from "_icons.html" import icon %}{{ icon("shield") }}<div><b>Ваші відповіді анонімні{{ " в інших циклах" if system_key_cycles }}.</b> Система знає лише, що ви взяли участь. <a href="/app/trust">Докладніше: як захищена анонімність</a>.</div></div>{% endif %}
 <div class="card"><h2>Форми до заповнення</h2><div class="tablewrap"><table>
 <tr><th>Форма</th><th>Тип</th><th>Цикл</th><th></th></tr>
 {% for t in tasks if not t.done %}
@@ -17,7 +18,9 @@
 <td><div class="row"><a class="btn sm primary" href="{{ t.href }}" aria-label="Заповнити: {{ t.reviewee_name or t.reviewee }} ({{ types.get(t.role, t.role) }})">Заповнити</a>
 {% if t.issued and not request.state.view_as %}<details class="lost-reply"><summary class="small">Надсилали, а форма досі тут?</summary><p class="muted small">Спочатку відкрийте форму й натисніть «Надіслати» ще раз. Якщо не допомогло: «Позначити виконаним» лише прибирає форму з цього списку. Відповідь воно не надсилає, і надіслати її після цього вже не можна.</p>
 <form method="post" action="/app/cycles/{{ t.cycle_id }}/done"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="reviewee" value="{{ t.reviewee }}"><input type="hidden" name="role" value="{{ t.role }}"><label class="small"><input type="checkbox" required> Я натискав(ла) «Надіслати» в цій формі</label> <button class="btn sm" type="submit">Позначити виконаним</button></form></details>{% endif %}</div></td></tr>
-{% else %}<tr><td colspan="4" class="muted">Зараз немає форм для заповнення.</td></tr>{% endfor %}
+{% else %}{% if not waves %}<tr><td colspan="4" class="muted">Зараз немає форм для заповнення.</td></tr>{% endif %}{% endfor %}
+{% for w in waves %}<tr><td><b>{{ w.name }}</b></td><td><span class="chip brand">Пульс</span></td><td class="muted small">відкрито до {{ w.closes_on|ua_date }}</td>
+<td><a class="btn sm primary" href="{{ w.href }}" aria-label="Відповісти: {{ w.name }}">Відповісти</a></td></tr>{% endfor %}
 </table></div>
 {% if cycles %}<p class="muted small mt12">Ваші цикли: {% for c in cycles %}{{ c.name }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}</div>
 {% if tasks|selectattr("done")|list %}

@@ -160,7 +160,8 @@ def test_missing_code_text_names_the_place_in_real_mode_and_stays_as_it_was_on_d
         assert f'data-code-link="{int("dev_test_launch" in settings)}"' in html
         return re.search(r'<div [^>]*id="af-ask".*?</label>', html, re.S).group(0)
     assert "тут: канал &lt;Усі&gt;." in ask(announce_place="канал <Усі>")
-    assert "Вставте код перевірки з листа або повідомлення про запуск" in ask(announce_place="канал", dev_test_launch=True)
+    dev = ask(announce_place="канал", dev_test_launch=True)  # no mail carries the code in test and dev
+    assert "код уже є в посиланні" in dev and "з листа" not in dev
 
 
 @pytest.mark.parametrize("view,hr,mgr_text,hr_text", [

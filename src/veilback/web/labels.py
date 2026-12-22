@@ -1,0 +1,65 @@
+"""The Ukrainian words for values the code stores in English: statuses, pulse scales and thresholds, unlock results,
+refusals of page routes, and dates. One place; templates reach them through `install` (globals and filters)."""
+from datetime import date
+
+# cycle.status -> (chip class, label)
+STATUS = {"draft": ("", "Чернетка"), "launched": ("brand", "Активний"), "closed": ("ok", "Завершено"),
+          "released": ("ok", "Опубліковано"), "abandoned": ("bad", "Скасовано")}
+SCALES = {"nps11": "шкала 0-10", "agree5": "шкала 1-5"}
+THRESHOLDS = {"k_total": "мінімум відповідей на хвилю", "k_seg": "мінімум відповідей у підрозділі",
+              "k_theme": "мінімум відповідей для теми", "k_delta": "мінімальна різниця для порівняння хвиль"}
+# unlock_window.result_message (jobs/unlock_worker.py and jobs/aggregate_destroy.py)
+RESULTS = {"reports built, raw answers destroyed": "звіти сформовано, окремі відповіді знищено",
+           "the shares do not rebuild this cycle's key": "частини ключа не відновлюють ключ цього циклу",
+           "the run was refused, nothing changed": "запуск відхилено, нічого не змінено",
+           "window expired": "час вікна минув"}
+
+# HTTPException details of the /app page routes (400, 409, 422)
+ERRORS = {
+    "the cycle is not a draft": "Цикл уже не чернетка: змінити його не можна.",
+    "the cycle is not launched": "Цикл не запущений: ця дія доступна лише під час збору відповідей.",
+    "the cycle is not closed": "Ця дія доступна лише після закриття циклу.",
+    "the cycle is not aggregated yet": "Результати циклу ще не відкриті.",
+    "the cycle is not fully released": "Звіти циклу ще не всі опубліковані.",
+    "the cycle is no longer open": "Цикл уже не відкритий.",
+    "the wave is not launched": "Хвиля не запущена: закрити її не можна.",
+    "the report is already released": "Звіт уже опубліковано: змінити доступ керівника не можна.",
+    "reviewee and manager email are required": "Вкажіть працівника й email керівника.",
+    "the manager is not in the directory": "Такої людини немає в довіднику: доступ можна дати лише людині з довідника.",
+    "a person cannot be their own manager": "Працівник не може бути власним керівником.",
+    "no manager in the directory": "У довіднику в цього працівника немає керівника, повернути нема кого.",
+    "reviewee or all is required": "Оберіть, чий звіт опублікувати.",
+    "cannot add": "Колегу не додано: цикл уже закрито, людини немає серед учасників або список щойно змінився.",
+}
+ERROR_BY_STATUS = {400: "Запит неповний або неправильний: перевірте введене й спробуйте ще раз.",
+                   409: "Дію зараз виконати не можна: стан змінився. Оновіть попередню сторінку.",
+                   422: "У формі бракує даних або вони в неправильному форматі."}
+
+
+def error_text(status: int, detail) -> str:
+    """A plain sentence for the person: the known one, a detail already written in Ukrainian, else by status."""
+    detail = detail if isinstance(detail, str) else ""
+    if detail in ERRORS:
+        return ERRORS[detail]
+    if any("а" <= ch <= "я" for ch in detail.lower()):
+        return detail
+    return ERROR_BY_STATUS[status]
+
+
+def status_chip(status) -> tuple[str, str]:
+    return STATUS.get(status, ("", status))
+
+
+def ua_date(value) -> str:
+    """dd.mm.yyyy from a date, datetime or ISO text; anything else unchanged."""
+    if isinstance(value, str):
+        try:
+            value = date.fromisoformat(value[:10])
+        except ValueError:
+            return value
+    return value.strftime("%d.%m.%Y") if isinstance(value, date) else (value or "")
+
+
+def install(env) -> None:
+    env.globals.update(status_chip=status_chip, scale_labels=SCALES, threshold_labels=THRESHOLDS)
+    env.filters.update(ua_date=ua_date, result_text=lambda m: RESULTS.get(m, m))
