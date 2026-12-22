@@ -1,0 +1,52 @@
+-- surveys database, migration 0079 (security fixes of 0.1.6). No BEGIN/COMMIT (the applier wraps the file).
+-- 1. Report sharing (0072) never applies to answers collected before respondents were told about it: `share_announced`
+--    is false for every cycle that is past draft when this runs, true for drafts and new cycles, locked at launch.
+
+ALTER TABLE cycle ADD COLUMN share_announced boolean NOT NULL DEFAULT false;
+ALTER TABLE cycle ALTER COLUMN share_announced SET DEFAULT true;
+UPDATE cycle SET share_announced = true WHERE status = 'draft';
+
+-- The 0064 definition plus the new column.
+CREATE OR REPLACE FUNCTION cycle_lock_settings() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF OLD.status <> 'draft'
+       AND (NEW.manager_report_view IS DISTINCT FROM OLD.manager_report_view
+            OR NEW.hr_sees_comments IS DISTINCT FROM OLD.hr_sees_comments
+            OR NEW.ai_paraphrase IS DISTINCT FROM OLD.ai_paraphrase
+            OR NEW.free_text IS DISTINCT FROM OLD.free_text
+            OR NEW.reviewer_mode IS DISTINCT FROM OLD.reviewer_mode
+            OR NEW.report_access_level IS DISTINCT FROM OLD.report_access_level
+            OR NEW.cycle_type IS DISTINCT FROM OLD.cycle_type
+            OR NEW.peer_approver IS DISTINCT FROM OLD.peer_approver
+            OR NEW.share_announced IS DISTINCT FROM OLD.share_announced) THEN
+        RAISE EXCEPTION 'cycle settings are locked once the cycle has launched (rule R4)';
+    END IF;
+    RETURN NEW;
+END $$;
+
+-- The view-as view is re-expanded over the new column.
+CREATE OR REPLACE VIEW view_as.cycle AS SELECT * FROM public.cycle;
+
+-- The two 0072 definitions with the flag added; owner and grants stay.
+CREATE OR REPLACE VIEW report_share_live AS
+    SELECT s.id, s.cycle_id, s.reviewee, s.recipient_person, s.shared_by_person, s.relation, s.created_at, s.expires_at
+      FROM report_share s
+      JOIN report r ON r.cycle_id = s.cycle_id AND r.reviewee = s.reviewee
+      JOIN cycle c ON c.id = r.cycle_id
+     WHERE s.withdrawn_at IS NULL AND s.expires_at > now()
+       AND r.released_at IS NOT NULL AND c.status IN ('closed', 'released') AND c.kind = '360'
+       AND c.report_access_level IN ('share', 'full') AND c.share_announced AND NOT r.reviewee_left
+       AND EXISTS (SELECT 1 FROM directory d WHERE d.person_key = r.reviewee_person)
+       AND EXISTS (SELECT 1 FROM directory d WHERE d.person_key = s.recipient_person);
+CREATE OR REPLACE FUNCTION report_share_relation(p_actor text, p_cycle uuid, p_reviewee text) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+    SELECT CASE WHEN me.person_key = r.reviewee_person THEN 'reviewee'
+                WHEN me.person_key = r.access_manager_person THEN 'manager' END
+      FROM report r JOIN cycle c ON c.id = r.cycle_id
+      JOIN directory me ON lower(me.work_email) = lower(p_actor)
+     WHERE r.cycle_id = p_cycle AND lower(r.reviewee) = lower(p_reviewee)
+       AND r.released_at IS NOT NULL AND c.status IN ('closed', 'released') AND c.kind = '360'
+       AND c.report_access_level IN ('share', 'full') AND c.share_announced AND NOT r.reviewee_left
+       AND EXISTS (SELECT 1 FROM directory d WHERE d.person_key = r.reviewee_person)
+     LIMIT 1
+$$;

@@ -231,7 +231,7 @@ def register(app, repo, get_conn, signed_in_email, *, mode, secret, base_url, ma
             "questions": af.get_questions(conn, cycle_id, "peer"), "scale": af.SCALE, "k_min": af.K_MIN,
             "importmap": importmap, "form_js_sri": form_js_sri,
             "r4": af.r4_texts(review["manager_report_view"], review["hr_sees_comments"], level),
-            "level_text": af.LEVEL_TEXTS.get(level, af.LEVEL_TEXTS["view"]),
+            "level_text": af.level_text(level, review.get("share_announced", True)),
             "no_anonymity": af.NO_ANONYMITY if review.get("test_keys") else None})
 
     @app.get(PREFIX + "keys")
