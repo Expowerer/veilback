@@ -4,7 +4,8 @@
 {% block body %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> › <a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>
 <h1>Запуск: {{ cycle.name }}</h1></div></div>
-<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> {% if dev_launch %}На dev відповіді тестові, назва циклу не важлива.{% else %}Запуск працює лише для тестових циклів (назва починається з TEST) у тестовому режимі.{% endif %}</div>
+{% if real %}{% if not refused and cycle.status == "draft" %}<div class="note warn" id="real-note">Це реальний цикл: після запуску учасники дають справжні відповіді. Запуск незворотний.</div>{% endif %}
+{% else %}<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> {% if dev_launch %}На dev відповіді тестові, назва циклу не важлива.{% else %}Запуск працює лише для тестових циклів (назва починається з TEST) у тестовому режимі.{% endif %}</div>{% endif %}
 {% if error %}<div class="note bad">{{ error }}</div>{% endif %}
 {% if refused %}<div class="note bad" id="refused">{{ refused }}</div>
 {% elif cycle.status != "draft" %}
@@ -31,9 +32,8 @@
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-busy-submit data-busy-note="launch-busy" data-busy-text="Запуск триває, 1–2 хвилини…"><input type="hidden" name="csrf" value="{{ csrf }}">
 {% for i in (1, 2, 3) %}<div class="pickrow"><label for="holder{{ i }}">Частина ключа {{ i }}</label>
 <select id="holder{{ i }}" name="holder{{ i }}"{% if not (dev_launch and i == 3) %} required{% endif %}><option value="">{{ 'Без третього тримача (2 з 2)' if dev_launch and i == 3 else 'Оберіть тримача' }}</option>
-{% for c in candidates %}<option value="{{ c.email }}">{{ c.name }} ({{ c.email }}){% if c.left %} ⚠ немає в довіднику{% endif %}</option>{% endfor %}</select></div>{% endfor %}
-{% if candidates | selectattr('left') | list %}<div class="note warn left-warning">Деяких кандидатів уже немає в довіднику (звільнені): вони не матимуть доступу. Не призначайте їх тримачами.</div>{% endif %}
+{% for c in candidates %}<option value="{{ c.email }}">{{ c.name }} ({{ c.email }})</option>{% endfor %}</select></div>{% endfor %}
 <div class="note">Запуск створює ключі підпису ролей і ключ відповідей, ділить його, шифрує частини й блокує налаштування циклу. Це незворотно.</div>
-<button class="btn primary" type="submit"{% if candidates|length < need %} disabled title="Потрібно {{ need }} активні ключі"{% endif %}>Запустити тестовий цикл</button><div class="note warn" id="launch-busy" role="status" hidden></div></form>{% if test_keys_option %}</details>{% else %}</div>{% endif %}
+<button class="btn primary" type="submit"{% if candidates|length < need %} disabled title="Потрібно {{ need }} активні ключі"{% endif %}>{{ "Запустити реальний цикл" if real else "Запустити тестовий цикл" }}</button><div class="note warn" id="launch-busy" role="status" hidden></div></form>{% if test_keys_option %}</details>{% else %}</div>{% endif %}
 {% endif %}
 {% endblock %}

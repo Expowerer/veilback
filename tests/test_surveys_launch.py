@@ -133,7 +133,7 @@ def stamped(email, master_key="k"):
     """A holder row as the K3 verify leaves it: real fingerprint, MAC stamped."""
     pub = holder_key()[1]
     fp = hashlib.sha256(pub).hexdigest()
-    return {"email": email, "name": email, "public_key": pub, "fingerprint": fp, "mac": holders.key_mac(master_key, email, fp, pub)}
+    return {"email": email, "name": email, "holds_scope": True, "public_key": pub, "fingerprint": fp, "mac": holders.key_mac(master_key, email, fp, pub)}
 
 
 class Repo(IdentityFake):
@@ -157,7 +157,8 @@ class Repo(IdentityFake):
 
 class Cycles:
     def __init__(self):
-        self.cycle = {"id": uuid.uuid4(), "name": "TEST x", "status": "draft", "closes_at": None}
+        self.cycle = {"id": uuid.uuid4(), "name": "TEST x", "status": "draft", "closes_at": None,
+                      "kind": "360", "real_run": False, "test_keys": False}
 
     def get_cycle(self, conn, cid):
         return self.cycle
