@@ -31,8 +31,10 @@ Pulse
 
 - One breakdown per wave: department, location or length of service. One optional open question, shown from 10 texts.
 - Audience of a wave: the whole company, departments or named people. Invitations and reminders. HR can re-issue a lost
-  ballot once. A test button fills in for those who did not answer.
-- Two waves with different breakdowns over the same people do not launch within 30 days of each other.
+  ballot once. A test button fills in for those who did not answer (waves with system-held keys only).
+- Two waves with different breakdowns over the same people do not launch within 30 days of each other, nor do two waves whose
+  chosen people differ by only 1 to 4.
+- The mail queue forgets who was asked once the wave's list of people is destroyed.
 
 Checking the form code
 

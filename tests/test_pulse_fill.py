@@ -74,6 +74,12 @@ def app_for(env, test_mode, dev_launch):
 @pytest.mark.parametrize("test_mode,dev_launch", [(True, False), (False, True)])
 def test_fill_button_and_route_in_test_and_dev(env, admin, monkeypatch, test_mode, dev_launch):  # noqa: F811
     cid, _ = launch_open(env, monkeypatch, f"Button {test_mode}")
+    web = app_for(env, test_mode, dev_launch)  # human key holders: the canned texts would single out a real one
+    assert "Заповнити за тих" not in web.get(f"/app/pulse/waves/{cid}").text
+    assert web.post(f"/app/pulse/waves/{cid}/fake-fill").status_code == 409
+    admin.execute("ALTER TABLE cycle DISABLE TRIGGER USER")  # the flag is locked after launch
+    admin.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cid,))
+    admin.execute("ALTER TABLE cycle ENABLE TRIGGER USER")
     started = []
     monkeypatch.setattr(dev_fake_fill, "start_background",
                         lambda connect, key, c, todo, **kw: started.append((len(todo), kw["modes"])) or True)

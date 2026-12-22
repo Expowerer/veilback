@@ -167,7 +167,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
     @app.get(PREFIX + "/waves/{cycle_id}")
     def wave_page(cycle_id: uuid.UUID, request: Request, conn=Depends(viewer)):
         wave = wave_or_404(conn, cycle_id)
-        return page(request, "pulse_wave.html", conn, fill=mode != "real" and wave["status"] == "launched",
+        return page(request, "pulse_wave.html", conn, fill=mode != "real" and wave["status"] == "launched" and wave["test_keys"],
                     reminded=request.query_params.get("reminded"), fill_state=request.query_params.get("fakefill"), fill_result=dev_fake_fill.last_result(cycle_id),
                     **wave_ctx(conn, wave))
 
@@ -214,8 +214,11 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
     if mode != "real":  # the route does not exist in real mode (404), like the 360 fill off dev
         @app.post(PREFIX + "/waves/{cycle_id}/fake-fill")
         def fake_fill(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(admin)):
-            if wave_or_404(conn, cycle_id)["status"] != "launched":
+            wave = wave_or_404(conn, cycle_id)
+            if wave["status"] != "launched":
                 raise HTTPException(status_code=409, detail="the wave is not launched")
+            if not wave["test_keys"]:  # the canned texts would single out the real ones; only this form says "no anonymity"
+                raise HTTPException(status_code=409, detail="only a wave with system-held keys is filled")
             if master_key is None or connect is None:
                 raise HTTPException(status_code=503, detail="issuance is not configured")
             base = f"{PREFIX}/waves/{cycle_id}"

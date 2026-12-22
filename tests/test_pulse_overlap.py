@@ -187,3 +187,56 @@ def test_the_warning_of_a_draft_looks_only_at_the_people_it_asks(admin):  # noqa
 
     assert warned("all") and warned("departments", "A") and warned("people", "w1")
     assert not warned("departments", "Без підрозділу") and not warned("people", "w2")
+
+
+def refusal(admin, cid):  # noqa: F811
+    try:
+        with admin.transaction():
+            admin.execute(LAUNCH, (cid,))
+    except psycopg.DatabaseError as e:
+        return e.sqlstate
+    return None
+
+
+@needs_db
+@pytest.mark.parametrize("gone", [False, True])
+@pytest.mark.parametrize("kinds,left_out,refused", [
+    (("all", "people"), 1, True), (("people", "all"), 4, True), (("all", "people"), 5, False),
+    (("people", "people"), 0, False), (("all", "all"), 1, False)])
+def test_two_waves_whose_people_differ_by_a_few_do_not_launch(admin, kinds, left_out, refused, gone):  # noqa: F811
+    """Without any breakdown: the totals of the two could be subtracted (0078 made the audience a choice)."""
+    everyone = [f"q{i}" for i in range(20)]
+    with admin.transaction(force_rollback=True):
+        first, second = draft(admin, None, everyone, "whole"), draft(admin, None, everyone[left_out:], "part")
+        for cid, kind in zip((first, second), kinds):
+            admin.execute("UPDATE pulse_wave SET audience_kind = %s WHERE cycle_id = %s", (kind, cid))
+        assert refusal(admin, first) is None
+        if gone:  # aggregated: only the number of people is left
+            admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (first,))
+            admin.execute("SELECT pulse_destroy_roster(%s)", (first,))
+        assert refusal(admin, second) == ("SV303" if refused else None)
+
+
+@needs_db
+def test_waves_of_different_people_launch(admin):  # noqa: F811
+    with admin.transaction(force_rollback=True):
+        a, b = draft(admin, None, [f"r{i}" for i in range(12)], "a"), draft(admin, None, [f"t{i}" for i in range(13)], "b")
+        admin.execute("UPDATE pulse_wave SET audience_kind = 'people' WHERE cycle_id = ANY(%s)", ([a, b],))
+        assert refusal(admin, a) is None and refusal(admin, b) is None
+
+
+@needs_db
+def test_the_mail_queue_forgets_who_was_asked_once_the_roster_is_gone(admin):  # noqa: F811
+    with admin.transaction(force_rollback=True):
+        cid = draft(admin, None, ["m1", "m2"], "mail")
+        assert refusal(admin, cid) is None
+        for who, status in (("m1@example.test", "sent"), ("m2@example.test", "pending")):
+            admin.execute("INSERT INTO notify_outbox (kind, cycle_id, recipient, slot, status) VALUES ('launched', %s, %s, 'once', %s)",
+                          (cid, who, status))
+        left = lambda: [r[0] for r in admin.execute("SELECT status FROM notify_outbox WHERE cycle_id = %s", (cid,))]  # noqa: E731
+        admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+        admin.execute("SELECT pulse_mail_forget()")
+        assert sorted(left()) == ["pending", "sent"]  # the roster still stands
+        admin.execute("SELECT pulse_destroy_roster(%s)", (cid,))
+        admin.execute("SELECT pulse_mail_forget()")
+        assert left() == ["pending"]

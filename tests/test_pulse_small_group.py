@@ -23,6 +23,15 @@ pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_UR
 DAY = date(2099, 1, 5)
 
 
+@pytest.fixture(autouse=True)
+def earlier_waves_out_of_the_way(admin):  # noqa: F811
+    """The module shares one database: a wave of 10 people left by one test would refuse the 12 of the next (0081)."""
+    yield
+    with admin.transaction():
+        admin.execute("SET LOCAL session_replication_role = replica")  # set-up only: past the status guards
+        admin.execute("UPDATE cycle SET status = 'abandoned' WHERE kind = 'pulse' AND status NOT IN ('draft', 'abandoned')")
+
+
 def launch_of(env, monkeypatch, cid, segments=False):
     monkeypatch.setattr(bb, "generate_keypair", lambda bits: SK)
     secret = new_secret()

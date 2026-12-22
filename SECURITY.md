@@ -56,6 +56,11 @@ None of this has had an independent review.
   a person with it and is open or was launched in the last 30 days (migration 0081). Once a wave is aggregated its list
   of people is destroyed, so any wave with a different breakdown is then refused for the rest of the 30 days. Results
   published more than 30 days apart can still be compared by hand.
+- **Two pulse waves of almost the same people.** When the audience of either was chosen, a wave does not launch if the two
+  differ by 1 to 4 people on one side: subtracting the totals would give those people's answers. After the first wave is
+  aggregated only its number of people is left, so then only the numbers are compared.
+- **Test answers can be told from real ones.** The buttons that fill in for others write fixed sentences. The pulse button works only on
+  a wave with system-held keys, whose form says there is no anonymity. The 360 button exists in dev run mode only.
 
 ## Known limitations (v0.1.6)
 

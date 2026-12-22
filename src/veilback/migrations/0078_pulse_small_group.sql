@@ -26,6 +26,17 @@ $$;
 REVOKE ALL ON FUNCTION pulse_mail_recipients(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pulse_mail_recipients(uuid) TO surveys_notify;
 
+-- The queue rows of a wave are a second list of who was asked. They go once the roster itself is destroyed; a mail still
+-- waiting to be sent goes at the next pass after it was sent.
+CREATE FUNCTION pulse_mail_forget() RETURNS void LANGUAGE sql SECURITY DEFINER
+    SET search_path = pg_catalog, public, pg_temp AS $$
+    DELETE FROM notify_outbox o USING cycle c
+     WHERE c.id = o.cycle_id AND c.kind = 'pulse' AND c.status IN ('closed', 'released', 'abandoned')
+       AND o.status <> 'pending' AND NOT EXISTS (SELECT 1 FROM pulse_audience a WHERE a.cycle_id = c.id)
+$$;
+REVOKE ALL ON FUNCTION pulse_mail_forget() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pulse_mail_forget() TO surveys_notify;
+
 -- HR re-issue of a lost pulse ballot (rule L5, as for a 360 form, 0034): once per person and wave, audited. A ballot
 -- that was taken and lost with the tab cannot be rebuilt, so the issuance row goes and the person takes a new one. If
 -- the first answer had reached the relay after all, the person counts twice: the job therefore counts the re-issues as

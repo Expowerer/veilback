@@ -104,6 +104,7 @@ def tidy(conn, now) -> None:
                  "AND created_at < %s", (n.GUEST_CODE, now - n.GUEST_CODE_LIFETIME))
     conn.execute("DELETE FROM notify_outbox WHERE kind = ANY(%s) AND cycle_id IN "
                  "(SELECT id FROM cycle WHERE status NOT IN ('draft', 'launched'))", (list(n.GUEST_KINDS),))
+    conn.execute("SELECT pulse_mail_forget()")  # who was asked in a wave is not kept past its roster (0078)
 
 
 def guest_link(app_url: str, token: str | None) -> str:

@@ -140,7 +140,7 @@ def get_series(conn, series_id):
 
 
 _WAVE = """SELECT w.cycle_id, w.series_id, w.wave_no, w.closes_on, w.audience_count, c.name, c.status, w.seg_dim,
-                  w.audience_kind,
+                  w.audience_kind, c.test_keys,
                   EXISTS (SELECT 1 FROM pulse_wave_question q WHERE q.cycle_id = w.cycle_id AND q.scale = 'text') AS open_question,
                   (SELECT count(*) FROM pulse_issuance i WHERE i.cycle_id = w.cycle_id)::integer AS issued_live,
                   p.issued AS issued_final, p.received, coalesce(p.destroyed, 0) AS destroyed, p.abandon_reason,
@@ -298,6 +298,7 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, sign
 
 # --- two breakdowns over the same people (migration 0081)
 OVERLAP_SQLSTATE = "SV302"
+AUDIENCE_SQLSTATE = "SV303"
 
 
 def _mark_launched(conn, cycle_id) -> None:
@@ -305,9 +306,10 @@ def _mark_launched(conn, cycle_id) -> None:
     try:
         conn.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cycle_id,))
     except psycopg.DatabaseError as e:
-        if e.sqlstate != OVERLAP_SQLSTATE:
+        if e.sqlstate not in (OVERLAP_SQLSTATE, AUDIENCE_SQLSTATE):
             raise
-        raise Refused(overlap_message(json.loads(e.diag.message_detail))) from None
+        say = overlap_message if e.sqlstate == OVERLAP_SQLSTATE else audience_message
+        raise Refused(say(json.loads(e.diag.message_detail))) from None
 
 
 def overlap_message(found: list[dict]) -> str:
@@ -320,6 +322,15 @@ def overlap_message(found: list[dict]) -> str:
     return (f"Ці самі люди вже є в хвилі з іншою розбивкою: {waves}. Два різні розрізи тих самих людей можна відняти "
             f"один від одного й дізнатися відповіді малої групи. Видаліть цю чернетку й створіть нову {same}без розбивки, "
             f"або зачекайте до {day:%d.%m.%Y}{closed}.")
+
+
+def audience_message(found: list[dict]) -> str:
+    """`found`: the rows of pulse_audience_conflicts. Series names only."""
+    waves = ", ".join(dict.fromkeys(f"«{w['series']}»" for w in found))
+    day = max(date.fromisoformat(str(w["free_on"])) for w in found)
+    return (f"Склад людей майже такий самий, як у хвилі {waves}: різниця менша за {K_SEG} людей. Віднявши один результат від "
+            f"іншого, можна дізнатися їхні відповіді. Оберіть тих самих людей або змініть склад щонайменше на {K_SEG}, "
+            f"чи зачекайте до {day:%d.%m.%Y}.")
 
 
 def overlap_warning(conn, cycle_id) -> str | None:
