@@ -282,7 +282,7 @@ PYTHONPATH=src python -m pytest -q tests
    `SELECT cycle_id, reviewee_person, count(*) FROM report WHERE reviewee_person IS NOT NULL GROUP BY 1, 2 HAVING count(*) > 1;`
    It must return no row.
 3. Remove `SURVEYS_PULSE_REAL_LAUNCH` from real-mode processes; they refuse to start with `1`.
-4. Install the new wheel, then apply the migrations (0049 to 0062) before the new web app and jobs serve anything.
+4. Install the new wheel, then apply the migrations (0049 to 0063) before the new web app and jobs serve anything.
    The new code reads columns that the migrations add.
 5. Restart web, relay and the scheduled jobs.
 

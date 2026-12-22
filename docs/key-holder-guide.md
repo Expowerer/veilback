@@ -62,8 +62,8 @@ shows the code to respondents, because a server that swapped the keys could hand
    gets the same link. Do not send different links to different people.
 4. The other holders open their own page and reply under the post that the code is the same. Compare the full code
    after `k=` in the posted link.
-5. Then one of you presses «Код оголошено» [Code announced]. It cannot be taken back. The launch mail of a real
-   cycle waits for it.
+5. Then one of you presses «Код оголошено» [Code announced]. It cannot be taken back. Press it only after the
+   link is posted: the launch mail and the reminders of a real cycle wait for it.
 
 A cycle admin is never a holder and never does this. The code is not a secret.
 

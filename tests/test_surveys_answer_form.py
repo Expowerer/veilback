@@ -145,6 +145,7 @@ def test_form_shows_questions_f3_message_and_fingerprint_area(client):  # rule: 
     assert re.search(r'<details[^>]*id="af-fp".*id="af-code-done".*Змінити код', html, re.S)
     assert "Технічні деталі" in html
     ask = re.search(r'<div [^>]*id="af-ask".*?</label>', html, re.S).group(0)  # real mode: the key holders publish the code
+    assert 'data-code-link="0"' in html  # a real cycle never takes a code from this page's own address
     assert "опублікували тримачі ключів в повідомленні для всіх працівників" in ask and "Вставте код перевірки з листа" not in ask
 
 
@@ -153,7 +154,9 @@ def test_missing_code_text_names_the_place_in_real_mode_and_stays_as_it_was_on_d
         app = create_app(dataclasses.replace(SETTINGS, **settings), connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=(msal := FakeMsal()))
         c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
         sign_in(c, msal)
-        return re.search(r'<div [^>]*id="af-ask".*?</label>', c.get(form_url()).text, re.S).group(0)
+        html = c.get(form_url()).text
+        assert f'data-code-link="{int("dev_test_launch" in settings)}"' in html
+        return re.search(r'<div [^>]*id="af-ask".*?</label>', html, re.S).group(0)
     assert "тут: канал &lt;Усі&gt;." in ask(announce_place="канал <Усі>")
     assert "Вставте код перевірки з листа або повідомлення про запуск" in ask(announce_place="канал", dev_test_launch=True)
 
@@ -306,6 +309,8 @@ assert.deepEqual(h.calls, [[null, "", "/app/reviews/c1/peer/b?x=1"]]); // and go
 h = hist();
 assert.equal(af.takeFragmentCode({ hash: "", pathname: "/p", search: "" }, h), null); assert.equal(h.calls.length, 0);
 assert.equal(af.takeFragmentCode({ hash: "#k=abc", pathname: "/p", search: "" }, h), ""); // present but not a code
+assert.equal(af.ownLinkCode({ codeLink: "1" }, code), code); // test / dev links
+for (const d of [{ codeLink: "0" }, {}]) assert.equal(af.ownLinkCode(d, code), null); // a real cycle: ignored, the form asks
 w = world();
 af.adoptFragmentCode(cfg, w.io, code, code);
 assert.equal(w.store.get(af.codeKey(cfg)), code); // stored exactly like a pasted code ...

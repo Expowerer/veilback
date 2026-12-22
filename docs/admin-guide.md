@@ -143,8 +143,7 @@ participants: generate them first.
 A real cycle's respondents need a verification code. It proves their browser got the same keys as the holders saw.
 The app, its mail and this admin screen never give it. The seated holders post it:
 [key-holder-guide.md](key-holder-guide.md#the-cycle-code). Until one of them presses «Код оголошено» [Code
-announced], the launch mail is not sent. The deadline reminders do not wait for that press, so make sure the code is
-posted soon after launch. Do not post or forward the code yourself.
+announced], neither the launch mail nor any reminder is sent, so make sure the code is posted soon after launch. Do not post or forward the code yourself.
 
 In test and dev mode the form links carry the code, so respondents never paste it.
 

@@ -32,10 +32,11 @@ database hosting, backups), and third-party dependencies (report those upstream)
 These are known and tracked for a later release:
 
 1. **Key-holder keys are bound to an e-mail address.** The integrity code on a holder's public key is an HMAC
-   over the e-mail address, and keys, leak records, revocation and the list of needed key files are matched by
-   address. A person whose address changes must register a key again for new cycles. The seat in a launched cycle
-   follows the person (unlock share, «Код циклу», the leaver check of the abandon rule, the admin-grant hold), but
-   the "holder is gone" warning on the unlock and launch pages still matches by address.
+   over the e-mail address, and leak records and the list of needed key files are matched by address. A key also
+   records the person who registered it, so a new person at a reused address is not offered it (an address that was
+   reused before migration 0063 is not detected, and the database's own launch check still compares by address). A
+   person whose address changes must register a key again for new cycles. The seat in a launched cycle
+   follows the person (unlock share, «Код циклу», the leaver check and warning, the admin-grant hold).
 2. **Participant and report-access overrides are matched by e-mail.** Participant rows and per-report access
    overrides carry an address, not a person key. An address that is reused by another person can match rows
    that belong to the previous holder of that address until HR removes them.
@@ -58,7 +59,9 @@ These are known and tracked for a later release:
 8. **Coarse participation bands move at their edges.** Someone who watches the band can see the moment one more
    person changes it.
 9. **Backups** can hold raw answers after they are destroyed, until the backups expire.
-10. **The operator's name in an abandon is self-stated.** Whoever holds the job's database credential can type any
+10. **One holder alone can press «Код оголошено».** Nothing checks that the link was really posted. Respondents without
+    the code cannot send an answer, so this delays a cycle; it does not reveal anything.
+11. **The operator's name in an abandon is self-stated.** Whoever holds the job's database credential can type any
     work e-mail as `--operator`.
 
 Fixed and no longer limitations: the sign-in `state` is bound to the browser that started it (a pre-auth nonce

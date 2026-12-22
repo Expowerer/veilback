@@ -207,6 +207,9 @@ export function takeFragmentCode(loc, hist) {
   hist.replaceState(null, "", loc.pathname + loc.search);
   return isFullCode(m[1]) ? normCode(m[1]) : "";
 }
+/** The page takes a code from its own link (`#k=`) only in test and dev, where the template says so. In a real cycle the code
+ *  comes from the holders' link or is pasted: a redirect to this page with a code must not count as one. */
+export const ownLinkCode = (dataset, fragCode) => (dataset.codeLink === "1" ? fragCode : null);
 /** The fragment code is stored (same key as a pasted one) only if the keys hash to it; otherwise it is the one error. */
 export function adoptFragmentCode(cfg, io, fragCode, keysCode) {
   if (fragCode !== keysCode) throw new FlowError("keys-mismatch");
@@ -338,6 +341,7 @@ async function submitLocked(cfg, items, io) {
 export const hasPending = (storage, cfg) => !!storage.getItem(ballotKey(cfg));
 
 // --- browser wiring (not run under node)
+const RESET_WARNING = " Кнопка «Перевірити код заново» стирає збережений код: натискайте її лише тоді, коли HR підтвердить правильний код.";
 const MESSAGES = {
   "keys-mismatch": "Не вдалося перевірити захист циклу — нічого не надіслано. Повідомте HR.",
   "need-code": "Спершу відкрийте посилання з кодом циклу або вставте код у поле вище.",
@@ -409,7 +413,7 @@ async function init() {
   const io = browserIo(cfg);
   const lock = (on) => { for (const el of form.elements) if (el !== send && el !== discard) el.disabled = on; };
 
-  const fragCode = takeFragmentCode(window.location, window.history); // first: the code leaves the address bar
+  const fragCode = ownLinkCode(d, takeFragmentCode(window.location, window.history)); // first: the code leaves the address bar
   wipeStale(io.storage, cfg.rh, JSON.parse(d.open || "[]")); // F6: done rows and closed cycles leave nothing behind
   if (d.closed === "1") { send.disabled = true; lock(true); return; } // F8: the page already says so
 
@@ -430,6 +434,7 @@ async function init() {
     send.disabled = true; say(MESSAGES[e.code] || MESSAGES.server, "err");
     const reset = document.getElementById("af-code-reset");
     if (keys && (io.storage.getItem(codeKey(cfg)) || io.storage.getItem(announcedKey(cfg.cycleId)))) { // the code failed, not the keys
+      if (e.code === "keys-mismatch") say(MESSAGES["keys-mismatch"] + RESET_WARNING, "err");
       reset.hidden = false;
       reset.addEventListener("click", () => { forgetCode(cfg, io); window.location.reload(); });
     }

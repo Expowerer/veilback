@@ -3,7 +3,7 @@
 ## v0.1.4 (2026-12-22)
 
 Real 360 cycles with a verification code posted by the key holders, pulse / eNPS waves, test keys for test cycles,
-and several 360 additions. Migrations 0049 to 0062: run them in order, as the database owner, after a backup (see
+and several 360 additions. Migrations 0049 to 0063: run them in order, as the database owner, after a backup (see
 "Upgrading" in docs/operator-guide.md). The protocol that blinds, signs and encrypts 360 answers is unchanged; the
 default signing key size in real mode changed (below). None of this has had an independent review (see SECURITY.md).
 
@@ -19,7 +19,7 @@ Real 360 cycles
 - Verification code: each seated holder gets it on «Код циклу», computed in their browser. One holder posts one link
   for all staff, the others confirm, one presses «Код оголошено». The respondent's browser keeps the code from the
   link and the form checks it against the served keys. The app and its mail never give a real cycle's code. The
-  launch mail of a real cycle waits for «Код оголошено»; the deadline reminders do not wait for it.
+  launch mail and the reminders of a real cycle wait for «Код оголошено».
 - `SURVEYS_ANNOUNCE_PLACE` (optional) says where the link is posted. Set it for the web app and the mail job.
 - A real cycle whose holders appear gone is not destroyed automatically. An operator confirms it:
   `python -m veilback.jobs.lifecycle --abandon <cycle id> --operator <work email>`. Two leak reports still abandon a
@@ -45,6 +45,7 @@ Migrations
   cannot become a pulse wave.
 - 0061: the view-as copy of the cycle table has every column again.
 - 0062: an admin grant is also held back when the seated holder's address has changed.
+- 0063: a holder key records the person who registered it, so a new person at a reused address is not offered it.
 
 Security fixes
 

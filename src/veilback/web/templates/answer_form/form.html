@@ -14,7 +14,7 @@
 </div><div class="right row"></div></div>
 
 <div id="af" data-ns="{{ protocol_namespace }}" data-cycle-id="{{ review.cycle_id }}" data-reviewee="{{ review.reviewee }}" data-role="{{ review.role }}"
-     data-csrf="{{ csrf }}" data-done="{{ 1 if review.done else 0 }}" data-closed="{{ 1 if closed else 0 }}"
+     data-csrf="{{ csrf }}" data-done="{{ 1 if review.done else 0 }}" data-closed="{{ 1 if closed else 0 }}" data-code-link="{{ 0 if by_holders else 1 }}"
      data-rh="{{ rhash }}" data-receipt="{{ 1 if receipt else 0 }}" data-gen="{{ review.issue_gen or 0 }}" data-open='{{ open_rows|tojson }}'>
   <div id="af-unsupported" class="banner" hidden><div><b>Оновіть браузер.</b> Ваш браузер не підтримує шифрування X25519 (WebCrypto), тому відповідь не можна надіслати безпечно. Відкрийте форму в актуальному Chrome, Edge, Firefox або Safari. Незашифрований запасний варіант не передбачений.</div></div>
 

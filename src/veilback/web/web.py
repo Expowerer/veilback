@@ -417,7 +417,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         code.register(app, repo, get_conn, signed_in_email, cycles_repo=cycles_repo, base_url=settings.base_url)
     launch.register(app, repo, get_conn, signed_in_email, test_mode, master_key, cycles_repo, dev_launch=settings.dev_test_launch,
                     test_keys=settings.test_keys)  # K4, K7 launch + K9 reminders
-    receipt.register(app, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # T: receipt list (test mode only)
+    receipt.register(app, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # T: receipt list
 
     @app.get("/app/screen/{area}")
     def screen(area: str, request: Request, conn=Depends(get_conn)):
