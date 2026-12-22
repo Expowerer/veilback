@@ -20,6 +20,9 @@
 {% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul></div>
 {% endif %}
 {% else %}
+{% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх у кроці «Учасники». Запуск неможливий.</div>
+{% elif ready and (ready.thin or ready.pending) %}<div class="note warn" id="unfinished"><b>Ще не завершено. Запустити можна, але перевірте:</b>
+{% for label, names in (("Менше 3 затверджених колег", ready.thin), ("Пропозиції колег ще не затверджені", ready.pending)) %}{% if names %}<div>{{ label }} ({{ names|length }}): {{ names[:20]|join(", ") }}{% if names|length > 20 %} та ще {{ names|length - 20 }}{% endif %}.</div>{% endif %}{% endfor %}</div>{% endif %}
 {% if test_keys_option %}
 <div class="card" id="test-keys-card"><h2>Запуск із тестовими ключами</h2>
 <div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>

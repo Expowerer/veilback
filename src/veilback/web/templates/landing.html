@@ -15,7 +15,8 @@
 <td><span class="chip brand">{{ types.get(t.role, t.role) }}</span></td>
 <td>{{ names.get(t.cycle_id|string, "") }}</td>
 <td><div class="row"><a class="btn sm primary" href="{{ t.href }}" aria-label="Заповнити: {{ t.reviewee_name or t.reviewee }} ({{ types.get(t.role, t.role) }})">Заповнити</a>
-<form method="post" action="/app/cycles/{{ t.cycle_id }}/done"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="reviewee" value="{{ t.reviewee }}"><input type="hidden" name="role" value="{{ t.role }}"><button class="btn sm" type="submit">Позначити виконаним</button></form></div></td></tr>
+{% if t.issued and not request.state.view_as %}<details class="lost-reply"><summary class="small">Надсилали, а форма досі тут?</summary><p class="muted small">Спочатку відкрийте форму й натисніть «Надіслати» ще раз. Якщо не допомогло: «Позначити виконаним» лише прибирає форму з цього списку. Відповідь воно не надсилає, і надіслати її після цього вже не можна.</p>
+<form method="post" action="/app/cycles/{{ t.cycle_id }}/done"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="reviewee" value="{{ t.reviewee }}"><input type="hidden" name="role" value="{{ t.role }}"><label class="small"><input type="checkbox" required> Я натискав(ла) «Надіслати» в цій формі</label> <button class="btn sm" type="submit">Позначити виконаним</button></form></details>{% endif %}</div></td></tr>
 {% else %}<tr><td colspan="4" class="muted">Зараз немає форм для заповнення.</td></tr>{% endfor %}
 </table></div>
 {% if cycles %}<p class="muted small mt12">Ваші цикли: {% for c in cycles %}{{ c.name }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}</div>

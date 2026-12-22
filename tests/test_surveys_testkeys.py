@@ -205,6 +205,8 @@ def test_launch_and_unlock_of_a_flagged_cycle_end_to_end_through_the_real_worker
     admin, web, agg = conns
     caplog.set_level(logging.DEBUG)
     cid = draft(admin)
+    admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) "
+                  "VALUES (%s, 'a@x.test', 'a@x.test', 'self', true)", (cid,))  # nobody = no launch
     client = make_app(web)
     page = client.get(f"/app/admin/cycles/{cid}/launch")
     assert page.status_code == 200 and "жодної гарантії анонімності" in page.text

@@ -175,6 +175,7 @@ def env(monkeypatch, request):
     monkeypatch.setattr(holders, "list_candidates", lambda conn: people)
     monkeypatch.setattr(holders, "launch", lambda *a: calls["launch"].append(a))
     monkeypatch.setattr(holders, "question_count", lambda conn, cid: calls.get("questions", 3))
+    monkeypatch.setattr(holders, "readiness", lambda conn, cid: {"rows": 1, "thin": [], "pending": []})
     monkeypatch.setattr(holders, "list_cycle_holders", lambda conn, cid: [])
     monkeypatch.setattr(holders, "record_reminders", lambda conn, cid, actor: calls["remind"].append(actor) or True)
     monkeypatch.setattr(holders, "register_pending", lambda conn, email, pub, fp: calls["register"].append((email, pub, fp)))

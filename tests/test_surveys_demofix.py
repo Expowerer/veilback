@@ -90,6 +90,7 @@ def test_guest_button_says_why_it_is_off(client, msal, cycles):
 def test_nominate_without_an_open_cycle_is_an_empty_page(nom_env, monkeypatch):
     client, _, sign = nom_env
     monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: None)
+    monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [])
     sign("bob@x.test")
     r = client.get("/app/nominate")
     assert r.status_code == 200 and "немає циклу 360°" in r.text and "<form" not in r.text.split("<h1>Обрати")[1]

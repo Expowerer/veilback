@@ -63,7 +63,9 @@ def list_my_cycles(conn, email):
 def list_my_tasks(conn, email):
     """The reviewer rows of this person only (never what others review or who reviews them)."""
     return conn.execute(
-        """SELECT c.id AS cycle_id, p.reviewee, p.role, p.done, COALESCE(d.display_name, p.reviewee) AS reviewee_name
+        """SELECT c.id AS cycle_id, p.reviewee, p.role, p.done, COALESCE(d.display_name, p.reviewee) AS reviewee_name,
+                  EXISTS (SELECT 1 FROM issuance i WHERE i.cycle_id = p.cycle_id AND lower(i.reviewer) = lower(p.reviewer)
+                           AND lower(i.reviewee) = lower(p.reviewee) AND i.role = p.role) AS issued
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
             WHERE c.status = 'launched' AND p.approved AND lower(p.reviewer) = lower(%s)
@@ -144,13 +146,16 @@ def claim_issuance(conn, cycle_id, reviewer, reviewee, role, blinded_hash) -> st
 
 def mark_done(conn, cycle_id, reviewer, reviewee, role) -> bool:
     """G5: flag one reviewer x reviewee x role as done. True only if the reviewer is on the cycle's
-    participant list for that reviewee x role and the cycle is launched."""
+    participant list for that reviewee x role, the cycle is launched, and the permission to send was issued for it
+    (so an answer may have been sent: the only case where a person may set the flag)."""
     cur = conn.execute(
         """UPDATE participant p SET done = true
              FROM cycle c
             WHERE c.id = p.cycle_id AND c.status = 'launched'
               AND p.cycle_id = %s AND lower(p.reviewer) = lower(%s)
-              AND lower(p.reviewee) = lower(%s) AND p.role = %s""",
+              AND lower(p.reviewee) = lower(%s) AND p.role = %s
+              AND EXISTS (SELECT 1 FROM issuance i WHERE i.cycle_id = p.cycle_id AND lower(i.reviewer) = lower(p.reviewer)
+                           AND lower(i.reviewee) = lower(p.reviewee) AND i.role = p.role)""",
         (cycle_id, reviewer, reviewee, role),
     )
     return cur.rowcount > 0
