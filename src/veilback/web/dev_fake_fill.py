@@ -42,6 +42,7 @@ COMMENTS = (
 COMMENT_CHANCE = 0.4  # the rest of the comment boxes stay empty
 
 _running: set = set()
+_last: dict = {}  # cycle id -> the counts of the last finished fill of this process
 _lock = threading.Lock()
 
 
@@ -70,6 +71,31 @@ def plan(conn, cycle_id, share: int, rng: random.Random | None = None) -> list:
     open_rows = [{"reviewer": r["reviewer"], "reviewee": r["reviewee"], "role": r["role"]} for r in rows if not r["done"]]
     need = target_count(len(rows), len(rows) - len(open_rows), share)
     return rng.sample(open_rows, min(need, len(open_rows)))  # a random order too: no pattern in the write order
+
+
+def plan_others(conn, cycle_id, rng: random.Random | None = None) -> list:
+    """Every open approved assignment of the people who have not answered anything themselves: a reviewer with one done
+    form or one issued ballot is left alone altogether (their answers are real; an issued ballot cannot be replaced)."""
+    rng = rng or random.Random()
+    rows = conn.execute(
+        """SELECT p.reviewer, p.reviewee, p.role FROM participant p
+            WHERE p.cycle_id = %s AND p.approved AND NOT p.done
+              AND NOT EXISTS (SELECT 1 FROM participant d WHERE d.cycle_id = p.cycle_id AND d.done
+                               AND lower(d.reviewer) = lower(p.reviewer))
+              AND NOT EXISTS (SELECT 1 FROM issuance i WHERE i.cycle_id = p.cycle_id
+                               AND lower(i.reviewer) = lower(p.reviewer))""", (cycle_id,)).fetchall()
+    rows = [{"reviewer": r["reviewer"], "reviewee": r["reviewee"], "role": r["role"]} for r in rows]
+    return rng.sample(rows, len(rows))
+
+
+def audit_others(conn, cycle_id, actor, count) -> None:
+    conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, %s, lower(%s), %s)",
+                 (cycle_id, ACTION, actor, f"за тих, хто не відповідав: форм {count}"))
+
+
+def last_result(cycle_id) -> dict | None:
+    with _lock:
+        return None if cycle_id in _running else _last.get(cycle_id)
 
 
 def audit(conn, cycle_id, actor, share, count) -> None:
@@ -161,6 +187,8 @@ def start_background(connect, master_key, cycle_id, todo) -> bool:
         try:
             with connect() as conn:
                 counts = run_fill(conn, master_key, cycle_id, todo)
+            with _lock:
+                _last[cycle_id] = counts
             log.info("fake fill finished: %s", counts)
         except Exception as exc:
             log.error("fake fill failed: %s", type(exc).__name__)

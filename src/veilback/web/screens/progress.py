@@ -119,26 +119,41 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
             "cycle": cycle, "cycles": cycles,
             "deadline": deadline_line(cycle["closes_at"], status=cycle["status"]),
             "dev_fill": dev_launch and cycle["status"] == "launched", "shares": dev_fake_fill.SHARES,
-            "default_share": dev_fake_fill.DEFAULT_SHARE, **data})
+            "default_share": dev_fake_fill.DEFAULT_SHARE,
+            "fill_result": dev_fake_fill.last_result(cycle_id), **data})
 
-    if dev_launch:  # Q10: the route does not exist off dev (404)
+    def fillable(conn, cycle_id):
+        """The launched 360 cycle a fill may work on, with issuance configured."""
+        cycle = repo_progress.get_cycle(conn, cycle_id)
+        if cycle is None:
+            raise HTTPException(status_code=404)
+        if cycle["status"] != "launched":
+            raise HTTPException(status_code=409, detail="the cycle is not launched")
+        cycle_360(conn, cycle_id)  # a launched pulse wave has no 360 forms to fill
+
+    def start(cycle_id, plan, audit):
+        if master_key is None or connect is None:
+            raise HTTPException(status_code=503, detail="issuance is not configured")
+        base = f"/app/admin/progress/{cycle_id}"
+        if dev_fake_fill.is_running(cycle_id):
+            return RedirectResponse(f"{base}?fakefill=running", status_code=303)
+        todo = plan()
+        audit(len(todo))
+        dev_fake_fill.start_background(connect, master_key, cycle_id, todo)
+        return RedirectResponse(f"{base}?fakefill=started", status_code=303)
+
+    if dev_launch:  # Q10: the routes do not exist off dev (404)
         @app.post("/app/admin/progress/{cycle_id}/fake-fill")
         def fake_fill(cycle_id: uuid.UUID, share: int = Form(), email: str = Depends(signed_in_email),
                       conn=Depends(admin)):
-            cycle = repo_progress.get_cycle(conn, cycle_id)
-            if cycle is None:
-                raise HTTPException(status_code=404)
-            if cycle["status"] != "launched":
-                raise HTTPException(status_code=409, detail="the cycle is not launched")
-            cycle_360(conn, cycle_id)  # a launched pulse wave has no 360 forms to fill
+            fillable(conn, cycle_id)
             if share not in dev_fake_fill.SHARES:
                 raise HTTPException(status_code=400, detail="bad share")
-            if master_key is None or connect is None:
-                raise HTTPException(status_code=503, detail="issuance is not configured")
-            base = f"/app/admin/progress/{cycle_id}"
-            if dev_fake_fill.is_running(cycle_id):
-                return RedirectResponse(f"{base}?fakefill=running", status_code=303)
-            todo = dev_fake_fill.plan(conn, cycle_id, share)
-            dev_fake_fill.audit(conn, cycle_id, email, share, len(todo))
-            dev_fake_fill.start_background(connect, master_key, cycle_id, todo)
-            return RedirectResponse(f"{base}?fakefill=started", status_code=303)
+            return start(cycle_id, lambda: dev_fake_fill.plan(conn, cycle_id, share),
+                         lambda n: dev_fake_fill.audit(conn, cycle_id, email, share, n))
+
+        @app.post("/app/admin/progress/{cycle_id}/fake-fill-others")
+        def fake_fill_others(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(admin)):
+            fillable(conn, cycle_id)
+            return start(cycle_id, lambda: dev_fake_fill.plan_others(conn, cycle_id),
+                         lambda n: dev_fake_fill.audit_others(conn, cycle_id, email, n))

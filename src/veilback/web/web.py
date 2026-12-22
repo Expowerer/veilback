@@ -23,7 +23,7 @@ from veilback.core import cycle_kind, db_guard
 from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
 from veilback.web import auth, db, dev_gate, issuance, repo_cycles, repo_report, repo_web
 from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_export, results, signin_ballot, system, team, trust, unlock, view_as
-from veilback.web.screens import cycle_copy, shell
+from veilback.web.screens import cycle_copy, people, shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csp_middleware, csrf_token, require_csrf
 from veilback.web.settings import (
@@ -398,6 +398,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     app.mount("/app/static", StaticFiles(directory=str(answer_form.STATIC)), name="static")  # one mount, all screens
     cycle_setup.register(app, repo, cycles_repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)
     cycle_copy.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo)  # copy a cycle, question files
+    people.register(app, repo, get_conn, signed_in_email, test_mode, settings.dev_test_launch)  # who is reviewed (test/dev)
     report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
     report_export.register(app, get_conn, signed_in_email)  # CSV + print view of one report (after report.register)
     trust.register(app, get_conn, signed_in_email)  # anonymity-page
