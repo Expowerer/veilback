@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.11 (2026-12-22)
+
+- Answer form: after a send that did not finish, a reloaded page showed locked, empty fields, said the answer was encrypted,
+  and the send button then sent a blank answer. The answer is never kept in the browser, so the fields now stay open and the
+  page asks to fill them in again; the permit is the same and only one answer counts.
+- Peers page: no «remove» button where removal is refused after the launch; «add» where the pick needs no approval; a direct
+  link no longer names a running cycle to people outside it. The home page stops asking once three peers are proposed.
+- A report corrected before its person ever read it no longer asks to acknowledge it «again».
+- Calibration: «no change» on a published report, and a note when nothing was changed instead of «saved».
+
 ## v0.1.10 (2026-12-22)
 
 - English interface. A UA/EN button next to the light/dark one switches every screen. The choice is kept in the account and

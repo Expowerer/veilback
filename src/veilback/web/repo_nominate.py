@@ -22,6 +22,8 @@ def open_cycles(conn, me):
         """SELECT c.id, c.name, c.status, c.closes_at, c.reviewer_mode, c.peer_approver, c.peers_open,
                   EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = c.id AND p.role = 'self'
                            AND lower(p.reviewee) = %(me)s) AS takes_part,
+                  (SELECT count(*) FROM participant p WHERE p.cycle_id = c.id AND p.role = 'peer'
+                    AND lower(p.reviewee) = %(me)s) AS own_peers,
                   EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = c.id AND p.role = 'peer' AND NOT p.approved
                            AND lower(p.reviewee) <> %(me)s
                            AND CASE c.reviewer_mode

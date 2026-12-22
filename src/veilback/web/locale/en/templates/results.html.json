@@ -59,5 +59,7 @@
  "Завершити публікацію циклу": "Finish publishing the cycle",
  "Усі звіти вже опубліковано по одному. Після завершення цикл зʼявиться на тепловій карті й у 9-box.": "All reports are already published one by one. After you finish, the cycle appears on the heatmap and in the 9-box.",
  "Цикл опубліковано. Можна лише перекалібрувати: кожна зміна створює нову версію звіту (стара зберігається), потребує причини, записується в журнал, а працівник бачить позначку «оновлено» й має ознайомитися ще раз. Відкликати публікацію не можна.": "The cycle is published. You can only recalibrate: each change creates a new version of the report (the old one is kept), needs a reason and is logged, and the employee sees the mark «updated». Publishing cannot be withdrawn.",
- "без калібрування": "not calibrated"
+ "без калібрування": "not calibrated",
+ "без змін": "no change",
+ "Змін немає: нічого не збережено.": "No changes: nothing was saved."
 }

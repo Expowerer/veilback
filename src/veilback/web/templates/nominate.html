@@ -10,7 +10,7 @@
 <td><span class="chip {{ r.chip[0] }}">{{ r.chip[1] }}</span></td>
 <td><div class="nom-actions">
 {% if can_decide and not r.approved %}<form class="nom-inline" method="post" action="/app/nominate/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ reviewee }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="action" value="approve"><button class="btn primary" type="submit">Затвердити</button></form>{% endif %}
-{% if can_decide or (not r.approved and cycle.status == "draft") %}<form class="nom-inline" method="post" action="/app/nominate/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ reviewee }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="action" value="remove"><button class="btn" type="submit">Прибрати</button></form>{% endif %}
+{% if (can_decide and not r.approved) or cycle.status == "draft" and (can_decide or not r.approved) %}<form class="nom-inline" method="post" action="/app/nominate/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ reviewee }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="action" value="remove"><button class="btn" type="submit">Прибрати</button></form>{% endif %}
 </div></td></tr>
 {% else %}<tr><td colspan="4" class="muted">Список порожній.</td></tr>{% endfor %}
 </table></div>
@@ -20,7 +20,7 @@
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ reviewee }}">
 <div class="field"><label for="nom-in-{{ lid }}">{{ label }}</label>
 <input id="nom-in-{{ lid }}" type="text" name="colleague" list="nom-people" maxlength="200" autocomplete="off" placeholder="Почніть вводити імʼя…" required></div>
-<div class="row"><button class="btn primary" type="submit">Запропонувати</button></div>
+<div class="row"><button class="btn primary" type="submit">{{ "Додати" if reviewee != me or admin_picks or mode == "manager" else "Запропонувати" }}</button></div>
 </form>
 {% endmacro %}
 {% block body %}

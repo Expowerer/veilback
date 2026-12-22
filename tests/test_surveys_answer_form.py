@@ -279,6 +279,7 @@ assert.ok(!w.store.has(KEY) && w.log.locks.every((n) => n === KEY)); // F6: one 
 w = world({ submit: "400" }); code_(w, code); // F6: "not accepted" is final until discarded
 await rejects(af.runSubmit(cfg, items, w.io), "not-accepted");
 assert.deepEqual(JSON.parse(w.store.get(KEY)), { failed: true });
+assert.equal(af.earlierTry(w.io.storage, cfg), "failed");
 await rejects(af.runSubmit(cfg, items, w.io), "not-accepted");
 assert.deepEqual([w.log.issued, w.log.bodies], [1, 1]);
 af.discardAttempt(w.io.storage, cfg);
@@ -290,10 +291,13 @@ assert.equal(w.log.issued, 1);
 w = world({ submit: "5xx" }); code_(w, code); // P5: a failed send leaves no ciphertext; the retry re-encrypts, same ballot + salt
 await rejects(af.runSubmit(cfg, items, w.io), "server");
 const kept = JSON.parse(w.store.get(KEY)), first = w.log.body;
+assert.equal(af.earlierTry(w.io.storage, cfg), "refill"); // a reload: no answer is kept, so the fields must stay open
 assert.ok(!("ciphertext" in kept) && kept.sig && kept.salt && !w.store.get(KEY).includes(first.ciphertext));
 await af.runSubmit(cfg, items, w.io);
 assert.deepEqual([w.log.issued, w.log.bodies], [1, 2]);
 assert.ok(w.log.body.salt === first.salt && w.log.body.signature === first.signature && w.log.body.ciphertext !== first.ciphertext);
+assert.equal(af.earlierTry(w.io.storage, cfg), null); // finished: nothing is left
+w.store.set(KEY, JSON.stringify({ sent: true })); assert.equal(af.earlierTry(w.io.storage, cfg), "sent");
 w = world({ issue: "409" }); code_(w, code); // B8: another blinded message was issued: our state is stale
 await rejects(af.runSubmit(cfg, items, w.io), "already-issued");
 assert.ok(!w.store.has(KEY));

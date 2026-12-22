@@ -50,5 +50,6 @@
  "Відбитки ключів цього циклу": "Key fingerprints of this cycle",
  "(форма перевіряє, що отримані ключі їм відповідають):": "(the form checks that the received keys match them):",
  "Код:": "Code:",
- "Змінити код": "Change the code"
+ "Змінити код": "Change the code",
+ "Поверніться до запрошення й відкрийте форму звідти: код уже є в її посиланні. Або вставте код сюди (потрібен один раз для цього циклу).": "Go back to the invitation and open the form from there: its link already has the code. Or paste the code here (needed once for this cycle)."
 }
