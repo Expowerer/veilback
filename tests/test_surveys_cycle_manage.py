@@ -178,6 +178,8 @@ def test_delete_through_the_routes(conns, dbname):  # noqa: F811
     assert page.status_code == 200 and "Видалити чернетку" in page.text
     wrong = post(c, cid, "delete", confirm_name="nope")
     assert wrong.status_code == 400 and "Назва не збігається" in wrong.text and status(admin, cid) == "draft"
+    closed_page = c.get(f"/app/admin/cycles/{cycle(admin, 'closed')[0]}").text
+    assert 'id="no-reopen"' in closed_page and "Копіювати цикл" in closed_page
     assert client(dbname, scopes=("surveys_hr",)).get(f"/app/admin/manage/{cid}").status_code == 403
     launched, launched_name = cycle(admin, "launched")
     r = post(c, launched, "delete", confirm_name=launched_name)
