@@ -21,7 +21,7 @@ import psycopg
 
 from veilback.core import db_guard
 from veilback.core.hpke import HpkeError, decrypt_answer
-from veilback.core.pulse_aggregate import K_TOTAL, aggregate_wave, open_texts, suppress_segments, uniformity_hides
+from veilback.core.pulse_aggregate import K_SEG, K_TOTAL, aggregate_wave, open_texts, suppress_segments, uniformity_hides
 from veilback.core.pulse_schema import (
     PulseSchemaError, SCALES, SEG_DIM, TEXT_SCALE, parse_pulse_answer, pulse_target_commit)
 from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret
@@ -45,7 +45,7 @@ def _total_payload(result) -> dict:
     return {"v": 1, "received": result.received, "questions": [dataclasses.asdict(q) for q in result.questions]}
 
 
-def _segment_cells(result, frame: dict[str, int], valid: list) -> dict[str, list[dict]]:
+def _segment_cells(result, frame: dict[str, int], valid: list, k_seg: int = K_SEG) -> dict[str, list[dict]]:
     """Label -> the shown question cells of that label. `frame` = label -> headcount, `valid` = (answers, label) per counted
     ballot. Only questions whose total is shown are broken down. A label with more ballots than people hides the whole
     dimension (the label is what the browser says): every label keeps an empty list. So does a question whose breakdown
@@ -58,10 +58,10 @@ def _segment_cells(result, frame: dict[str, int], valid: list) -> dict[str, list
         return cells
     asked = [(q, {lab: [a.get(q.code) for a in ballots] for lab, ballots in by_label.items()})
              for q in result.questions if q.shown]
-    if any(uniformity_hides(scores, q.scale) for q, scores in asked):
+    if any(uniformity_hides(scores, q.scale, k_seg=k_seg) for q, scores in asked):
         return cells
     for q, scores in asked:
-        for lab, cell in suppress_segments(scores, q.scale).items():
+        for lab, cell in suppress_segments(scores, q.scale, k_seg=k_seg).items():
             if cell.shown:
                 cells[lab].append({"code": q.code, "n": cell.n, "score": int(cell.score) if q.scale == "nps11" else cell.score})
     return cells
@@ -69,7 +69,8 @@ def _segment_cells(result, frame: dict[str, int], valid: list) -> dict[str, list
 
 def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: int = K_TOTAL) -> dict[str, int]:
     """Aggregate (or abandon) and destroy one closed pulse wave in one transaction; return the published counts.
-    `k` is the total threshold; aggregate_wave refuses a value below the engine floor."""
+    `k` is the total threshold; aggregate_wave refuses a value below the engine floor. A wave with r re-issued ballots
+    (0078) is held to k + r in total and K_SEG + r per group, as a 360 report is (A1): one person may count twice."""
     cycle_id = str(uuid.UUID(cycle_id))
     with conn.transaction():
         db_guard.take_transition_lock(conn)
@@ -103,6 +104,8 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         dim = rows[0][0] if rows else SEG_DIM  # one dimension per wave (0071)
         frame = {lab: n for _, lab, n in rows}
 
+        reissued = conn.execute("SELECT pulse_reissue_count(%s)", (cycle_id,)).fetchone()[0]
+        k += reissued
         stored = conn.execute("SELECT target_commit, ciphertext FROM submission WHERE cycle_id = %s", (cycle_id,)).fetchall()
         valid: list[tuple[dict, str | None]] = []  # (answers, segment label)
         texts: list[str | None] = []
@@ -145,7 +148,7 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             "INSERT INTO pulse_result (cycle_id, dim, label, shown, payload) VALUES (%s, 'total', 'total', true, %s::jsonb)",
             (cycle_id, json.dumps(_total_payload(result))))
         if frame and any(q.shown for q in result.questions):
-            for lab, cells in _segment_cells(result, frame, valid).items():
+            for lab, cells in _segment_cells(result, frame, valid, K_SEG + reissued).items():
                 conn.execute(
                     "INSERT INTO pulse_result (cycle_id, dim, label, shown, payload) VALUES (%s, %s, %s, %s, %s::jsonb)",
                     (cycle_id, dim, lab, bool(cells), json.dumps({"v": 1, "questions": cells}) if cells else None))

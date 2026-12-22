@@ -5,14 +5,19 @@ from types import SimpleNamespace
 import psycopg
 import pytest
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from starlette.middleware.sessions import SessionMiddleware
 
-from test_pulse_e2e import MASTER, PEOPLE, SK, admin, count, dbname, env  # noqa: F401  (module fixtures)
+from test_pulse_e2e import (  # noqa: F401  (module fixtures)
+    MASTER, PEOPLE, SK, admin, ballot, body, close_and_run, count, dbname, env, launch, post_ballot, scores, submit)
 from test_pulse_fill import app_for
 from test_pulse_migrations import ADMIN_URL
 from veilback.core import blind_ballot as bb
 from veilback.core.shamir import new_secret, public_key_fingerprint
 from veilback.jobs import notify_sender
-from veilback.web import repo_manage, repo_pulse
+from veilback.web import repo_manage, repo_pulse, repo_reissue
+from veilback.web.screens import reissue
 
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
 DAY = date(2099, 1, 5)
@@ -98,3 +103,48 @@ def test_a_wave_mails_its_audience_and_a_reminder_is_queued_once_a_day(env, admi
     for table in ("pulse_audience", "pulse_issuance"):  # the sender has the function, not the tables
         with env.connect("surveys_notify") as c, pytest.raises(psycopg.errors.InsufficientPrivilege):
             c.execute(f"SELECT * FROM {table}")
+
+
+def test_a_lost_ballot_is_reissued_once_and_the_threshold_grows_with_it(env, admin, monkeypatch):  # noqa: F811
+    cid, shares = launch(env, monkeypatch, "Reissue")  # 12 asked
+    ballot(env, cid, PEOPLE[0])  # taken and lost
+    assert post_ballot(env, cid, PEOPLE[0], b"\x02" * 256).status_code == 409
+    with env.connect("surveys_web") as c:
+        with pytest.raises(repo_reissue.Refused) as none_taken:
+            repo_reissue.reissue_wave(c, cid, PEOPLE[1], "hr@x.test")
+        assert none_taken.value.key == "no_ballot"
+        assert [r["email"] for r in repo_reissue.find_wave_person(c, cid, PEOPLE[0].upper(), "hr@x.test")] == [PEOPLE[0]]
+        repo_reissue.reissue_wave(c, cid, PEOPLE[0], "hr@x.test")
+        with pytest.raises(repo_reissue.Refused) as again:
+            repo_reissue.reissue_wave(c, cid, PEOPLE[0], "hr@x.test")
+        assert again.value.key == "already_reissued"
+        for sql in ("DELETE FROM pulse_issuance", "SELECT * FROM pulse_reissue"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                c.execute(sql)
+    for i in range(10):  # k = 10 would open; k + r = 11 does not
+        assert submit(env, body(cid, ballot(env, cid, PEOPLE[i]), scores(i))) == (200, "stored")
+    counts = close_and_run(env, cid, shares, admin)
+    assert counts == {"received": 10, "rejected": 0, "destroyed": 10, "results": 0}
+    assert count(admin, "pulse_reissue", cid) == 0
+
+
+def test_the_support_screen_finds_a_wave_and_says_when_nothing_is_found(env, admin, monkeypatch):  # noqa: F811
+    cid, _ = launch(env, monkeypatch, "Support")
+    ballot(env, cid, PEOPLE[2])
+
+    def get_conn():
+        with env.connect("surveys_web") as c:
+            yield c
+
+    app = FastAPI()
+    app.add_middleware(SessionMiddleware, secret_key="s" * 32)
+    hr = SimpleNamespace(get_scopes=lambda conn, email: ["surveys_hr"])
+    reissue.register(app, hr, get_conn, lambda: PEOPLE[0])
+    web = TestClient(app, follow_redirects=False)
+    page = web.get("/app/admin/support", params={"cycle": cid, "q": PEOPLE[2]}).text
+    assert "TEST Support (пульс)" in page and "Emp 03" in page and "reissue-wave" in page
+    assert "нікого не знайдено" in web.get("/app/admin/support", params={"cycle": cid, "q": "no@x.test"}).text
+    assert 'id="blank"' in web.get("/app/admin/support", params={"cycle": cid, "q": " "}).text
+    r = web.post("/app/admin/support/reissue-wave", data={"cycle": cid, "person": PEOPLE[2], "q": PEOPLE[2]})
+    assert r.status_code == 303 and "msg=ok-reissue" in r.headers["location"]
+    assert count(admin, "pulse_issuance", cid) == 0

@@ -42,10 +42,13 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
         q = q.strip()[:200]
         if q and request.session.get("view_as"):  # W7.3: a lookup writes a cycle_audit row (L4), so none while viewing
             raise ViewAsReadOnly(who_label(request))
-        rows =repo_reissue.find_rows(conn, chosen["id"], q, email) if chosen is not None and q else []  # audited
+        wave = chosen is not None and dict(chosen).get("kind") == "pulse"
+        find = repo_reissue.find_wave_person if wave else repo_reissue.find_rows
+        rows = find(conn, chosen["id"], q, email) if chosen is not None and q else []  # audited
         return templates.TemplateResponse(request, "support.html", {
             "csrf": csrf_token(request), "cycles": cycles, "cycle": chosen, "q": q, "rows": rows,
-            "searched": bool(q), "flash": FLASH.get(msg), "role_titles": ROLE_TITLES})
+            "searched": bool(q), "blank": "q" in request.query_params and not q, "wave": wave,
+            "flash": FLASH.get(msg), "role_titles": ROLE_TITLES})
 
     async def read(request):
         form = await request.form()
@@ -58,6 +61,19 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
             raise HTTPException(status_code=400, detail="bad request")
         return (cycle_id, str(form.get("reviewer", "")), str(form.get("reviewee", "")), role,
                 str(form.get("q", ""))[:200])
+
+    @app.post("/app/admin/support/reissue-wave")
+    async def reissue_wave(request: Request, email: str = Depends(signed_in_email), conn=Depends(hr)):
+        form = await request.form()
+        try:
+            cycle_id = uuid.UUID(str(form.get("cycle", "")))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="bad request") from None
+        try:
+            await run_in_threadpool(repo_reissue.reissue_wave, conn, cycle_id, str(form.get("person", "")), email)
+        except repo_reissue.Refused:  # F-a: a refusal would say whether a ballot was taken
+            pass
+        return back(cycle_id, str(form.get("q", ""))[:200], "ok-reissue")
 
     @app.post("/app/admin/support/reissue")
     async def reissue(request: Request, email: str = Depends(signed_in_email), conn=Depends(hr)):
