@@ -34,7 +34,7 @@ def test_reason_class_is_logged_and_the_page_message_stays_generic(caplog, setup
         sign_in(c, msal, "ann@x.test")
     recs = records(caplog)
     assert [r.getMessage() for r in recs] == [f"sign-in failed: reason={reason}"]
-    assert "Sign-in failed." in c.get("/app/").text
+    assert "Не вдалося увійти." in c.get("/app/").text
 
 
 def test_not_in_directory_logs_its_reason_without_the_address(caplog):

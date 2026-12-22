@@ -32,6 +32,9 @@ class Repo(IdentityFake):
     def list_my_cycles(self, conn, email):
         return []
 
+    def list_my_waves(self, conn, email):
+        return []
+
     def list_my_tasks(self, conn, email):
         return []
 

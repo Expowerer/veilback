@@ -79,6 +79,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         shown = holders.list_cycle_holders(conn, cycle_id) if cycle["status"] != "draft" else []
         flagged = bool(cycle.get("test_keys"))  # the flag alone: the warning stays even if the setting is later turned off
         return page(request, cycle=cycle, refused=None, candidates=candidates_for_launch(conn),
+                    ready=holders.readiness(conn, cycle_id) if cycle["status"] == "draft" else None,
                     frozen=[{**dict(h), "fp": holders.display_fp(h["fingerprint"]), "left": h["left"] and not flagged} for h in shown],
                     test_keys_option=test_keys, system_keys=flagged, no_anonymity=testkeys.NO_ANONYMITY,
                     system_holder=testkeys.SYSTEM_HOLDER)
@@ -97,6 +98,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
                     raise holders.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
                 if not await run_in_threadpool(holders.question_count, conn, cycle_id):
                     raise holders.Refused(holders.NO_QUESTIONS, 400)
+                if not (await run_in_threadpool(holders.readiness, conn, cycle_id))["rows"]:
+                    raise holders.Refused(holders_repo.NO_PARTICIPANTS, 400)
                 await run_in_threadpool(testkeys.launch, conn, cycle_id, email, master_key, bits)
                 return RedirectResponse(f"/app/admin/cycles/{cycle_id}/launch", status_code=303)
             active = {r["email"]: r for r in await run_in_threadpool(candidates_for_launch, conn)}
@@ -107,6 +110,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
                 raise holders.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
             if not await run_in_threadpool(holders.question_count, conn, cycle_id):
                 raise holders.Refused(holders.NO_QUESTIONS, 400)
+            if not (await run_in_threadpool(holders.readiness, conn, cycle_id))["rows"]:
+                raise holders.Refused(holders_repo.NO_PARTICIPANTS, 400)
             if mode == REAL:
                 await run_in_threadpool(holders.check_real_cycle, conn, cycle)
             holders.check_keys_intact(rows, master_key)  # MAC + fingerprint of every holder row, BEFORE any share is built
@@ -117,6 +122,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
             if e.message == holders.NOT_DRAFT:  # a second click on a launch that already went through
                 return RedirectResponse(f"/app/admin/progress/{cycle_id}", status_code=303)
             return page(request, e.status, cycle=cycle, refused=None, error=e.message, frozen=[],
+                        ready=await run_in_threadpool(holders.readiness, conn, cycle_id),
                         candidates=await run_in_threadpool(candidates_for_launch, conn),
                         test_keys_option=test_keys, no_anonymity=testkeys.NO_ANONYMITY)
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}/launch", status_code=303)

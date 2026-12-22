@@ -14,6 +14,38 @@ def pick_cycle(conn, cycle_id=None):
             ORDER BY (status = 'launched') DESC, name, id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
 
 
+def open_cycles(conn, me):
+    """The open 360 cycles, launched first, with what `me` (work email) has to do in each: `to_decide` (pending picks
+    that wait for this person as manager or named approver), `takes_part` (reviewed there), `leads` (a direct report is
+    reviewed there, or this person is the named approver)."""
+    return conn.execute(
+        """SELECT c.id, c.name, c.status, c.closes_at, c.reviewer_mode, c.peer_approver,
+                  EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = c.id AND p.role = 'self'
+                           AND lower(p.reviewee) = %(me)s) AS takes_part,
+                  EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = c.id AND p.role = 'peer' AND NOT p.approved
+                           AND lower(p.reviewee) <> %(me)s
+                           AND CASE c.reviewer_mode
+                               WHEN 'approver' THEN lower(c.peer_approver) = %(me)s
+                               WHEN 'admin' THEN false
+                               ELSE EXISTS (SELECT 1 FROM directory d WHERE lower(d.work_email) = lower(p.reviewee)
+                                             AND lower(d.manager_email) = %(me)s) END) AS to_decide,
+                  COALESCE(c.reviewer_mode = 'approver' AND lower(c.peer_approver) = %(me)s, false)
+                  OR EXISTS (SELECT 1 FROM participant p JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
+                              WHERE p.cycle_id = c.id AND p.role = 'self' AND lower(d.manager_email) = %(me)s) AS leads
+             FROM cycle c WHERE c.kind = '360' AND c.status IN ('draft', 'launched')
+            ORDER BY (c.status = 'launched') DESC, c.name, c.id""", {"me": me.lower()}).fetchall()
+
+
+def choose_cycle(cycles, keys=("to_decide", "takes_part", "leads")):
+    """The cycle to open by default: the first that has something to decide, else the first this person is in; in the
+    given order (launched first). None = the list is empty."""
+    for key in keys:
+        for c in cycles:
+            if c.get(key):
+                return c
+    return cycles[0] if cycles else None
+
+
 def directory_people(conn):
     return conn.execute(
         "SELECT lower(work_email) AS work_email, display_name, department FROM directory ORDER BY display_name"
@@ -93,6 +125,8 @@ def approve(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
         f"""UPDATE participant p SET approved = true
              WHERE p.cycle_id = %(cid)s AND lower(p.reviewee) = %(rv)s AND lower(p.reviewer) = %(rr)s
                AND {_MAY_DECIDE}
+               AND NOT EXISTS (SELECT 1 FROM cycle a WHERE a.id = p.cycle_id AND a.reviewer_mode = 'approver'
+                                AND lower(a.peer_approver) = %(actor)s AND lower(p.reviewee) = %(actor)s)
                AND NOT EXISTS (SELECT 1 FROM participant f WHERE f.cycle_id = p.cycle_id
                                 AND f.role IN ('manager', 'report')
                                 AND lower(f.reviewee) = lower(p.reviewee) AND lower(f.reviewer) = lower(p.reviewer))

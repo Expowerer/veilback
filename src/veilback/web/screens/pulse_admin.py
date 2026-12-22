@@ -18,6 +18,7 @@ from veilback.core.pulse_aggregate import trend_total
 from veilback.core.run_mode import mode_for
 from veilback.web import holders as holders_repo, repo_cycles, repo_pulse, testkeys
 from veilback.web.demo import pulse as geometry
+from veilback.web.once import Once
 from veilback.web.screens.launch import signer_key_bits
 from veilback.web.screens.progress import band, percent
 from veilback.web.screens.report_export import safe
@@ -58,6 +59,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
     bits = bits if bits is not None else signer_key_bits(mode)
     today = today or (lambda: notify.today_kyiv(datetime.now(timezone.utc)))
 
+    once = Once()
+
     def staff(allowed):
         def dep(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
             if not set(allowed) & set(repo.get_scopes(conn, email)):
@@ -94,7 +97,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
             key = await run_in_threadpool(pulse.person_key, conn, email)
             if key is None:
                 raise pulse.Refused("Вас немає в довіднику.", 403)
-            sid = await run_in_threadpool(pulse.create_series, conn, form.get("name"), form.get("template"), key)
+            name, template = form.get("name"), form.get("template")
+            sid = await run_in_threadpool(once, (key, "series", (name or "").strip(), template),
+                                          partial(pulse.create_series, conn, name, template, key))
         except pulse.Refused as e:
             return page(request, "pulse_builder.html", conn, e.status, error=e.message,
                         series=pulse.list_series(conn), catalogue=pulse.CATALOGUE)
@@ -125,8 +130,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 raise pulse.Refused(REAL_OFF)
             if dimension != "none" and not segments:
                 raise pulse.Refused(SEGMENTS_OFF)
-            cid = await run_in_threadpool(pulse.draft_wave, conn, series_id, form.get("name"), closes_on,
-                                          dimension, open_question)
+            name = form.get("name")
+            cid = await run_in_threadpool(
+                once, (series_id, (name or "").strip(), closes_on, dimension, open_question),
+                partial(pulse.draft_wave, conn, series_id, name, closes_on, dimension, open_question))
         except pulse.Refused as e:
             return page(request, "pulse_series.html", conn, e.status, **series_ctx(conn, series_id, error=e.message))
         return RedirectResponse(f"{PREFIX}/waves/{cid}", status_code=303)

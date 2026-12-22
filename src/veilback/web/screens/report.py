@@ -190,9 +190,13 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
 
     @app.get("/app/reports")
     def report_list(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        is_hr = HR_SCOPE in repo.get_scopes(conn, email)
-        return page(request, "report_list.html", reports=report_repo.list_visible(conn, email, is_hr),
-                    shared=repo_share.shared_with_me(conn, email))
+        own_only = getattr(request.state, "own_report_only", False)  # stale rights copies (dev_gate)
+        is_hr = not own_only and HR_SCOPE in repo.get_scopes(conn, email)
+        reports = report_repo.list_visible(conn, email, is_hr)
+        if own_only:
+            reports = [r for r in reports if report_repo.is_reviewee(conn, email, r["cycle_id"], r["reviewee"])]
+        return page(request, "report_list.html", reports=reports,
+                    shared=[] if own_only else repo_share.shared_with_me(conn, email))
 
     @app.post("/app/reports/{cycle_id}/{reviewee}/ack")
     def report_ack(cycle_id: uuid.UUID, reviewee: str, email: str = Depends(signed_in_email),
@@ -209,7 +213,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         report = report_repo.get_report(conn, cycle_id, reviewee)
         # the right is decided from the person's relation to the reviewee first, so a stranger gets the same 403
         # whether or not a report exists
-        scopes = repo.get_scopes(conn, email)
+        scopes = set() if getattr(request.state, "own_report_only", False) else repo.get_scopes(conn, email)
         manager = report_repo.is_manager_of(conn, email, cycle_id, reviewee)
         own = report_repo.is_reviewee(conn, email, cycle_id, reviewee)
         if report is None:

@@ -50,7 +50,15 @@ def load(conn, cycle_id):
                              (cycle_id,)).fetchall()
     reports = conn.execute(
         """SELECT r.reviewee, COALESCE(d.display_name, r.reviewee) AS name, d.department, r.released_at, r.payload,
-                  r.calibrated, r.calibration_reason, r.acknowledged_at
+                  r.calibrated, r.calibration_reason, r.acknowledged_at, r.access_manager, lower(d.manager_email) AS dir_manager,
+                  (SELECT o.manager_email FROM report_access_override o
+                    WHERE o.cycle_id = r.cycle_id AND o.reviewee = lower(r.reviewee)) AS override_manager,
+                  (SELECT m.display_name FROM directory m WHERE lower(m.work_email) = COALESCE(
+                      CASE WHEN r.released_at IS NOT NULL THEN r.access_manager ELSE
+                           (SELECT o.manager_email FROM report_access_override o
+                             WHERE o.cycle_id = r.cycle_id AND o.reviewee = lower(r.reviewee)) END,
+                      CASE WHEN r.released_at IS NULL THEN lower(d.manager_email) END)
+                    ORDER BY m.work_email LIMIT 1) AS access_name
              FROM report r LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
             WHERE r.cycle_id = %s ORDER BY name""", (cycle_id,)).fetchall()
     return questions, reports
@@ -79,6 +87,15 @@ def unanswered_rows(people):
 
 def _payload(report):
     return report["payload"] if isinstance(report["payload"], dict) else {}
+
+
+def access_manager(report) -> dict:
+    """Who will read (or reads) the report as the manager, and whether HR named that person."""
+    released = report.get("released_at") is not None
+    chosen = report.get("access_manager") if released else report.get("override_manager") or report.get("dir_manager")
+    by_hr = not released and bool(report.get("override_manager")) and report["override_manager"] != report.get("dir_manager")
+    return {"email": chosen, "name": report.get("access_name") or chosen, "by_hr": by_hr,
+            "can_reset": by_hr and bool(report.get("dir_manager"))}
 
 
 def calibration(reports):
@@ -213,7 +230,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                     row["reason"] = (entered.get(f"w:{row['reviewee']}") or "").strip()
             real = {"cal": cal_rows,
                     "rel": [{"reviewee": r["reviewee"], "name": r["name"], "released": r["released_at"] is not None,
-                             "acked": r.get("acknowledged_at") is not None} for r in reports]}
+                             "acked": r.get("acknowledged_at") is not None, "manager": access_manager(r)} for r in reports]}
+        for row in (real or {}).get("cal", []):  # the refusal of a calibration names the person, not the address
+            if error and error.startswith(f"{row['reviewee']}:"):
+                error = row["name"] + error[len(row["reviewee"]):]
         ctx = {"tabs": tabs, "tab": tab, "cycles": result_cycles(conn), "cycle_name": found["name"] if found else None,
                "cal": real["cal"] if real else [], "rel": real["rel"] if real else [],
                "csrf": csrf_token(request), "cycle_id": found["id"] if found else None,
@@ -275,8 +295,17 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         cycle_id = _cycle_id(form)
         hr_cycle(cycle_id, email, conn)
         reviewee, manager = (form.get("reviewee") or "").strip().lower(), (form.get("manager") or "").strip().lower()
-        if not reviewee or "@" not in manager[1:]:
-            raise HTTPException(status_code=400, detail="reviewee and manager email are required")
+        if form.get("action") == "reset":  # back to the directory's manager (the web role may not delete the row)
+            manager = await run_in_threadpool(repo_report.directory_manager, conn, reviewee) if reviewee else None
+            if not manager:
+                raise HTTPException(status_code=400, detail="no manager in the directory")
+        else:
+            if not reviewee or "@" not in manager[1:]:
+                raise HTTPException(status_code=400, detail="reviewee and manager email are required")
+            if manager == reviewee:
+                raise HTTPException(status_code=400, detail="a person cannot be their own manager")
+            if not await run_in_threadpool(repo_report.in_directory, conn, manager):
+                raise HTTPException(status_code=400, detail="the manager is not in the directory")
         try:
             await run_in_threadpool(repo_report.set_access_override, conn, cycle_id, reviewee, manager, email)
         except psycopg.errors.RaiseException:  # the DB guard: already released

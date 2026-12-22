@@ -2,6 +2,7 @@
 (R2/R3) + the ordered question list, only while the cycle is a draft. Launch is a later unit (key ceremony)."""
 import os
 import uuid
+from functools import partial
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -10,6 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.web import testkeys
+from veilback.web.once import Once
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 from veilback.core.cycle_kind import step_refusal
@@ -147,6 +149,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
 
     mode = mode_for(test_mode, dev_launch)
 
+    once = Once()
+
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         """C1: every route here needs the surveys_admin scope (re-read from the synced copy each request)."""
         if SCOPE not in repo.get_scopes(conn, email):
@@ -195,7 +199,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         if not name or len(name) > MAX_NAME:
             return page(request, "list.html", 400, cycles=await run_in_threadpool(cycles.list_cycles, conn),
                         error=f"Назва обовʼязкова, до {MAX_NAME} символів.")
-        cycle_id = await run_in_threadpool(cycles.create_draft, conn, name)
+        cycle_id = await run_in_threadpool(once, (request.session.get("email"), "cycle", name),
+                                           partial(cycles.create_draft, conn, name))
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}", status_code=303)
 
     @app.get("/app/admin/cycles/{cycle_id}")

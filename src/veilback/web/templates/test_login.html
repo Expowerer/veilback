@@ -9,6 +9,6 @@
   <input type="hidden" name="email" value="{{ u.work_email }}">
   <button class="btn" type="submit"><b>{{ u.display_name }}</b> <span class="muted">{{ u.work_email }}</span>{% for r in u.roles %} <span class="chip">{{ r }}</span>{% endfor %}</button>
 </form>
-{% else %}<p class="muted">Тестових користувачів ще немає: запустіть seed-скрипт.</p>{% endfor %}
+{% else %}<p class="muted">Тестових користувачів ще немає: довідник порожній.</p>{% endfor %}
 <div class="note">Лише тестовий режим: справжніх оцінювань немає. Жодних реальних відповідей не надсилайте.</div></div>
 {% endblock %}

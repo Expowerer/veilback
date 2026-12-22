@@ -55,6 +55,10 @@ class FakeNom:
     def pick_cycle(self, conn, cid=None):
         return {"id": CID, "name": "Test cycle", "status": "launched", "closes_at": None}
 
+    def open_cycles(self, conn, me):
+        cycle = repo_nominate.pick_cycle(conn, None)  # the patched one of the test
+        return [] if cycle is None else [cycle]
+
     def directory_people(self, conn):
         return PEOPLE
 
@@ -93,7 +97,7 @@ def env(monkeypatch):
     fake, msal, repo = FakeNom(), FakeMsal(), FakeRepo()
     repo.scopes.update({"bob@x.test": set(), "mia@x.test": set(), "dan@x.test": set(), "zed@x.test": set()})
     for name in ("pick_cycle", "directory_people", "get_person", "reviewees", "list_nominations", "add_peer",
-                 "approve", "remove", "holds_fixed_role"):
+                 "approve", "remove", "holds_fixed_role", "open_cycles"):
         monkeypatch.setattr(repo_nominate, name, getattr(fake, name))
     app = create_app(SETTINGS, connect=contextlib.nullcontext, repo=repo, msal_app=msal)
     client = TestClient(app, base_url="https://surveys.test", follow_redirects=False)

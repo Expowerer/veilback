@@ -5,6 +5,7 @@ Flag off = no query, no effect (prod unchanged).
 Also the freshness gate of the synced copies: a privileged action is refused when either copy (directory, grants)
 was last synced successfully longer ago than the configured maximum age, or never."""
 import re
+import uuid
 
 DENIED_MESSAGE = "Доступ до тестування на dev лише для учасників тесту"
 SYNC_TYPES = ("directory", "grants")
@@ -34,6 +35,25 @@ def stale_message(settings, repo, conn):
         return None
     return ("Дані прав доступу застаріли або ще не синхронізовані (" + ", ".join(bad) + "); "
             "привілейовані дії тимчасово недоступні.")
+
+
+# the report list and one report with its print view, export and acknowledgement
+OWN_REPORT = re.compile(r"^/app/reports(?:/([0-9a-fA-F-]{36})/([^/]+)(?:/(?:ack|print|export\.csv))?)?$")
+
+
+def own_report_request(path: str, is_reviewee) -> bool:
+    """True when the request reads the signed-in person's OWN report (`is_reviewee(cycle_id, reviewee)` says so) or the
+    report list, which the screen then narrows to their own rows."""
+    m = OWN_REPORT.match(path.rstrip("/"))
+    if not m:
+        return False
+    if m.group(1) is None:
+        return True
+    try:
+        cycle_id = uuid.UUID(m.group(1))
+    except ValueError:
+        return False
+    return bool(is_reviewee(cycle_id, m.group(2)))
 
 
 def privileged_path(path: str) -> bool:

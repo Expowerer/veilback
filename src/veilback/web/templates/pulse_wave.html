@@ -1,8 +1,8 @@
 {% extends "pulse_base.html" %}
 {% block title %}Пульс: {{ wave.name }} · {{ brand.title }}{% endblock %}
 {% block pulse %}
-<div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> › <a href="/app/pulse/series/{{ wave.series_id }}">серія</a> ›</div><h1>{{ wave.wave_no }}. {{ wave.name }} <span class="chip">{{ wave.status }}</span></h1><div class="muted">Закриття: {{ wave.closes_on }}</div></div>{% if can_edit %}<div class="right row"><a class="btn" href="/app/admin/manage/{{ wave.cycle_id }}">Змінити або скасувати</a></div>{% endif %}</div>
-<div class="card"><h2>Питання (зафіксовані при запуску)</h2><ol>{% for q in questions %}<li>{{ p.QUESTION_TEXT[q.code].format(org=brand.org_acc) }} <span class="muted small">({{ "відкрита відповідь, необовʼязково" if q.scale == "text" else q.scale }})</span></li>{% endfor %}</ol>
+<div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> › <a href="/app/pulse/series/{{ wave.series_id }}">серія</a> ›</div><h1>{{ wave.wave_no }}. {{ wave.name }} <span class="chip {{ status_chip(wave.status)[0] }}">{{ status_chip(wave.status)[1] }}</span></h1><div class="muted">Закриття: {{ wave.closes_on|ua_date }}</div></div>{% if can_edit %}<div class="right row"><a class="btn" href="/app/admin/manage/{{ wave.cycle_id }}">Змінити або скасувати</a></div>{% endif %}</div>
+<div class="card"><h2>Питання (зафіксовані при запуску)</h2><ol>{% for q in questions %}<li>{{ p.QUESTION_TEXT[q.code].format(org=brand.org_acc) }} <span class="muted small">({{ "відкрита відповідь, необовʼязково" if q.scale == "text" else scale_labels.get(q.scale, q.scale) }})</span></li>{% endfor %}</ol>
 <p class="muted small" id="wave-dimension">Розбивка результатів: {{ p.DIMENSIONS.get(wave.seg_dim, "Без розбивки") if segments_on or wave.status != "draft" else "вимкнена на цьому сервері" }}.</p></div>
 {% if wave.status == "draft" %}
 {% if real_off %}<div class="note bad" id="refused">У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому та dev режимах.</div>{% endif %}

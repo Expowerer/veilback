@@ -28,6 +28,16 @@ def is_reviewee(conn, email, cycle_id, reviewee) -> bool:
     return row is not None
 
 
+def in_directory(conn, email) -> bool:
+    return conn.execute("SELECT 1 FROM directory WHERE lower(work_email) = lower(%s)", (email,)).fetchone() is not None
+
+
+def directory_manager(conn, email) -> str | None:
+    row = conn.execute("SELECT lower(manager_email) AS m FROM directory WHERE lower(work_email) = lower(%s) "
+                       "ORDER BY work_email LIMIT 1", (email,)).fetchone()
+    return (row["m"] or None) if row else None
+
+
 def set_access_override(conn, cycle_id, reviewee, manager_email, actor):
     """R2: `surveys_hr` fixes who the manager is for access, before release (the DB refuses after). One audit row (V5),
     its detail names no person."""

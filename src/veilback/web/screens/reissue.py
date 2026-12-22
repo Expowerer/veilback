@@ -16,8 +16,11 @@ from veilback.web.screens.view_as import ViewAsReadOnly, who_label
 from veilback.web.security import csrf_token
 
 SCOPE = "surveys_hr"
-FLASH = {  # one fixed, neutral text (F-a): the result never tells whether the form was done, issued or re-issued
+FLASH = {  # one fixed text per action (F-a): the result never tells whether the form was done, issued or re-issued
     "ok": ("ok", "Запит оброблено. Якщо дія була можлива, її виконано й записано в журнал."),
+    "ok-reissue": ("ok", "Запит оброблено. Чи щось змінено, тут навмисно не показано: це видало б, чи людина вже відповіла. "
+                      "Повторний доступ зʼявляється лише тоді, коли форму ще не надіслано, доступ уже видавався і повторно "
+                      "його ще не давали; така зміна записується в журнал. В інших випадках нічого не змінено."),
 }
 
 
@@ -63,7 +66,7 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
             await run_in_threadpool(repo_reissue.reissue, conn, cycle_id, reviewer, reviewee, role, email)
         except repo_reissue.Refused:  # F-a: a refusal says whether the form was done, so it looks like success
             pass
-        return back(cycle_id, q, "ok")
+        return back(cycle_id, q, "ok-reissue")
 
     @app.post("/app/admin/support/done")
     async def done(request: Request, email: str = Depends(signed_in_email), conn=Depends(hr)):

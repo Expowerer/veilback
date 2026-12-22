@@ -68,7 +68,7 @@ def parse_close_date(raw, today: date) -> date:
     except ValueError:
         raise Refused("Вкажіть дату закриття.", 400) from None
     if d < min_close_date(today):
-        raise Refused(f"Опитування має бути відкрите щонайменше {MIN_OPEN_WORKDAYS} робочі дні: найраніша дата {min_close_date(today)}.", 400)
+        raise Refused(f"Опитування має бути відкрите щонайменше {MIN_OPEN_WORKDAYS} робочі дні: найраніша дата {min_close_date(today):%d.%m.%Y}.", 400)
     return d
 
 

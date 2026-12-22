@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from veilback.core.cycle_kind import step_refusal
 from veilback.core.run_mode import mode_for
 from veilback.core.shamir import display_fingerprint
-from veilback.web import holders as holders_repo, repo_cycles, repo_unlock, testkeys
+from veilback.web import holders as holders_repo, labels, repo_cycles, repo_unlock, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -34,17 +34,6 @@ REFRESH_SECONDS = 4
 NO_WORKER = ("Службова програма відкриття результатів ще не відповіла. Нічого не втрачено: натисніть «Відкрити результати» "
              "ще раз трохи згодом. Якщо це повторюється, повідомте того, хто обслуговує сервер.")
 NOT_CLOSED = "Відкрити результати можна лише для закритого циклу."
-# the window's fixed result texts (jobs/unlock_worker, aggregate_destroy) in plain words
-RESULTS = {
-    "reports built, raw answers destroyed": "звіти створено, окремі відповіді знищено",
-    "the shares do not rebuild this cycle's key": "частини ключа не відновлюють ключ цього циклу; нічого не змінено",
-    "the run was refused, nothing changed": "підсумок не виконано; нічого не змінено",
-    "conflicting answers: possible tampering, nothing changed":
-        "відповідей більше, ніж призначено: можливе втручання; нічого не змінено",
-    "too many submissions fail the schema: possible form or schema bug, nothing changed":
-        "забагато відповідей не читається: можлива помилка форми; нічого не змінено",
-    "window expired": "вікно минуло",
-}
 
 
 def unlock_import_map() -> str:
@@ -172,7 +161,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
             "csrf": csrf_token(request), "items": items, "is_admin": is_admin, "refused": refused, "email": email, "leaks": leaks,
             "importmap": importmap, "unlock_js_sri": js_sri, "dev_launch": dev_launch, "real_mode": mode == "real",
             "no_anonymity": testkeys.NO_ANONYMITY, "system_holder": testkeys.SYSTEM_HOLDER, "test_keys_on": test_keys,
-            "refresh": refresh, "results_text": RESULTS, "can_calibrate": HR_SCOPE in scopes},
+            "refresh": refresh, "results_text": labels.RESULTS, "can_calibrate": HR_SCOPE in scopes},
             status_code=status)
 
     @app.get("/app/unlock")

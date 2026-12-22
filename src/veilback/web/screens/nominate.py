@@ -72,7 +72,11 @@ def is_approver(cycle: dict, me: str) -> bool:
 
 def may_decide(cycle: dict, me: str, reviewee: str, action: str, is_admin: bool) -> bool:
     """Route guard of approver mode (the same rule is in the SQL). Other modes leave the decision to the SQL."""
-    if cycle.get("reviewer_mode") != "approver" or is_admin:
+    if cycle.get("reviewer_mode") != "approver":
+        return True
+    if reviewee == me and is_approver(cycle, me):
+        return action == "remove"  # the named approver never decides on their own list, admin or not
+    if is_admin:
         return True
     if reviewee == me:
         return action == "remove"  # withdrawing an own pending pick; never approving it
@@ -95,6 +99,12 @@ def initials(name: str) -> str:
 
 def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
     """Mounts the routes. `repo` = the web repo (grant copy); `nrepo` = SQL of this screen (fakes in unit tests)."""
+
+    def switcher(conn, me, is_admin):
+        """The open cycles this person can switch between: their own ones; an admin, all."""
+        cycles = [c for c in nrepo.open_cycles(conn, me)
+                  if is_admin or c.get("takes_part") or c.get("to_decide") or c.get("leads")]
+        return cycles if len(cycles) > 1 else []
 
     def ctx(request, conn, email, cycle_id=None):
         """Everything the page needs, or an HTTP error. Rights: any signed-in person for their own list (N1), their
@@ -125,8 +135,12 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         groups = [{"person": t, "rows": [dict(r, chip=status_of(r, mode), initials=initials(r["name"]))
                                          for r in rows if r["reviewee"] == t["work_email"]]} for t in team]
         approver_row = nrepo.get_person(conn, cycle["peer_approver"]) if mode == "approver" else None
+        person = nrepo.get_person(conn, me)
+        # nobody above an admin without a manager: the list is approved by the admin, here
+        own_decide = is_admin and mode != "approver" and not (person or {}).get("manager_name")
         return templates.TemplateResponse(request, "nominate.html", {
-            "csrf": csrf_token(request), "cycle": cycle, "person": nrepo.get_person(conn, me), "in_cycle": in_cycle,
+            "csrf": csrf_token(request), "cycle": cycle, "person": person, "in_cycle": in_cycle, "own_decide": own_decide,
+            "switcher": switcher(conn, me, is_admin),
             "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": ADMIN_ONLY,
             "mode": mode, "mode_label": MODE_LABELS[mode], "approver": approver,
             "approver_name": (approver_row or {}).get("display_name"),
@@ -140,8 +154,11 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             cycle_id = uuid.UUID(cid) if cid else None
         except ValueError:
             raise HTTPException(status_code=404) from None
-        if cycle_id is None and nrepo.pick_cycle(conn, None) is None:
-            return templates.TemplateResponse(request, "nominate.html", {"csrf": csrf_token(request), "cycle": None})
+        if cycle_id is None:
+            chosen = repo_nominate.choose_cycle(nrepo.open_cycles(conn, email.lower()))
+            if chosen is None:
+                return templates.TemplateResponse(request, "nominate.html", {"csrf": csrf_token(request), "cycle": None})
+            cycle_id = chosen["id"]
         cycle, is_admin = ctx(request, conn, email, cycle_id)
         return build(request, conn, email, cycle, is_admin)
 
