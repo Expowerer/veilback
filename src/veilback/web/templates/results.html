@@ -25,7 +25,8 @@
 <td>{% if off %}<input type="text" disabled title="{{ cal_off }}" value="{{ p.reason }}" placeholder="-">
 {% else %}<input type="text" name="w:{{ p.reviewee }}" maxlength="200" value="{{ p.reason }}" placeholder="{{ 'обовʼязково для кожної зміни' if p.locked else 'обовʼязково, якщо оцінка змінена' }}" aria-label="Причина зміни">{% endif %}</td></tr>
 {% else %}<tr><td colspan="7" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
-<div class="row"><button class="btn primary" type="submit"{% if cal_off %} disabled title="{{ cal_off }}"{% endif %}>{{ "Зберегти перекалібрування" if recalibrating else "Зберегти калібрування" }}</button></div></form></div>
+<div class="row"><button class="btn primary" type="submit"{% if cal_off %} disabled title="{{ cal_off }}"{% endif %}>{{ "Зберегти перекалібрування" if recalibrating else "Зберегти калібрування" }}</button></div></form>
+<div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle_id }}">Далі: публікація звітів</a></div></div>
 
 {% else %}
 <div class="grid2"><div class="card"><h2>Публікація звітів</h2>

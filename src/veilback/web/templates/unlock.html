@@ -2,7 +2,7 @@
 {% from "_icons.html" import icon %}
 {% block title %}Відкриття результатів · {{ brand.title }}{% endblock %}
 {% block css %}<link rel="stylesheet" href="/app/static/css/holder.css">{% endblock %}
-{% block head %}{% if importmap %}<script type="importmap">{{ importmap|safe }}</script>
+{% block head %}{% if refresh %}<meta http-equiv="refresh" content="{{ refresh }};url=/app/unlock">{% endif %}{% if importmap %}<script type="importmap">{{ importmap|safe }}</script>
 <script type="module" src="/app/static/js/unlock.js" integrity="{{ unlock_js_sri }}"></script>{% endif %}{% endblock %}
 {% block body %}
 <div class="pagehead"><div><h1>Відкриття результатів після закриття</h1><div class="muted">Вікно відкриття результатів на 48 годин для закритого {% if not real_mode %}тестового {% endif %}циклу.</div></div></div>
@@ -18,27 +18,36 @@
 {% else %}<span class="chip warn">вікна немає</span>{% endif %}</h2>
 {% if it.system_keys %}<div class="note bad system-keys-note">{{ no_anonymity }}</div>{% endif %}
 {% set gone = it.gone %}{% if gone %}<div class="note warn left-warning">Тримачів, яких уже немає в довіднику: {{ gone }}. Вони не мають доступу.{% if gone >= 2 or it.n == 2 %} Двох тримачів втрачено: результати цього циклу не можна відкрити{% if it.cycle.real_run %}. Самі відповіді не знищуються: цикл лишається закритим, доки оператор не підтвердить скасування окремою командою.{% else %}, його буде залишено.{% endif %}{% else %} Результати відкриваються двома, що лишилися.{% endif %}</div>{% endif %}
+{% if refresh %}<p class="muted small auto-refresh">Сторінка оновлюється сама.</p>{% endif %}
 {% if w %}{% if w.status == 'open' %}{% if it.system_keys %}<p class="muted system-holder">{{ system_holder }}: тримачів-людей немає, частини підтверджує система: ключ перевірено в <b>{{ it.holders | selectattr('received_at') | list | length }}</b> з {{ it.n }}.</p>
 {% else %}<p class="muted">Потрібно {{ 2 }} з {{ it.n }} тримачів ключа{% if it.n == 2 %} (тест на dev: потрібні обидва){% endif %}: ключ перевірено в <b>{{ it.holders | selectattr('received_at') | list | length }}</b> з {{ it.n }}.</p>{% endif %}
 <ul class="timeline">{% for h in it.holders %}
 <li><div><b>{% if it.system_keys %}Частина {{ h.idx }}: система (тест){% else %}Тримач {{ h.idx }}{% if is_admin or it.slot == h.idx %}: {{ h.name }}{% endif %}{% endif %}</b></div>
 <div class="right">{% if h.received_at %}<span class="chip ok">✓ ключ перевірено {{ h.received_at.strftime("%d.%m.%Y %H:%M UTC") }}</span>{% else %}<span class="chip warn">очікує</span>{% endif %}</div></li>{% endfor %}</ul>{% endif %}
 {% if w.worker_image %}<p class="muted small">Версія службової програми розблокування: <code>{{ w.worker_image }}</code>. Тримач звіряє її з тим, що оператор називає поза застосунком; ключ відповідей може відновити лише ця програма.</p>{% endif %}
-{% if w.result_message %}<div class="note {{ 'ok' if w.status == 'done' else 'bad' }}">Результат: {{ w.result_message }}</div>{% endif %}
+{% if w.result_message %}<div class="note {{ 'ok' if w.status == 'done' else 'bad' }}">Результат: {{ results_text.get(w.result_message, w.result_message) }}</div>{% endif %}
 {% endif %}
 {% if is_admin %}
+{% set confirmed = it.holders | selectattr('received_at') | list | length %}
+{% set one_button = it.system_keys and test_keys_on %}
 {% if w and w.status == 'open' %}
-<p class="muted small">Службову програму розблокування запускає оператор: <code>python -m veilback.jobs.unlock_worker --window {{ w.id }}</code>. {% if it.system_keys %}Тримачів-людей у цього циклу немає: коли програма опублікує ключ вікна, натисніть «Відкрити тестовими ключами».{% else %}Вона друкує відбиток ключа вікна лише оператору; той передає його тримачам поза застосунком.{% endif %}{% if not w.has_key %} Програму ще не запущено.{% endif %}</p>
+{% if real_mode %}<p class="muted small">Службову програму розблокування запускає оператор: <code>python -m veilback.jobs.unlock_worker --window {{ w.id }}</code>. Вона друкує відбиток ключа вікна лише оператору; той передає його тримачам поза застосунком.{% if not w.has_key %} Програму ще не запущено.{% endif %}</p>
+{% elif it.system_keys %}{% if confirmed == it.n %}<div class="note ok opening">Усі частини ключа підтверджено. Результати відкриваються.</div>{% elif not w.has_key %}<p class="muted">Очікуємо на службову програму відкриття результатів.</p>{% endif %}
+{% else %}<p class="muted awaiting-holders">{% if not w.has_key %}Очікуємо на службову програму відкриття результатів.{% else %}Очікуємо на тримачів ключа: кожен підтверджує у своєму браузері на цій сторінці.{% endif %}</p>
+{% if it.fingerprint %}<p class="window-code">Відбиток вікна, передайте його тримачам поза застосунком: <code>{{ it.fingerprint }}</code></p><p class="muted small">Лише на тестовому сервері: тут відбиток показує сам застосунок, а не незалежний оператор.</p>{% endif %}{% endif %}
 <form method="post" action="/app/unlock/{{ it.cycle.id }}/cancel"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Скасувати вікно</button></form>
-{% if it.system_keys and test_keys_on and w.has_key %}<form method="post" action="/app/unlock/{{ it.cycle.id }}/test-keys"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Відкрити тестовими ключами</button></form>{% endif %}
-{% elif w and w.status == 'done' %}<div class="note ok">Результати цього циклу вже відкрито. Нового вікна не буде.</div>
-{% elif not it.reshuffled %}<div class="note warn awaiting-step">Очікує службового кроку перед відкриттям результатів. Оператор перемішує відповіді циклу (службова команда, див. інструкцію встановлення); після цього тут з’явиться кнопка відкриття вікна.</div>
+{% if one_button and confirmed < it.n %}<form method="post" action="/app/unlock/{{ it.cycle.id }}/test-keys"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Відкрити результати</button></form>{% endif %}
+{% elif w and w.status == 'done' %}<div class="note ok">Результати відкрито. Нового вікна для цього циклу не буде.</div>
+<div class="row next-step">{% if it.cycle.kind == 'pulse' %}<a class="btn primary" href="/app/pulse/waves/{{ it.cycle.id }}">Далі: підсумки хвилі</a>{% else %}{% if can_calibrate %}<a class="btn primary" href="/app/results?tab=cal&amp;cycle={{ it.cycle.id }}">Далі: калібрування</a>{% endif %}<a class="btn" href="/app/results?tab=rel&amp;cycle={{ it.cycle.id }}">Далі: публікація звітів</a>{% endif %}</div>
+{% elif not it.flushed %}<div class="note warn awaiting-relay">Цикл закрито: останні відповіді ще передаються. Зачекайте.</div>
+{% elif one_button %}<form method="post" action="/app/unlock/{{ it.cycle.id }}/test-keys"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Відкрити результати</button></form>
+{% elif not it.reshuffled %}{% if real_mode %}<div class="note warn awaiting-step">Очікує службового кроку перед відкриттям результатів. Оператор перемішує відповіді циклу (службова команда, див. інструкцію встановлення); після цього тут з’явиться кнопка відкриття вікна.</div>{% else %}<div class="note warn preparing">Відповіді готуються до відкриття. Зачекайте: тут з’явиться кнопка відкриття вікна.</div>{% endif %}
 {% else %}
 <form method="post" action="/app/unlock/{{ it.cycle.id }}/open"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Відкрити вікно доступу до результатів</button></form>
 {% endif %}
 {% elif it.can_confirm %}
 <div class="unlock-form" data-cycle="{{ it.cycle.id }}">
-<p class="muted">Введіть відбиток вікна, який вам передав оператор (4 × 4 символи), оберіть файл ключа й введіть парольну фразу. Браузер розшифрує вашу частину ключа, перевірить її й надішле зашифровану для ключа службової програми.</p>
+<p class="muted">Введіть відбиток вікна, який вам передав {{ 'оператор' if real_mode else 'адміністратор' }} (4 × 4 символи), оберіть файл ключа й введіть парольну фразу. Браузер розшифрує вашу частину ключа, перевірить її й надішле зашифровану для ключа службової програми.</p>
 <div class="field"><label>Відбиток вікна (від оператора)<input class="u-code" type="text" autocomplete="off" placeholder="ab12 cd34 ef56 7890"></label></div>
 <div class="field"><label>Файл ключа<input class="u-file" type="file" accept="application/json,.json"></label></div>
 <div class="field"><label>Парольна фраза<input class="u-pass" type="password" autocomplete="current-password"></label></div>
