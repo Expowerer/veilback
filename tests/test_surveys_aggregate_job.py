@@ -167,7 +167,7 @@ class _FreeTextConn(_Conn):
 
     def execute(self, sql, params=None):
         for marker, rows in (("SELECT free_text", [(self.free_text,)]), ("hpke_fingerprint", [("fp",)]),
-                             ("FROM cycle_question", [("q1", ["self", "peer"])]), ("FROM assigned_", [])):
+                             ("FROM cycle_question", [("q1", ["self", "peer"], True)]), ("FROM assigned_", [])):
             if marker in sql:
                 return _Result(rows)
         return super().execute(sql, params)
