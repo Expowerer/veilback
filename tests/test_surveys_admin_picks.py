@@ -28,7 +28,8 @@ def test_admin_mode_refuses_employee_and_manager_writes_and_hides_the_lists(admi
         "id": CID, "name": "Live", "status": "launched", "closes_at": None, "reviewer_mode": "admin"})
     token = sign_in("bob@x.test")
     assert client.post("/app/nominate/add", data={"cycle": str(CID), "colleague": "cat@x.test", "csrf": token}).status_code == 403
-    page = client.get("/app/nominate").text
+    assert "Зараз немає циклу" in client.get("/app/nominate").text  # nothing to do there, so it is not offered
+    page = client.get(f"/app/nominate?cycle={CID}").text
     assert "призначає адміністратор" in page and "Запропонувати" not in page
     assert fake.rows == [] and fake.decided == []
 

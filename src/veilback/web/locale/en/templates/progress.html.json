@@ -27,5 +27,7 @@
  "з": "of",
  "Колонка «Розпочали заповнення» = розпочатих із тих форм, які людина має заповнити; це не кількість відповідей.": "The «Started filling in» column = how many of the forms the person has to fill in were started; it is not the number of answers.",
  "Поки цикл запущений, показано лише загальний діапазон: статус кожної людини зʼявиться після закриття.": "While the cycle is running, only the overall range is shown: each person’s status will appear after it closes.",
- "Цикл скасовано: відповіді знищено нечитаними, звітів не буде.": "The cycle was cancelled: the answers were destroyed unread, there will be no reports."
+ "Цикл скасовано: відповіді знищено нечитаними, звітів не буде.": "The cycle was cancelled: the answers were destroyed unread, there will be no reports.",
+ "Далі: закрити цикл": "Next: close the cycle",
+ "Коли всі, хто хотів, відповіли.": "When everyone who wanted to has answered."
 }

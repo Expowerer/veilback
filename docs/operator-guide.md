@@ -300,7 +300,7 @@ Two migrations, `0082_person_language.sql` and `0083_peer_choice_open.sql`: appl
 saved interface language per person (person key and `uk` or `en`, no time). A signed-in person's choice of UA/EN is kept
 with their account, and mails to them are sent in it; without a saved choice they are Ukrainian. Mails to outside
 reviewers carry both languages. 0083 hides a draft from everybody but admins until one of them opens peer choice
-(a draft where people have already proposed peers stays open). Then install the wheel and restart web, relay and jobs.
+(a draft where people have already proposed peers for themselves stays open). Then install the wheel and restart web, relay and jobs.
 
 ### To 0.1.9
 

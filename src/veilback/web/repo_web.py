@@ -87,6 +87,21 @@ def list_my_waves(conn, email):
     return [w for w in repo_pulse.my_waves(conn, email) if not w["issued"]]
 
 
+def list_peer_choices(conn, email):
+    """The cycles whose peer choice waits for this person, for the home page: picks to decide, a list the manager
+    fills in, or an own list while the choice is open in a draft (0083). Never a draft an admin still prepares."""
+    from veilback.web import repo_nominate  # local, like repo_pulse above
+    out = []
+    for c in repo_nominate.open_cycles(conn, email):
+        draft, mode = c["status"] == "draft", c["reviewer_mode"]
+        if mode == "admin" or (draft and not c["peers_open"]):
+            continue
+        adds = draft and mode == "manager" and c["leads"]
+        if c["to_decide"] or adds or (draft and mode != "manager" and c["takes_part"]):
+            out.append({**c, "adds": adds})
+    return out
+
+
 def list_my_tasks(conn, email):
     """The reviewer rows of this person only (never what others review or who reviews them)."""
     return conn.execute(

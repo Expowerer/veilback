@@ -29,6 +29,9 @@ class Repo(IdentityFake):
     def get_scopes(self, conn, email):
         return set(ROLES.get(email.lower(), ()))
 
+    def list_peer_choices(self, conn, email):
+        return []
+
     def list_my_cycles(self, conn, email):
         return []
 

@@ -25,6 +25,7 @@
 <p class="muted">Нічого не натискайте: сторінка оновлюється сама й покаже, коли цикл запущено. Її можна закрити, запуск продовжиться.</p></div>
 {% else %}
 <div class="note" id="people-check"><a href="/app/admin/cycles/{{ cycle.id }}/people">Перевірте учасників і пороги перед запуском</a>: скільки людей оцінюють і які групи будуть приховані.</div>
+{% if cycle.reviewer_mode != "admin" and not cycle.peers_open %}<div class="note warn" id="peers-not-open">Вибір колег зараз не відкрито. Якщо люди ще не пропонували колег, спершу <a href="/app/nominate?cycle={{ cycle.id }}">відкрийте вибір колег</a>: після запуску список змінюють лише адміністратор і керівник.</div>{% endif %}
 {% set blocked = no_questions or (ready and not ready.rows) %}
 {% if no_questions %}<div class="note bad" id="no-questions">У циклі немає питань: спочатку додайте їх у кроці «Питання». Запуск неможливий.</div>{% endif %}
 {% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх у кроці «Учасники». Запуск неможливий.</div>

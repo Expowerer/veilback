@@ -12,5 +12,7 @@
  "Переглянути як…": "View as…",
  "лише тест, лише читання": "test only, read only",
  "Вийти": "Sign out",
- "Ваші ролі, тема й вихід.": "Your roles, theme and sign-out."
+ "Ваші ролі, мова, тема й вихід.": "Your roles, language, theme and sign-out.",
+ "Мова": "Language",
+ "Мова сторінок і листів. Зберігається у вашому акаунті.": "The language of pages and mails. Saved in your account."
 }

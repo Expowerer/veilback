@@ -106,11 +106,12 @@ def holds_fixed_role(conn, cycle_id, reviewee, reviewer) -> bool:
 def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_peers, mode=None) -> bool:
     """One statement: only into an open cycle, only for a person who has a `self` row, never past `max_peers`,
     never a duplicate, never someone who holds a manager/report row for the reviewee (W4). With `mode`, only while the
-    cycle still has that reviewer_mode (the caller decided `approved` by it). False = nothing inserted."""
+    cycle still has that reviewer_mode (the caller decided `approved` by it). A proposal (not `approved`) enters a draft
+    only: after the launch the manager or an admin adds. False = nothing inserted."""
     row = conn.execute(
         """INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, nominated_by)
            SELECT c.id, %(rv)s, %(rr)s, 'peer', %(ap)s, %(by)s FROM cycle c
-            WHERE c.id = %(cid)s AND c.status IN ('draft', 'launched')
+            WHERE c.id = %(cid)s AND (c.status = 'draft' OR (c.status = 'launched' AND %(ap)s))
               AND (%(mode)s::text IS NULL OR c.reviewer_mode = %(mode)s)
               AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = c.id AND s.role = 'self'
                            AND lower(s.reviewee) = %(rv)s)
@@ -151,7 +152,8 @@ def approve(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
 
 
 def remove(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
-    """N4/N5: whoever may approve (see `approve`) removes any nomination; the reviewee only their own not-yet-approved one.
+    """N4/N5: whoever may approve (see `approve`) removes any nomination; the reviewee only their own
+    not-yet-approved one, before the launch.
     N6: once launched only a PENDING pick can go. An approved one is never deleted, so the answer cannot
     depend on whether a ballot exists (that would show who has answered); one statement, no issuance read."""
     return conn.execute(
@@ -160,6 +162,7 @@ def remove(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
                AND p.role = 'peer'
                AND EXISTS (SELECT 1 FROM cycle c WHERE c.id = p.cycle_id
                             AND (c.status = 'draft' OR (c.status = 'launched' AND NOT p.approved)))
-               AND (({_MAY_DECIDE}) OR (lower(p.reviewee) = %(actor)s AND NOT p.approved)) RETURNING 1""",
+               AND (({_MAY_DECIDE}) OR (lower(p.reviewee) = %(actor)s AND NOT p.approved
+                    AND EXISTS (SELECT 1 FROM cycle o WHERE o.id = p.cycle_id AND o.status = 'draft'))) RETURNING 1""",
         {"cid": cycle_id, "rv": reviewee.lower(), "rr": reviewer.lower(), "actor": actor.lower(),
          "admin": is_admin}).fetchone() is not None

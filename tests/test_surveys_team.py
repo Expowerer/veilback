@@ -118,3 +118,17 @@ def test_approver_mode_pending_lists_go_to_the_approver_not_the_manager(monkeypa
     approver = open_team("eve@x.test", TEAM)  # no direct reports of her own
     assert approver.count('action="/app/nominate/decide"') == 2 and "Олена Ткачук" in approver
     assert "Відкрити звіт" not in approver
+
+
+def test_a_manager_who_adds_the_peers_is_told_so_and_can_switch_cycles(monkeypatch):
+    c = client(monkeypatch, "mgr@x.test", TEAM)
+    base = {"status": "draft", "peers_open": True, "closes_at": None, "peer_approver": None, "leads": True, "to_decide": False}
+    one = {**base, "id": uuid.uuid4(), "name": "TEST one", "reviewer_mode": "manager"}
+    two = {**base, "id": uuid.uuid4(), "name": "TEST two", "reviewer_mode": "employee"}
+    monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [one, two])
+    monkeypatch.setattr(repo_nominate, "list_nominations", lambda conn, cid, emails: [])
+    page = c.get(f"/app/team?cycle={one['id']}").text
+    assert 'id="manager-adds"' in page and f'href="/app/nominate?cycle={one["id"]}"' in page
+    assert f'href="/app/team?cycle={two["id"]}"' in page and "TEST two · Вибір колег" in page
+    page = c.get(f"/app/team?cycle={two['id']}").text
+    assert 'id="manager-adds"' not in page and "Номінацій, що чекають рішення, немає" in page

@@ -62,6 +62,17 @@ def admin_picks(cycle: dict) -> bool:
     return cycle.get("reviewer_mode") == "admin"
 
 
+LAUNCHED_FIXED = "Цикл уже запущено: пропонувати колег більше не можна."
+
+
+def may_propose_own(cycle: dict, is_admin: bool) -> bool:
+    """An own proposal exists only before the launch; later only the manager or an admin adds (the same rule is in the
+    SQL of `add_peer`). An admin who assigns the peers adds to any list, their own included."""
+    if is_admin and cycle.get("reviewer_mode") in ("admin", "manager"):
+        return True
+    return cycle["status"] == "draft" and cycle.get("reviewer_mode") not in ("admin", "manager")
+
+
 def preparing(cycle: dict) -> bool:
     """A draft only admins may see: peer choice is not open yet (0083), or the admin picks the peers there."""
     return cycle["status"] == "draft" and (admin_picks(cycle) or not cycle.get("peers_open"))
@@ -111,7 +122,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         not named to anybody else."""
         return [c for c in nrepo.open_cycles(conn, me)
                 if is_admin or ((c.get("takes_part") or c.get("to_decide") or c.get("leads"))
-                                and not preparing(c))]
+                                and not admin_picks(c) and not preparing(c))]
 
     def switcher(conn, me, is_admin):
         """The cycles to switch between, each with its status; one cycle needs no switcher."""
@@ -158,7 +169,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
             "status": labels.cycle_chip(cycle), "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,
             "approver_name": (approver_row or {}).get("display_name"),
-            "can_add_own": mode != "manager" or is_admin, "can_add_others": mode != "approver" or is_admin,
+            "can_add_own": may_propose_own(cycle, is_admin), "can_add_others": mode != "approver" or is_admin,
             "closes": closes_label(cycle["closes_at"]), "min_peers": MIN_PEERS, "max_peers": MAX_PEERS, "error": error, "me": me, "initials": initials, "saved": request.query_params.get("saved")}, status_code=status_code)
 
     @app.get("/app/nominate")
@@ -206,6 +217,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         by_manager = reviewee != me
         if mode == "manager" and not by_manager and not is_admin:  # no self-proposals in this mode
             raise HTTPException(status_code=403, detail="not allowed")
+        if not by_manager and not may_propose_own(cycle, is_admin):
+            return await run_in_threadpool(build, request, conn, email, cycle, is_admin, tr(LAUNCHED_FIXED), 400)
         if by_manager:  # N4: a manager adds for a direct report, an admin for anyone
             # approver mode: a manager's add is stored approved, so it would be an approval: admin only
             allowed = is_admin or (mode != "approver" and any(

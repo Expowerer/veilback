@@ -7,7 +7,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from veilback.web import repo_nominate
+from veilback.web import repo_cycles, repo_nominate, repo_web
 from veilback.web.screens import nominate
 from veilback.web.web import create_app
 from test_pulse_migrations import ADMIN_URL, admin, cycle, dbname  # noqa: F401  (fixtures and seeds)
@@ -110,8 +110,9 @@ def env(monkeypatch):
     return client, fake, sign_in
 
 
-def test_n1_add_stores_a_pending_row_with_csrf(env):  # rule: N1, N2
+def test_n1_add_stores_a_pending_row_with_csrf(env, monkeypatch):  # rule: N1, N2
     client, fake, sign_in = env
+    _mode(monkeypatch, "employee", status="draft")
     assert client.get("/app/nominate").status_code == 401
     token = sign_in("bob@x.test")
     data = {"cycle": str(CID), "colleague": "cat@x.test"}
@@ -149,8 +150,9 @@ def test_n4_decide_is_refused_when_sql_says_no(env):  # rule: N4
     assert fake.decided[-1][-1] is False  # a non-admin is passed to the SQL as non-admin
 
 
-def test_w4_a_manager_or_report_cannot_be_nominated_or_approved_as_peer(env):  # rule: W4
+def test_w4_a_manager_or_report_cannot_be_nominated_or_approved_as_peer(env, monkeypatch):  # rule: W4
     client, fake, sign_in = env
+    _mode(monkeypatch, "employee", status="draft")
     fake.fixed = frozenset({("bob@x.test", "cat@x.test")})  # cat is bob's manager or direct report in this cycle
     token = sign_in("bob@x.test")
     r = client.post("/app/nominate/add", data={"cycle": str(CID), "colleague": "cat@x.test", "csrf": token})
@@ -190,10 +192,25 @@ def test_admin_picks_is_only_the_explicit_admin_mode():  # lane S
     assert not nominate.admin_picks({"reviewer_mode": "employee"}) and not nominate.admin_picks({})
 
 
-def _mode(monkeypatch, mode, approver=None):
+def _mode(monkeypatch, mode, approver=None, status="launched"):
     monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: {
-        "id": CID, "name": "Test cycle", "status": "launched", "closes_at": None, "reviewer_mode": mode,
-        "peer_approver": approver})
+        "id": CID, "name": "Test cycle", "status": status, "closes_at": None, "reviewer_mode": mode,
+        "peer_approver": approver, "peers_open": True})
+
+
+@pytest.mark.parametrize("mode, who_adds", [("employee", "ваш керівник або адміністратор"), ("approver", "може адміністратор")])
+def test_after_the_launch_nobody_proposes_for_themselves(env, monkeypatch, mode, who_adds):
+    client, fake, sign_in = env
+    _mode(monkeypatch, mode, "zed@x.test")
+    for who in ("bob@x.test", "ann@x.test"):
+        token = sign_in(who)
+        r = client.post("/app/nominate/add", data={"cycle": str(CID), "colleague": "cat@x.test", "csrf": token})
+        assert r.status_code == 400 and nominate.LAUNCHED_FIXED in r.text and fake.rows == []
+    fake.rows = [{"reviewee": "bob@x.test", "reviewer": "cat@x.test", "approved": False, "nominated_by": "bob@x.test"}]
+    sign_in("bob@x.test")
+    page = client.get("/app/nominate").text
+    assert who_adds in page and "Очікує рішення" in page
+    assert "Запропонувати<" not in page and ">Прибрати<" not in page
 
 
 def test_manager_mode_refuses_a_self_proposal_and_stores_the_managers_add_as_approved(env, monkeypatch):
@@ -213,7 +230,7 @@ def test_manager_mode_refuses_a_self_proposal_and_stores_the_managers_add_as_app
 
 def test_approver_mode_routes(env, monkeypatch):
     client, fake, sign_in = env
-    _mode(monkeypatch, "approver", "zed@x.test")
+    _mode(monkeypatch, "approver", "zed@x.test", status="draft")
     token = sign_in("dan@x.test")
     assert client.post("/app/nominate/add", data={"cycle": str(CID), "colleague": "cat@x.test",
                                                   "csrf": token}).status_code == 303
@@ -370,3 +387,37 @@ def test_opening_peer_choice_works_only_in_a_draft_where_people_choose(admin, db
             ("peer choice opened",), ("peer choice closed",)]  # the repeated click wrote nothing
         admin.execute("UPDATE cycle SET reviewer_mode = 'admin' WHERE id = %s", (cid,))
         assert not repo_nominate.set_peers_open(web, cid, "ann@x.test", True)
+
+
+@pytest.mark.skipif(not ADMIN_URL, reason="needs a scratch PostgreSQL")
+def test_sql_after_the_launch_only_a_manager_or_admin_adds_and_a_mode_change_closes_the_choice(admin, dbname):  # noqa: F811
+    cid = admin.execute("INSERT INTO cycle (name) VALUES ('TEST late') RETURNING id").fetchone()[0]
+    admin.execute("INSERT INTO directory (work_email, display_name, manager_email) VALUES "
+                  "('late-a@x.test', 'A', 'late-mgr@x.test'), ('late-b@x.test', 'B', NULL), ('late-c@x.test', 'C', NULL)")
+    admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role) VALUES (%s, 'late-a@x.test', 'late-a@x.test', 'self')", (cid,))
+
+    def home(who):
+        return [(c["name"], bool(c["to_decide"]), bool(c["adds"])) for c in repo_web.list_peer_choices(web, who)]
+
+    with web_conn(dbname) as web:
+        assert home("late-a@x.test") == home("late-mgr@x.test") == []  # the admin still prepares the draft
+        repo_nominate.set_peers_open(web, cid, "adm@x.test", True)
+        assert home("late-a@x.test") == [("TEST late", False, False)] and home("late-mgr@x.test") == home("late-b@x.test") == []
+        assert repo_nominate.add_peer(web, cid, "late-a@x.test", "late-b@x.test", "late-a@x.test", False, 6)
+        assert home("late-mgr@x.test") == [("TEST late", True, False)]
+        with admin.transaction():
+            admin.execute("SET LOCAL session_replication_role = replica")
+            admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
+        assert home("late-a@x.test") == [] and home("late-mgr@x.test") == [("TEST late", True, False)]
+        assert not repo_nominate.add_peer(web, cid, "late-a@x.test", "late-c@x.test", "late-a@x.test", False, 6)  # an own proposal
+        assert not repo_nominate.remove(web, cid, "late-a@x.test", "late-b@x.test", "late-a@x.test", False)  # and its withdrawal
+        assert repo_nominate.add_peer(web, cid, "late-a@x.test", "late-c@x.test", "late-mgr@x.test", True, 6)
+        assert repo_nominate.remove(web, cid, "late-a@x.test", "late-b@x.test", "late-mgr@x.test", False)
+
+        other = admin.execute("INSERT INTO cycle (name, peers_open, reviewer_mode) VALUES ('TEST mode', true, 'manager') "
+                              "RETURNING id").fetchone()[0]
+        admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role) VALUES (%s, 'late-a@x.test', 'late-a@x.test', 'self')", (other,))
+        assert home("late-mgr@x.test") == [("TEST mode", False, True)] and home("late-a@x.test") == []
+        for mode, is_open in (("employee", True), ("admin", False), ("employee", False)):
+            assert repo_cycles.save_draft(web, other, "TEST mode", "summary", False, None, [("Q", False)], reviewer_mode=mode)
+            assert repo_nominate.pick_cycle(web, other)["peers_open"] is is_open

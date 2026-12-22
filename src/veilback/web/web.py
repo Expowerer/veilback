@@ -309,6 +309,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             ctx["waves"] = [{**w, "href": pulse.answer_href(repo_pulse, conn, w["cycle_id"], email,
                                                             test_mode or settings.dev_test_launch)}
                             for w in repo.list_my_waves(conn, email)]
+            ctx["peer_choices"] = repo.list_peer_choices(conn, email)
             ctx["open_cycles"] = [c for c in my_cycles if not c.get("test_keys")]
             ctx["system_key_cycles"] = [c["name"] for c in my_cycles if c.get("test_keys")]
             ctx.update(email=email, csrf=csrf_token(request), cycles=my_cycles, tasks=tasks,

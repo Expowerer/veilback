@@ -218,9 +218,9 @@ def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, clos
         conn.execute(
             "UPDATE cycle SET name = %s, manager_report_view = %s, hr_sees_comments = %s, closes_at = %s, "
             "ai_paraphrase = %s, free_text = %s, reviewer_mode = %s, report_access_level = %s, "
-            "cycle_type = %s, peer_approver = %s WHERE id = %s",
+            "cycle_type = %s, peer_approver = %s, peers_open = peers_open AND %s <> 'admin' WHERE id = %s",  # 0083
             (name, manager_report_view, hr_sees_comments, closes_at, ai_paraphrase, free_text, reviewer_mode,
-             report_access_level, cycle_type, peer_approver, cycle_id),
+             report_access_level, cycle_type, peer_approver, reviewer_mode, cycle_id),
         )
         conn.execute("DELETE FROM cycle_question WHERE cycle_id = %s", (cycle_id,))
         for pos, (text, has_comment) in enumerate(questions, start=1):

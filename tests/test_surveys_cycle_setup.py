@@ -114,6 +114,9 @@ class FakeRepo(IdentityFake):
     def list_my_waves(self, conn, email):
         return []
 
+    def list_peer_choices(self, conn, email):
+        return []
+
     def list_my_cycles(self, conn, email):  # the landing page, used here only to read the session's CSRF token
         return []
 

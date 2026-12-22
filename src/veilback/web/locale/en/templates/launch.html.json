@@ -49,5 +49,8 @@
  "Запустити реальний цикл": "Launch a real cycle",
  "Запустити тестовий цикл": "Launch a test cycle",
  "У циклі немає питань: спочатку додайте їх у кроці «Питання». Запуск неможливий.": "The cycle has no questions: first add them in the “Questions” step. Launch is not possible.",
- "Далі: прогрес циклу": "Next: cycle progress"
+ "Далі: прогрес циклу": "Next: cycle progress",
+ "Вибір колег зараз не відкрито. Якщо люди ще не пропонували колег, спершу": "Peer choice is not open now. If people have not proposed peers yet, first",
+ "відкрийте вибір колег": "open peer choice",
+ ": після запуску список змінюють лише адміністратор і керівник.": ": after the launch only an administrator and the manager change the list."
 }

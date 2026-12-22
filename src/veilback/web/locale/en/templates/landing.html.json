@@ -33,5 +33,11 @@
  "Увійдіть через корпоративний акаунт": "Sign in with your corporate account",
  "Вхід потрібен, щоб перевірити, що ви працівник.": "Sign-in is needed to check that you are an employee.",
  "Увійти через корпоративний акаунт": "Sign in with corporate account",
- "(до": "(until"
+ "(до": "(until",
+ "колеги, яких запропонували, чекають на ваше рішення.": "proposed peers are waiting for your decision.",
+ "Перейти до рішень": "Go to the decisions",
+ "додайте колег, які оцінять ваших підлеглих.": "add the peers who will review your direct reports.",
+ "Додати колег": "Add peers",
+ "відкрито вибір колег. Запропонуйте тих, хто вас оцінить.": "peer choice is open. Propose the people who will review you.",
+ "Обрати колег": "Choose peers"
 }
