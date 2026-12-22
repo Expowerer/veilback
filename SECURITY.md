@@ -50,9 +50,10 @@ None of this has had an independent review.
   outside reviewers are ever allowed in real mode, which refuses them today.
 - **Guest links and codes pass through your mail path and proxy.** The link token is in the URL path, and the notifier
   receives the link and the code. Keep neither in proxy logs or in saved executions of a mail workflow.
-- **Two pulse waves of different series can be compared.** One wave has one breakdown, but two series asked of the same
-  people at the same time, one by department and one by location, can expose a person who is the only difference
-  between two groups. Do not run such waves side by side.
+- **Two pulse breakdowns of the same people.** A wave does not launch while another wave with a different breakdown shares
+  a person with it and is open or was launched in the last 30 days (migration 0081). Once a wave is aggregated its list
+  of people is destroyed, so any wave with a different breakdown is then refused for the rest of the 30 days. Results
+  published more than 30 days apart can still be compared by hand.
 
 ## Known limitations (v0.1.6)
 
