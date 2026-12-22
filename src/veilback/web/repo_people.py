@@ -17,7 +17,9 @@ def rows(conn, cycle_id):
     """Every participant row of the cycle with both names, for `core/people.build`."""
     return conn.execute(
         """SELECT p.reviewee, coalesce(e.display_name, p.reviewee) AS reviewee_name, p.reviewer,
-                  coalesce(r.display_name, p.reviewer) AS reviewer_name, p.role, p.approved
+                  coalesce(r.display_name, p.reviewer) AS reviewer_name, p.role, p.approved,
+                  EXISTS (SELECT 1 FROM external_reviewer x
+                           WHERE x.cycle_id = p.cycle_id AND x.email = lower(p.reviewer)) AS outside
              FROM participant p
              LEFT JOIN directory e ON e.work_email = p.reviewee
              LEFT JOIN directory r ON r.work_email = p.reviewer

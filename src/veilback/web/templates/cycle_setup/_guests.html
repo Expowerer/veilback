@@ -7,7 +7,7 @@
 <input type="text" name="name" maxlength="200" placeholder="Імʼя" aria-label="Імʼя запрошеної людини" required>
 <input type="email" name="email" maxlength="254" placeholder="Пошта" aria-label="Пошта запрошеної людини" required>
 <button class="btn sm" type="submit">Запросити</button>
-<span class="muted small">Відповідає як колега; група «колеги» показується від 3 людей.</span></form>{% endif %}
+<span class="muted small">Відповідає як колега. Кожен запрошений піднімає поріг: якщо запрошених N, група «колеги» показується від 3 + N відповідей.</span></form>{% endif %}
 {% if external %}<div class="tablewrap"><table id="guest-list"><tr><th>Запрошені з-поза компанії</th><th>Пошта</th><th>Кого оцінює</th><th>Стан</th><th></th></tr>
 {% for g in external %}<tr><td>{{ g.display_name }}</td><td>{{ g.email }}</td><td>{{ g.reviewee_name or "—" }}</td>
 <td>{% if g.revoked_at %}відкликано{% elif g.consent_at %}дав(ла) згоду{% else %}запрошено{% endif %}</td>

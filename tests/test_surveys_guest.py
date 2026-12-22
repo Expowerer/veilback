@@ -1,10 +1,9 @@
 """Outside reviewers (migration 0069). Pure: the default-deny walk over every route of the real app, the sign-in
-mail texts, the access-log mask. Database (VEILBACK_TEST_PG_ADMIN_URL): the walk invite -> launch -> mail -> code ->
+mail texts and the link with the token in the fragment. Database (VEILBACK_TEST_PG_ADMIN_URL): the walk invite -> launch -> mail -> code ->
 consent -> ballot -> relay on the real screens and roles, the refusals, the code limits, the threshold, retention."""
 import base64
 import datetime as dt
 import json
-import logging
 import random
 import re
 import time
@@ -102,19 +101,16 @@ def test_real_mode_has_no_guest_route():
     assert not [p for p in paths if p.startswith(guest.PREFIX) or "guest-" in p]
     paths = {r.path for r in all_api_routes(app_for("test"))}
     assert {p for p in paths if p.startswith(guest.PREFIX)} == {guest.PREFIX + p for p in (
-        "i/{token}", "i/{token}/code", "i/{token}/verify", "i/{token}/enter", "consent", "form", "keys", "hpke-key",
+        "i", "i/code", "i/verify", "i/enter", "consent", "form", "keys", "hpke-key",
         "ballots", "done", "submitted", "logout")}
 
 
-def test_mails_and_access_log():
+def test_mails_and_the_link():
     subject, text = notify.render_guest("guest_code", "TEST\nx", "http://h/app/", "123456")
     assert "123456" in text and "\n" not in subject and "http" not in text
-    assert notify_sender.guest_link("http://h/app/", "tok") == "http://h/app/guest/i/tok"
-    assert notify_sender.guest_link("http://h", "tok") == "http://h/app/guest/i/tok"
-    record = logging.LogRecord("uvicorn.access", 20, "", 0, '%s - "%s %s HTTP/%s" %d',
-                               ("1.2.3.4:5", "POST", "/app/guest/i/SeCreT_-1/verify", "1.1", 200), None)
-    assert guest.MaskGuestToken().filter(record)
-    assert "SeCreT" not in record.getMessage() and "/app/guest/i/***/verify" in record.getMessage()
+    assert notify_sender.guest_link("http://h/app/", "tok") == "http://h/app/guest/i#tok"
+    assert notify_sender.guest_link("http://h", "tok") == "http://h/app/guest/i#tok"
+    assert not [r.path for r in all_api_routes(app_for("test")) if "token" in r.path]  # no token in any URL path
     assert guest.clean_invite(" A@B.example ", " Ann  Lee ") == ("a@b.example", "Ann Lee")
     assert guest.clean_invite("a@b", "x") is None and guest.clean_invite("a@b.example", " ") is None
 
@@ -265,7 +261,7 @@ def test_invite_revoke_and_what_the_web_role_may_not_do(env):
     cid = draft_with_peers(env, PEERS[:2])
     env.admin.execute("UPDATE cycle SET reviewer_mode = 'manager' WHERE id = %s", (cid,))
     shown = invite(admin, cid)
-    assert shown.status_code == 200 and "/app/guest/i/" in shown.text
+    assert shown.status_code == 200 and "/app/guest/i#" in shown.text
     row = env.admin.execute("SELECT role, approved, nominated_by FROM participant WHERE cycle_id = %s AND reviewer = %s",
                             (cid, CLIENT)).fetchone()
     assert row == ("peer", True, ADMIN)  # approved in every reviewer mode
@@ -305,25 +301,34 @@ def test_walk_link_code_consent_ballot_relay_and_threshold(env, dbname, monkeypa
     link = mine[0]["link"].removeprefix("http://localhost:8000")
     assert link in mine[0]["text"] and outbox(env, "guest_invite")[0][:2] == ("sent", None)
 
+    path, token = link.split("#")
+    assert path == "/app/guest/i"
     client = guest_client(app)
     before = env.admin.execute("SELECT code_total, pass_hash, consent_at FROM external_reviewer").fetchone()
-    assert client.get(link).status_code == 200  # the GET changes nothing
+    opening = client.get(path)
+    assert "/app/static/js/guest_link.js" in opening.text and "<noscript>" in opening.text
+    assert gpost(client, path, token=token).status_code == 200  # opening changes nothing
     assert env.admin.execute("SELECT code_total, pass_hash, consent_at FROM external_reviewer").fetchone() == before
     assert not outbox(env, "guest_code")
 
-    first = gpost(client, link + "/code")
+    first = only_cookie(client, gpost(client, path + "/code", token=token))
     assert first.status_code == 200
-    again = gpost(client, link + "/code")  # within a minute: same page, no second code
+    again = only_cookie(client, gpost(client, path + "/code", token=token))  # within a minute: no second code
     assert again.status_code == 200 and len(outbox(env, "guest_code")) == 1
     code = outbox(env, "guest_code")[0][1]
     assert code not in first.text and code not in again.text
     assert [m["text"].count(code) for m in send_mail(env, dbname) if m["kind"] == "guest_code"] == [1]
 
     wrong = "000000" if code != "000000" else "111111"
-    assert gpost(client, link + "/verify", code=wrong).status_code == 400
-    opened = only_cookie(client, gpost(client, link + "/verify", code=code))
+    assert gpost(client, path + "/verify", token=token, code=wrong).status_code == 400
+    # the right link and the right code, read from a mail log: another browser gets nothing, asked or not
+    thief = guest_client(app)
+    assert gpost(thief, path + "/verify", token=token, code=code).status_code == 400
+    only_cookie(thief, gpost(thief, path + "/code", token=token))  # its own browser value, within the minute: no code
+    assert gpost(thief, path + "/verify", token=token, code=code).status_code == 400
+    opened = only_cookie(client, gpost(client, path + "/verify", token=token, code=code))
     assert opened.headers["location"] == "/app/guest/consent"
-    assert gpost(guest_client(app), link + "/verify", code=code).status_code == 400  # spent
+    assert gpost(guest_client(app), path + "/verify", token=token, code=code).status_code == 400  # spent
 
     # signed in: every staff route is closed, the own ones need consent
     for url in ("/app/", "/app/reviews", "/app/trust", "/app/nominate", f"/app/cycles/{cid}/keys",
@@ -384,7 +389,7 @@ def test_walk_link_code_consent_ballot_relay_and_threshold(env, dbname, monkeypa
     gid = env.admin.execute("SELECT id FROM external_reviewer WHERE cycle_id = %s", (cid,)).fetchone()[0]
     assert post(admin, f"/app/admin/cycles/{cid}/guest-revoke", guest_id=str(gid)).status_code == 303
     assert client.get("/app/guest/form").status_code == 403
-    assert guest_client(app).get(link).status_code == 200
+    assert "Надіслати код" in gpost(guest_client(app), path, token=token).text
     assert not repo_guest.session_row(env.web, gid, other)
 
 
@@ -394,13 +399,13 @@ def test_the_test_link_works_once_and_code_limits(env):
     admin = staff(app)
     cid = draft_with_peers(env)
     shown = invite(admin, cid).text
-    pass_path = re.search(r"/app/guest/i/[A-Za-z0-9_-]+", shown).group(0)
+    pass_token = re.search(r"/app/guest/i#([A-Za-z0-9_-]+)", shown).group(1)
     client = guest_client(app)
-    assert gpost(client, pass_path + "/enter").status_code == 400  # not launched yet, and not spent
+    assert gpost(client, "/app/guest/i/enter", token=pass_token).status_code == 400  # not launched yet, and not spent
     env.admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
-    assert "Увійти" in client.get(pass_path).text
-    assert gpost(client, pass_path + "/enter").headers["location"] == "/app/guest/consent"
-    assert gpost(guest_client(app), pass_path + "/enter").status_code == 400
+    assert "Увійти" in gpost(client, "/app/guest/i", token=pass_token).text
+    assert gpost(client, "/app/guest/i/enter", token=pass_token).headers["location"] == "/app/guest/consent"
+    assert gpost(guest_client(app), "/app/guest/i/enter", token=pass_token).status_code == 400
 
     gid = env.admin.execute("SELECT id FROM external_reviewer").fetchone()[0]
     who = {"id": gid, "cycle_id": cid}
@@ -439,13 +444,21 @@ def test_retention_takes_the_guest_of_a_cycle_that_was_never_aggregated(env, dbn
 
 
 @db
-@pytest.mark.parametrize("staff_peers,shown", [(2, True), (1, False)])
-def test_a_guest_counts_as_one_peer_toward_the_threshold(env, dbname, monkeypatch, staff_peers, shown):  # noqa: F811
-    """Through the real relay and the real aggregation: 2 staff + 1 client show the peer group, 1 + 1 do not; the
-    client's stored row looks like a staff one."""
+@pytest.mark.parametrize("guests,staff_peers,shown", [(2, 1, False), (2, 2, False), (2, 3, True)])
+def test_each_guest_raises_the_peer_threshold(env, dbname, monkeypatch, guests, staff_peers, shown):  # noqa: F811
+    """F4, through the real relay and the real aggregation: with 2 guests the peer group shows from 5 answers, so at
+    least 3 are from employees; a guest's stored row looks like a staff one. The count survives the guest rows."""
     app = real_app(env)
-    cid = draft_with_peers(env, PEERS[:staff_peers])
-    assert invite(staff(app), cid).status_code == 200
+    staff_rows = (*PEERS, "extra@x.test")[:staff_peers]
+    env.admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES ('extra@x.test', 'extra', "
+                      "'pk-extra') ON CONFLICT DO NOTHING")
+    cid = draft_with_peers(env, staff_rows)
+    outsiders = [f"g{i}@outside.example" for i in range(guests)]
+    admin = staff(app)
+    for email in outsiders:
+        assert invite(admin, cid, email=email).status_code == 200
+    setup = admin.get(f"/app/admin/cycles/{cid}/people").text
+    assert f"потрібно щонайменше {3 + guests}" in setup or f"відповість щонайменше {3 + guests}" in setup
     env.admin.execute("UPDATE cycle_question SET text = 'Q' WHERE cycle_id = %s", (cid,))
     from veilback.web.web import launch_test_cycle
     priv = launch_test_cycle(env.web, cid, MASTER, bits=1024)
@@ -455,7 +468,7 @@ def test_a_guest_counts_as_one_peer_toward_the_threshold(env, dbname, monkeypatc
     try:
         relay, rng = TestClient(store), random.Random(3)
         ctx = dev_fake_fill.load_context(env.web, cid)
-        for reviewer, role in [(ANN, "self"), *[(p, "peer") for p in PEERS[:staff_peers]], (CLIENT, "peer")]:
+        for reviewer, role in [(ANN, "self"), *[(p, "peer") for p in (*staff_rows, *outsiders)]]:
             assert dev_fake_fill.fill_one(
                 env.web, ctx, MASTER, cid, {"reviewer": reviewer, "reviewee": ANN, "role": role}, 0.0, rng,
                 lambda body: relay.post("/b/submit", content=body).json()["status"]) == "stored"
@@ -466,10 +479,13 @@ def test_a_guest_counts_as_one_peer_toward_the_threshold(env, dbname, monkeypatc
     lengths = env.admin.execute("SELECT DISTINCT length(ciphertext), length(target_commit) FROM submission "
                                 "WHERE cycle_id = %s", (cid,)).fetchall()
     assert len(lengths) == 1
+    env.admin.execute("DELETE FROM external_reviewer WHERE cycle_id = %s", (cid,))  # what the retention purge does
     with role_conn(dbname, "surveys_aggregate") as agg:
         agg.row_factory = psycopg.rows.tuple_row
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            agg.execute("SELECT * FROM external_reviewer")
         aggregate_destroy.reshuffle(agg, str(cid))
         aggregate_destroy.run(agg, str(cid), split_secret(bytes.fromhex(priv))[:2], k=3)
     payload = env.admin.execute("SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()[0]
     cell = payload["questions"][0]["groups"]["peer"]
-    assert (cell["shown"], cell.get("n")) == ((True, 3) if shown else (False, None)), cell
+    assert (cell["shown"], cell.get("n")) == ((True, guests + staff_peers) if shown else (False, None)), cell

@@ -5,13 +5,15 @@ The guest session is its own kind: `session["guest"]` = (invitation id, cycle id
 `gate` (an app-wide dependency) refuses a guest on EVERY route outside `/app/guest/`, so a new route is closed to guests
 without doing anything. Under `/app/guest/` every route after sign-in re-reads the invitation (`current`).
 
-Sign-in: GET of the mailed link changes nothing; a POST mails a 6-digit code; a second POST opens the session. In test /
-dev the inviting admin is also shown, once, a one-time test link that needs no code (no mail may be delivered there).
-The one-time code is never shown anywhere but in the mail."""
+Sign-in: the mailed link is `/app/guest/i#<token>`, so the token reaches no URL the server sees; static/js/guest_link.js
+posts it in a request body. Opening changes nothing; a POST mails a 6-digit code; a second POST opens the session. The
+code is bound to the browser that asked for it (a random value in its session cookie, which only goes into the code's
+keyed hash), so a code read later in a mail log works nowhere else. In test / dev the inviting admin is also shown, once,
+a one-time test link that needs no code (no mail may be delivered there). The one-time code is never shown anywhere but
+in the mail."""
 import base64
 import hashlib
 import hmac
-import logging
 import re
 import secrets
 import time
@@ -31,12 +33,12 @@ from veilback.web.security import csrf_token
 PREFIX = "/app/guest/"
 OPEN_TO_GUESTS = ("/app/test-mode.css",)  # the test banner's style sheet
 SESSION_KEY = "guest"
+BROWSER_KEY = "guest_browser"  # binds a mailed code to the browser that asked for it
 SESSION_SECONDS = 2 * 3600
 REFUSED = "not open to an outside reviewer"
 ADMIN_SCOPE = "surveys_admin"
 MAX_NAME = 200
 _EMAIL = re.compile(r"[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)+")
-_TOKEN_IN_PATH = re.compile(r"(/app/guest/i/)[^/?\s]+")
 
 
 def gate(request: Request) -> None:
@@ -50,21 +52,6 @@ def gate(request: Request) -> None:
     path = request.url.path
     if not (path.startswith(PREFIX) or path in OPEN_TO_GUESTS):
         raise HTTPException(status_code=403, detail=REFUSED)
-
-
-class MaskGuestToken(logging.Filter):
-    """The invitation token is part of the path: it must not reach the access log."""
-
-    def filter(self, record):
-        if isinstance(record.args, tuple):
-            record.args = tuple(_TOKEN_IN_PATH.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args)
-        return True
-
-
-def mask_access_log() -> None:
-    log = logging.getLogger("uvicorn.access")
-    if not any(isinstance(f, MaskGuestToken) for f in log.filters):
-        log.addFilter(MaskGuestToken())
 
 
 def clean_invite(email: str, name: str):
@@ -88,9 +75,10 @@ def register(app, repo, get_conn, signed_in_email, *, mode, secret, base_url, ma
     manifest = __import__("json").loads((af.STATIC / "vendor" / "MANIFEST.json").read_text(encoding="utf-8"))
     form_js_sri = af._sri((af.STATIC / "js" / "answer_form.js").read_bytes())
     importmap = importmap_of(manifest, form_js_sri)
+    link_js_sri = af._sri((af.STATIC / "js" / "guest_link.js").read_bytes())
 
-    def code_hash(guest_id, code: str) -> bytes:
-        return hmac.new(key, f"{guest_id}|{code}".encode(), hashlib.sha256).digest()
+    def code_hash(guest_id, code: str, browser: str) -> bytes:
+        return hmac.new(key, f"{guest_id}|{browser}|{code}".encode(), hashlib.sha256).digest()
 
     def page(request, name, status_code=200, **ctx):
         return templates.TemplateResponse(request, f"guest/{name}", {"csrf": csrf_token(request), **ctx},
@@ -132,7 +120,7 @@ def register(app, repo, get_conn, signed_in_email, *, mode, secret, base_url, ma
                 raise HTTPException(status_code=409, detail="the cycle is not a draft") from None
             return back(f"ext_{exc.reason}")
         return page(request, "invited.html", cycle=cycle, email=clean[0],
-                    link=f"{base_url}{PREFIX}i/{test_token}")  # shown in this response only
+                    link=f"{base_url}{PREFIX}i#{test_token}")  # shown in this response only
 
     @app.post("/app/admin/cycles/{cycle_id}/guest-revoke")
     def revoke(cycle_id: uuid.UUID, guest_id: uuid.UUID = Form(), actor: str = Depends(admin),
@@ -143,18 +131,25 @@ def register(app, repo, get_conn, signed_in_email, *, mode, secret, base_url, ma
                                 status_code=303)
 
     # --- sign-in (no session yet)
-    @app.get(PREFIX + "i/{token}")
-    def open_link(token: str, request: Request, conn=Depends(get_conn)):
+    @app.get(PREFIX + "i")
+    def open_link(request: Request):
+        """The token is in the fragment, which never arrives here."""
+        return page(request, "signin.html", token=None, test_link=False, step="open", link_js_sri=link_js_sri)
+
+    @app.post(PREFIX + "i")
+    def open_token(request: Request, token: str = Form(""), conn=Depends(get_conn)):
         """Changes nothing: mail scanners open links."""
         return page(request, "signin.html", token=token, test_link=grepo.is_pass(conn, digest(token)), step="start")
 
-    @app.post(PREFIX + "i/{token}/code")
-    def send_code(token: str, request: Request, conn=Depends(get_conn)):
+    @app.post(PREFIX + "i/code")
+    def send_code(request: Request, token: str = Form(""), conn=Depends(get_conn)):
         """One answer for every case (unknown link, not started yet, too many requests): no oracle."""
+        browser = request.session.get(BROWSER_KEY) or secrets.token_urlsafe(32)
+        request.session[BROWSER_KEY] = browser
         guest = grepo.by_token(conn, digest(token))
         if guest is not None:
             code = f"{secrets.randbelow(10 ** 6):06d}"
-            grepo.new_code(conn, guest, code_hash(guest["id"], code), code, secrets.token_hex(16))
+            grepo.new_code(conn, guest, code_hash(guest["id"], code, browser), code, secrets.token_hex(16))
         return page(request, "signin.html", token=token, test_link=False, step="code")
 
     def open_session(request: Request, guest_id, cycle_id):
@@ -163,17 +158,17 @@ def register(app, repo, get_conn, signed_in_email, *, mode, secret, base_url, ma
         csrf_token(request)
         return RedirectResponse(PREFIX + "consent", status_code=303)
 
-    @app.post(PREFIX + "i/{token}/verify")
-    def verify(token: str, request: Request, code: str = Form(""), conn=Depends(get_conn)):
+    @app.post(PREFIX + "i/verify")
+    def verify(request: Request, token: str = Form(""), code: str = Form(""), conn=Depends(get_conn)):
         guest = grepo.by_token(conn, digest(token))
-        code = code.strip()
+        code, browser = code.strip(), request.session.get(BROWSER_KEY) or ""
         if guest is None or not re.fullmatch(r"[0-9]{6}", code) or \
-                not grepo.try_code(conn, guest["id"], code_hash(guest["id"], code)):
+                not grepo.try_code(conn, guest["id"], code_hash(guest["id"], code, browser)):
             return page(request, "signin.html", 400, token=token, test_link=False, step="code", wrong=True)
         return open_session(request, guest["id"], guest["cycle_id"])
 
-    @app.post(PREFIX + "i/{token}/enter")
-    def enter(token: str, request: Request, conn=Depends(get_conn)):
+    @app.post(PREFIX + "i/enter")
+    def enter(request: Request, token: str = Form(""), conn=Depends(get_conn)):
         row = grepo.use_pass(conn, digest(token))
         if row is None:
             return page(request, "signin.html", 400, token=token, test_link=False, step="dead")

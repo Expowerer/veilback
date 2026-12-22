@@ -23,6 +23,7 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
 
 import psycopg  # noqa: E402
 
+from veilback.web.repo_guest import outside_counts  # noqa: E402
 from veilback.web.repo_reissue import reissue_counts  # noqa: E402
 from veilback.core import db_guard, protocol  # noqa: E402
 from veilback.core.run_mode import run_mode  # noqa: E402
@@ -140,9 +141,11 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         # r per (reviewee, role) = the L5 re-issues, via the count-only function of 0034 (this role cannot read
         # ballot_reissue): A1 threshold k + r, J6 bound assigned + r.
         reissues = reissue_counts(conn, cycle_id)
+        # F4: k + r + outside reviewers of the reviewee (0080). No fallback: an error here ends the run.
+        outside = outside_counts(conn, cycle_id)
         try:  # J6 (after decryption, bound assigned + r) and J8 ties raise ConflictingAnswers; nothing written yet
             built = build_reports(rows(), cycle_id=cycle_id, questions=questions, manager_counts=manager_counts,
-                                  assigned=assigned, k=k, rng=rng, reissues=reissues,
+                                  assigned=assigned, k=k, rng=rng, reissues=reissues, outside=outside,
                                   free_text=free_text, question_roles=question_roles, unscored=unscored)  # J4
         except ConflictingAnswers:
             raise ConflictError(CONFLICT_MESSAGE) from None

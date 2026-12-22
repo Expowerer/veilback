@@ -10,20 +10,23 @@ from veilback.core.aggregate import GROUPS, MIN_K
 GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}
 
 
-def group_outlook(group: str, assigned: int) -> tuple[str, str]:
-    """(chip class, plain words) for one group of one reviewed person with `assigned` approved reviewers."""
+def group_outlook(group: str, assigned: int, outside: int = 0) -> tuple[str, str]:
+    """(chip class, plain words) for one group of one reviewed person with `assigned` approved reviewers, `outside` of
+    them from outside the company (each raises the group's threshold by one)."""
     if not assigned:
         return "", "немає: нікого не призначено"
     if group == "self" or (group == "manager" and assigned == 1):
         return "ok", "покажеться, якщо буде відповідь (окрема відповідь)"
-    if assigned < MIN_K:
-        return "warn", f"буде приховано: призначено {assigned}, потрібно щонайменше {MIN_K}"
-    return "ok", f"покажеться, якщо відповість щонайменше {MIN_K} із {assigned}"
+    need = MIN_K + outside
+    why = f" (запрошених з-поза компанії: {outside}, тому поріг {MIN_K} + {outside})" if outside else ""
+    if assigned < need:
+        return "warn", f"буде приховано: призначено {assigned}, потрібно щонайменше {need}{why}"
+    return "ok", f"покажеться, якщо відповість щонайменше {need} із {assigned}{why}"
 
 
 def build(rows) -> dict:
     """`rows` = the cycle's participant rows with names: reviewee, reviewee_name, reviewer, reviewer_name, role,
-    approved. A reviewed person is one with a `self` row. Pending (not yet approved) colleagues are listed but not
+    approved and, for a guest, `outside`. A reviewed person is one with a `self` row. Pending (not yet approved) colleagues are listed but not
     counted: they get no form until approved."""
     reviewed = {r["reviewee"]: r["reviewee_name"] for r in rows if r["role"] == "self"}
     people = []
@@ -32,8 +35,10 @@ def build(rows) -> dict:
         groups = []
         for g in GROUPS:
             n = sum(1 for r in mine if r["role"] == g and r["approved"])
-            cls, text = group_outlook(g, n)
-            groups.append({"group": g, "title": GROUP_TITLES[g], "assigned": n, "cls": cls, "text": text})
+            out = sum(1 for r in mine if r["role"] == g == "peer" and r.get("outside"))
+            cls, text = group_outlook(g, n, out)
+            groups.append({"group": g, "title": GROUP_TITLES[g], "assigned": n, "outside": out, "cls": cls,
+                           "text": text})
         reviewers = sorted(({"email": r["reviewer"], "name": r["reviewer_name"], "role": r["role"],
                              "title": GROUP_TITLES[r["role"]], "approved": r["approved"]}
                             for r in mine if r["role"] != "self"),
@@ -122,10 +127,12 @@ def table(directory, rows) -> dict:
         assigned = {g["group"]: g["assigned"] for g in person["groups"]}
         boss = next((r for r in person["reviewers"] if r["role"] == "manager"), None)
         manager = boss["email"].lower() if boss else ""
+        peers_need = MIN_K + next(g["outside"] for g in person["groups"] if g["group"] == "peer")
         usual = own["manager"] if own and own["manager"] in info and own["manager"] != own["email"] else ""
         person.update(key=person["email"].lower(), department=own["department"] if own else "", manager=manager,
                       manager_name=boss["name"] if boss else "", changed=bool(own) and manager != usual,
-                      peers=assigned["peer"], reports=assigned["report"], peers_low=assigned["peer"] < MIN_K,
+                      peers=assigned["peer"], reports=assigned["report"], peers_low=assigned["peer"] < peers_need,
+                      peers_need=peers_need,
                       reports_low=0 < assigned["report"] < MIN_K,
                       pending=sum(1 for r in person["reviewers"] if not r["approved"]))
     return out

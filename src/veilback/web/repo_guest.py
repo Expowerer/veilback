@@ -78,6 +78,12 @@ def revoke(conn, cycle_id, guest_id, actor) -> bool:
     return True
 
 
+def outside_counts(conn, cycle_id) -> dict:
+    """{reviewee lower-case: outside reviewers when the cycle was launched} (migration 0080): the peer group of that
+    reviewee is shown from that many answers more. Runs as `surveys_aggregate` (tuple rows); counts only."""
+    return dict(conn.execute("SELECT reviewee, n FROM outside_reviewer_counts(%s)", (cycle_id,)).fetchall())
+
+
 def list_guests(conn, cycle_id):
     """The setup list. A guest whose peer row was removed on the nomination screen has no `reviewee_name`."""
     return conn.execute(

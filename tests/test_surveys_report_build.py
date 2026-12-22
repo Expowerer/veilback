@@ -71,6 +71,22 @@ def test_a1_j6_reissues_r_raises_the_threshold_and_the_cap_per_pair():
     assert ok.received == 6
 
 
+# rule: A1 (F4)
+def test_f4_outside_reviewers_add_to_the_reissues_and_do_not_widen_the_cap():
+    def shown(n):
+        r = build_reports([_sub("b@x", "peer", s, comment=f"c{i}") for i, s in enumerate((1, 2, 3, 4, 5)[:n])],
+                          cycle_id=CYCLE, questions=Q, manager_counts={}, assigned=ASSIGNED, k=3, rng=random.Random(1),
+                          reissues={("b@x", "peer"): 1}, outside={"b@x": 1})
+        q = r.reports["b@x"]["questions"][0]
+        return q["groups"]["peer"]["shown"], bool(q["comments"].get("peer"))
+
+    assert shown(4) == (False, False)  # k + r + g = 5
+    assert shown(5) == (True, True)
+    six = [_sub("b@x", "peer", s, comment=f"c{i}") for i, s in enumerate((1, 2, 3, 4, 5, 5))]
+    with pytest.raises(ConflictingAnswers):  # J6 stays at assigned + r = 5
+        build_reports(six, cycle_id=CYCLE, questions=Q, manager_counts={}, assigned=ASSIGNED, k=3, outside={"b@x": 1})
+
+
 # rule: J4
 def test_j4_payload_has_no_reviewer_or_order_data_and_is_json():
     r = _build([_sub("b@x", "peer", 3, comment="hello")])
