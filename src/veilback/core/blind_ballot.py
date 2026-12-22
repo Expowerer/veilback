@@ -165,14 +165,15 @@ def _nums(pk: PublicKey) -> tuple[int, int, int]:
     return n.n, n.e, (n.n.bit_length() + 7) // 8
 
 
-ROLES = ("self", "manager", "peer", "report")
+ROLES = ("self", "manager", "peer", "report")  # the 360 roles: iterated for key sets, never extended
+BALLOT_ROLES = ROLES + ("pulse",)  # roles a ballot may name (membership checks only); `pulse` = a pulse wave's one key
 _NONCE_LEN = 32
 _MAX_FIELD = 0xFFFF
 
 
 def ballot_info(cycle_id: str, reviewee_id: str, role: str) -> bytes:
     """B7: the public metadata = len2||cycle_id || len2||reviewee_id || len2||role (canonical, no nonce)."""
-    if role not in ROLES:
+    if role not in BALLOT_ROLES:
         raise BallotError("unknown role")
     out = b""
     for field in (cycle_id, reviewee_id, role):
@@ -216,7 +217,7 @@ def parse_ballot_message(msg: bytes) -> tuple[str, str, str]:
         pos += size
     if len(msg) - pos != _NONCE_LEN:
         raise BallotError("malformed ballot message (nonce or trailing bytes)")
-    if fields[2] not in ROLES:
+    if fields[2] not in BALLOT_ROLES:
         raise BallotError("unknown role in ballot message")
     return fields[0], fields[1], fields[2]
 
