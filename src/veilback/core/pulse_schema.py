@@ -2,10 +2,11 @@
 
 Plaintext (UTF-8 JSON object, then only trailing spaces as padding):
     {"v": 1, "kind": "pulse", "salt": base64 of 32 bytes, "attempt": int 0-9,
-     "answers": [{"q": str, "score": int | null}, ...], "seg": {} | {"department": label}}
+     "answers": [{"q": str, "score": int | null}, ...], "seg": {} | {dimension: label}, "text": str | null}
 The wave's frozen question set maps a code to its scale: nps11 (int 0-10) or agree5 (int 1-5). One answer per
-question at most, blanks (null) allowed, no free text. `seg` is empty when the wave has no segment frame, and exactly one
-label of the frame when it has one. Anything else is refused with a
+question at most, blanks (null) allowed, no comments. `seg` is empty when the wave has no segment frame, and exactly one
+label of the frame, under the frame's one dimension, when it has one. `text` is there only when the wave has an open
+question (scale "text"): null or at most 500 characters. Anything else is refused with a
 fixed message that never carries payload content. Separate from the 360 parser (answer_schema.py), which is untouched.
 """
 
@@ -24,8 +25,14 @@ KIND = "pulse"
 MAX_PLAINTEXT_BYTES = 64 * 1024
 SALT_BYTES = 32
 MAX_ATTEMPT = 9
-SEG_DIM = "department"  # the one segment dimension
-SCALES: dict[str, tuple[int, int]] = {"nps11": (0, 10), "agree5": (1, 5)}  # slice 1: no "text" scale
+SEG_DIM = "department"  # the default dimension
+SEG_DIMS = ("department", "location", "tenure")  # a wave is broken down by at most ONE of them
+SCALES: dict[str, tuple[int, int]] = {"nps11": (0, 10), "agree5": (1, 5)}  # the scored scales
+TEXT_SCALE = "text"  # the one optional open question of a wave
+MAX_TEXT_CHARS = 500
+# Every answer of a wave with an open question is padded to this ONE size, with or without text, so the length of the
+# ciphertext says nothing. The longest answer (500 characters and a 200-character label, all as \uXXXX) is far below it.
+TEXT_PAD_BYTES = 8 * 1024
 
 
 class PulseSchemaError(ValueError):
@@ -49,6 +56,7 @@ class ParsedPulse:
     attempt: int
     answers: dict[str, int | None]  # question code -> score; blanks kept as None; only codes that were sent
     seg: str | None = None  # the segment label of a wave with a frame
+    text: str | None = None  # the answer to the open question, as typed
 
 
 def _no_dupes(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -65,23 +73,26 @@ def _refuse_constant(_name: str) -> Any:
 
 
 def parse_pulse_answer(
-    plaintext: bytes, *, questions: Mapping[str, str], labels: Collection[str] = ()
+    plaintext: bytes, *, questions: Mapping[str, str], labels: Collection[str] = (), dim: str = SEG_DIM
 ) -> ParsedPulse:
     """Validate one decrypted pulse submission against the wave's frozen `questions` (code -> scale) and its frame `labels` (none: no segments)."""
     try:
         for scale in questions.values():
-            if scale not in SCALES:
+            if scale not in SCALES and scale != TEXT_SCALE:
                 raise PulseSchemaError()
         if len(plaintext) > MAX_PLAINTEXT_BYTES:
             raise PulseSchemaError()
         doc = json.loads(plaintext.decode("utf-8"), object_pairs_hook=_no_dupes, parse_constant=_refuse_constant)
-        return _check(doc, questions, labels)
+        return _check(doc, questions, labels, dim)
     except Exception:  # bad UTF-8, bad JSON, recursion, schema: all the same fixed error
         raise PulseSchemaError() from None
 
 
-def _check(doc: Any, questions: Mapping[str, str], labels: Collection[str]) -> ParsedPulse:
-    if type(doc) is not dict or set(doc) != {"v", "kind", "salt", "attempt", "answers", "seg"}:
+def _check(doc: Any, questions: Mapping[str, str], labels: Collection[str], dim: str) -> ParsedPulse:
+    scored = {code: scale for code, scale in questions.items() if scale != TEXT_SCALE}
+    open_question = len(scored) != len(questions)
+    keys = {"v", "kind", "salt", "attempt", "answers", "seg"} | ({"text"} if open_question else set())
+    if type(doc) is not dict or set(doc) != keys:
         raise PulseSchemaError()
     if type(doc["v"]) is not int or doc["v"] != SCHEMA_VERSION or doc["kind"] != KIND:
         raise PulseSchemaError()
@@ -95,10 +106,10 @@ def _check(doc: Any, questions: Mapping[str, str], labels: Collection[str]) -> P
     if len(salt) != SALT_BYTES:
         raise PulseSchemaError()
     seg, label = doc["seg"], None
-    if type(seg) is not dict or set(seg) != ({SEG_DIM} if labels else set()):
+    if type(seg) is not dict or set(seg) != ({dim} if labels else set()):
         raise PulseSchemaError()
     if labels:
-        label = seg[SEG_DIM]
+        label = seg[dim]
         if type(label) is not str or label not in labels:
             raise PulseSchemaError()
     answers = doc["answers"]
@@ -109,11 +120,14 @@ def _check(doc: Any, questions: Mapping[str, str], labels: Collection[str]) -> P
         if type(a) is not dict or set(a) != {"q", "score"}:  # a "comment" key (free text) is refused outright
             raise PulseSchemaError()
         q, score = a["q"], a["score"]
-        if type(q) is not str or q not in questions or q in out:
+        if type(q) is not str or q not in scored or q in out:
             raise PulseSchemaError()
         if score is not None:
-            lo, hi = SCALES[questions[q]]
+            lo, hi = SCALES[scored[q]]
             if type(score) is not int or not lo <= score <= hi:  # ints only, no 4.0 / True
                 raise PulseSchemaError()
         out[q] = score
-    return ParsedPulse(salt, attempt, out, label)
+    text = doc.get("text")
+    if text is not None and (type(text) is not str or len(text) > MAX_TEXT_CHARS):
+        raise PulseSchemaError()
+    return ParsedPulse(salt, attempt, out, label, text)

@@ -1,0 +1,31 @@
+{# step 3, lower part: the chosen people. One form for the whole table, so 500 rows stay small. #}
+<h2 class="mt18" id="outlook">У циклі: {{ flow.count }}</h2>
+{% if not flow.count %}<div class="note">{{ "Ще нікого не обрано. Оберіть людей вище й натисніть «Додати до циклу»." if editable else "У циклі немає людей." }}</div>
+{% else %}
+<div class="row"><span class="chip brand">Оцінюваних: {{ flow.count }}</span><span class="chip">Заповнюватимуть форми: {{ flow.answering }}</span><span class="chip">Форм: {{ flow.forms }}</span></div>
+<p class="muted small mt8">Група колег або підлеглих показується у звіті лише від {{ flow.min_k }} відповідей; поріг не змінюється в жодному режимі. Кожен запрошений з-поза компанії піднімає поріг групи колег на 1. Самооцінка та єдиний керівник показуються окремо. Колег додають на екрані <a data-needs-saved href="/app/nominate?cycle={{ cycle.id }}">«Обрати колег для оцінки»</a>.</p>
+<form method="post" action="/app/admin/cycles/{{ cycle.id }}/people#outlook" id="chosen" data-needs-saved>
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sel" value="{{ flow.sel|join(' ') }}">{% if flow.everyone %}<input type="hidden" name="everyone" value="1">{% endif %}
+{# the first submit button of the form: Enter in the search field filters, nothing else #}
+{% if editable %}<div class="row"><input type="text" class="grow" name="tq" value="{{ flow.tq }}" maxlength="100" aria-label="Пошук у списку" placeholder="Пошук у списку">
+<select name="tdep" class="narrow" aria-label="Відділ"><option value="*">Усі відділи</option>{% for d in flow.table_departments %}<option value="{{ d }}" {{ "selected" if flow.tdep == d }}>{{ d or "Без відділу" }}</option>{% endfor %}</select>
+<button class="btn sm" type="submit" name="action" value="table">Показати</button></div>
+{% if flow.rows_shown|length != flow.count %}<p class="muted small">Показано {{ flow.rows_shown|length }} з {{ flow.count }}.</p>{% endif %}
+<div class="row mt8"><button class="btn sm" type="submit" name="action" value="remove_selected">Прибрати вибраних</button><button class="btn sm" type="submit" name="action" value="remove_all">Прибрати всіх</button></div>{% endif %}
+<div class="scrollbox tall mt8"><table class="chosen"><thead><tr>{% if editable %}<th><span class="sr">Вибрати</span></th>{% endif %}<th>Працівник</th><th>Відділ</th><th>Керівник у циклі</th><th>Підлеглі</th><th>Колеги</th></tr></thead><tbody>
+{% for p in flow.rows_shown %}<tr>
+{% if editable %}<td class="tick"><input type="checkbox" name="tick" value="{{ p.key }}" aria-label="Вибрати: {{ p.name }}"></td>{% endif %}
+<td class="name"><b>{{ p.name }}</b>
+<details><summary class="small">Звіт і рецензенти ({{ p.reviewers|length }}){% if p.pending %} · не затверджено: {{ p.pending }}{% endif %}</summary>
+<ul class="small">{% for g in p.groups %}<li><b>{{ g.title }}</b> ({{ g.assigned }}): <span class="{{ g.cls }}">{{ g.text }}</span></li>{% endfor %}</ul>
+{% for r in p.reviewers %}<div class="row small"><span>{{ r.title }}: {{ r.name }}{% if not r.approved %} <span class="chip warn">ще не затверджено</span>{% endif %}</span>{% if editable %}<button class="btn sm" type="submit" name="drop" value="{{ r.role }} {{ p.key }} {{ r.email|lower }}" aria-label="Прибрати рецензента {{ r.name }}">Прибрати</button>{% endif %}</div>{% endfor %}
+{% if editable %}<p class="mt8"><button class="btn sm" type="submit" name="one" value="{{ p.key }}">Прибрати з оцінюваних</button></p>{% endif %}</details></td>
+<td data-label="Відділ">{{ p.department or "—" }}</td>
+<td data-label="Керівник">{% if editable and flow.editing == p.key %}<select name="manager" aria-label="Керівник для {{ p.name }}"><option value="">— без керівника —</option>{% for m in flow.directory if m.email != p.key %}<option value="{{ m.email }}" {{ "selected" if m.email == p.manager }}>{{ m.name }}</option>{% endfor %}</select>
+<button class="btn sm mt6" type="submit" name="save_manager" value="{{ p.key }}">Зберегти керівника</button>
+{% else %}{{ p.manager_name or "—" }}{% if p.changed %} <span class="chip warn">змінено для цього циклу</span>{% endif %}{% if editable %} <button class="btn sm" type="submit" name="edit" value="{{ p.key }}" aria-label="Змінити керівника: {{ p.name }}">Змінити</button>{% endif %}{% endif %}</td>
+<td data-label="Підлеглі">{% if p.reports_low %}<span class="chip warn">{{ p.reports }} · менше {{ flow.min_k }}</span>{% else %}{{ p.reports or "—" }}{% endif %}</td>
+<td data-label="Колеги">{% if p.peers_low %}<span class="chip warn">{{ p.peers }} · менше {{ p.peers_need }}</span>{% else %}{{ p.peers }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">Нікого не знайдено.</td></tr>{% endfor %}
+</tbody></table></div></form>
+{% endif %}

@@ -82,8 +82,11 @@ def test_the_upgrade_leaves_a_released_cycle_as_it_was():
             question = "SELECT to_jsonb(q) FROM cycle_question q"
             old_cycle, old_question = admin.execute(snapshot).fetchone()[0], admin.execute(question).fetchone()[0]
             _apply(admin, [f for f in files if f.name >= "0064"])
-            assert admin.execute(snapshot).fetchone()[0] == {**old_cycle, "cycle_type": None, "peer_approver": None}
-            assert admin.execute(question).fetchone()[0] == {**old_question, "roles": ["self", "manager", "peer", "report"]}
+            assert admin.execute(snapshot).fetchone()[0] == {**old_cycle, "cycle_type": None, "peer_approver": None,
+                                                             "share_announced": False}  # 0079: not told about sharing
+            assert admin.execute(question).fetchone()[0] == {
+                **old_question, "roles": ["self", "manager", "peer", "report"], "scored": True,  # 0065, 0075
+                **dict.fromkeys(("title", "note", "text_self", "text_manager", "text_report"))}
     finally:
         with psycopg.connect(ADMIN_URL, autocommit=True) as c:
             c.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')

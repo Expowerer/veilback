@@ -19,6 +19,8 @@ SEATS = 3
 SEAT_DOMAIN = "test-keys.invalid"  # RFC 2606 .invalid: never a real mailbox, so never a directory person
 
 UNLOCK_NOTE = "test keys unlock: the system confirmed every seat, no anonymity, testing only"
+NOT_FLAGGED = "Цикл запущено зі справжніми тримачами ключів: тестові ключі не застосовуються."
+BAD_SHARE = "Частину ключа не вдалося розшифрувати."
 OFF = "Тестові ключі вимкнено в налаштуваннях застосунку."
 NO_ANONYMITY = ("Систему призначено тримачем ключів цього циклу, тож цикл не дає жодної гарантії анонімності і призначений "
                 "лише для тестування.")
@@ -100,7 +102,7 @@ def unlock(conn, cycle_id, actor, master_key) -> int:
     the worker key, through the existing `unwrap_share` / `seal_unlock_share` / `add_share`. The worker path is unchanged.
     One transaction: all seats or none. Returns how many shares were stored now."""
     if not is_flagged(conn, cycle_id):
-        raise holders.Refused("Цикл запущено зі справжніми тримачами ключів: тестові ключі не застосовуються.")
+        raise holders.Refused(NOT_FLAGGED)
     win = conn.execute(
         "SELECT id, worker_public_key FROM unlock_window WHERE cycle_id = %s AND status = 'open' AND expires_at > now() "
         "AND worker_public_key IS NOT NULL ORDER BY opened_at DESC LIMIT 1", (cycle_id,)).fetchone()
@@ -116,7 +118,7 @@ def unlock(conn, cycle_id, actor, master_key) -> int:
             try:
                 share_text = hpke.unwrap_share(_seat_private(master_key, cycle_id, r["idx"]), str(cycle_id), r["idx"], bytes(r["ciphertext"]))
             except hpke.HpkeError:  # e.g. the master key changed since launch; fixed text, no detail
-                raise holders.Refused("Частину ключа не вдалося розшифрувати.", 409) from None
+                raise holders.Refused(BAD_SHARE, 409) from None
             sealed = hpke.seal_unlock_share(worker_pub, str(cycle_id), wid, r["idx"], share_text)
             repo_unlock.add_share(conn, cycle_id, win["id"], seat_email(r["idx"]), sealed, test_seat=r["idx"])
             stored += 1

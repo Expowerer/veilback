@@ -16,8 +16,11 @@ from veilback.web.screens.view_as import ViewAsReadOnly, who_label
 from veilback.web.security import csrf_token
 
 SCOPE = "surveys_hr"
-FLASH = {  # one fixed, neutral text (F-a): the result never tells whether the form was done, issued or re-issued
+FLASH = {  # one fixed text per action (F-a): the result never tells whether the form was done, issued or re-issued
     "ok": ("ok", "Запит оброблено. Якщо дія була можлива, її виконано й записано в журнал."),
+    "ok-reissue": ("ok", "Запит оброблено. Чи щось змінено, тут навмисно не показано: це видало б, чи людина вже відповіла. "
+                      "Повторний доступ зʼявляється лише тоді, коли форму ще не надіслано, доступ уже видавався і повторно "
+                      "його ще не давали; така зміна записується в журнал. В інших випадках нічого не змінено."),
 }
 
 
@@ -39,10 +42,13 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
         q = q.strip()[:200]
         if q and request.session.get("view_as"):  # W7.3: a lookup writes a cycle_audit row (L4), so none while viewing
             raise ViewAsReadOnly(who_label(request))
-        rows =repo_reissue.find_rows(conn, chosen["id"], q, email) if chosen is not None and q else []  # audited
+        wave = chosen is not None and dict(chosen).get("kind") == "pulse"
+        find = repo_reissue.find_wave_person if wave else repo_reissue.find_rows
+        rows = find(conn, chosen["id"], q, email) if chosen is not None and q else []  # audited
         return templates.TemplateResponse(request, "support.html", {
             "csrf": csrf_token(request), "cycles": cycles, "cycle": chosen, "q": q, "rows": rows,
-            "searched": bool(q), "flash": FLASH.get(msg), "role_titles": ROLE_TITLES})
+            "searched": bool(q), "blank": "q" in request.query_params and not q, "wave": wave,
+            "flash": FLASH.get(msg), "role_titles": ROLE_TITLES})
 
     async def read(request):
         form = await request.form()
@@ -56,6 +62,19 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
         return (cycle_id, str(form.get("reviewer", "")), str(form.get("reviewee", "")), role,
                 str(form.get("q", ""))[:200])
 
+    @app.post("/app/admin/support/reissue-wave")
+    async def reissue_wave(request: Request, email: str = Depends(signed_in_email), conn=Depends(hr)):
+        form = await request.form()
+        try:
+            cycle_id = uuid.UUID(str(form.get("cycle", "")))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="bad request") from None
+        try:
+            await run_in_threadpool(repo_reissue.reissue_wave, conn, cycle_id, str(form.get("person", "")), email)
+        except repo_reissue.Refused:  # F-a: a refusal would say whether a ballot was taken
+            pass
+        return back(cycle_id, str(form.get("q", ""))[:200], "ok-reissue")
+
     @app.post("/app/admin/support/reissue")
     async def reissue(request: Request, email: str = Depends(signed_in_email), conn=Depends(hr)):
         cycle_id, reviewer, reviewee, role, q = await read(request)
@@ -63,7 +82,7 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
             await run_in_threadpool(repo_reissue.reissue, conn, cycle_id, reviewer, reviewee, role, email)
         except repo_reissue.Refused:  # F-a: a refusal says whether the form was done, so it looks like success
             pass
-        return back(cycle_id, q, "ok")
+        return back(cycle_id, q, "ok-reissue")
 
     @app.post("/app/admin/support/done")
     async def done(request: Request, email: str = Depends(signed_in_email), conn=Depends(hr)):

@@ -32,7 +32,41 @@ database hosting, backups), and third-party dependencies (report those upstream)
 - **Questions by role, the manager and approver peer modes, the report export and pulse results by department.** None has
   had an independent review. Pulse by department is off by default and real run mode refuses it.
 
-## Known limitations (v0.1.5)
+## Added in v0.1.6
+
+None of this has had an independent review.
+
+- **Real and test cycles:** passing a published report to a named person (figures only, 90 days, audited).
+- **Test and dev only, refused in real mode:** outside reviewers, the unlock service that opens results without an
+  operator, cancelling and deleting from the portal, the sample AI provider.
+- **AI themes** are built from comments that are already paraphrased, never from the originals.
+- **`tools/verify_form.py`** lets anyone compare the form scripts a server sends with the published hash list. It covers
+  the moment it was run. It is not an audit.
+
+### Limits of the v0.1.6 additions
+
+- **Outside reviewers never count toward the threshold of 3.** Each one raises the peer group's threshold by one (migration
+  0080), so an admin who controls outside mailboxes cannot subtract their answers and be left with one colleague's.
+- **Guest sign-in is as strong as the guest's mailbox.** The link's token is in the URL fragment, which no server or proxy
+  sees, and a code works only in the browser that asked for it. Whoever reads the mailbox, or the mail workflow live, can still open the link
+  and ask for a code of their own. Do not keep saved executions of a mail workflow. In test and dev mode the inviting admin
+  also gets a one-time link that needs no code.
+- **Sharing starts with new cycles.** A report of a cycle launched before 0.1.6 cannot be passed on (migration 0079).
+- **Two pulse breakdowns of the same people.** A wave does not launch while another wave with a different breakdown shares
+  a person with it and is open or was launched in the last 30 days (migration 0081). Once a wave is aggregated its list
+  of people is destroyed, so any wave with a different breakdown is then refused for the rest of the 30 days. Results
+  published more than 30 days apart can still be compared by hand.
+- **Two pulse waves of almost the same people.** When the audience of either was chosen, a wave does not launch if the two
+  differ by 1 to 4 people on one side: subtracting the totals would give those people's answers. After the first wave is
+  aggregated only its number of people is left, so then only the numbers are compared.
+  **This rule has known gaps**, and they are one reason a pulse wave runs on test data only: (1) after aggregation, two waves
+  of equal size that differ by one person are not caught; (2) waves are compared in pairs, so three or more overlapping waves
+  can still be combined to single out a person; (3) the rule counts people asked, not answers, so a larger difference in
+  which only one person answered is not caught. It can also refuse a harmless wave whose size is close to an earlier one.
+- **Test answers can be told from real ones.** The buttons that fill in for others write fixed sentences. The pulse button works only on
+  a wave with system-held keys, whose form says there is no anonymity. The 360 button exists in dev run mode only.
+
+## Known limitations (v0.1.6)
 
 These are known and tracked for a later release:
 

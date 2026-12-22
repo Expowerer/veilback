@@ -33,6 +33,12 @@ def pulse_import_map(manifest: dict, af_sri: str, pf_sri: str) -> str:
     return json.dumps(doc, sort_keys=True, separators=(",", ":"))
 
 
+def answer_href(pulse, conn, cycle_id, email, codes_in_links) -> str:
+    """The link to a wave's form; in test and dev mode with the F2 code in the fragment, like 360."""
+    keys = pulse.wave_keys(conn, cycle_id, email) if codes_in_links else None
+    return f"{ANSWER}/{cycle_id}" + (f"#k={pulse.wave_code(keys)}" if keys else "")
+
+
 def register(app, repo, get_conn, signed_in_email, test_mode, pulse=repo_pulse, master_key=None, dev_launch=False):
     app.state.pulse_demo = bool(test_mode)  # shell nav and cycle_setup read this as the test-mode flag: keep it
     manifest = json.loads((STATIC / "vendor" / "MANIFEST.json").read_text(encoding="utf-8"))
@@ -48,9 +54,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, pulse=repo_pulse, 
     def pulse_list(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         waves = []
         for w in pulse.my_waves(conn, email):
-            href = f"{ANSWER}/{w['cycle_id']}"
-            keys = pulse.wave_keys(conn, w["cycle_id"], email) if codes_in_links else None
-            waves.append({**w, "href": href + (f"#k={pulse.wave_code(keys)}" if keys else "")})
+            waves.append({**w, "href": answer_href(pulse, conn, w["cycle_id"], email, codes_in_links)})
         return templates.TemplateResponse(request, "pulse_mine.html", {
             "waves": waves, "no_anonymity": testkeys.NO_ANONYMITY})
 
@@ -67,7 +71,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, pulse=repo_pulse, 
             "open": [str(w["cycle_id"]) for w in pulse.my_waves(conn, email)],
             "no_anonymity": testkeys.NO_ANONYMITY if wave.get("test_keys") else None,  # the flag alone decides the warning
             "receipt": receipts_apply(test_mode, wave["name"], dev_launch),
-            "seg_label": pulse.my_seg_label(conn, cycle_id, email)})
+            "seg_label": pulse.my_seg_label(conn, cycle_id, email), "seg_dim": wave.get("seg_dim") or "department"})
 
     @app.get(ANSWER + "/{cycle_id}/keys")
     def pulse_keys(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(get_conn)):

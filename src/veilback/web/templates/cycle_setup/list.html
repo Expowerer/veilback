@@ -5,15 +5,16 @@
 <div class="right row"><a class="btn primary" href="#new">{{ icon("plus") }} Створити цикл</a></div></div>
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 <div class="card"><div class="tablewrap"><table>
-<tr><th>Назва</th><th>Тип</th><th>Питань</th><th>Вигляд для менеджера</th><th>HR бачить коментарі</th><th>Статус</th></tr>
+<tr><th>Назва</th><th>Тип</th><th>Питань</th><th>Вигляд для менеджера</th><th>HR бачить коментарі</th><th>Статус</th><th></th></tr>
 {% for c in cycles %}
 <tr><td><a href="/app/admin/cycles/{{ c.id }}"><b>{{ c.name }}</b></a></td>
 <td>{{ cycle_types.get(c.cycle_type, "—") }}</td>
 <td>{{ c.question_count }}</td>
 <td>{{ "повний" if c.manager_report_view == "full" else "стислий" }}</td>
 <td>{{ "так" if c.hr_sees_comments else "ні" }}</td>
-<td>{% set st = {"draft": ("", "Чернетка"), "launched": ("brand", "Активний"), "closed": ("ok", "Завершено"), "released": ("ok", "Опубліковано"), "abandoned": ("bad", "Скасовано")}.get(c.status, ("", c.status)) %}<span class="chip {{ st[0] }}">{{ st[1] }}</span></td></tr>
-{% else %}<tr><td colspan="6" class="muted">Циклів ще немає.</td></tr>{% endfor %}
+<td>{% set st = status_chip(c.status) %}<span class="chip {{ st[0] }}">{{ st[1] }}</span></td>
+<td><a href="/app/admin/cycles/{{ c.id }}/copy">Копіювати цикл</a></td></tr>
+{% else %}<tr><td colspan="7" class="muted">Циклів ще немає.</td></tr>{% endfor %}
 </table></div></div>
 <div class="card" id="new"><h2>Новий цикл</h2>
 <form method="post" action="/app/admin/cycles">

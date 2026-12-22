@@ -1,0 +1,196 @@
+"""«Копіювати цикл» (any 360 cycle, any status) and «Завантажити питання» / «Експортувати питання». surveys_admin only.
+A copy and a question upload only ever write a draft; an upload is shown first and saved by a second click."""
+import os
+import uuid
+from functools import partial
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import RedirectResponse, Response
+
+from veilback.core import question_file
+from veilback.jobs import ai_themes
+from veilback.web.once import Once
+from veilback.web import repo_copy
+from veilback.web.screens.cycle_setup import MAX_NAME, MAX_QUESTIONS, ROLES, SCOPE
+from veilback.web.screens.nominate import MAX_PEERS
+from veilback.web.screens.shell import templates
+from veilback.web.security import csrf_token
+
+SUFFIX = " (копія)"
+PREFIX = "/app/admin/cycles/{cycle_id}"
+TEXT_LABELS = {"title": "Коротка назва", "note": "Примітка", "text_self": "Для самооцінки",
+               "text_manager": "Для керівника", "text_report": "Для підлеглих"}
+ONE_SOURCE = "Вставте текст або виберіть файл: щось одне."
+
+
+def default_name(name: str) -> str:
+    return name[:MAX_NAME - len(SUFFIX)] + SUFFIX
+
+
+def coverage_refusal(rows: list[dict]) -> str | None:
+    """The combined list obeys the rules of the setup form: not too long, every role has a question."""
+    if len(rows) > MAX_QUESTIONS:
+        return f"Разом із наявними питань більше ніж {MAX_QUESTIONS}."
+    asked = {role for r in rows for role in r["roles"]}
+    if missing := [label for role, label in ROLES.items() if role not in asked]:
+        return f"Кожна роль повинна мати хоча б одне питання. Без питань: {', '.join(missing)}."
+    return None
+
+
+def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=repo_copy, dev_launch=False):
+    def ai_allowed() -> bool:  # the same rule as the setup screen (P3)
+        if bool(test_mode) or bool(getattr(app.state, "pulse_demo", False)):
+            return True
+        return bool(dev_launch) and ai_themes.fake_selected(os.environ)
+
+    once = Once()
+
+    def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        if SCOPE not in repo.get_scopes(conn, email):
+            raise HTTPException(status_code=403, detail="not allowed")
+        return conn
+
+    def cycle_360(conn, cycle_id):
+        cycle = cycles.get_cycle(conn, cycle_id)
+        if cycle is None or all(c["id"] != cycle_id for c in cycles.list_cycles(conn)):
+            raise HTTPException(status_code=404)
+        return cycle
+
+    def draft_360(conn, cycle_id):
+        cycle = cycle_360(conn, cycle_id)
+        if cycle["status"] != "draft":
+            raise HTTPException(status_code=409, detail="the cycle is not a draft")
+        return cycle
+
+    def page(request, template, status_code=200, **ctx):
+        return templates.TemplateResponse(request, f"copy/{template}", {"csrf": csrf_token(request), "roles": ROLES,
+                                                                    "error": None, **ctx}, status_code=status_code)
+
+    @app.get(PREFIX + "/copy")
+    def copy_form(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        cycle = cycle_360(conn, cycle_id)
+        return page(request, "copy.html", cycle=cycle, name=default_name(cycle["name"]), people="none")
+
+    @app.post(PREFIX + "/copy")
+    async def copy(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
+        form = await request.form()
+        name = str(form.get("name") or "").strip()
+        people = form.get("people") if form.get("people") in copies.PEOPLE else copies.PEOPLE[0]
+        if not name or len(name) > MAX_NAME:
+            return page(request, "copy.html", 400, cycle=cycle, name=name, people=people,
+                        error=f"Назва обовʼязкова, до {MAX_NAME} символів.")
+        actor = request.session["email"]
+        done = await run_in_threadpool(once, (actor, "copy", cycle_id, name, people),
+                                       partial(copies.copy_cycle, conn, cycle_id, name, people, actor, MAX_PEERS,
+                                               ai_allowed()))
+        if done is None:
+            raise HTTPException(status_code=404)
+        query = "&".join(f"{k}={int(done[k])}" for k in ("people", "gone", "peers", "skipped_peers", "approver_gone"))
+        return RedirectResponse(f"/app/admin/cycles/{done['id']}/copied?{query}", status_code=303)
+
+    @app.get(PREFIX + "/copied")
+    def copied(cycle_id: uuid.UUID, request: Request, people: int = 0, gone: int = 0, peers: int = 0,
+               skipped_peers: int = 0, approver_gone: int = 0, conn=Depends(admin)):
+        return page(request, "copied.html", cycle=cycle_360(conn, cycle_id), people=people, gone=gone, peers=peers,
+                    skipped_peers=skipped_peers, approver_gone=approver_gone)
+
+    def questions_page(request, conn, cycle, status_code=200, **ctx):
+        return page(request, "questions.html", status_code, cycle=cycle,
+                    existing=cycles.list_questions(conn, cycle["id"]), max_questions=MAX_QUESTIONS,
+                    max_kb=question_file.MAX_BYTES // 1024, **ctx)
+
+    @app.get(PREFIX + "/questions")
+    def questions_form(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        return questions_page(request, conn, draft_360(conn, cycle_id), saved=request.query_params.get("added"))
+
+    @app.post(PREFIX + "/questions/preview")
+    async def preview(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        cycle = await run_in_threadpool(draft_360, conn, cycle_id)
+        form = await request.form()
+        text, upload = str(form.get("text") or ""), form.get("file")
+        data, filename = b"", ""
+        if upload is not None and not isinstance(upload, str) and upload.filename:
+            data, filename = await upload.read(question_file.MAX_BYTES + 1), upload.filename
+        if bool(filename) == bool(text.strip()):
+            items, errors = [], [ONE_SOURCE]
+        elif filename:
+            items, errors = question_file.parse_file(filename, data)
+        else:
+            items, errors = question_file.parse_lines(text)
+        if not errors:
+            existing = await run_in_threadpool(cycles.list_questions, conn, cycle_id)
+            if refusal := coverage_refusal([*existing, *items]):
+                errors = [refusal]
+        if errors:
+            return await run_in_threadpool(questions_page, request, conn, cycle, 400, errors=errors, text=text)
+        known = {q["text"] for q in await run_in_threadpool(cycles.list_questions, conn, cycle_id)}
+        return await run_in_threadpool(
+            questions_page, request, conn, cycle, items=items, payload=question_file.dump_json(items),
+            texts=TEXT_LABELS,
+            known=known, dropped=not cycle["free_text"] and any(q["has_comment"] for q in items),
+            has_open=any(not q.get("scored", True) for q in items))
+
+    @app.post(PREFIX + "/questions/add")
+    async def add(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        cycle = await run_in_threadpool(draft_360, conn, cycle_id)
+        form = await request.form()
+        items, errors = question_file.parse_json(str(form.get("payload") or ""))  # checked again
+        if not errors:
+            result, refusal = await run_in_threadpool(copies.add_questions, conn, cycle_id, items, coverage_refusal,
+                                                      form.get("enable") == "1")
+            if result == "not_draft":
+                raise HTTPException(status_code=409, detail="the cycle is not a draft")
+            errors = [refusal] if refusal else []
+        if errors:
+            return await run_in_threadpool(questions_page, request, conn, cycle, 400, errors=errors)
+        return RedirectResponse(f"/app/admin/cycles/{cycle_id}/questions?added={len(items)}", status_code=303)
+
+    def from_page(request, conn, cycle, source_id, status_code=200, **ctx):
+        """«Додати з попереднього циклу»: the other 360 cycles that have questions, and the chosen one's list."""
+        sources = [c for c in cycles.list_cycles(conn) if c["id"] != cycle["id"] and c["question_count"]]
+        source = next((c for c in sources if str(c["id"]) == source_id), None)
+        return page(request, "from.html", status_code, cycle=cycle, sources=sources, source=source,
+                    questions=cycles.list_questions(conn, source["id"]) if source else [],
+                    known={q["text"] for q in cycles.list_questions(conn, cycle["id"])},
+                    max_questions=MAX_QUESTIONS, **{"ticked": set(), "ask_text": False, **ctx})
+
+    @app.get(PREFIX + "/questions/from")
+    def from_form(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        return from_page(request, conn, draft_360(conn, cycle_id), request.query_params.get("source"))
+
+    @app.post(PREFIX + "/questions/from")
+    async def from_add(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        cycle = await run_in_threadpool(draft_360, conn, cycle_id)
+        form = await request.form()
+        source_id, ticked = str(form.get("source") or ""), set(form.getlist("pick"))
+        sources = await run_in_threadpool(cycles.list_cycles, conn)  # 360 cycles only
+        source = next((c for c in sources if str(c["id"]) == source_id and c["id"] != cycle_id), None)
+        if source is None:
+            raise HTTPException(status_code=404)
+        items = [dict(q) for q in await run_in_threadpool(cycles.list_questions, conn, source["id"])
+                 if str(q["position"]) in ticked]
+        enable = form.get("enable") == "1"
+        errors, ask_text = [], False
+        if not items:
+            errors = ["Позначте хоча б одне питання."]
+        elif not cycle["free_text"] and not enable and any(q["has_comment"] for q in items):
+            ask_text = True  # a comment or an open question needs the free text: ask, do not drop it
+        else:
+            result, refusal = await run_in_threadpool(copies.add_questions, conn, cycle_id, items, coverage_refusal,
+                                                      enable)
+            if result == "not_draft":
+                raise HTTPException(status_code=409, detail="the cycle is not a draft")
+            errors = [refusal] if refusal else []
+        if errors or ask_text:
+            return await run_in_threadpool(partial(from_page, request, conn, cycle, source_id, 400, errors=errors,
+                                                   ticked=ticked, ask_text=ask_text))
+        return RedirectResponse(f"/app/admin/cycles/{cycle_id}?added={len(items)}&step=f", status_code=303)
+
+    @app.get(PREFIX + "/questions.json")
+    def export(cycle_id: uuid.UUID, conn=Depends(admin)):
+        cycle_360(conn, cycle_id)
+        body = question_file.dump_json(cycles.list_questions(conn, cycle_id))
+        return Response(body, media_type="application/json; charset=utf-8", headers={
+            "Content-Disposition": 'attachment; filename="questions.json"'})

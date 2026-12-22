@@ -1,0 +1,11 @@
+{% extends "cycle_setup/base.html" %}
+{% block body %}
+<div class="pagehead"><div><div class="crumb"><a href="/app/pulse/series/{{ series.id }}">← До серії</a></div><h1>{{ series.name }}</h1></div></div>
+{% if error %}<div class="note bad" id="manage-error">{{ error }}</div>{% endif %}
+{% if not allowed %}<div class="note warn">У реальному режимі серії з порталу не видаляються.</div>
+{% elif series.launched %}<div class="note" id="series-launched">У серії є запущені хвилі, тому її не можна видалити.</div>
+{% else %}<form method="post" action="/app/admin/manage/series/{{ series.id }}/delete" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Видалити серію</h2>
+<div class="note warn">Серію разом із чернетками хвиль буде видалено назавжди.</div>
+<div class="field"><label for="m-delete">Введіть назву, щоб підтвердити: {{ series.name }}</label><input id="m-delete" class="maxw520" type="text" name="confirm_name" maxlength="200" required autocomplete="off"></div>
+<button class="btn" type="submit">Видалити серію</button></form>{% endif %}
+{% endblock %}

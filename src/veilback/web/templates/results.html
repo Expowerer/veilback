@@ -25,7 +25,8 @@
 <td>{% if off %}<input type="text" disabled title="{{ cal_off }}" value="{{ p.reason }}" placeholder="-">
 {% else %}<input type="text" name="w:{{ p.reviewee }}" maxlength="200" value="{{ p.reason }}" placeholder="{{ 'обовʼязково для кожної зміни' if p.locked else 'обовʼязково, якщо оцінка змінена' }}" aria-label="Причина зміни">{% endif %}</td></tr>
 {% else %}<tr><td colspan="7" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
-<div class="row"><button class="btn primary" type="submit"{% if cal_off %} disabled title="{{ cal_off }}"{% endif %}>{{ "Зберегти перекалібрування" if recalibrating else "Зберегти калібрування" }}</button></div></form></div>
+<div class="row"><button class="btn primary" type="submit"{% if cal_off %} disabled title="{{ cal_off }}"{% endif %}>{{ "Зберегти перекалібрування" if recalibrating else "Зберегти калібрування" }}</button></div></form>
+<div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle_id }}">Далі: публікація звітів</a></div></div>
 
 {% else %}
 <div class="grid2"><div class="card"><h2>Публікація звітів</h2>
@@ -36,12 +37,14 @@
 <span class="muted small">або по одному:</span></form>
 <div class="tablewrap"><table><tr><th></th><th>Працівник</th><th>Статус</th><th></th></tr>
 {% for p in rel %}<tr><td><input type="checkbox" disabled{% if p.released %} checked{% endif %}></td><td>{{ p.name }}</td>
-<td>{% if p.acked %}<span class="chip ok">Ознайомлено</span>{% elif p.released %}<span class="chip ok">Опубліковано</span>{% else %}<span class="chip">Ще не опубліковано</span>{% endif %}</td>
+<td>{% if p.acked %}<span class="chip ok">Ознайомлено</span>{% elif p.released %}<span class="chip ok">Опубліковано</span>{% else %}<span class="chip">Ще не опубліковано</span>{% endif %}
+<div class="muted small">Керівник для доступу: {% if p.manager and p.manager.email %}{{ p.manager.name }} ({{ p.manager.email }}{{ ", задав HR" if p.manager.by_hr else ", з довідника" if not p.released }}){% else %}немає{% endif %}</div></td>
 <td>{% if p.released %}<span class="muted small">заморожено</span>
 {% else %}<form method="post" action="/app/results/release"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="reviewee" value="{{ p.reviewee }}">
 <button class="btn sm" type="submit"{% if write_off %} disabled title="{{ write_off }}"{% endif %}>Опублікувати</button></form>
 {% if not write_off %}<form method="post" action="/app/results/access" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="reviewee" value="{{ p.reviewee }}">
-<input type="email" name="manager" placeholder="керівник для доступу" required><button class="btn sm" type="submit">Задати</button></form>{% endif %}{% endif %}</td></tr>
+<input type="email" name="manager" placeholder="керівник для доступу" required><button class="btn sm" type="submit">Задати</button></form>
+{% if p.manager and p.manager.can_reset %}<form method="post" action="/app/results/access"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="reviewee" value="{{ p.reviewee }}"><input type="hidden" name="action" value="reset"><button class="btn sm" type="submit">Прибрати, повернути керівника з довідника</button></form>{% endif %}{% endif %}{% endif %}</td></tr>
 {% else %}<tr><td colspan="4" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
 <p class="muted small">Опублікований звіт заморожено: відкликати не можна. Виправлення (калібрування) створює нову версію, стара зберігається, людина бачить «оновлено».</p></div>
 <div class="card"><h2>Рівень доступу до звітів</h2>

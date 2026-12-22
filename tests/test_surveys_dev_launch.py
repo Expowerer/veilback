@@ -55,6 +55,7 @@ class Cycles:
 def launch_page_status(monkeypatch, settings, name):
     monkeypatch.setattr(holders, "list_candidates", lambda conn: [])
     monkeypatch.setattr(holders, "list_cycle_holders", lambda conn, cid: [])
+    monkeypatch.setattr(holders, "readiness", lambda conn, cid: {"rows": 1, "thin": [], "pending": []})
     cycles, msal = Cycles(name), FakeMsal()
     app = create_app(settings, connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=msal, cycles_repo=cycles)
     client = TestClient(app, base_url="https://surveys.test", follow_redirects=False)

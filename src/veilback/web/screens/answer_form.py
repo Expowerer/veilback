@@ -11,7 +11,7 @@ import json
 import mimetypes
 import pathlib
 import uuid
-from datetime import timezone
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, HTTPException, Request
@@ -62,7 +62,7 @@ def get_review(conn, email, cycle_id, reviewee, role):
         """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
                   c.manager_report_view, c.hr_sees_comments, c.free_text, c.status AS cycle_status, c.closes_at, c.test_keys,
-                  c.report_access_level, c.real_run,
+                  c.report_access_level, c.share_announced, c.real_run,
                   (SELECT count(*) FROM ballot_reissue b WHERE (b.cycle_id, b.reviewer, b.reviewee, b.role)
                                     = (p.cycle_id, p.reviewer, p.reviewee, p.role))::integer AS issue_gen  -- L5 generation
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
@@ -95,6 +95,22 @@ LEVEL_TEXTS = {  # cycle.report_access_level: the one sentence a respondent read
     "full": ("Рівень доступу до звіту «Перегляд, передавання й експорт»: керівник і HR бачитимуть те, що дозволяють "
              "налаштування цього циклу."),
 }
+
+PASS_ON = {  # cycle.share_announced (migration 0079): what the respondent is told about passing the report on
+    True: "Оцінки зі звіту без коментарів працівник і його керівник можуть показати іншій людині в порталі.",
+    False: "Передавання звіту іншій людині в цьому циклі вимкнено.",
+}
+
+
+def level_text(level, share_announced) -> str:
+    text = LEVEL_TEXTS.get(level, LEVEL_TEXTS["view"])
+    return f"{text} {PASS_ON[bool(share_announced)]}" if level in ("share", "full") else text
+
+
+def auto_closes(review, mode) -> bool:
+    """Migration 0076: the job closes a test cycle at its planned time; else an admin closes it by hand."""
+    return (mode != "real" and not review["real_run"] and review["closes_at"] is not None
+            and review["closes_at"] > datetime.now(timezone.utc))
 
 
 def r4_texts(manager_report_view, hr_sees_comments, level="share") -> dict:
@@ -254,9 +270,10 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         open_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in list_reviews(conn, email) if not r["done"]]
         return render(request, "form.html", email=email, review=review, title=ROLE_TITLES[role],
                       closed=review["cycle_status"] != "launched", closes=closes_label(review["closes_at"]),
+                      auto_close=auto_closes(review, mode),
                       rhash=reviewer_hash(email), open_rows=open_rows,
                       receipt=step_refusal({"name": review["cycle_name"], "real_run": review["real_run"]}, mode) is None,  # T7
                       questions=get_questions(conn, cycle_id, role), scale=SCALE, k_min=K_MIN, importmap=importmap,
                       form_js_sri=form_js_sri, r4=r4_texts(review["manager_report_view"], review["hr_sees_comments"], level),
-                      level_text=LEVEL_TEXTS.get(level, LEVEL_TEXTS["view"]),
+                      level_text=level_text(level, review.get("share_announced", True)),
                       no_anonymity=NO_ANONYMITY if review.get("test_keys") else None)  # test keys (migration 0057)

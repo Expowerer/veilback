@@ -7,10 +7,13 @@ tested but not used (there is no trend by segment). Thresholds are engine consta
 
 from __future__ import annotations
 
+import secrets
+import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Mapping, Sequence
 
+from veilback.core.aggregate import normalize_comment
 from veilback.core.rounding import round_half_up
 
 K_TOTAL = 10
@@ -109,6 +112,20 @@ def aggregate_wave(
         else:
             raise ValueError("unknown scale")
     return WaveResult(received, tuple(out))
+
+
+def open_texts(texts: Sequence[str | None], *, k_total: int = K_TOTAL, rng=None) -> list[str] | None:
+    """The answers to the open question, normalised like a 360 comment and shuffled; None when fewer than k_total people
+    wrote one (the caller then stores none). Control and surrogate characters are dropped: the database takes no NUL or
+    half of a character pair, and one such answer must not stop the whole wave."""
+    k = _k(k_total, K_TOTAL)
+    cleaned = ("".join(c for c in normalize_comment(t) if unicodedata.category(c) not in ("Cc", "Cs")).strip()
+               for t in texts if t is not None)
+    written = [t for t in cleaned if t]
+    if len(written) < k:
+        return None
+    (rng or secrets.SystemRandom()).shuffle(written)
+    return written
 
 
 @dataclass(frozen=True)

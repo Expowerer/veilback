@@ -1,19 +1,24 @@
 {% extends "pulse_base.html" %}
 {% block title %}Пульс: {{ series.name }} · {{ brand.title }}{% endblock %}
 {% block pulse %}
-<div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> ›</div><h1>{{ series.name }}</h1><div class="muted">{{ p.CATALOGUE[series.template_code].name }}</div></div></div>
+<div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> ›</div><h1>{{ series.name }}</h1><div class="muted">{{ p.CATALOGUE[series.template_code].name }}</div></div>{% if can_edit %}<div class="right row"><a class="btn" href="/app/admin/manage/series/{{ series.id }}">Видалити серію</a></div>{% endif %}</div>
 <div class="card"><h2>Хвилі</h2>
-{% for w in waves %}<div class="row pulse-split"><a href="/app/pulse/waves/{{ w.cycle_id }}">{{ w.wave_no }}. {{ w.name }}</a><span class="muted small">до {{ w.closes_on }} · {{ w.status }}</span></div>
+{% for w in waves %}<div class="row pulse-split"><a href="/app/pulse/waves/{{ w.cycle_id }}">{{ w.wave_no }}. {{ w.name }}</a><span class="muted small">до {{ w.closes_on|ua_date }} · {{ status_chip(w.status)[1] }}</span></div>
 {% else %}<p class="muted">Хвиль ще немає.</p>{% endfor %}</div>
 <div class="card pulse-top"><h2>Тренд за хвилями (лише хвилі, де результат пройшов поріг)</h2>
 {% for t in trends %}<h3>{{ p.QUESTION_TEXT[t.code].format(org=brand.org_acc) }}</h3>
 {% for pt in t.points %}<div class="row pulse-split"><span>хвиля {{ pt.wave_no }}</span><b>{{ pt.value|int if t.scale == "nps11" else "%.2f"|format(pt.value) }}</b><span class="muted small">n={{ pt.n }}</span></div>
 {% else %}<p class="muted small">Поки немає жодної хвилі з показаним результатом.</p>{% endfor %}{% endfor %}</div>
 {% if can_edit %}
-<form method="post" action="/app/pulse/series/{{ series.id }}/waves"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% set typed = typed or {} %}<form method="post" action="/app/pulse/series/{{ series.id }}/waves" data-warn-unsaved{% if typed %} data-unsaved{% endif %}><input type="hidden" name="csrf" value="{{ csrf }}">
 <div class="card pulse-top"><h2>Нова хвиля</h2>
-<div class="grid2"><div class="field"><label for="name">Назва хвилі{% if test_mode %} (у тестовому режимі починається з TEST){% endif %}</label><input id="name" name="name" type="text" maxlength="200" required></div>
-<div class="field"><label for="closes_on">Закрити (не раніше {{ min_close }}: щонайменше 3 робочі дні)</label><input id="closes_on" name="closes_on" type="date" min="{{ min_close }}" required></div></div>
+<div class="grid2"><div class="field"><label for="name">Назва хвилі{% if test_mode %} (у тестовому режимі починається з TEST){% endif %}</label><input id="name" name="name" type="text" maxlength="200" value="{{ typed.name or '' }}" required></div>
+<div class="field"><label for="closes_on">Закрити (не раніше {{ min_close|ua_date }}{% if real_mode %}: щонайменше 3 робочі дні{% endif %})</label><input id="closes_on" name="closes_on" type="date" min="{{ min_close }}" value="{{ typed.closes_on or '' }}" required></div></div>
+{% if options %}
+{% if segments_on %}<div class="field"><label for="dimension">Розбивка результатів (одна на хвилю)</label><select id="dimension" name="dimension">{% for code, title in p.DIMENSIONS.items() %}<option value="{{ code }}" {{ "selected" if typed.dimension == code }}>{{ title }}</option>{% endfor %}</select></div>{% endif %}
+<div class="row"><label><input type="checkbox" name="open_question" value="1" {{ "checked" if typed.open_question == "1" }}> Додати відкрите питання: «{{ p.QUESTION_TEXT["open"] }}» (до 500 символів, необовʼязкове для відповіді)</label></div>
+{% endif %}
+{% include "pulse_audience.html" %}
 {% include "pulse_fixed.html" %}
 <div class="row"><button class="btn primary" type="submit">Створити чернетку хвилі</button></div></div></form>
 {% endif %}

@@ -1,0 +1,67 @@
+"""SQL of the «Учасники» screen: the directory choices and removing people from a DRAFT cycle. Runs as
+`surveys_web`. Every delete carries its own draft condition, so nothing is removed after launch even if a caller skips
+the status check (the trigger of 0015 lets the web role delete a pending colleague of a launched cycle: not here)."""
+from veilback.web.repo_cycles import _audit, _is_draft
+
+_DRAFT = "EXISTS (SELECT 1 FROM cycle c WHERE c.id = p.cycle_id AND c.status = 'draft')"
+
+
+def directory(conn):
+    """The whole directory copy, for `core/people` (a few hundred rows)."""
+    return conn.execute(
+        "SELECT lower(work_email) AS email, display_name AS name, coalesce(department, '') AS department, "
+        "lower(manager_email) AS manager FROM directory ORDER BY display_name, work_email").fetchall()
+
+
+def rows(conn, cycle_id):
+    """Every participant row of the cycle with both names, for `core/people.build`."""
+    return conn.execute(
+        """SELECT p.reviewee, coalesce(e.display_name, p.reviewee) AS reviewee_name, p.reviewer,
+                  coalesce(r.display_name, p.reviewer) AS reviewer_name, p.role, p.approved,
+                  EXISTS (SELECT 1 FROM external_reviewer x
+                           WHERE x.cycle_id = p.cycle_id AND x.email = lower(p.reviewer)) AS outside
+             FROM participant p
+             LEFT JOIN directory e ON e.work_email = p.reviewee
+             LEFT JOIN directory r ON r.work_email = p.reviewer
+            WHERE p.cycle_id = %s""", (cycle_id,)).fetchall()
+
+
+def remove_people(conn, cycle_id, reviewees, actor):
+    """Draft only: reviewed people and every row ABOUT them, in one step. Rows where they review somebody else stay.
+    -> the number of people removed, or 'not_draft'."""
+    with conn.transaction():
+        if not _is_draft(conn, cycle_id):
+            return "not_draft"
+        gone = conn.execute(
+            f"""DELETE FROM participant p WHERE p.cycle_id = %(cid)s AND lower(p.reviewee) = ANY(%(rv)s) AND {_DRAFT}
+                  AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = p.cycle_id AND s.role = 'self'
+                               AND lower(s.reviewee) = lower(p.reviewee))
+             RETURNING p.role""", {"cid": cycle_id, "rv": [r.lower() for r in reviewees]}).fetchall()
+        people = sum(1 for r in gone if r["role"] == "self")
+        if gone:
+            _audit(conn, cycle_id, actor, f"reviewed person removed ({people} people, {len(gone)} rows)")
+    return people
+
+
+def remove_person(conn, cycle_id, reviewee, actor) -> str:
+    """'ok' | 'not_draft' | 'no_person'."""
+    result = remove_people(conn, cycle_id, [reviewee], actor)
+    return result if result == "not_draft" else ("ok" if result else "no_person")
+
+
+def remove_reviewer(conn, cycle_id, reviewee, reviewer, role, actor) -> str:
+    """Draft only: one reviewer row (never `self`: that is the person, see `remove_person`). Removing a manager also
+    removes the mirrored direct-report row, as changing the manager does (C8). 'ok' | 'not_draft' | 'no_row'."""
+    if role not in ("manager", "peer", "report"):
+        return "no_row"
+    with conn.transaction():
+        if not _is_draft(conn, cycle_id):
+            return "not_draft"
+        sql = (f"DELETE FROM participant p WHERE p.cycle_id = %s AND lower(p.reviewee) = %s AND lower(p.reviewer) = %s "
+               f"AND p.role = %s AND {_DRAFT}")
+        if not conn.execute(sql, (cycle_id, reviewee.lower(), reviewer.lower(), role)).rowcount:
+            return "no_row"
+        if role == "manager":
+            conn.execute(sql, (cycle_id, reviewer.lower(), reviewee.lower(), "report"))
+        _audit(conn, cycle_id, actor, f"reviewer removed ({role})")
+    return "ok"

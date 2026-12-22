@@ -4,9 +4,11 @@ test / dev only on test cycles. Unlock with system-held test keys stays test / d
 48 h window for a closed cycle (U1); each named holder (never an admin, U3) confirms in the browser (static/js/unlock.js:
 opens their key file, unwraps their K4 share, checks it, encrypts it to the worker's one-time key, U4-U5). The server only
 ever sees that ciphertext (U6)."""
+import asyncio
 import base64
 import binascii
 import json
+import time
 import uuid
 
 from fastapi import Depends, HTTPException, Request
@@ -15,7 +17,8 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from veilback.core.cycle_kind import step_refusal
 from veilback.core.run_mode import mode_for
-from veilback.web import holders as holders_repo, repo_cycles, repo_unlock, testkeys
+from veilback.core.shamir import display_fingerprint
+from veilback.web import holders as holders_repo, labels, repo_cycles, repo_unlock, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -26,6 +29,11 @@ HR_SCOPE = "surveys_hr"
 UNLOCK_JS = answer_form.STATIC / "js" / "unlock.js"
 HOLDER_JS = answer_form.STATIC / "js" / "holder_key.js"
 MAX_BODY = 4096  # a share envelope is ~150 bytes; anything bigger is not one
+WAIT_SECONDS, WAIT_STEP = 45.0, 0.5  # one button press waits this long for the unlock service
+REFRESH_SECONDS = 4
+NO_WORKER = ("Службова програма відкриття результатів ще не відповіла. Нічого не втрачено: натисніть «Відкрити результати» "
+             "ще раз трохи згодом. Якщо це повторюється, повідомте того, хто обслуговує сервер.")
+NOT_CLOSED = "Відкрити результати можна лише для закритого циклу."
 
 
 def unlock_import_map() -> str:
@@ -53,7 +61,7 @@ def parse_share_post(body) -> tuple[uuid.UUID, bytes]:
 
 
 def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles, unlock=repo_unlock, dev_launch=False,
-             test_keys=False, master_key=None):
+             test_keys=False, master_key=None, wait_seconds=WAIT_SECONDS):
     importmap = unlock_import_map()
     js_sri = answer_form._sri(UNLOCK_JS.read_bytes())
     mode = mode_for(test_mode, dev_launch)
@@ -77,6 +85,48 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
     def refusal(e):
         return JSONResponse({"error": e.message}, status_code=e.status)
 
+    def waiting(item) -> bool:
+        w = item["window"]
+        if w and w["status"] == "open":
+            if item["system_keys"]:  # before the seats are confirmed the admin presses the button, nothing is awaited
+                return sum(1 for h in item["holders"] if h["received_at"]) == item["n"]
+            return True
+        if w and w["status"] == "done":
+            return False
+        return not item["flushed"] or (not item["reshuffled"] and not item["system_keys"])
+
+    def press(conn, cycle_id, email, seen) -> bool:
+        """One step of «Відкрити результати»; True = nothing more for this request to do."""
+        w = unlock.last_window(conn, cycle_id)
+        if w and (w["status"] == "done" or (w["status"] == "refused" and w["id"] in seen)):
+            return True
+        now = unlock.unlock_progress(conn, cycle_id)
+        if now["status"] != "closed":
+            raise holders_repo.Refused(NOT_CLOSED)
+        if not w or w["status"] != "open":
+            if not now["reshuffled"]:  # the service's first step
+                return False
+            try:
+                unlock.open_window(conn, cycle_id, email)
+            except holders_repo.Refused:
+                last = unlock.last_window(conn, cycle_id)
+                if not last or last["status"] != "open":  # not a double press: a real refusal
+                    raise
+            return False
+        seen.add(w["id"])
+        if now["shares"] >= now["seats"]:
+            return True
+        if w["has_key"]:
+            try:
+                testkeys.unlock(conn, cycle_id, email, master_key)
+            except holders_repo.Refused as e:
+                if e.message == testkeys.BAD_SHARE:
+                    raise
+                return False  # the key or the window moved under us: look again
+            now = unlock.unlock_progress(conn, cycle_id)
+            return now["shares"] >= now["seats"]
+        return False
+
     def render_page(request, conn, email, scopes, refused=None, status=200):
         if not request.session.get("view_as"):  # W7.3: expiry housekeeping writes; skipped while viewing
             unlock.expire_due(conn)
@@ -97,13 +147,21 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
             items.append({"cycle": c, "window": w, "slot": mine.get(c["id"]), "gone": gone, "n": len(frozen), "system_keys": system,
                           "holders": unlock.window_holders(conn, c["id"], w["id"]) if w else [],
                           "reshuffled": bool(c.get("reshuffled", True)),  # U1a: the operator step before a window
+                          "flushed": bool(c.get("flushed", True)),
+                          "fingerprint": display_fingerprint(w["worker_fingerprint"])
+                          if is_admin and mode != "real" and not system and w and w["status"] == "open" and w.get("worker_fingerprint") else None,
                           "can_confirm": mine_open is not None and not mine_open["confirmed"],
                           "confirmed": mine_open is not None and mine_open["confirmed"]})
         request.state.importmap = importmap
+        # test / dev: the page reloads itself while a service step or another person is awaited, never over an open form
+        refresh = None
+        if mode != "real" and not refused and not any(i["can_confirm"] for i in items) and any(map(waiting, items)):
+            refresh = REFRESH_SECONDS
         return templates.TemplateResponse(request, "unlock.html", {
             "csrf": csrf_token(request), "items": items, "is_admin": is_admin, "refused": refused, "email": email, "leaks": leaks,
             "importmap": importmap, "unlock_js_sri": js_sri, "dev_launch": dev_launch, "real_mode": mode == "real",
-            "no_anonymity": testkeys.NO_ANONYMITY, "system_holder": testkeys.SYSTEM_HOLDER, "test_keys_on": test_keys},
+            "no_anonymity": testkeys.NO_ANONYMITY, "system_holder": testkeys.SYSTEM_HOLDER, "test_keys_on": test_keys,
+            "refresh": refresh, "results_text": labels.RESULTS, "can_calibrate": HR_SCOPE in scopes},
             status_code=status)
 
     @app.get("/app/unlock")
@@ -133,14 +191,21 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
 
     @app.post("/app/unlock/{cycle_id}/test-keys")
     async def unlock_with_test_keys(request: Request, cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(admin)):
-        """Test keys: the system confirms every seat of a cycle it holds the keys of. Admission is re-checked here (setting,
-        run mode, TEST cycle); the worker path (key, shares, run) is the normal one."""
+        """«Відкрити результати» for a cycle the system holds the keys of: open the window, wait (bounded) for the unlock
+        service's key, confirm every seat. Pressing again continues from wherever it stopped. Admission is re-checked here
+        (setting, run mode, TEST cycle); the worker path (key, shares, run) is the normal one."""
         try:
             cycle = await run_in_threadpool(cycle_or_refuse, conn, cycle_id)
             testkeys.require_admission(cycle, test_mode, dev_launch, test_keys)
             if master_key is None:
                 raise holders_repo.Refused("Розблокування не налаштовано (немає майстер-ключа).", 503)
-            await run_in_threadpool(testkeys.unlock, conn, cycle_id, email, master_key)
+            if not await run_in_threadpool(testkeys.is_flagged, conn, cycle_id):
+                raise holders_repo.Refused(testkeys.NOT_FLAGGED)
+            deadline, seen = time.monotonic() + wait_seconds, set()
+            while not await run_in_threadpool(press, conn, cycle_id, email, seen):
+                if time.monotonic() >= deadline:
+                    raise holders_repo.Refused(NO_WORKER, 503)
+                await asyncio.sleep(WAIT_STEP)
         except holders_repo.Refused as e:
             return await run_in_threadpool(render_page, request, conn, email, scopes_of(conn, email), e.message, e.status)
         return RedirectResponse("/app/unlock", status_code=303)

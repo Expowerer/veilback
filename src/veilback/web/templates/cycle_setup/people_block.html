@@ -1,0 +1,73 @@
+{# step 3, upper part: whom to review. Every form carries what is chosen but not yet added (`sel`). #}
+{% set url = "/app/admin/cycles/" ~ cycle.id ~ "/people#people-flow" %}
+{% macro hidden() %}<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sel" value="{{ flow.sel|join(' ') }}">{% if flow.everyone %}<input type="hidden" name="everyone" value="1">{% endif %}{% endmacro %}
+<h2>{{ "Кого оцінюємо?" if editable else "Кого оцінюють" }}</h2>
+{% if flow.note %}<div class="note {{ flow.note[0] }}" id="people-msg">{{ flow.note[1] }}</div>{% endif %}
+{% if pmsg %}<div class="note {{ pmsg[0] }}">{{ pmsg[1] }}</div>{% endif %}
+{% if not editable %}<div class="note warn">Цикл уже не чернетка: список учасників змінювати не можна.</div>{% endif %}
+
+{% set c = flow.confirm %}{% if c %}<div class="note warn" id="confirm-remove">
+{% if c.action == "commit" %}<h3>Додати всю компанію?</h3><p>У циклі вже обрано людей: {{ c.have }}. Буде додано ще: {{ c.more }}, разом {{ c.have + c.more }}.</p>
+{% elif c.action == "remove_person" %}<h3>Прибрати «{{ c.reviewee_name }}» з оцінюваних?</h3><p>Буде прибрано всі рядки про цю людину: самооцінку, керівника, колег і підлеглих. Форми, які вона сама заповнює про інших, лишаються.</p>
+{% elif c.action == "remove_reviewer" %}<h3>Прибрати рецензента «{{ c.reviewer_name }}»?</h3><p>Група «{{ c.title }}», оцінка людини «{{ c.reviewee_name }}».{% if c.role == "manager" %} Разом із керівником прибирається й парний рядок «підлеглий».{% endif %}</p>
+{% else %}<h3>{{ "Прибрати всіх з циклу?" if c.action == "remove_all" else "Прибрати вибраних з циклу?" }} Людей: {{ c.ticks|length }}</h3>
+<details><summary>Імена</summary><div class="who-list">{{ c.names|join(", ") }}</div></details>
+<p>Буде прибрано всі рядки про цих людей: самооцінку, керівника, колег і підлеглих.</p>{% endif %}
+<form method="post" action="{{ url }}" class="row" data-needs-saved>{{ hidden() }}
+<input type="hidden" name="action" value="{{ c.action }}"><input type="hidden" name="confirm" value="1">
+{% if c.action == "remove_person" %}<input type="hidden" name="reviewee" value="{{ c.reviewee }}">{% elif c.action == "remove_reviewer" %}<input type="hidden" name="reviewee" value="{{ c.reviewee }}"><input type="hidden" name="reviewer" value="{{ c.reviewer }}"><input type="hidden" name="role" value="{{ c.role }}">{% elif c.action == "remove_selected" %}<input type="hidden" name="ticks" value="{{ c.ticks|join(' ') }}">{% endif %}
+<button class="btn primary" type="submit">{{ "Так, додати" if c.action == "commit" else "Так, прибрати" }}</button><a class="btn" href="/app/admin/cycles/{{ cycle.id }}/people">Скасувати</a></form></div>{% endif %}
+
+{% if editable %}
+<p class="muted small">1. Оберіть людей одним або кількома способами: вибір складається. 2. Натисніть «Додати до циклу».</p>
+{% if not flow.total %}<div class="note warn">Довідник порожній: обирати нікого. Дочекайтеся синхронізації довідника.</div>{% endif %}
+
+<details class="sec who" name="who" {{ "open" if flow.open == "everyone" }}><summary>Уся компанія <span class="muted small">усі з довідника</span></summary><div class="body">
+<form method="post" action="{{ url }}" class="row" data-needs-saved>{{ hidden() }}<input type="hidden" name="action" value="everyone">
+<button class="btn" type="submit" name="op" value="add">Обрати всю компанію ({{ flow.total }})</button>
+<button class="btn" type="submit" name="op" value="del">Прибрати з вибору</button></form></div></details>
+
+<details class="sec who" name="who" {{ "open" if flow.open == "block" }}><summary>Блок <span class="muted small">керівник і всі під ним</span></summary><div class="body">
+<p class="muted small">У довіднику немає поля «блок», тому блок — це гілка керівника: усі, хто підпорядкований обраній людині на всіх рівнях.</p>
+<form method="post" action="{{ url }}" data-needs-saved>{{ hidden() }}<input type="hidden" name="action" value="block">
+<div class="field"><label for="head">Керівник блоку (і скільки людей під ним)</label>
+<select id="head" name="head"><option value="">— оберіть —</option>{% for h in flow.heads %}<option value="{{ h.email }}">{{ h.name }} · {{ h.below }} під керівництвом</option>{% endfor %}</select></div>
+<p><label><input type="checkbox" name="with_head" value="1" checked> разом із самим керівником</label></p>
+<div class="row"><button class="btn" type="submit" name="op" value="add">Додати до вибору</button><button class="btn" type="submit" name="op" value="del">Прибрати з вибору</button></div></form></div></details>
+
+<details class="sec who" name="who" {{ "open" if flow.open == "departments" }}><summary>Відділи <span class="muted small">один чи кілька відділів цілком</span></summary><div class="body">
+<form method="post" action="{{ url }}" data-needs-saved>{{ hidden() }}
+<div class="row"><input type="text" class="grow" name="dq" value="{{ flow.dq }}" maxlength="100" aria-label="Пошук відділу" placeholder="Назва відділу">
+<button class="btn sm" type="submit" name="action" value="dep_search">Знайти відділ</button>
+<button class="btn sm" type="submit" name="action" value="dep_all">Обрати всі</button>
+<button class="btn sm" type="submit" name="action" value="dep_none">Зняти всі</button></div>
+<div class="scrollbox mt8">{% for d in flow.departments %}{% set on = d.value in flow.ticked_departments %}{% if d.shown %}<label class="pick"><input type="checkbox" name="department" value="{{ d.value }}" {{ "checked" if on }}> <span>{{ d.label }}</span> <span class="muted">{{ d.n }}</span></label>{% elif on %}<input type="hidden" name="department" value="{{ d.value }}">{% endif %}{% endfor %}
+{% if not flow.departments|selectattr("shown")|list %}<div class="muted">Такого відділу немає.</div>{% endif %}</div>
+<div class="row mt8"><button class="btn" type="submit" name="action" value="departments">Додати до вибору</button><button class="btn" type="submit" name="action" value="dep_remove">Прибрати з вибору</button></div></form></div></details>
+
+<details class="sec who" name="who" {{ "open" if flow.open == "people" }}><summary>Окремі люди <span class="muted small">пошук за іменем або готовий список</span></summary><div class="body">
+<form method="post" action="{{ url }}" class="row" data-needs-saved>{{ hidden() }}<input type="hidden" name="action" value="search">
+<input type="text" class="grow" name="q" value="{{ flow.q }}" maxlength="100" aria-label="Пошук за іменем" placeholder="Імʼя або прізвище">
+<button class="btn sm" type="submit">Знайти</button></form>
+{% if flow.found is not none %}<form method="post" action="{{ url }}" id="found" data-needs-saved>{{ hidden() }}<input type="hidden" name="action" value="named">
+<div class="scrollbox mt8">{% for f in flow.found %}<label class="pick"><input type="checkbox" name="person" value="{{ f.email }}"> <span>{{ f.name }}{% if f.department %} <span class="muted">· {{ f.department }}</span>{% endif %}</span>{% if f.email in flow.chosen %} <span class="chip ok">уже оцінюється</span>{% elif f.email in flow.sel %} <span class="chip">у виборі</span>{% endif %}</label>{% else %}<div class="muted">Нікого не знайдено.</div>{% endfor %}</div>
+{% if flow.found %}<div class="row mt8"><button class="btn" type="submit" name="op" value="add">Додати до вибору</button><button class="btn" type="submit" name="op" value="del">Прибрати з вибору</button></div>{% endif %}</form>{% endif %}
+<form method="post" action="{{ url }}" class="mt12" data-needs-saved>{{ hidden() }}<input type="hidden" name="action" value="list">
+<div class="field"><label for="text">Або вставте список: робочі адреси чи імена з прізвищами, по одному в рядку або через кому</label>
+<textarea id="text" name="text" maxlength="40000">{{ flow.list_text }}</textarea></div>
+<div class="row"><button class="btn" type="submit" name="op" value="add">Додати зі списку</button><button class="btn" type="submit" name="op" value="del">Прибрати за списком</button></div></form>
+{% if flow.unknown %}<div class="note warn" id="unknown">Нікого не знайдено за рядками (перевірте написання): <ul>{% for u in flow.unknown %}<li>{{ u }}</li>{% endfor %}</ul></div>{% endif %}
+{% if flow.ambiguous %}<form method="post" action="{{ url }}" class="note warn" id="ambiguous" data-needs-saved>{{ hidden() }}<input type="hidden" name="action" value="named">
+<b>Кілька людей з таким іменем. Позначте потрібних:</b>
+{% for a in flow.ambiguous %}<div class="mt8">{{ a.line }}{% for f in a.people %}<label class="pick"><input type="checkbox" name="person" value="{{ f.email }}"> <span>{{ f.name }} <span class="muted">· {{ f.department or "без відділу" }} · {{ f.email }}</span></span></label>{% endfor %}</div>{% endfor %}
+<div class="row mt8"><button class="btn" type="submit" name="op" value="add">Додати позначених до вибору</button><button class="btn" type="submit" name="op" value="del">Прибрати позначених</button></div></form>{% endif %}
+</div></details>
+
+<form method="post" action="{{ url }}" class="selection" id="selection" data-needs-saved>{{ hidden() }}
+{% set n = flow.to_add|length %}<h3>Буде додано: <span id="to-add">{{ n }}</span> {{ "людина" if n % 10 == 1 and n % 100 != 11 else ("людини" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else "людей") }}</h3>
+{% if flow.already %}<p class="muted small">Ще {{ flow.already }} з вибраних уже є в циклі: їх не буде додано вдруге.</p>{% endif %}
+{% if flow.to_add %}<details><summary>Імена (натисніть на імʼя, щоб прибрати з вибору)</summary><div class="scrollbox who-list">{% for d in flow.to_add %}<button class="btn sm" type="submit" name="unpick" value="{{ d.email }}">{{ d.name }} ×</button> {% endfor %}</div></details>{% endif %}
+<p class="muted small">Для кожної людини створюються самооцінка, форма її керівника й форми її прямих підлеглих. Нікого не буде додано двічі, зміни, зроблені вручну, лишаються.</p>
+<div class="row"><button class="btn primary" type="submit" name="action" value="commit" {{ "disabled" if not flow.to_add }}>Додати до циклу</button>
+{% if flow.sel %}<button class="btn" type="submit" name="action" value="clear">Очистити вибір</button>{% endif %}</div></form>
+{% endif %}

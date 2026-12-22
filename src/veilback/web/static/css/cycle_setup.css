@@ -2,3 +2,39 @@
 .switch label{cursor:pointer}
 label.switch{cursor:pointer}
 .row.top{margin-top:12px}
+
+/* step «Форми» */
+table.questions td{vertical-align:top}
+table.questions tr.q-bad input[name=q_text]{border-color:var(--bad)}
+table.questions select{min-width:13em}
+details.add-q>summary{list-style:none;cursor:pointer}
+details.add-q[open]>.row{margin-top:6px}
+
+/* step «Учасники» */
+#people-flow .who{margin-bottom:8px}
+#people-flow .who>summary{flex-wrap:wrap}
+#people-flow .who>summary .muted{font-weight:400}
+#people-flow input.grow{flex:1 1 200px;width:auto}
+#people-flow select.narrow{flex:0 1 240px;width:auto}
+#people-flow select{max-width:100%}
+.scrollbox{max-height:280px;overflow:auto}
+.scrollbox.tall{max-height:65vh;border:1px solid var(--line);border-radius:8px}
+label.pick{display:flex;gap:8px;align-items:baseline;padding:3px 0;cursor:pointer}
+.who-list{overflow-wrap:anywhere}
+.who-list .btn{margin:2px 0}
+.selection{border:2px solid var(--line);border-radius:var(--r);padding:14px;margin-top:14px}
+table.chosen thead th{position:sticky;top:0;background:var(--panel);z-index:1}
+table.chosen td{vertical-align:top}
+table.chosen .ok{color:var(--ok)}table.chosen .warn{color:var(--warn)}
+table.chosen .chip.warn{color:var(--warn)}
+table.chosen ul{padding-left:16px;margin:6px 0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(max-width:760px){
+  table.chosen thead{display:none}
+  table.chosen,table.chosen tbody,table.chosen tr,table.chosen td{display:block;width:auto}
+  table.chosen tr{position:relative;border-bottom:2px solid var(--line);padding:8px 10px}
+  table.chosen td{border:0;padding:2px 0}
+  table.chosen td.tick{position:absolute;right:10px;top:8px}
+  table.chosen td.name{padding-right:28px}
+  table.chosen td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:12px}
+}

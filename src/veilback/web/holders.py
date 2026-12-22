@@ -298,6 +298,27 @@ def list_cycle_holders(conn, cycle_id):
             WHERE h.cycle_id = %s ORDER BY h.idx""", (cycle_id,)).fetchall()
 
 
+NO_PARTICIPANTS = "У циклі немає учасників: спочатку додайте їх у кроці «Учасники»."
+MIN_PEERS_WARN = 3
+LISTED = 20  # names shown in a launch warning
+
+
+def readiness(conn, cycle_id) -> dict:
+    """What is unfinished before a 360 launch: {"rows": all participant rows, "thin": names of reviewed people with
+    under 3 approved peers, "pending": names of reviewed people with a proposal not yet approved}. Names only."""
+    rows = conn.execute("SELECT count(*) AS n FROM participant WHERE cycle_id = %s", (cycle_id,)).fetchone()["n"]
+    people = conn.execute(
+        """SELECT COALESCE(d.display_name, p.reviewee) AS name,
+                  count(*) FILTER (WHERE p.role = 'peer' AND p.approved)::integer AS peers,
+                  count(*) FILTER (WHERE p.role = 'peer' AND NOT p.approved)::integer AS pending,
+                  bool_or(p.role = 'self') AS reviewed
+             FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
+            WHERE p.cycle_id = %s GROUP BY lower(p.reviewee), COALESCE(d.display_name, p.reviewee) ORDER BY 1""",
+        (cycle_id,)).fetchall()
+    return {"rows": rows, "thin": [r["name"] for r in people if r["reviewed"] and r["peers"] < MIN_PEERS_WARN],
+            "pending": [r["name"] for r in people if r["pending"]]}
+
+
 def question_count(conn, cycle_id) -> int:
     return conn.execute("SELECT count(*) AS n FROM cycle_question WHERE cycle_id = %s", (cycle_id,)).fetchone()["n"]
 
@@ -323,6 +344,8 @@ def _launch_row(conn, cycle_id, lock=""):
 
 APPROVER_GONE = ("Людини, яка затверджує колег, уже немає в довіднику. "
                  "Оберіть іншу в налаштуваннях циклу та запустіть ще раз.")
+OPEN_NEEDS_TEXT = ("У циклі є відкрите питання, а вільний текст вимкнено. Увімкніть «Вільний текст (коментарі)» в "
+                   "налаштуваннях циклу або видаліть відкрите питання.")
 
 
 def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, test_keys=False, real_run=False) -> None:
@@ -365,6 +388,9 @@ def _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, se
                         "(SELECT 1 FROM directory d WHERE lower(d.work_email) = lower(c.peer_approver))",
                         (cycle_id,)).fetchone():
             raise Refused(APPROVER_GONE)
+        if conn.execute("SELECT 1 FROM cycle c JOIN cycle_question q ON q.cycle_id = c.id WHERE c.id = %s "
+                        "AND NOT q.scored AND NOT c.free_text", (cycle_id,)).fetchone():  # 0075 repeats this
+            raise Refused(OPEN_NEEDS_TEXT, 400)
         if test_keys:  # fixed from here on (the 0057 trigger); the audit row is the visible record of the choice
             conn.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cycle_id,))
             audit(conn, cycle_id, "launch_test_keys", actor, "test keys: the system holds this cycle's keys, no anonymity, testing only")

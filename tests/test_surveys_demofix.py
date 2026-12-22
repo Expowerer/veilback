@@ -69,8 +69,9 @@ def test_setup_page_marks_every_action_that_would_drop_typed_text(client, msal, 
     cycles.people = (PERSON,)
     token = sign_in(client, msal)
     page = client.get(f"/app/admin/cycles/{cid}").text
-    other = [a for a in re.findall(r"<form[^>]*>", page) if re.search(r'/(guest|participants)"', a)]
-    assert len(other) == 3 and all("data-needs-saved" in f for f in other)
+    other = [a for a in re.findall(r"<form[^>]*>", page) if re.search(r'/(guest|participants|people[#?][a-z-]*)"', a)]
+    assert any("/guest" in f for f in other) and sum("/people#" in f for f in other) >= 5  # step «Учасники»
+    assert all("data-needs-saved" in f for f in other)
     assert re.search(r'<a[^>]*data-needs-saved[^>]*/launch"', page)
     assert "data-setup-form>" in page and 'id="unsaved-warn" role="alert" hidden' in page
     assert re.search(r'form="setup-form" name="action" value="save"', page)
@@ -90,6 +91,7 @@ def test_guest_button_says_why_it_is_off(client, msal, cycles):
 def test_nominate_without_an_open_cycle_is_an_empty_page(nom_env, monkeypatch):
     client, _, sign = nom_env
     monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: None)
+    monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [])
     sign("bob@x.test")
     r = client.get("/app/nominate")
     assert r.status_code == 200 and "немає циклу 360°" in r.text and "<form" not in r.text.split("<h1>Обрати")[1]

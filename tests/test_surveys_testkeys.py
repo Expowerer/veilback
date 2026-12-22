@@ -205,6 +205,8 @@ def test_launch_and_unlock_of_a_flagged_cycle_end_to_end_through_the_real_worker
     admin, web, agg = conns
     caplog.set_level(logging.DEBUG)
     cid = draft(admin)
+    admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) "
+                  "VALUES (%s, 'a@x.test', 'a@x.test', 'self', true)", (cid,))  # nobody = no launch
     client = make_app(web)
     page = client.get(f"/app/admin/cycles/{cid}/launch")
     assert page.status_code == 200 and "жодної гарантії анонімності" in page.text
@@ -224,7 +226,7 @@ def test_launch_and_unlock_of_a_flagged_cycle_end_to_end_through_the_real_worker
     wid = str(web.execute("SELECT id FROM unlock_window WHERE cycle_id = %s", (cid,)).fetchone()["id"])
     texts.append(client.get("/app/unlock").text)
     assert "жодної гарантії анонімності" in texts[-1]
-    assert "/test-keys" not in texts[-1]  # no button before the worker has published its key
+    assert f"/app/unlock/{cid}/test-keys" in texts[-1]  # the one button does not wait for the worker: the press does
     priv, _ = unlock_worker.start(agg, wid, "test-image")
     assert unlock_worker.poll_once(agg, wid, priv) == "waiting"  # nothing confirmed yet
     texts.append(client.get("/app/unlock").text)

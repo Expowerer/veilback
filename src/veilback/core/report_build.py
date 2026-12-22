@@ -32,7 +32,9 @@ def _cell(c: Cell) -> dict[str, Any]:
     if not c.shown:
         # A1: a hidden group says only "hidden"; a cell whose question was not asked also says that
         return {"shown": False} if c.asked else {"shown": False, "asked": False}
-    out: dict[str, Any] = {"shown": True, "mean": c.mean}
+    out: dict[str, Any] = {"shown": True}
+    if c.mean is not None:  # an open question's cell has a count and no figure
+        out["mean"] = c.mean
     if c.n is not None:
         out["n"] = c.n
     if c.band is not None:
@@ -46,6 +48,7 @@ def _question(q: QuestionResult) -> dict[str, Any]:
         "groups": {g: _cell(c) for g, c in q.groups.items()},
         "average": _cell(q.average),
         "comments": {g: list(cs) for g, cs in q.comments.items()},
+        **({"open": True} if q.open else {}),
     }
 
 
@@ -91,13 +94,16 @@ def build_reports(
     k: int,
     rng: Any = None,
     reissues: Mapping[tuple[str, str], int] | None = None,
+    outside: Mapping[str, int] | None = None,
     free_text: bool = True,
     question_roles: Mapping[str, Collection[str]] | None = None,
+    unscored: Collection[str] = (),
 ) -> BuildResult:
     """J3 + J6 + J8 + J4. `questions` is the cycle form's order; `manager_counts` maps reviewee to the number of
     ASSIGNED managers (a reviewee not in the map has none); `assigned` maps (reviewee, role) to the assigned count and
     `reissues` maps (reviewee, role) to r, the L5 re-issues (absent = 0): J6 stops above assigned + r, A1 shows a
-    group from k + r answers. Raises ConflictingAnswers (J6/J8) and ValueError from `aggregate_report`
+    group from k + r answers. `outside` maps reviewee to the outside reviewers among the assigned peers (F4): the peer
+    group is shown from that many answers more (J6 is unchanged). Raises ConflictingAnswers (J6/J8) and ValueError from `aggregate_report`
     on an input error (A3); the job turns both into a full rollback.
     `question_roles` maps a question id to the roles it is asked to (None = all)."""
     parsed: list[ParsedAnswer] = []
@@ -121,6 +127,12 @@ def build_reports(
     by_reviewee: dict[str, list[Answer]] = {}
     for p in kept:
         by_reviewee.setdefault(p.reviewee, []).extend(p.answers)
+    def raised(reviewee: str) -> dict[str, int]:
+        """What each group of `reviewee` needs on top of k (A1)."""
+        extra = {role: n for (who, role), n in (reissues or {}).items() if who == reviewee}
+        extra["peer"] = extra.get("peer", 0) + (outside or {}).get(reviewee.lower(), 0)
+        return extra
+
     reports = {
         reviewee: report_payload(
             aggregate_report(
@@ -129,9 +141,10 @@ def build_reports(
                 k=k,
                 manager_count=manager_counts.get(reviewee, 0),
                 rng=rng,
-                reissues={role: n for (who, role), n in (reissues or {}).items() if who == reviewee},
+                reissues=raised(reviewee),
                 allow_comments=free_text,
                 question_roles=question_roles,
+                unscored=unscored,
             )
         )
         for reviewee in sorted(by_reviewee)

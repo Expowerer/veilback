@@ -3,7 +3,7 @@
 {% block css %}<link rel="stylesheet" href="/app/static/css/holder.css">{% endblock %}
 {% block body %}{% set wait_note = "Для всієї компанії запуск може тривати від однієї до кількох хвилин. Не натискайте кнопку вдруге. Якщо зʼявиться сторінка помилки, зачекайте кілька хвилин і відкрийте сторінку запуску знову: вона покаже, чи цикл запущено." %}
 {% set busy_text = "Запуск триває, від однієї до кількох хвилин. Не натискайте вдруге." %}
-{% set open_steps = "Після закриття оператор на сервері виконує службовий крок (перемішування відповідей), адміністратор відкриває вікно на сторінці «Відкриття результатів», оператор запускає службову програму розблокування, і лише тоді адміністратор натискає «Відкрити тестовими ключами»." %}
+{% set open_steps = "Після закриття адміністратор натискає «Відкрити результати» на сторінці «Відкриття результатів»; службові кроки виконуються самі." %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> › <a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>
 <h1>Запуск: {{ cycle.name }}</h1></div></div>
 {% if real %}{% if not refused and cycle.status == "draft" %}<div class="note warn" id="real-note">Це реальний цикл: після запуску учасники дають справжні відповіді. Запуск незворотний.</div>{% endif %}
@@ -11,7 +11,7 @@
 {% if error %}<div class="note bad">{{ error }}</div>{% endif %}
 {% if refused %}<div class="note bad" id="refused">{{ refused }}</div>
 {% elif cycle.status != "draft" %}
-<div class="card"><h2>Цикл запущено <span class="chip ok">{{ cycle.status }}</span></h2>
+<div class="card"><h2>Цикл запущено <span class="chip {{ status_chip(cycle.status)[0] }}">{{ status_chip(cycle.status)[1] }}</span></h2>
 {% if system_keys %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>
 <p class="muted" id="system-holder">{{ system_holder }}: три частини ключа відповідей створила й тримає система, тримачів-людей у цього циклу немає. {{ open_steps }}</p></div>
 {% else %}
@@ -20,6 +20,10 @@
 {% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul></div>
 {% endif %}
 {% else %}
+<div class="note" id="people-check"><a href="/app/admin/cycles/{{ cycle.id }}/people">Перевірте учасників і пороги перед запуском</a>: скільки людей оцінюють і які групи будуть приховані.</div>
+{% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх у кроці «Учасники». Запуск неможливий.</div>
+{% elif ready and (ready.thin or ready.pending) %}<div class="note warn" id="unfinished"><b>Ще не завершено. Запустити можна, але перевірте:</b>
+{% for label, names in (("Менше 3 затверджених колег", ready.thin), ("Пропозиції колег ще не затверджені", ready.pending)) %}{% if names %}<div>{{ label }} ({{ names|length }}): {{ names[:20]|join(", ") }}{% if names|length > 20 %} та ще {{ names|length - 20 }}{% endif %}.</div>{% endif %}{% endfor %}</div>{% endif %}
 {% if test_keys_option %}
 <div class="card" id="test-keys-card"><h2>Запуск із тестовими ключами</h2>
 <div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>

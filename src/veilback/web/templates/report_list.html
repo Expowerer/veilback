@@ -9,4 +9,8 @@
 <td>{% if r.reviewee_left %}<span class="chip">не працює в компанії</span>{% elif r.acknowledged_at %}<span class="chip ok">ознайомлено {{ r.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% else %}<span class="chip">очікує ознайомлення</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="4" class="muted">Опублікованих звітів для вас немає.</td></tr>{% endfor %}
 </table></div></div>
+{% if shared %}<div class="card" id="shared-with-me"><h2>Спільні зі мною</h2><div class="muted small">Тільки оцінки, без коментарів.</div><div class="tablewrap"><table>
+<tr><th>Працівник</th><th>Цикл</th><th>Хто відкрив</th><th>Діє до</th></tr>
+{% for s in shared %}<tr><td><a href="/app/shared/{{ s.id }}"><b>{{ s.reviewee_name }}</b></a></td><td>{{ s.cycle_name }}</td><td>{{ s.giver_name }}</td><td>{{ s.expires_at.strftime("%d.%m.%Y") }}</td></tr>
+{% endfor %}</table></div></div>{% endif %}
 {% endblock %}

@@ -8,6 +8,7 @@ import jinja2
 from fastapi.templating import Jinja2Templates
 
 from veilback.core import protocol, wiring
+from veilback.web import labels
 
 APP_DIR = pathlib.Path(__file__).resolve().parents[1]
 SHELL_JS = APP_DIR / "static" / "js" / "shell.js"
@@ -105,6 +106,7 @@ def make_templates(brand) -> Jinja2Templates:
         t.env.loader = jinja2.ChoiceLoader([jinja2.FileSystemLoader(brand.template_dir), t.env.loader])
     t.env.globals["brand"] = brand
     t.env.filters["initials"] = name_initials
+    labels.install(t.env)
     return t
 
 

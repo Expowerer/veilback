@@ -1,13 +1,13 @@
 # Pulse / eNPS
 
 A pulse wave is a short, repeated anonymous survey: eNPS (0-10) and agreement (1-5) questions, answered by the
-whole active directory. Built: back end and screens, with results by department as an option.
+whole active directory or a chosen part of it. Built: back end and screens, with one optional breakdown and one optional open question.
 
 ## What is built
 
 | Part | Where | What it does |
 |---|---|---|
-| Schema | migrations 0053-0055, 0066 | a wave is a `cycle` row with `kind = 'pulse'`, so it reuses keys, holders, relay, reshuffle, unlock and destruction; `pulse_series` (the recurring survey), `pulse_wave` (one run), `pulse_wave_question` (frozen at launch); `pulse_audience` (who is asked, frozen at launch), `pulse_issuance` (who got a ballot: one per person per wave, no time column, no address); `pulse_result` |
+| Schema | migrations 0053-0055, 0058, 0066, 0071, 0078, 0081 | a wave is a `cycle` row with `kind = 'pulse'`, so it reuses keys, holders, relay, reshuffle, unlock and destruction; `pulse_series` (the recurring survey), `pulse_wave` (one run), `pulse_wave_question` (frozen at launch); `pulse_audience` (who is asked, frozen at launch), `pulse_issuance` (who got a ballot: one per person per wave, no time column, no address); `pulse_result` |
 | Database guards | 0053, 0054 | the kind is fixed once the cycle leaves draft; a pulse wave holds only the `pulse` signing key and has no 360 participant or issuance rows; a wave launches only with its questions and an audience count equal to the frozen audience; wave and questions cannot change after launch |
 | Ballot binding | `veilback/core/blind_ballot.py`, `pulse_schema.py` | `pulse` is a ballot role. Every pulse ballot names the fixed target `pulse`, so the cycle id tells waves apart. The relay stores the usual commitment for that target. The answer schema is strict (version 1, kind `pulse`, salt, attempt, answers by question code) |
 | Core rules | `veilback/core/pulse_aggregate.py` | eNPS (promoters 9-10, passives 7-8, detractors 0-6; blanks dropped; score rounded half-up from unrounded counts); agreement mean and distribution; trend points; segment suppression |
@@ -139,10 +139,24 @@ In test mode a wave's name must start with `TEST`.
 | wave page | `surveys_admin`, `surveys_hr` | the questions, counts, key-set code and holder fingerprints; the admin launches and closes |
 | wave results and CSV | `surveys_admin`, `surveys_hr` | only after close and aggregation; hidden cells stay hidden in both; each export is audited |
 
-- A launch freezes the audience (the whole directory at that moment) and needs key holders as a 360 cycle does, or
+- «Кого опитати» [Whom to ask] is chosen with the draft: the whole company, departments, or a pasted list of people. At least
+  10 people are needed at launch. A small audience mostly shows totals only, because groups under 5 stay hidden.
+- A launch freezes the audience and needs key holders as a 360 cycle does, or
   [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders).
-- A wave is closed by hand with «Закрити хвилю». The closing date does not close it.
+- A wave is closed by hand with «Закрити хвилю», or shortly after its closing date when the
+  [unlock service](operator-guide.md#unlock-service-test-and-dev) runs. The date can be tomorrow in test and dev mode.
 - Results are opened on «Відкриття результатів» like a 360 cycle
   ([operator-guide.md](operator-guide.md#unlock-worker-and-reshuffle)).
-- No notification mail is sent for a wave. The wave page shows the key-set code for your own announcement.
-- Results by department are optional ([above](#results-by-department)). Free text is not built.
+- The people asked get the same neutral mails as in a 360 cycle (invitation, reminders, closing), and «Нагадати» [Remind] works once a
+  day. No mail or page says who answered. The wave page shows the key-set code for your own announcement.
+- Results by department are optional ([above](#results-by-department)). A wave has at most one breakdown: department,
+  location or length of service (migration 0071). The rules of [Results by department](#results-by-department) hold for each.
+- A wave can have one open question. The texts are shown only when at least 10 people wrote one, in random order, without
+  a group or a score. Below 10 they are destroyed unread.
+- A lost ballot can be re-issued once by HR on «Допомога учасникам». Each re-issue raises both thresholds of that wave by one,
+  because the lost answer may have arrived after all.
+- A wave does not launch while another wave with a different breakdown asks some of the same people, or did so in the last 30
+  days (migration 0081). With a chosen audience it also does not launch when the two groups of people differ by only 1 to 4.
+  The rule has known gaps; see SECURITY.md.
+- «Заповнити за тих, хто не відповідав» [Fill in for those who did not answer] is a test button for waves with system-held keys; real mode has none. A filled
+  person can no longer answer, so the testers answer first.

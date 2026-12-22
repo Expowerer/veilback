@@ -68,7 +68,7 @@ def test_w3_a_new_account_on_a_bound_persons_address_inherits_nothing():  # rule
     other, _, msal2 = make(repo)
     msal2.oid = "o-someone-else"  # reused address / second tenant / rehire with a new account: same address, new account
     sign_in(other, msal2, "ann@x.test")
-    assert "Your account is not in the directory" in other.get("/app/").text
+    assert "акаунта немає в довіднику" in other.get("/app/").text
     assert not other.get("/app/").text.count("Cycle One")
     msal2.tid = "another-tenant"  # wrong tenant is refused before any binding
     sign_in(other, msal2, "bob@x.test")

@@ -8,10 +8,12 @@ import json
 import os
 import re
 import uuid
+from urllib.parse import urlsplit
 
-from fastapi.exception_handlers import http_exception_handler
+from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -21,9 +23,9 @@ import logging
 
 from veilback.core import cycle_kind, db_guard
 from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
-from veilback.web import auth, db, dev_gate, issuance, repo_cycles, repo_report, repo_web
-from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_export, results, signin_ballot, system, team, trust, unlock, view_as
-from veilback.web.screens import shell
+from veilback.web import auth, db, dev_gate, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web
+from veilback.web.screens import account, answer_form, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_export, results, signin_ballot, system, team, trust, unlock, view_as
+from veilback.web.screens import cycle_copy, cycle_manage, people, shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csp_middleware, csrf_token, require_csrf
 from veilback.web.settings import (
@@ -31,6 +33,7 @@ from veilback.web.settings import (
 )
 
 ROLES = ("self", "manager", "peer", "report")
+SIGN_IN_FAILED = "Не вдалося увійти. Спробуйте ще раз."
 # W3: screen -> the R1 scope that opens it (employee/manager views need no scope).
 SCREEN_SCOPES = {
     "admin": "surveys_admin", "hr": "surveys_hr", "ninebox": "surveys_ninebox",
@@ -146,7 +149,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     view_as_admins = (settings.view_as_admins if settings.impersonation and (test_mode or settings.dev_test_launch)
                       else frozenset())
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
-                  dependencies=[Depends(require_csrf), Depends(view_as.refuse_writes)])
+                  dependencies=[Depends(guest.gate), Depends(require_csrf), Depends(view_as.refuse_writes)])
     app.state.view_as_admins = view_as_admins
     # What every screen may read at request time (request.app.state), set before any screen registers:
     app.state.run_mode = mode  # with core/cycle_kind.py: launch_refusal(cycle, run_mode, real_cycles), step_refusal(cycle, run_mode)
@@ -158,6 +161,20 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         max_age=SESSION_MAX_AGE_SECONDS,
     )
     csp_middleware(app)  # W5
+
+    def refusal_page(request, status, detail):
+        """400 / 409 / 422 of a page route: a plain sentence and a way back."""
+        ref = urlsplit(request.headers.get("referer", ""))
+        same = ref.netloc in ("", request.url.netloc) and ref.path.startswith("/app/")
+        back = ref.path + (f"?{ref.query}" if ref.query else "") if same else "/app/"
+        return templates.TemplateResponse(request, "error.html", {
+            "heading": "Дію не виконано", "text": labels.error_text(status, detail), "back": back}, status_code=status)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        if wants_page(request):
+            return refusal_page(request, 422, None)
+        return await request_validation_exception_handler(request, exc)
 
     @app.exception_handler(StarletteHTTPException)
     async def page_errors(request: Request, exc: StarletteHTTPException):
@@ -171,6 +188,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
                 heading, text = "Лише для читання", exc.detail
             return templates.TemplateResponse(request, "error.html", {"heading": heading, "text": text},
                                               status_code=exc.status_code)
+        if wants_page(request) and exc.status_code in labels.ERROR_BY_STATUS:
+            return refusal_page(request, exc.status_code, exc.detail)
         return await http_exception_handler(request, exc)
     if test_mode:
         @app.middleware("http")
@@ -249,7 +268,10 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         request.state.scopes = repo.get_scopes(conn, email)  # for the sidebar: which screens to offer
         if request.state.scopes and dev_gate.privileged_path(request.url.path):  # stale copies: no privileged action
             if msg := dev_gate.stale_message(settings, repo, conn):
-                raise HTTPException(status_code=503, detail=msg)
+                if not dev_gate.own_report_request(
+                        request.url.path, lambda cid, who: repo_report.is_reviewee(conn, email, cid, who)):
+                    raise HTTPException(status_code=503, detail=msg)
+                request.state.own_report_only = True  # the report screens then use no scope and no one else's row
         return email
 
     @app.get("/app/")
@@ -269,6 +291,11 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             codes = (answer_form.cycle_codes(conn, email, ids, lambda *a: repo.list_cycle_keys(*a))
                      if ids else None)  # test mode / dev TEST cycles: link carries #k=
             tasks = [{**t, "href": answer_form.form_href(t["cycle_id"], t["role"], t["reviewee"], codes)} for t in tasks]
+            ctx["waves"] = [{**w, "href": pulse.answer_href(repo_pulse, conn, w["cycle_id"], email,
+                                                            test_mode or settings.dev_test_launch)}
+                            for w in repo.list_my_waves(conn, email)]
+            ctx["open_cycles"] = [c for c in my_cycles if not c.get("test_keys")]
+            ctx["system_key_cycles"] = [c["name"] for c in my_cycles if c.get("test_keys")]
             ctx.update(email=email, csrf=csrf_token(request), cycles=my_cycles, tasks=tasks,
                        **receipt.receipt_context(request, email))
         return templates.TemplateResponse(request, "landing.html", ctx)
@@ -286,7 +313,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             except auth.SignInError as exc:
                 log_signin_failure(exc.reason)
                 request.session.clear()
-                request.session["error"] = "Sign-in failed."
+                request.session["error"] = SIGN_IN_FAILED
                 return RedirectResponse("/app/", status_code=303)
             request.session.clear()  # no session fixation
             repo.record_signin(conn, picked)
@@ -319,14 +346,14 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             except auth.SignInError as exc:
                 log_signin_failure(exc.reason)
                 request.session.clear()
-                return back("Sign-in failed.")
+                return back(SIGN_IN_FAILED)
             request.session.clear()  # no session fixation
             # W3: the person is the bound ACCOUNT (tenant + oid); the address only picks the directory row to bind to,
             # and only for a person who has no account yet. Not in the directory / not bindable -> refused.
             person = repo.bind_identity(conn, who.tenant_id, who.account_id, who.email)
             if person is None:
                 log_signin_failure("not_in_directory")
-                return back("Your account is not in the directory.")
+                return back("Вашого акаунта немає в довіднику працівників. Зверніться до HR.")
             email = person["work_email"]
             if msg := dev_gate.denied_message(settings, repo, conn, email):  # dev only: grant holders
                 log_signin_failure("no_grant_dev")
@@ -397,6 +424,9 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         app.mount("/app/static/overlay", StaticFiles(directory=shell.BRAND.static_dir), name="static_overlay")
     app.mount("/app/static", StaticFiles(directory=str(answer_form.STATIC)), name="static")  # one mount, all screens
     cycle_setup.register(app, repo, cycles_repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)
+    cycle_copy.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # copy a cycle, question files
+    people.register(app, repo, get_conn, signed_in_email, cycles_repo)  # step «Учасники»: who is reviewed
+    cycle_manage.register(app, repo, get_conn, signed_in_email, mode)  # delete, rename, deadline, cancel
     report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
     report_export.register(app, get_conn, signed_in_email)  # CSV + print view of one report (after report.register)
     trust.register(app, get_conn, signed_in_email)  # anonymity-page
@@ -432,10 +462,13 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     pulse.register(app, repo, get_conn, signed_in_email, test_mode, master_key=master_key,
                    dev_launch=settings.dev_test_launch)  # pulse respondent screens: form, keys, ballot issuance
     pulse_admin.register(app, repo, get_conn, signed_in_email, test_mode, master_key, settings.dev_test_launch,
-                         segments=settings.pulse_segments)  # pulse builder, launch, close, results, CSV
+                         segments=settings.pulse_segments, connect=connect)  # pulse builder, launch, close, results, CSV
     answer_form.register(app, get_conn, signed_in_email, templates, test_mode, settings.session_secret,
                          dev_launch=settings.dev_test_launch)  # F1-F5
     signin_ballot.register(app, get_conn, signed_in_email, templates, test_mode, dev_launch=settings.dev_test_launch)  # sign-in + ballot state
+    if mode != REAL:  # reviewers from outside the company: test / dev only
+        guest.register(app, repo, get_conn, signed_in_email, mode=mode, secret=settings.session_secret,
+                       base_url=settings.base_url, master_key=master_key)
     return app
 
 

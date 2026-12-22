@@ -3,6 +3,7 @@ import contextlib
 import dataclasses
 from datetime import datetime, timezone
 import re
+import types
 import uuid
 
 import pytest
@@ -62,6 +63,7 @@ class FakeCycles:
 
 
     # step 3 (C6-C9): the SQL is tested in tests/integration/test_surveys_cycle_setup_db.py
+    people_repo = types.SimpleNamespace(directory=lambda conn: [], rows=lambda conn, cid: [])  # step «Учасники»
     people = ()
     calls = ()
 
@@ -108,6 +110,9 @@ class FakeRepo(IdentityFake):
 
     def get_scopes(self, conn, email):
         return set(self.scopes.get(email, ()))
+
+    def list_my_waves(self, conn, email):
+        return []
 
     def list_my_cycles(self, conn, email):  # the landing page, used here only to read the session's CSRF token
         return []
@@ -172,9 +177,10 @@ def test_c2_save_keeps_question_order_comment_flag_and_settings(client, msal, cy
     cid = cycles.add("c1")
     token = sign_in(client, msal)
     data = {"csrf": token, "name": "Renamed", "manager_report_view": "full", "hr_sees_comments": "1",
-            "q_text": ["Third?", "", "First?", "Second?"], "comment": ["2"], "free_text": "1", "action": "save"}
+            "q_text": ["Third?", "First?", "Second?"], "q_type": ["score", "comment", "score"], "free_text": "1",
+            "action": "save"}
     assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
-    assert cycles.questions[cid] == [("Third?", False), ("First?", True), ("Second?", False)]  # blank dropped
+    assert cycles.questions[cid] == [("Third?", False), ("First?", True), ("Second?", False)]
     assert cycles.cycles[cid]["name"] == "Renamed"
     assert (cycles.cycles[cid]["manager_report_view"], cycles.cycles[cid]["hr_sees_comments"]) == ("full", True)
     # an unknown view falls back to the R2 default, an absent checkbox is off (R3)
@@ -253,7 +259,8 @@ def test_c6_c8_c9_participants_routes_draft_only_admin_only_and_step_is_enabled(
     assert client.post(f"/app/admin/cycles/{cid}/participants", data={"csrf": token}).status_code == 403
     token = sign_in(client, msal)
     page = client.get(f"/app/admin/cycles/{cid}").text
-    assert 'data-tab="p"' in page and "Згенерувати з довідника" in page and "Додати гостя" not in page  # 0.1.4: the placeholder is gone
+    assert 'data-tab="p"' in page and "Кого оцінюємо?" in page and "Додати гостя" not in page  # 0.1.4: the placeholder is gone
+    assert "Згенерувати з довідника" not in page  # 0.1.6: «Уся компанія» on the same step does it
     r = client.post(f"/app/admin/cycles/{cid}/participants", data={"csrf": token, "action": "generate"})
     assert r.status_code == 303 and cycles.calls[-1] == ("generate", cid, "ann@x.test")
     data = {"csrf": token, "action": "set_manager", "reviewee": "Eve@x.test", "manager": " M@x.test "}
@@ -266,20 +273,24 @@ def test_c6_c8_c9_participants_routes_draft_only_admin_only_and_step_is_enabled(
         assert client.post(f"/app/admin/cycles/{locked}/participants",
                            data={**data, "action": action}).status_code == 409
     assert len(cycles.calls) == n
-    assert "Згенерувати" not in client.get(f"/app/admin/cycles/{locked}").text
+    assert "Додати до циклу" not in client.get(f"/app/admin/cycles/{locked}").text
 
 
-def test_c8_c10_list_marks_a_manager_changed_for_this_cycle(client, msal, cycles):  # rule: C8, C10
+def test_c8_c10_list_marks_a_manager_changed_for_this_cycle(client, msal, cycles, monkeypatch):  # rule: C8, C10
     cid = cycles.add("c1")
-    cycles.people = [
-        {"work_email": "a@x.test", "display_name": "Ann A", "department": "Dev", "directory_manager": "m@x.test",
-         "manager": "m@x.test", "manager_name": "Mia", "reports": 0},
-        {"work_email": "b@x.test", "display_name": "Bob B", "department": None, "directory_manager": "m@x.test",
-         "manager": "z@x.test", "manager_name": "Zed", "reports": 2}]
+    person = lambda email, name, manager: {"email": email, "name": name, "department": "Dev", "manager": manager}  # noqa: E731
+    row = lambda reviewee, reviewer, role: {"reviewee": reviewee, "reviewee_name": reviewee, "reviewer": reviewer,  # noqa: E731
+                                            "reviewer_name": reviewer, "role": role, "approved": True}
+    monkeypatch.setattr(cycles, "people_repo", types.SimpleNamespace(
+        directory=lambda conn: [person("a@x.test", "Ann A", "m@x.test"), person("b@x.test", "Bob B", "m@x.test"),
+                                person("m@x.test", "Mia", None), person("z@x.test", "Zed", None)],
+        rows=lambda conn, cid: [row("a@x.test", "a@x.test", "self"), row("a@x.test", "m@x.test", "manager"),
+                                row("b@x.test", "b@x.test", "self"), row("b@x.test", "z@x.test", "manager")]))
     sign_in(client, msal)
     page = client.get(f"/app/admin/cycles/{cid}").text
-    assert page.count("змінено для цього циклу") == 1 and page.index("Bob B") < page.index("змінено для цього циклу")
-    assert "2 працівників у циклі" in page
+    assert page.count("змінено для цього циклу") == 1
+    assert page.index("<b>b@x.test</b>") < page.index("змінено для цього циклу")
+    assert "У циклі: 2" in page
 
 
 def test_c11_close_only_a_launched_test_cycle_in_test_mode(client, msal, cycles, monkeypatch):  # rule: C11
@@ -326,15 +337,20 @@ def test_c11_dev_flag_closes_a_launched_test_cycle_with_real_sign_in(cycles, msa
     assert closed == [str(real), str(test)]
 
 
-def test_free_text_and_ai_default_off_and_off_means_no_comment_fields_saved(client, msal, cycles):  # product rule: opt-in
+def test_free_text_and_ai_default_off_and_a_conflict_is_refused_not_dropped(client, msal, cycles):  # product rule: opt-in
     cid = cycles.add("c1")
     token = sign_in(client, msal)
     page = client.get(f"/app/admin/cycles/{cid}").text
     assert re.search(r'name="free_text"(?![^>]*checked)', page) and not re.search(r'name="ai_paraphrase"[^>]*checked', page)
     client.app.state.pulse_demo = True
-    data = {"csrf": token, "name": "n", "q_text": ["A?", "B?"], "comment": ["0", "1"], "ai_paraphrase": "1", "action": "save"}
-    assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
-    assert cycles.questions[cid] == [("A?", False), ("B?", False)]  # free text off: the comment flags are dropped
+    data = {"csrf": token, "name": "n", "q_text": ["A?", "B?"], "q_type": ["comment", "comment"], "ai_paraphrase": "1",
+            "action": "save"}
+    r = client.post(f"/app/admin/cycles/{cid}", data=data)
+    assert r.status_code == 400 and cycles.questions[cid] == []  # nothing saved, nothing silently dropped
+    assert "Коментар — це вільний текст" in r.text and "Зовнішній ШІ працює лише з вільним текстом" in r.text
+    plain = {**data, "q_type": ["score", "score"]}
+    del plain["ai_paraphrase"]
+    assert client.post(f"/app/admin/cycles/{cid}", data=plain).status_code == 303
     assert cycles.cycles[cid]["free_text"] is False and cycles.cycles[cid]["ai_paraphrase"] is False  # AI needs free text
 
 

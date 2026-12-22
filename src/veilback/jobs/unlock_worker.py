@@ -65,9 +65,22 @@ def paraphraser_from_env(env: Any, real_data: bool | None = None) -> Any:
     raw_calls, raw_tokens = env.get(job.ENV_AI_MAX_CALLS, ""), env.get(job.ENV_AI_MAX_TOKENS, "")
     return job.make_paraphraser(
         env.get(job.ENV_AI_KEY) or None, openrouter_key=env.get(job.ENV_OPENROUTER_KEY) or None,
-        openrouter_model=env.get(job.ENV_OPENROUTER_MODEL) or None, real_data=real_data,
+        openrouter_model=env.get(job.ENV_OPENROUTER_MODEL) or None, real_data=real_data, env=env,
         max_calls=int(raw_calls) if raw_calls.isdigit() and int(raw_calls) > 0 else job.DEFAULT_MAX_CALLS,
         max_tokens=int(raw_tokens) if raw_tokens.isdigit() and int(raw_tokens) > 0 else job.DEFAULT_MAX_TOKENS)
+
+
+WINDOW_LOCK_SPACE = 715360102  # session advisory lock (space, hashtext(window id)): one live worker per window
+
+
+def claim(conn: psycopg.Connection, window_id: str) -> bool:
+    """Take the window for this connection; False = a live worker (service or hand-started) already serves it."""
+    return bool(conn.execute("SELECT pg_try_advisory_lock(%s, hashtext(%s))",
+                             (WINDOW_LOCK_SPACE, str(uuid.UUID(window_id)))).fetchone()[0])
+
+
+def release(conn: psycopg.Connection, window_id: str) -> None:
+    conn.execute("SELECT pg_advisory_unlock(%s, hashtext(%s))", (WINDOW_LOCK_SPACE, str(uuid.UUID(window_id))))
 
 
 def start(conn: psycopg.Connection, window_id: str, image: str = "unknown") -> tuple[bytes, str]:
@@ -224,6 +237,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"cycle {cycle_id} is a real one and two of its key holders are not in the directory: nothing was destroyed, "
                       "it stays closed. Check the directory first. To abandon it for good: python -m veilback.jobs.lifecycle "
                       f"--abandon {cycle_id} --operator <your work email>")
+            if not claim(conn, args.window):
+                print("another worker serves this window: nothing done", file=sys.stderr)
+                return EXIT_CLOSED
             private_raw, fp = start(conn, args.window, image_identity(os.environ))
             print("window key fingerprint (send to the 3 holders outside the app): " + shamir.display_fingerprint(fp))
             print("full: " + fp)

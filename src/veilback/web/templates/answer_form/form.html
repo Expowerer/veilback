@@ -8,14 +8,14 @@
 {% block body %}
 {# A real cycle: the code comes from the key holders' post, never from this app or its mail. #}
 {% set by_holders = request.app.state.run_mode == "real" %}{% set place = request.app.state.announce_place %}
-<div class="pagehead"><div><div class="crumb"><a href="/app/reviews">Форми</a> ›</div>
+<div class="pagehead"><div>{% if not guest %}<div class="crumb"><a href="/app/reviews">Форми</a> ›</div>{% endif %}
   <h1>{{ review.cycle_name }}</h1>
   <div class="muted">{% if closes %}Дедлайн {{ closes }}. {% endif %}{% if review.role == "self" %}Самооцінку показано окремо, як самооцінку.{% elif review.role == "manager" %}Якщо ви єдиний призначений керівник, вашу відповідь показано окремо, як відповідь керівника.{% else %}Відповіді колег і підлеглих показано лише в групі від {{ k_min }} людей.{% endif %}</div>
 </div><div class="right row"></div></div>
 
 <div id="af" data-ns="{{ protocol_namespace }}" data-cycle-id="{{ review.cycle_id }}" data-reviewee="{{ review.reviewee }}" data-role="{{ review.role }}"
      data-csrf="{{ csrf }}" data-done="{{ 1 if review.done else 0 }}" data-closed="{{ 1 if closed else 0 }}" data-code-link="{{ 0 if by_holders else 1 }}"
-     data-rh="{{ rhash }}" data-receipt="{{ 1 if receipt else 0 }}" data-gen="{{ review.issue_gen or 0 }}" data-open='{{ open_rows|tojson }}'>
+     data-rh="{{ rhash }}" data-receipt="{{ 1 if receipt else 0 }}" data-gen="{{ review.issue_gen or 0 }}" data-open='{{ open_rows|tojson }}'{% if guest %} data-keys-url="/app/guest/keys" data-hpke-url="/app/guest/hpke-key" data-issue-url="/app/guest/ballots" data-done-url="/app/guest/done" data-submitted-url="/app/guest/submitted"{% endif %}>
   <div id="af-unsupported" class="banner" hidden><div><b>Оновіть браузер.</b> Ваш браузер не підтримує шифрування X25519 (WebCrypto), тому відповідь не можна надіслати безпечно. Відкрийте форму в актуальному Chrome, Edge, Firefox або Safari. Незашифрований запасний варіант не передбачений.</div></div>
 
   <div class="card" id="af-card">
@@ -23,31 +23,34 @@
     {% if no_anonymity %}<div class="note bad" id="af-test-keys">{{ no_anonymity }}</div>{% endif %}
     <p class="muted">Ви оцінюєте: {{ review.reviewee_name }}{% if review.role == "report" %} (ваш керівник){% elif review.role == "manager" %} (ваш підлеглий){% elif review.role == "peer" %} (колега){% endif %}.</p>
     {% if closed %}<div class="banner" id="af-closed"><div><b>Цикл закрито.</b> Відповідь більше не можна надіслати.</div></div>
-    {% elif closes %}<div class="note" id="af-closes">Відповіді приймаються до {{ closes }}. Після цього надіслати відповідь буде неможливо.</div>{% endif %}
+    {% elif closes and auto_close %}<div class="note" id="af-closes">Відповіді приймаються до {{ closes }}. Після цього надіслати відповідь буде неможливо.</div>
+    {% elif closes %}<div class="note" id="af-closes">Дедлайн {{ closes }}. Приймання відповідей припиняється, коли адміністратор закриває цикл.</div>{% endif %}
     <div class="small af-secure" id="af-secure" hidden title="Ключі циклу збігаються з кодом {{ "від тримачів ключів" if by_holders else "із повідомлення про запуск" }}, тому ніхто не міг підмінити їх, щоб вас впізнати.">✓ Відповідь надсилається зашифрованою</div>
     <div class="note" id="af-ask" hidden>
       {% if by_holders %}<label for="af-code"><b>Потрібен код циклу.</b> Його опублікували тримачі ключів {% if place %}тут: {{ place }}{% else %}в повідомленні для всіх працівників{% endif %}. Відкрийте посилання з того повідомлення в цьому браузері або вставте код сюди. Це потрібно один раз для циклу: код підтверджує, що ключі від сервера не підмінено. Портал і листи цього коду не надсилають.</label>
-      {% else %}<label for="af-code"><b>Вставте код перевірки з листа або повідомлення про запуск</b> (потрібен один раз для цього циклу: він підтверджує, що ключі від сервера не підмінено).</label>{% endif %}
+      {% else %}<label for="af-code"><b>Потрібен код перевірки.</b> Тестовий режим: код уже є в посиланні «Заповнити» на головній сторінці, відкрийте форму звідти. Або вставте код сюди (потрібен один раз для цього циклу).</label>{% endif %}
       <div class="row mt6"><input id="af-code" type="text" autocomplete="off" spellcheck="false" size="72"> <button id="af-code-ok" class="btn sm" type="button">Перевірити</button></div>
       <div id="af-code-msg" class="small" role="status"></div>
     </div>
     <div class="small muted" id="af-level">{{ level_text }}</div>
     <div class="small muted" id="af-r4" data-manager-view="{{ review.manager_report_view }}" data-hr-comments="{{ 1 if review.hr_sees_comments else 0 }}">
-      Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }}; групи менші за {{ k_min }} людей приховані. <a href="/app/trust">Як захищена анонімність</a></div>
+      Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }}; групи менші за {{ k_min }} людей приховані.{% if not guest %} <a href="/app/trust">Як захищена анонімність</a>{% endif %}</div>
     <form id="af-form" novalidate>
       {% for q in questions %}
       <fieldset class="q" data-q="{{ q.question_id }}">
-        <legend class="t">{{ loop.index }}. {{ q.text }}</legend>
-        <div class="scale">
+        <legend class="t">{{ loop.index }}. {% if q.title %}<b>{{ q.title }}.</b> {% endif %}{{ q.text }}</legend>
+        {% if q.note %}<div class="small muted qnote">{{ q.note }}</div>{% endif %}
+        {% set scored = q.scored is not defined or q.scored %}
+        {% if scored %}<div class="scale">
           {% for label in scale %}
           <label><input type="radio" name="s-{{ q.question_id }}" value="{{ loop.index }}"><b>{{ loop.index }}</b><span>{{ label }}</span></label>
           {% endfor %}
         </div>
         <div class="small muted stat">Оберіть оцінку</div>
-        <label class="small cant"><input type="radio" name="s-{{ q.question_id }}" value=""> Не можу оцінити</label>
+        <label class="small cant"><input type="radio" name="s-{{ q.question_id }}" value=""> Не можу оцінити</label>{% endif %}
         {% if q.has_comment and review.free_text %}
-        <div class="field mt8"><label for="c-{{ q.question_id }}">Наведіть конкретний приклад (необовʼязково)</label>
-          <textarea id="c-{{ q.question_id }}" name="c-{{ q.question_id }}" maxlength="4000" placeholder="Який конкретний приклад це ілюструє?"></textarea></div>
+        <div class="field mt8"><label for="c-{{ q.question_id }}">{{ "Наведіть конкретний приклад (необовʼязково)" if scored else "Ваша відповідь (необовʼязково)" }}</label>
+          <textarea id="c-{{ q.question_id }}" name="c-{{ q.question_id }}" maxlength="4000" placeholder="{{ 'Який конкретний приклад це ілюструє?' if scored else 'Напишіть своїми словами' }}"></textarea></div>
         {% endif %}
       </fieldset>
       {% else %}

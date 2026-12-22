@@ -7,22 +7,32 @@
 {% endblock %}
 {% block pulse %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/pulse">Пульс</a> ›</div><h1>{{ wave.name }}</h1>
-<div class="muted">Відкрито до {{ wave.closes_on }}. {% if not no_anonymity %}Відповідь анонімна; показується лише підсумок, якщо відповіло щонайменше 10 людей.{% endif %}</div></div></div>
+<div class="muted">Відкрито до {{ wave.closes_on|ua_date }}. {% if not no_anonymity %}Відповідь анонімна; показується лише підсумок, якщо відповіло щонайменше 10 людей.{% endif %}</div></div></div>
 {% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 <div id="pf" data-ns="{{ protocol_namespace }}" data-cycle-id="{{ wave.cycle_id }}" data-csrf="{{ csrf }}" data-rh="{{ rhash }}"
-     data-receipt="{{ 1 if receipt else 0 }}" data-open='{{ open|tojson }}'{% if seg_label %} data-seg='{{ seg_label|tojson }}'{% endif %}>
+     data-receipt="{{ 1 if receipt else 0 }}" data-open='{{ open|tojson }}'{% if seg_label %} data-seg='{{ seg_label|tojson }}' data-dim="{{ seg_dim }}"{% endif %}>
   <div id="pf-unsupported" class="banner" hidden><div><b>Оновіть браузер.</b> Ваш браузер не підтримує шифрування X25519 (WebCrypto), тому відповідь не можна надіслати безпечно. Незашифрований запасний варіант не передбачений.</div></div>
   <div class="card">
     {% if wave.issued %}<div class="note" id="pf-issued">Бюлетень для цього опитування вам уже видано. Якщо ви ще не надіслали відповідь, зробіть це в тій самій вкладці: бюлетень зберігається лише в ній, а повторно його не видають.</div>{% endif %}
     <div class="small af-secure" id="pf-secure" hidden>✓ Відповідь надсилається зашифрованою</div>
     <div class="note" id="pf-ask" hidden>
-      <label for="pf-code"><b>Вставте код перевірки з повідомлення про запуск</b> (потрібен один раз для цього опитування: він підтверджує, що ключі від сервера не підмінено).</label>
+      <label for="pf-code"><b>Потрібен код перевірки.</b> Тестовий режим: код уже є в посиланні на опитування на головній сторінці, відкрийте його звідти. Або вставте код сюди (потрібен один раз для цього опитування).</label>
       <div class="row mt6"><input id="pf-code" type="text" autocomplete="off" spellcheck="false" size="72"> <button id="pf-code-ok" class="btn sm" type="button">Перевірити</button></div>
       <div id="pf-code-msg" class="small" role="status"></div>
     </div>
-    {% if seg_label %}<div class="note" id="pf-seg">Ваш підрозділ: <b>{{ seg_label }}</b>. Разом із відповіддю надсилається назва цього підрозділу, щоб показати підсумки по підрозділах. Підрозділ, де відповіло менше 5 людей, окремо не показується.</div>{% endif %}
+    {% if seg_label and seg_dim == "location" %}<div class="note" id="pf-seg">Ваша локація: <b>{{ seg_label }}</b>. Разом із відповіддю надсилається назва цієї локації, щоб показати підсумки по локаціях. Локація, де відповіло менше 5 людей, окремо не показується.</div>
+    {% elif seg_label and seg_dim == "tenure" %}<div class="note" id="pf-seg">Ваш стаж у компанії: <b>{{ seg_label }}</b>. Разом із відповіддю надсилається ця група стажу (не дата), щоб показати підсумки по стажу. Група, де відповіло менше 5 людей, окремо не показується.</div>
+    {% elif seg_label %}<div class="note" id="pf-seg">Ваш підрозділ: <b>{{ seg_label }}</b>. Разом із відповіддю надсилається назва цього підрозділу, щоб показати підсумки по підрозділах. Підрозділ, де відповіло менше 5 людей, окремо не показується.</div>{% endif %}
     <form id="pf-form" novalidate>
       {% for q in questions %}
+      {% if q.scale == "text" %}
+      <fieldset class="q" data-text="{{ q.code }}">
+        <legend class="t">{{ loop.index }}. {{ texts[q.code].format(org=brand.org_acc) }} <span class="muted small">(необовʼязково)</span></legend>
+        <div class="note warn" id="pf-text-warn">Стиль і зміст тексту можуть видати автора: не пишіть імен і подробиць, за якими вас можна впізнати. Тексти показуються без оцінок і без поділу на групи, лише якщо їх написали щонайменше 10 людей; інакше їх знищують непрочитаними.</div>
+        <textarea id="pf-text" rows="4" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="pf-text-warn"></textarea>
+        <div class="muted small">До 500 символів.</div>
+      </fieldset>
+      {% else %}
       <fieldset class="q" data-q="{{ q.code }}">
         <legend class="t">{{ loop.index }}. {{ texts[q.code].format(org=brand.org_acc) }}</legend>
         <div class="scale pulse-scale {{ 'nps' if q.scale == 'nps11' else 'five' }}">
@@ -30,6 +40,7 @@
         </div>
         <label class="small"><input type="radio" name="s-{{ q.code }}" value=""> Без відповіді</label>
       </fieldset>
+      {% endif %}
       {% endfor %}
       <div class="note">Відповідь шифрується в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання змінити її неможливо. Не закривайте цю вкладку, доки не побачите «Вашу відповідь надіслано»: бюлетень зберігається лише в ній. Якщо сторінка оновиться, позначте відповіді ще раз і надішліть.</div>
       <div class="row"><button id="pf-send" class="btn primary" type="submit" disabled>{{ "Надіслати" if no_anonymity else "Надіслати анонімно" }}</button>

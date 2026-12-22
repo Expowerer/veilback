@@ -19,37 +19,45 @@ Screen: «Цикли» [Cycles], `/app/admin/cycles`.
    [Draft].
 
 The builder steps are «1 · Тип» [Type], «2 · Форми» [Forms], «3 · Учасники» [Participants] and
-«4 · Налаштування» [Settings]. Changes in steps 1, 2 and 4 are kept only when you press «Зберегти» [Save] in
-step 4. Step 3 saves each action at once, but only when nothing is waiting to be saved:
+«4 · Налаштування» [Settings]. Changes in steps 1, 2 and 4 are kept when you press «Далі» [Next] or «Зберегти» [Save]. Step 3 saves each action at once, but only when nothing is waiting to be saved:
 otherwise the page asks you to press «Зберегти» first.
 
 ## 2. Questions (step 2, «Форми»)
 
-1. Press «Шкала» [Scale] to add a question. Every question uses the same 1-5 scale. Under each question tick who
-   answers it («Хто відповідає»); every role needs at least one question.
-2. Type the text (up to 500 characters). Use ↑ ↓ to reorder and «Видалити» [Delete] to remove.
-3. Tick «+ відкрите питання» [+ open question] to give the question a comment box. The box appears only if
-   free text is on (step 4).
-4. Up to 60 questions. Empty rows are dropped on save.
+1. Press «+ Додати питання» [Add a question] and pick a type: «Оцінка 1–5» [Score 1-5], «Оцінка 1–5 з коментарем» [Score
+   with a comment] or «Відкрите питання» [Open question, no score]. The type can be changed later in the row.
+2. Type the text (up to 500 characters) and tick who answers it («Хто відповідає»); every role needs at least one
+   question. Under «Інші формулювання для ролей» [Other wordings for roles] a question can have its own text for the self
+   review, the manager and direct reports. It stays one question in the report.
+3. Comments and open questions need free text (step 4). If it is off, the page offers to switch it on with one press.
+4. «Додати з попереднього циклу» [Add from a previous cycle] and «Вставити списком» [Paste a list] bring in ready questions.
+   Both save the draft first.
+5. Up to 60 questions. An empty question or a rule that is not met is marked in its row, and nothing is saved until it is
+   fixed. Two questions with the same text only give a warning.
 
 A cycle with no question cannot be launched.
 
 ## 3. Participants (step 3, «Учасники»)
 
-1. Press «Згенерувати з довідника» [Generate from the directory]. **Everyone in the directory copy** becomes a
-   participant. For each person the builder creates:
-   - a self review;
-   - a review by their directory manager;
-   - the mirrored review of the manager by the person.
+«Кого оцінюємо?» [Whom do we review?] has four ways to choose people. They add up: a branch, then two departments, then
+three names. Each one can also take people out of the choice.
 
-   Pressing the button again («Додати відсутніх із довідника» [Add those missing from the directory]) adds
-   new people and keeps every manager you changed. There is no button to remove one person from the cycle.
-2. To change one person's manager for this cycle only, pick a name in the row and press «Змінити» [Change].
-   «— без керівника —» [no manager] removes the manager review. The directory itself is not changed. A
-   changed row shows «змінено для цього циклу» [changed for this cycle].
+| Choice | What it does |
+|---|---|
+| «Уся компанія» [The whole company] | everyone in the directory copy |
+| «Блок» [Branch] | one manager and everyone below them at every level; the manager can be left out |
+| «Відділи» [Departments] | one or more departments, with the number of people in each |
+| «Окремі люди» [Single people] | search by name, or paste a list of work addresses or full names. A line that matches nobody, or more than one person, is listed back and never guessed |
 
-   This is refused (message «Частину пар не додано…») when the new manager is already an approved peer of
-   that person, or the other way round. One person may not sit in two groups of the same report.
+1. Build the choice. «Буде додано: N» [Will be added] shows the number and the names.
+2. Press «Додати до циклу» [Add to the cycle]. For each person the builder creates a self review, a review by their
+   directory manager and a review by each direct report. Nobody is added twice, and managers you changed stay.
+3. In the table below, tick people to remove them, or change one person's manager for this cycle only. The directory
+   itself is not changed. A changed row shows «змінено для цього циклу» [changed for this cycle].
+4. The table marks a group that stays below 3 people. Its figures will be hidden in the report.
+
+People can be removed only while the cycle is a draft. A manager change is refused when the new manager is already an
+approved peer of that person, or the other way round: one person may not sit in two groups of the same report.
 
 ### Adding a directory reviewer
 
@@ -66,13 +74,20 @@ It is refused («Не додано: …») when:
 - the pair is a duplicate;
 - the reviewer is that person's manager or direct report in this cycle.
 
-There are no outside addresses.
+### Inviting somebody from outside the company (test and dev only)
+
+«Запросити людину з-поза компанії» [Invite a person from outside], in a draft: pick who is reviewed, type the name and
+the address. The guest answers as a peer, and each guest raises that person's peer threshold by one: with 2 guests the group
+shows from 5 answers. They open the link from the mail, sign in with a one-time code sent to the same
+address, agree to the terms and see only their own form. The link is also shown once to the admin who invites; the code
+never is. An address of the company's own domain is refused. «Відкликати запрошення» [Withdraw the invitation] ends the access.
+Real run mode has no guests.
 
 ## 4. Settings (step 4, «Налаштування»)
 
 | Setting | Values | Default | Notes |
 |---|---|---|---|
-| «Дедлайн (за Києвом, необовʼязково)» [Deadline, Kyiv time, optional] | date and time | empty | must be in the future; respondents see it; it does **not** close the cycle |
+| «Дедлайн (за Києвом, необовʼязково)» [Deadline, Kyiv time, optional] | date and time | empty | must be in the future; respondents see it. In test and dev mode, with the [unlock service](operator-guide.md#unlock-service-test-and-dev) running, the cycle closes itself shortly after it; otherwise a person closes it |
 | «Що менеджер бачить у звіті підлеглого» [What the manager sees in a report's report] | «Стислий звіт» [Summary] / «Повний звіт» [Full] | Summary | on this branch the summary is the figures without comments |
 | «Як обираються колеги для оцінки» [How peers are chosen] | employee proposes, manager approves / «Колег обирає керівник» [The manager picks] / «Працівник пропонує, затверджує призначена людина» [A named person approves; pick them below] / «Колег призначає адміністратор» [The admin assigns peers] | employee proposes | see below |
 | «Рівень доступу до звіту» [Report access level] | view / share / full | share | only narrows; see [roles.md](roles.md#report-access-levels) |
@@ -193,6 +208,8 @@ while the relay runs).
    the operator to reshuffle the cycle's answers
    ([operator-guide.md](operator-guide.md#unlock-worker-and-reshuffle)).
 2. Press «Відкрити вікно доступу до результатів» [Open the access window]. The window lasts 48 hours.
+   In test and dev mode with the unlock service running, skip steps 1 and 3: the service does them. A cycle with test
+   keys then has one button, «Відкрити результати» [Open results].
 3. Ask the operator to start the unlock worker for the window id. The worker prints a short window
    fingerprint to the operator, who passes it to the holders outside the app.
 4. The card shows each holder as «очікує» [waiting] or «✓ ключ перевірено» [key checked], and the worker
@@ -227,7 +244,8 @@ After this the card shows «результати відкрито» [results ope
 
 ## 10. Abandoning a cycle
 
-There is no abandon button. A closed, not yet aggregated cycle is abandoned:
+In test and dev mode a launched or closed cycle whose results are not open yet can be cancelled from the portal
+([below](#11-copy-rename-delete-cancel)). For a real cycle there is no button. A closed, not yet aggregated cycle is also abandoned:
 
 - automatically, when the unlock worker starts and two of its holders reported a key leak;
 - automatically on a test cycle, when two of its holders are no longer in the directory;
@@ -237,3 +255,16 @@ There is no abandon button. A closed, not yet aggregated cycle is abandoned:
 The answers are destroyed unread. The counts are published with the reason, and the trust page shows
 «Цикл залишено: …» [Cycle abandoned]. A cycle that is still launched cannot be abandoned, and nothing can be
 undone.
+
+## 11. Copy, rename, delete, cancel
+
+| Action | When | What happens |
+|---|---|---|
+| «Копіювати цикл» [Copy the cycle] | any 360 cycle, any status | a new draft with the same questions and settings. Participants: none (default), the same reviewed people, or also their approved peers. Answers, keys, dates and reports are never copied |
+| Export and load questions | export any cycle's questions; load into a draft | text (one question per line), CSV or JSON. A preview comes first, and nothing is saved while a line has an error |
+| «Перейменувати» [Rename] | test and dev, before release | audited |
+| «Змінити дедлайн» [Move the deadline] | test and dev, launched | to a future moment; people see the new date |
+| «Видалити чернетку» [Delete the draft] | test and dev, draft | type the name to confirm; cannot be undone |
+| «Скасувати цикл» [Cancel the cycle] | test and dev, launched or closed, results not open | type the name and give a reason. The unlock service destroys the answers unread; only the counts stay |
+
+A closed cycle cannot be reopened: its signing keys are gone. Copy it instead.

@@ -1,5 +1,6 @@
 {% extends "report_base.html" %}
 {% from "_icons.html" import icon %}
+{% import "_wording.html" as w %}
 {% macro score(c) -%}
 {%- if c.shown -%}<span class="chip {{ c.cls }}">{{ c.text }}</span>
 {%- if c.band %} <span class="chip band">{{ c.band }}</span>{% endif -%}
@@ -16,20 +17,23 @@
 <div class="row mb6 top-row"><a href="/app/reports" title="Назад">←</a><span class="avatar lg">{{ report.reviewee_name|initials }}</span>
 <h1 class="m0">{{ report.reviewee_name }}{% if own %} (це ви){% endif %}, {{ report.cycle_name }}</h1></div>
 <div class="row chips mt8 mb12"><span class="chip ok">Завершено</span><span class="chip brand">Опубліковано {{ report.released_at.strftime("%d.%m.%Y") }}</span>{% if report.corrected_at %}<span class="chip warn" id="corrected">оновлено {{ report.corrected_at.strftime("%d.%m.%Y") }}</span>{% endif %}
-{% if report.reviewee_left %}<span class="chip" id="ack-status">Не працює в компанії</span>{% elif report.acknowledged_at %}<span class="chip ok" id="ack-status">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% else %}<span class="chip" id="ack-status">Очікує ознайомлення</span>{% endif %}
+{% if shared_until %}<span class="chip">Доступ для вас до {{ shared_until.strftime("%d.%m.%Y") }}</span>
+{% elif report.reviewee_left %}<span class="chip" id="ack-status">Не працює в компанії</span>{% elif report.acknowledged_at %}<span class="chip ok" id="ack-status">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% else %}<span class="chip" id="ack-status">Очікує ознайомлення</span>{% endif %}
 {% if own %}<span class="chip">Ваш звіт</span>{% elif not comments_allowed %}<span class="chip">Без коментарів</span>{% endif %}</div>
-<div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint">{% if own or report.report_access_level == "full" %}<a class="btn sm" id="export-csv" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/export.csv">Завантажити CSV</a> <a class="btn sm" id="export-print" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/print">Версія для друку</a> {% endif %}<button class="btn sm" type="button" data-print>Друк або PDF</button></span></div>
+<div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint">{% if not shared_until %}{% if own or report.report_access_level == "full" %}<a class="btn sm" id="export-csv" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/export.csv">Завантажити CSV</a> <a class="btn sm" id="export-print" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/print">Версія для друку</a> {% endif %}<button class="btn sm" type="button" data-print>Друк або PDF</button>{% endif %}</span></div>
 
 {% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 {% if own %}{% include "_receipt.html" %}{% endif %}
-{% if not comments_allowed %}
+{% if shared_until %}
+<div class="note" id="shared-note">Вам відкрили доступ лише до оцінок, без коментарів. Передати звіт далі чи експортувати його не можна.</div>
+{% elif not comments_allowed %}
 <div class="note">Це версія звіту без коментарів: тільки оцінки. Дослівні коментарі в цій версії не показуються.</div>
 {% endif %}
 
 <details class="sec" open><summary><span class="ico">{{ icon("chart") }}</span>Порівняння оцінок</summary><div class="body"><div class="tablewrap"><table>
 <tr><th>Тема</th><th>Середнє</th>{% for g in view.group_titles %}<th>{{ view.group_titles[g] }}{{ nchip(g, view) }}</th>{% endfor %}</tr>
 {% for r in view.rows %}
-<tr><td>{{ r.n }}. {{ r.text }}</td><td>{{ score(r.average) }}</td>
+<tr><td>{{ r.n }}. {{ w.title_text(r) }}{{ w.extra(r) }}</td><td>{{ score(r.average) }}</td>
 {% for g in view.group_titles %}<td>{{ score(r.cells[g]) }}</td>{% endfor %}</tr>
 {% endfor %}
 <tr class="total"><td>Загалом</td><td>{{ score(view.total.average) }}
@@ -59,13 +63,15 @@
 
 {% if comments_allowed %}
 <details class="sec" open><summary><span class="ico">{{ icon("people") }}</span>Відгуки за компетенціями</summary><div class="body">
-<div class="note">Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Коментарі під кожною компетенцією перемішано окремо.</div>
+<div class="note">Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо.</div>
 {% for q in view.comments %}
-<details class="sec inner"{{ " open" if loop.index <= 2 }}><summary>{{ q.text }}</summary><div class="body">
+<details class="sec inner"{{ " open" if loop.index <= 2 or q.open }}><summary>{{ w.title_text(q) }}{% if q.open %} <span class="chip">Відкрите питання</span>{% endif %}</summary><div class="body">
+{% if q.open %}{{ w.extra(q) }}{% endif %}
 {% for b in q.blocks %}<h3>{{ b.title }}{% if b.group == "self" %}{% elif b.single %} <span class="chip">{% if b.n %}n={{ b.n }}, {% endif %}не анонімно</span>{% elif b.n %} <span class="chip">n={{ b.n }}</span>{% endif %}</h3>
+{% if b.themes %}<div class="ai-themes"><p class="muted small">{{ b.themes.label }}</p>{% for t in b.themes["items"] %}<div class="theme"><b>{{ t.title }}</b>: {{ t.summary }} <span class="chip">коментарів: {{ t.count }}</span></div>{% endfor %}</div>{% endif %}
 {% if b.hidden %}<div class="theme hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)</div>
-{% elif b.group in ("self", "manager") %}{% for it in b.entries %}<p>{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% endif %}</p>{% endfor %}
-{% else %}<h3>Приклади коментарів {{ "колег" if b.group == "peer" else "підлеглих" }}</h3>{% for it in b.entries %}<div class="theme">{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% endif %}</div>{% endfor %}{% endif %}
+{% elif b.group in ("self", "manager") %}{% for it in b.entries %}<p>{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% elif it.kind == "sample" %} <span class="chip">зразок (не ШІ)</span>{% endif %}</p>{% endfor %}
+{% else %}<h3>Приклади коментарів {{ "колег" if b.group == "peer" else "підлеглих" }}</h3>{% for it in b.entries %}<div class="theme">{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% elif it.kind == "sample" %} <span class="chip">зразок (не ШІ)</span>{% endif %}</div>{% endfor %}{% endif %}
 {% endfor %}
 <p class="muted small">Порядок перемішано окремо для кожного питання, щоб відповіді однієї людини не можна було звʼязати.</p>
 </div></details>
@@ -78,5 +84,29 @@
 <div class="card row"><div><b>Ознайомлення зі звітом</b><div class="muted small">Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату.</div></div>
 {% if report.acknowledged_at %}<span class="chip ok right">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>
 {% else %}<form method="post" action="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/ack" class="right"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Ознайомився</button></form>{% endif %}</div>
+{% endif %}
+{% if share %}{% set base = "/app/reports/" ~ report.cycle_id ~ "/" ~ (report.reviewee | urlencode) ~ "/share" %}
+<div class="card noprint" id="share">
+{% if share.can_share or share.shares %}<b>Поділитися звітом</b>
+<div class="muted small">Людина, якій ви відкриєте доступ, бачить лише оцінки, без коментарів, і не може передати чи експортувати звіт. Доступ закінчується сам через 90 днів.{% if not own %} Працівника повідомлять, що ви поділилися його звітом.{% endif %}</div>
+{% if share_message %}<div class="note" id="share-message">{{ share_message }}</div>{% endif %}
+{% if share.shares %}<div class="tablewrap"><table>
+<tr><th>Хто має доступ</th><th>Хто відкрив</th><th>З якої дати</th><th>Діє до</th><th></th></tr>
+{% for s in share.shares %}<tr><td>{{ s.name }}</td><td>{% if s.mine %}Ви{% elif s.relation == "manager" %}Керівник{% else %}Працівник{% endif %}</td>
+<td>{{ s.created_at.strftime("%d.%m.%Y") }}</td><td>{{ s.expires_at.strftime("%d.%m.%Y") }}</td>
+<td><form method="post" action="{{ base }}/{{ s.id }}/withdraw"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Забрати доступ</button></form></td></tr>
+{% endfor %}</table></div>
+{% else %}<p class="muted">Доступ нікому не відкрито.</p>{% endif %}{% endif %}
+{% if share.ended %}<div class="mt8" id="share-ended"><b>Завершені доступи</b><div class="tablewrap"><table>
+<tr><th>Хто мав доступ</th><th>Хто відкрив</th><th>З якої дати</th><th>Завершення</th></tr>
+{% for s in share.ended %}<tr><td>{{ s.recipient_name or "Людини вже немає в довіднику" }}</td><td>{% if s.relation == "manager" %}Керівник{% else %}Працівник{% endif %}</td>
+<td>{{ s.created_at.strftime("%d.%m.%Y") }}</td><td>{% if s.withdrawn %}Забрано {% elif s.ended_at %}Закінчився {% else %}Не діє{% endif %}{% if s.ended_at %}{{ s.ended_at.strftime("%d.%m.%Y") }}{% endif %}</td></tr>
+{% endfor %}</table></div></div>{% endif %}
+{% if share.can_share %}<form method="post" action="{{ base }}" class="row mt8"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="recipient">Кому</label><select id="recipient" name="recipient" required><option value="">Виберіть людину</option>
+{% for p in share.people %}<option value="{{ p.email }}">{{ p.name }}{% if p.department %} · {{ p.department }}{% endif %}</option>
+{% endfor %}</select>
+<button class="btn primary" type="submit">Поділитися звітом</button></form>{% endif %}
+</div>
 {% endif %}
 {% endblock %}

@@ -7,10 +7,10 @@ import math
 import uuid
 from urllib.parse import quote
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, Form, HTTPException, Path, Request
 from fastapi.responses import RedirectResponse
 
-from veilback.web import testkeys
+from veilback.web import repo_share, testkeys
 from veilback.web.screens.receipt import receipt_context
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -20,6 +20,7 @@ GROUPS = ("self", "manager", "peer", "report")  # A7 fixed group order
 GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}
 BAND_TITLES = {"agree": "оцінки збігаються", "mixed": "думки різняться", "split": "думки розділились"}
 RADAR_SIZE, RADAR_R = 320, 110
+THEME_LABELS = {"ai": "Теми сформовано ШІ", "sample": "Зразок тем для тесту (не ШІ)"}
 
 
 ACCESS_LEVELS = {  # cycle.report_access_level (migration 0050, lane S): title + what it does to the report view
@@ -29,6 +30,11 @@ ACCESS_LEVELS = {  # cycle.report_access_level (migration 0050, lane S): title +
     "full": ("Перегляд, передавання й експорт", "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. "
                      "Додаткових обмежень понад них немає."),
 }
+
+
+SHARE_MESSAGES = {  # ?share=<code>: a fixed text only, the address bar cannot put words on the page
+    "ok": "Доступ відкрито.", "withdrawn": "Доступ забрано.", "already": "Ця людина вже має доступ від вас.",
+    "recipient": "Цій людині не можна передати звіт. Виберіть іншу людину зі списку."}
 
 
 def access(is_own, is_manager, scopes, view, hr_sees_comments, level="share"):
@@ -103,32 +109,69 @@ def radar(rows):
     return {"size": RADAR_SIZE, "c": c, "rings": rings, "spokes": spokes, "labels": labels, "series": series}
 
 
-def build_view(payload, questions, include_comments, assigned=None):
+def _themes(question, group):
+    """The published AI themes of one group, or None; anything malformed is left out."""
+    block = question.get("themes")
+    block = block.get(group) if isinstance(block, dict) else None
+    if not isinstance(block, dict) or block.get("src") not in ("ai", "sample") or not isinstance(block.get("items"), list):
+        return None
+    items = [t for t in block["items"] if isinstance(t, dict) and isinstance(t.get("title"), str)
+             and isinstance(t.get("summary"), str) and type(t.get("count")) is int]
+    return {"label": THEME_LABELS[block["src"]], "items": items} if items else None
+
+
+OTHER_WORDINGS = (("text_self", "self"), ("text_manager", "manager"), ("text_report", "report"))
+
+
+def wording(meta) -> dict:
+    """The title, hint and the other roles' texts of one question (0075), for the roles it was put to."""
+    roles = meta.get("roles") or GROUPS
+    return {"title": meta.get("title"), "note": meta.get("note"),
+            "others": [(GROUP_TITLES[role], meta[key]) for key, role in OTHER_WORDINGS if meta.get(key) and role in roles]}
+
+
+def build_view(payload, questions, include_comments, assigned=None, meta=None):
     """Published payload + the cycle form -> everything the template shows. `questions` = [(id, text)] in
-    form order. Comments are included only when `include_comments` (R2/R3); otherwise they never reach the page."""
+    form order. Comments are included only when `include_comments` (R2/R3); otherwise they never reach the page.
+    `meta` = {id: the question's row} (0075): an open question has no score row and no number, only comments."""
     payload = payload if isinstance(payload, dict) else {}
     by_id = {q.get("question"): q for q in payload.get("questions", []) if isinstance(q, dict)}
     rows, comments = [], []
-    for i, (qid, text) in enumerate(questions, 1):
+    meta = meta or {}
+    for qid, text in questions:
         q = by_id.get(qid, {})
-        row = {"n": i, "text": text or qid, "cells": _cells(q.get("groups"), assigned), "average": _cell(q.get("average"), "avg")}
-        rows.append(row)
+        m = meta.get(qid, {})
+        is_open = m.get("scored") is False
+        row = {"n": None if is_open else len(rows) + 1, "text": text or qid, **wording(m),
+               "cells": _cells(q.get("groups"), assigned), "average": _cell(q.get("average"), "avg")}
+        if is_open:  # no figures: the published cell says only shown (with a count) or hidden
+            raw = q.get("groups") if isinstance(q.get("groups"), dict) else {}
+            for g, cell in row["cells"].items():
+                got = raw.get(g) if isinstance(raw.get(g), dict) else {}
+                if got.get("shown") is True:
+                    n = got.get("n")
+                    cell.update(shown=True, n=n, single=g == "self" or (g == "manager" and n == 1))
+                    cell.pop("none", None)
+        else:
+            rows.append(row)
         raw_comments = q.get("comments") if include_comments and isinstance(q.get("comments"), dict) else {}
         blocks = []
         for g in GROUPS:
             items = [s for s in raw_comments.get(g, []) if isinstance(s, str)]  # published order: shuffled once (A6)
             marks = (q.get("comment_src") or {}).get(g) if isinstance(q.get("comment_src"), dict) else None
             marks = marks if isinstance(marks, list) and len(marks) == len(items) else []  # P3: "ai" | "quote"
-            kinds = [marks[i] if marks and marks[i] in ("ai", "quote") else None for i in range(len(items))]
+            kinds = [marks[i] if marks and marks[i] in ("ai", "quote", "sample") else None for i in range(len(items))]
             cell = row["cells"][g]
             if items or (not cell["shown"] and g != "self" and not cell.get("none") and cell.get("asked", True)):  # a hidden group says only "hidden" (A1/A6)
                 # A3: a lone assigned manager's comment can exist while the score is blank (cell hidden)
                 single = cell["single"] if cell["shown"] else (g in ("self", "manager") and bool(items))
                 blocks.append({"group": g, "title": GROUP_TITLES[g], "texts": items, "hidden": not items,
                                "entries": [{"text": t, "kind": k} for t, k in zip(items, kinds)], "ai": "ai" in kinds, "single": single,
+                               "themes": _themes(q, g) if items else None,
                                "n": cell.get("n")})
-        if include_comments and any(b["texts"] for b in blocks):
-            comments.append({"n": i, "text": row["text"], "blocks": blocks})
+        if include_comments and (any(b["texts"] for b in blocks) or (is_open and blocks)):
+            comments.append({"n": row["n"], "open": is_open, "blocks": blocks,
+                             **{k: row[k] for k in ("text", "title", "note", "others")}})
     total = payload.get("total") if isinstance(payload.get("total"), dict) else {}
     # a payload has a not-asked cell exactly when the groups' question sets differ (every role has a question)
     mixed_roles = any(c.get("asked") is False for r in rows for c in r["cells"].values())
@@ -147,8 +190,13 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
 
     @app.get("/app/reports")
     def report_list(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        is_hr = HR_SCOPE in repo.get_scopes(conn, email)
-        return page(request, "report_list.html", reports=report_repo.list_visible(conn, email, is_hr))
+        own_only = getattr(request.state, "own_report_only", False)  # stale rights copies (dev_gate)
+        is_hr = not own_only and HR_SCOPE in repo.get_scopes(conn, email)
+        reports = report_repo.list_visible(conn, email, is_hr)
+        if own_only:
+            reports = [r for r in reports if report_repo.is_reviewee(conn, email, r["cycle_id"], r["reviewee"])]
+        return page(request, "report_list.html", reports=reports,
+                    shared=[] if own_only else repo_share.shared_with_me(conn, email))
 
     @app.post("/app/reports/{cycle_id}/{reviewee}/ack")
     def report_ack(cycle_id: uuid.UUID, reviewee: str, email: str = Depends(signed_in_email),
@@ -165,7 +213,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         report = report_repo.get_report(conn, cycle_id, reviewee)
         # the right is decided from the person's relation to the reviewee first, so a stranger gets the same 403
         # whether or not a report exists
-        scopes = repo.get_scopes(conn, email)
+        scopes = set() if getattr(request.state, "own_report_only", False) else repo.get_scopes(conn, email)
         manager = report_repo.is_manager_of(conn, email, cycle_id, reviewee)
         own = report_repo.is_reviewee(conn, email, cycle_id, reviewee)
         if report is None:
@@ -176,11 +224,51 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                        report.get("report_access_level", "share"))
         if right is None:
             raise HTTPException(status_code=403, detail="not allowed")
-        questions = [(q["question_id"], q["text"]) for q in report_repo.get_questions(conn, cycle_id)]
+        form = report_repo.get_questions(conn, cycle_id)
+        questions = [(q["question_id"], q["text"]) for q in form]
         # V7: the calibrated value is shown to every viewer; the reason only to HR (R3), never to the person or manager
         cal = calibrated_view(report.get("calibrated"), report.get("calibration_reason") if HR_SCOPE in scopes and not own else None)
         return page(request, "report_page.html", report=report, comments_allowed=right["comments"], cal=cal,
                     no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
                     own=own, **receipt_context(request, email),
+                    share=repo_share.section(conn, email, cycle_id, report["reviewee"]) if own or manager else None,
+                    share_message=SHARE_MESSAGES.get(request.query_params.get("share")),
                     view=build_view(report["payload"], questions, right["comments"],
-                                    report_repo.assigned_roles(conn, cycle_id, report["reviewee"])))
+                                    report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
+                                    {q["question_id"]: q for q in form}))
+
+    @app.post("/app/reports/{cycle_id}/{reviewee}/share")
+    def share_report(cycle_id: uuid.UUID, reviewee: str, recipient: str = Form(""),
+                     email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """The reviewee or their approved manager, level share / full: decided by the database (0072), 403 otherwise."""
+        result = repo_share.share(conn, email, cycle_id, reviewee, recipient.strip())
+        if result not in SHARE_MESSAGES:
+            raise HTTPException(status_code=403, detail="not allowed")
+        return RedirectResponse(f"/app/reports/{cycle_id}/{quote(reviewee)}?share={result}", status_code=303)
+
+    @app.post("/app/reports/{cycle_id}/{reviewee}/share/{share_id}/withdraw")
+    def share_withdraw(cycle_id: uuid.UUID, reviewee: str, share_id: int = Path(ge=1, le=2**63 - 1),
+                       email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """The giver or the person the report is about. The share id alone decides; the path only says where to go back."""
+        if not repo_share.withdraw(conn, email, share_id):
+            raise HTTPException(status_code=403, detail="not allowed")
+        return RedirectResponse(f"/app/reports/{cycle_id}/{quote(reviewee)}?share=withdrawn", status_code=303)
+
+    @app.get("/app/shared/{share_id}")
+    def shared_report(request: Request, share_id: int = Path(ge=1, le=2**63 - 1),
+                      email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """The recipient: figures without comments, no export, no forms. One audit row per view."""
+        real = request.session.get("email") if request.session.get("view_as") else None
+        live = repo_share.open_shared(conn, real or email, share_id, email if real else None)
+        report = report_repo.get_report(conn, live["cycle_id"], live["reviewee"]) if live else None
+        if report is None:
+            raise HTTPException(status_code=403, detail="not allowed")
+        cycle_id = live["cycle_id"]
+        form = report_repo.get_questions(conn, cycle_id)
+        view = build_view(report["payload"], [(q["question_id"], q["text"]) for q in form], False,
+                          report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
+                          {q["question_id"]: q for q in form})
+        return page(request, "report_page.html", report={k: v for k, v in report.items() if k != "payload"},
+                    comments_allowed=False, cal=calibrated_view(report.get("calibrated")), view=view, own=False,
+                    no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,
+                    shared_until=live["expires_at"])

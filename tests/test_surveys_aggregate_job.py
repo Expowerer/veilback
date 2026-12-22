@@ -167,7 +167,7 @@ class _FreeTextConn(_Conn):
 
     def execute(self, sql, params=None):
         for marker, rows in (("SELECT free_text", [(self.free_text,)]), ("hpke_fingerprint", [("fp",)]),
-                             ("FROM cycle_question", [("q1", ["self", "peer"])]), ("FROM assigned_", [])):
+                             ("FROM cycle_question", [("q1", ["self", "peer"], True)]), ("FROM assigned_", [])):
             if marker in sql:
                 return _Result(rows)
         return super().execute(sql, params)
@@ -189,6 +189,7 @@ def test_the_cycle_free_text_setting_reaches_the_report_build(monkeypatch, free_
     monkeypatch.setattr(job, "public_key_fingerprint", lambda secret: "fp")
     monkeypatch.setattr(job.db_guard, "take_transition_lock", lambda conn: None)
     monkeypatch.setattr(job, "reissue_counts", lambda conn, cycle_id: {})
+    monkeypatch.setattr(job, "outside_counts", lambda conn, cycle_id: {})
     monkeypatch.setattr(job, "build_reports", fake_build)
     with pytest.raises(_StopBuild):
         job.run(_FreeTextConn(free_text), str(uuid.uuid4()), _shares(), k=3)

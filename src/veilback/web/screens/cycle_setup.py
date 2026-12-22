@@ -1,6 +1,9 @@
 """Cycle setup screen (RULES C1-C3): list cycles, create a draft, edit name + the two visibility settings
 (R2/R3) + the ordered question list, only while the cycle is a draft. Launch is a later unit (key ceremony)."""
+import os
+import secrets
 import uuid
+from functools import partial
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
@@ -8,11 +11,14 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
-from veilback.web import testkeys
+from veilback.web import repo_people, testkeys
+from veilback.web.once import Once
+from veilback.web.screens import people as people_step
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 from veilback.core.cycle_kind import step_refusal
 from veilback.core.run_mode import mode_for
+from veilback.jobs import ai_themes
 from veilback.web.screens.nominate import MAX_PEERS
 
 SCOPE = "surveys_admin"
@@ -23,23 +29,56 @@ CYCLE_TYPES = {"annual": "Річний", "half_year": "Піврічний", "qua
 ACCESS_LEVELS = ("share", "view", "full")  # report access level, default first; locked at launch (0050)
 ROLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}  # who is asked (0065)
 MAX_QUESTIONS, MAX_TEXT, MAX_NAME = 60, 500, 200
+STEPS = ("t", "f", "p", "s")  # the wizard's steps in their order
+QUESTION_TYPES = {"score": "Оцінка 1–5", "comment": "Оцінка 1–5 з коментарем", "open": "Відкрите питання"}
+EMPTY_QUESTION = "Порожнє питання: впишіть текст або видаліть рядок."
+ORPHAN_TEXT = "Заповніть спільний текст питання: без нього назву, примітку й формулювання не збережено."
+COMMENT_NEEDS_TEXT = ("Коментар — це вільний текст: увімкніть «Вільний текст (коментарі)» або змініть тип на "
+                      "«Оцінка 1–5».")
+AI_NEEDS_TEXT = ("Зовнішній ШІ працює лише з вільним текстом: увімкніть «Вільний текст (коментарі)» або вимкніть ШІ.")
+EXTRA_TEXTS = {"title": 100, "note": MAX_TEXT, "text_self": MAX_TEXT, "text_manager": MAX_TEXT,
+               "text_report": MAX_TEXT}  # the optional texts of one question and their lengths (0075)
+OPEN_NEEDS_TEXT = ("Відкрите питання відповідається лише текстом: увімкніть «Вільний текст (коментарі)» в "
+                   "налаштуваннях або видаліть це питання.")
 PMSG = {"ok": ("ok", "Учасників оновлено."),
         "peer": ("warn", "Частину пар не додано: одна людина вже затверджена колегою іншої (анонімність). "
                          "Приберіть колегу зі списку колег для оцінки, потім додайте керівника."),
         "bad": ("warn", "Не вдалося: людини немає в циклі, або керівника немає в довіднику, або це та сама людина."),
         "guest": ("ok", "Рецензента додано."),
         "guestbad": ("warn", "Не додано: рецензент має бути людиною з довідника поза згенерованим списком, "
-                             f"не більше {MAX_PEERS} колег, і не керівник чи підлеглий цієї особи (анонімність).")}
+                             f"не більше {MAX_PEERS} колег, і не керівник чи підлеглий цієї особи (анонімність)."),
+        "ext_bad": ("warn", "Не запрошено: вкажіть імʼя та коректну пошту."),
+        "ext_directory": ("warn", "Не запрошено: це людина з довідника, додайте її як звичайного рецензента."),
+        "ext_domain": ("warn", "Не запрошено: пошта на домені компанії."),
+        "ext_already": ("warn", "Не запрошено: на цю пошту в цьому циклі вже є запрошення."),
+        "ext_peer": ("warn", f"Не запрошено: людини немає в циклі, або в неї вже {MAX_PEERS} колег."),
+        "ext_revoked": ("ok", "Запрошення відкликано."),
+        "ext_gone": ("warn", "Такого чинного запрошення немає.")}
 KYIV = ZoneInfo("Europe/Kyiv")
 
 
+def question_type(row: dict) -> str:
+    """score | comment | open: what the type box of a row shows, and what `parse_form` reads back."""
+    if not row.get("scored", True):
+        return "open"
+    return "comment" if row.get("has_comment") else "score"
+
+
+def new_question(kind: str) -> dict:
+    row = {"text": "", "has_comment": kind != "score", "roles": list(ROLES)}
+    return {**row, "scored": False} if kind == "open" else row
+
+
 def apply_action(rows: list[dict], action: str) -> list[dict]:
-    """The list-editing buttons: `add`, `remove:i`, `up:i`, `down:i`. Order is the list order (C2)."""
+    """The list-editing buttons: `add[:score|comment|open]`, `remove:i`, `up:i`, `down:i`. Order is the list
+    order (C2)."""
     verb, _, arg = action.partition(":")
     i = int(arg) if arg.isdigit() else -1
     rows = [dict(r) for r in rows]
     if verb == "add" and len(rows) < MAX_QUESTIONS:
-        rows.append({"text": "", "has_comment": False, "roles": list(ROLES)})
+        rows.append(new_question(arg if arg in QUESTION_TYPES else "score"))
+    elif verb == "add_open" and len(rows) < MAX_QUESTIONS:
+        rows.append(new_question("open"))
     elif verb == "remove" and 0 <= i < len(rows):
         del rows[i]
     elif verb == "up" and 0 < i < len(rows):
@@ -68,11 +107,19 @@ def parse_form(form) -> dict:
     """Outside bytes -> clean values. Unknown view -> the default (R2); checkbox absent -> off (R3)."""
     view = form.get("manager_report_view")
     closes_raw = (form.get("closes_at") or "").strip()
-    comment_idx = {v for v in form.getlist("comment") if v.isdigit()}
-    rows = [{"text": t.strip(), "has_comment": str(i) in comment_idx} for i, t in enumerate(form.getlist("q_text"))]
+    types = form.getlist("q_type")  # one per question, same order; unknown or absent = a plain score
+    rows = [{"text": t.strip(), "has_comment": False} for t in form.getlist("q_text")]
+    for row, kind in zip(rows, types):
+        row["has_comment"] = kind in ("comment", "open")
+        if kind == "open":
+            row["scored"] = False
     ticked = {role: set(form.getlist(f"role_{role}")) for role in ROLES}
     for i, row in enumerate(rows):  # without the marker the form had no role boxes: every role
         row["roles"] = [role for role in ROLES if str(i) in ticked[role]] if form.get("roles_form") else list(ROLES)
+    for key in EXTRA_TEXTS:  # one field per question, same order; an empty one is left out
+        for row, value in zip(rows, form.getlist(f"q_{key}")):
+            if value.strip():
+                row[key] = value.strip()
     return {
         "name": (form.get("name") or "").strip(),
         "manager_report_view": view if view in VIEWS else VIEWS[0],
@@ -88,24 +135,68 @@ def parse_form(form) -> dict:
         if form.get("reviewer_mode") == "approver" else None,
         "closes_raw": closes_raw,
         "closes_at": parse_closes_at(closes_raw) if closes_raw else None,
-        "rows": rows[:MAX_QUESTIONS],
+        "rows": rows,  # never cut: too many is refused, so nothing is lost
         "action": form.get("action") or "save",
+        "at": form.get("at") if form.get("at") in STEPS else None,  # the step the page showed
     }
 
 
-def validate(values: dict) -> str | None:
+def problems(values: dict) -> list[tuple]:
+    """Why the draft cannot be saved: (question index or None, wizard step, message)."""
+    out = []
+    rows = values["rows"]
     if not values["name"] or len(values["name"]) > MAX_NAME:
-        return f"Назва обовʼязкова, до {MAX_NAME} символів."
-    if any(len(r["text"]) > MAX_TEXT for r in values["rows"]):
-        return f"Питання: до {MAX_TEXT} символів."
-    if any(not r["roles"] for r in values["rows"] if r["text"]):
-        return "Для кожного питання позначте хоча б одну роль, яка на нього відповідає."
-    asked = {role for r in values["rows"] if r["text"] for role in r["roles"]}
+        out.append((None, "t", f"Назва обовʼязкова, до {MAX_NAME} символів."))
+    if len(rows) > MAX_QUESTIONS:
+        out.append((None, "f", f"Не більше {MAX_QUESTIONS} питань."))
+    for i, r in enumerate(rows):
+        if not r["text"]:
+            out.append((i, "f", ORPHAN_TEXT if any(key in r for key in EXTRA_TEXTS) else EMPTY_QUESTION))
+        if len(r["text"]) > MAX_TEXT:
+            out.append((i, "f", f"Питання: до {MAX_TEXT} символів."))
+        if any(len(r.get(key, "")) > limit for key, limit in EXTRA_TEXTS.items()):
+            out.append((i, "f", f"Коротка назва: до {EXTRA_TEXTS['title']} символів; примітка й формулювання: "
+                                f"до {MAX_TEXT}."))
+        if not values.get("free_text") and question_type(r) != "score":
+            out.append((i, "f", OPEN_NEEDS_TEXT if question_type(r) == "open" else COMMENT_NEEDS_TEXT))
+        if not r["roles"]:
+            out.append((i, "f", "Для кожного питання позначте хоча б одну роль, яка на нього відповідає."))
+    asked = {role for r in rows for role in r["roles"]}
     if asked and (missing := [label for role, label in ROLES.items() if role not in asked]):
-        return f"Кожна роль повинна мати хоча б одне питання. Без питань: {', '.join(missing)}."
+        out.append((None, "f", f"Кожна роль повинна мати хоча б одне питання. Без питань: {', '.join(missing)}."))
     if values["closes_raw"] and (values["closes_at"] is None or values["closes_at"] <= datetime.now(timezone.utc)):
-        return "Дата закриття: вкажіть майбутній момент (час за Києвом) або залиште порожнім."
-    return None
+        out.append((None, "s", "Дата закриття: вкажіть майбутній момент (час за Києвом) або залиште порожнім."))
+    if values.get("ai_paraphrase") and not values.get("free_text"):
+        out.append((None, "s", AI_NEEDS_TEXT))
+    return out
+
+
+def validate(values: dict) -> str | None:
+    found = problems(values)
+    return found[0][2] if found else None
+
+
+def duplicates(rows) -> dict[int, int]:
+    """Row index -> the number (from 1) of an earlier row with the same text. A warning only."""
+    seen, out = {}, {}
+    for i, r in enumerate(rows):
+        key = " ".join(r["text"].split()).casefold()
+        if key and key in seen:
+            out[i] = seen[key]
+        elif key:
+            seen[key] = i + 1
+    return out
+
+
+def questions_context(cycle, rows, found=(), confirm=None, focus=None) -> dict:
+    """What step «Форми» needs beside the rows: errors and warnings per row, and the free text prompt."""
+    row_errors = {}
+    for i, _, message in found:
+        if i is not None:
+            row_errors.setdefault(i, []).append(message)
+    return {"row_errors": row_errors, "dups": duplicates(rows), "confirm": confirm, "focus": focus,
+            "question_types": QUESTION_TYPES, "question_type": question_type, "max_questions": MAX_QUESTIONS,
+            "needs_text": not cycle["free_text"] and any(question_type(r) != "score" for r in rows)}
 
 
 def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_launch=False):
@@ -113,9 +204,13 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     P3: the AI paraphrase switch works only in test mode until the CEO confirms the key. `test_mode=None` reads
     what pulse.register stored in app.state (the same flag); web.py passes it explicitly."""
     def ai_allowed() -> bool:
-        return bool(test_mode) or bool(getattr(app.state, "pulse_demo", False))  # both = settings.test_mode
+        if bool(test_mode) or bool(getattr(app.state, "pulse_demo", False)):  # both = settings.test_mode
+            return True
+        return bool(dev_launch) and ai_themes.fake_selected(os.environ)  # dev: the sample provider only, no outside call
 
     mode = mode_for(test_mode, dev_launch)
+
+    once = Once()
 
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         """C1: every route here needs the surveys_admin scope (re-read from the synced copy each request)."""
@@ -144,11 +239,44 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         return (cycle["status"] == "draft" and cycle["reviewer_mode"] == "approver"
                 and cycles.has_approved_peers(conn, cycle["id"]))
 
+    def external_guests(conn, cycle_id):
+        """Outside reviewers of the cycle; None = the guest screen is not registered (real mode)."""
+        fetch = getattr(cycles, "list_external", None) if getattr(app.state, "guests_on", False) else None
+        return fetch(conn, cycle_id) if fetch else None
+
     def page(request, name, status_code=200, **ctx):
         return templates.TemplateResponse(request, f"cycle_setup/{name}", {"csrf": csrf_token(request), "dev_launch": dev_launch,
                                           "test_keys_on": testkeys.enabled_on(app), "no_anonymity": testkeys.NO_ANONYMITY,
                                           "cycle_types": CYCLE_TYPES, "roles": ROLES, **ctx},
                                           status_code=status_code)
+
+    def step_context(request, conn, cycle, step=None, flow_state=None):
+        """The wizard's tabs and step «Учасники». A forced step gets its own tab group, so the step the browser kept for
+        this page does not override it."""
+        data = getattr(cycles, "people_repo", repo_people)
+        return {"step": step, "tabs": f"bw-{secrets.token_hex(3)}" if step else "bw",
+                "flow": people_step.context(data, conn, cycle, request.query_params, flow_state)}
+
+    def setup_page(request, conn, cycle, status_code=200, step=None, flow_state=None):
+        """The wizard with the stored values of the cycle. Step «Учасники» (screens/people) renders through it."""
+        cycle_id = cycle["id"]
+        people = cycles.list_people(conn, cycle_id)
+        asked = request.query_params.get("step")
+        step = step or (asked if asked in STEPS else "p" if request.query_params.get("p") else None)
+        rows = cycles.list_questions(conn, cycle_id)
+        return page(request, "edit.html", status_code, cycle=cycle, rows=rows, added=request.query_params.get("added"),
+                    **questions_context(cycle, rows),
+                    editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
+                    ai_allowed=ai_allowed(), kept_peers=approved_peers_warning(conn, cycle),
+                    closes_value=closes_input(cycle["closes_at"]), people=people,
+                    approvers=cycles.directory_options(conn) if cycle["status"] == "draft" else [],
+                    guests=cycles.guest_options(conn, cycle_id) if people and cycle["status"] == "draft" else [],
+                    external=external_guests(conn, cycle_id),
+                    pmsg=PMSG.get(request.query_params.get("p")), closed=request.query_params.get("closed"),
+                    closenotice=request.query_params.get("closenotice"),
+                    **step_context(request, conn, cycle, step, flow_state))
+
+    app.state.setup_page = setup_page
 
     @app.get("/app/admin/cycles")
     def list_page(request: Request, conn=Depends(admin)):
@@ -160,22 +288,13 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         if not name or len(name) > MAX_NAME:
             return page(request, "list.html", 400, cycles=await run_in_threadpool(cycles.list_cycles, conn),
                         error=f"Назва обовʼязкова, до {MAX_NAME} символів.")
-        cycle_id = await run_in_threadpool(cycles.create_draft, conn, name)
+        cycle_id = await run_in_threadpool(once, (request.session.get("email"), "cycle", name),
+                                           partial(cycles.create_draft, conn, name))
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}", status_code=303)
 
     @app.get("/app/admin/cycles/{cycle_id}")
     def edit_page(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
-        cycle = cycle_360(conn, cycle_id)
-        people = cycles.list_people(conn, cycle_id)
-        return page(request, "edit.html", cycle=cycle, rows=cycles.list_questions(conn, cycle_id),
-                    editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
-                    ai_allowed=ai_allowed(), kept_peers=approved_peers_warning(conn, cycle),
-                    closes_value=closes_input(cycle["closes_at"]), people=people,
-                    managers=cycles.directory_options(conn) if people else [],
-                    approvers=cycles.directory_options(conn) if cycle["status"] == "draft" else [],
-                    guests=cycles.guest_options(conn, cycle_id) if people and cycle["status"] == "draft" else [],
-                    pmsg=PMSG.get(request.query_params.get("p")), closed=request.query_params.get("closed"),
-                    closenotice=request.query_params.get("closenotice"))
+        return setup_page(request, conn, cycle_360(conn, cycle_id))
 
     @app.post("/app/admin/cycles/{cycle_id}/participants")
     async def participants(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
@@ -241,24 +360,45 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         if cycle["status"] != "draft":  # C1/C2: nothing changes once launched
             raise HTTPException(status_code=409, detail="the cycle is not a draft")
         values = parse_form(await request.form())
-        values["ai_paraphrase"] = values["ai_paraphrase"] and values["free_text"] and ai_allowed()  # the server decides, not the form
-        rows = apply_action(values["rows"], values["action"])
-        if values["action"] == "save":
-            rows = [r for r in rows if r["text"]]  # blank rows are dropped on save, kept while editing
-            if not values["free_text"]:  # no free text: no question may carry a comment field
-                rows = [{**r, "has_comment": False} for r in rows]
-            error = validate(values) or await run_in_threadpool(approver_refusal, conn, values)
-            if error is None:
+        values["ai_paraphrase"] = values["ai_paraphrase"] and ai_allowed()  # the server decides, not the form
+        action = values["action"]
+        verb, _, arg = action.partition(":")
+        index = int(arg) if arg.isdigit() else -1
+        rows, found, error, confirm, focus = values["rows"], [], None, None, None
+        step = "f"
+        if action == "save" or (verb == "next" and arg in STEPS) or (verb == "go" and arg in ("paste", "from")):
+            found = problems(values)
+            if refusal := await run_in_threadpool(approver_refusal, conn, values):
+                found.append((None, "s", refusal))
+            if not found:
                 ok = await run_in_threadpool(
                     cycles.save_draft, conn, cycle_id, values["name"], values["manager_report_view"],
                     values["hr_sees_comments"], values["closes_at"], [(r["text"], r["has_comment"]) for r in rows],
                     values["ai_paraphrase"], values["free_text"], values["reviewer_mode"], values["report_access_level"], values["cycle_type"],
-                    values["peer_approver"], [r["roles"] for r in rows])
+                    values["peer_approver"], [r["roles"] for r in rows],
+                    **({"extras": rows} if any("scored" in r or EXTRA_TEXTS.keys() & r.keys() for r in rows) else {}))
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
-                return RedirectResponse(f"/app/admin/cycles/{cycle_id}?saved=1", status_code=303)
+                here = f"/app/admin/cycles/{cycle_id}"
+                if verb == "go":
+                    return RedirectResponse(f"{here}/questions" + ("/from" if arg == "from" else ""), status_code=303)
+                after = arg if verb == "next" else values["at"]
+                return RedirectResponse(f"{here}?saved=1" + (f"&step={after}" if after else ""), status_code=303)
+            step = min((s for _, s, _ in found), key=STEPS.index)  # open on the step that has the error
+            general = [message for i, _, message in found if i is None]
+            if any(i is not None for i, _, _ in found):
+                general.append("Виправте питання, позначені в кроці «Форми».")
+            error = " ".join(general)
+        elif verb == "remove" and 0 <= index < len(rows) and (rows[index]["text"] or EXTRA_TEXTS.keys() & rows[index].keys()):
+            confirm = index  # a question with text is removed by the second press only
+        elif action == "free_text_on":
+            values["free_text"] = True
         else:
-            error = None
+            rows = apply_action(rows, f"remove:{arg}" if verb == "confirm_remove" else action)
+            if len(rows) > len(values["rows"]):
+                focus = len(rows) - 1
+            elif verb in ("up", "down") and rows != values["rows"]:
+                focus = index - 1 if verb == "up" else index + 1
         shown = {**cycle, "name": values["name"], "manager_report_view": values["manager_report_view"],
                  "hr_sees_comments": values["hr_sees_comments"], "ai_paraphrase": values["ai_paraphrase"],
                  "free_text": values["free_text"], "reviewer_mode": values["reviewer_mode"],
@@ -266,8 +406,10 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                  "peer_approver": values["peer_approver"]}
         return page(request, "edit.html", 400 if error else 200, cycle=shown, rows=rows, editable=True,
                     error=error, saved=None, unsaved=True, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
+                    added=None, **questions_context(shown, rows, found, confirm, focus),
                     kept_peers=await run_in_threadpool(approved_peers_warning, conn, shown),
                     people=(people := await run_in_threadpool(cycles.list_people, conn, cycle_id)),
-                    managers=await run_in_threadpool(cycles.directory_options, conn) if people else [],
+                    **await run_in_threadpool(step_context, request, conn, shown, step),
                     approvers=await run_in_threadpool(cycles.directory_options, conn),
-                    guests=await run_in_threadpool(cycles.guest_options, conn, cycle_id) if people else [], pmsg=None)
+                    guests=await run_in_threadpool(cycles.guest_options, conn, cycle_id) if people else [], pmsg=None,
+                    external=await run_in_threadpool(external_guests, conn, cycle_id))

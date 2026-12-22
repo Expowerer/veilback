@@ -66,6 +66,9 @@ class FakeRepo(IdentityFake):
     def list_my_cycles(self, conn, email):
         return [{"id": CYCLE, "name": "Cycle One"}] if any(k[0] == email for k in self.tasks) else []
 
+    def list_my_waves(self, conn, email):
+        return []
+
     def list_my_tasks(self, conn, email):
         return [{"cycle_id": CYCLE, "reviewee": k[1], "role": k[2], "done": v}
                 for k, v in self.tasks.items() if k[0] == email]
@@ -175,7 +178,7 @@ def test_w3_directory_member_signs_in_and_sees_only_own_cycles(client, msal):  #
 
 def test_w3_not_in_directory_is_refused(client, msal):  # rule: W3
     sign_in(client, msal, "eve@x.test")
-    assert "not in the directory" in client.get("/app/").text
+    assert "акаунта немає в довіднику" in client.get("/app/").text
     assert client.get("/app/screen/hr").status_code == 401
 
 
@@ -246,13 +249,13 @@ def test_w2_login_sets_preauth_cookie_and_callback_needs_it(client, msal):  # ru
     assert "httponly" in cookie and "secure" in cookie and "samesite=lax" in cookie and "path=/app" in cookie
     victim = TestClient(client.app, base_url="https://surveys.test", follow_redirects=False)  # no cookie
     victim.get("/app/auth/callback", params={"state": STATE, "code": "c"})
-    assert "Sign-in failed" in victim.get("/app/").text
+    assert "Не вдалося увійти" in victim.get("/app/").text
     # the attacker's own browser could still not replay it: state is single-use
     assert "Ви увійшли як" not in client.get("/app/").text
     client.get("/app/login")
     client.cookies.set("surveys_login", "forged", path="/app")
     client.get("/app/auth/callback", params={"state": STATE, "code": "c"})
-    assert "Sign-in failed" in client.get("/app/").text
+    assert "Не вдалося увійти" in client.get("/app/").text
 
 
 def test_w2_callback_clears_the_preauth_cookie(client, msal):  # rule: W2
@@ -263,7 +266,7 @@ def test_w2_callback_clears_the_preauth_cookie(client, msal):  # rule: W2
 def test_w3_token_from_another_tenant_is_refused(client, msal):  # rule: W3
     msal.tid = "other-tenant"
     sign_in(client, msal)
-    assert "Sign-in failed" in client.get("/app/").text
+    assert "Не вдалося увійти" in client.get("/app/").text
 
 
 def test_w3_identity_is_the_email_claim_case_insensitively(msal):  # rule: W3

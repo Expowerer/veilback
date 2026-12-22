@@ -71,8 +71,8 @@ def web(dbname, seeded):  # noqa: F811
     return make_client(dbname)
 
 
-def draft(c, name="TEST wave", days_ahead=30):
-    sid = c.post("/app/pulse/series", data={"name": "Monthly", "template": "monthly"}, headers=ADM).headers["location"].rsplit("/", 1)[1]
+def draft(c, name="TEST wave", days_ahead=30, series="Monthly"):
+    sid = c.post("/app/pulse/series", data={"name": series, "template": "monthly"}, headers=ADM).headers["location"].rsplit("/", 1)[1]
     return sid, c.post(f"/app/pulse/series/{sid}/waves", data={"name": name, "closes_on": "2099-01-05"}, headers=ADM)
 
 
@@ -114,7 +114,7 @@ def test_launch_is_one_transaction_with_the_guard_and_the_360_holder_rules(web, 
 def test_real_mode_refuses_the_launch_whatever_the_wave_is_called(dbname, seeded, admin):  # noqa: F811
     off, _ = make_client(dbname, "real")
     for name in ("any name", "TEST named"):
-        cid = wave_id(draft(off, name)[1])
+        cid = wave_id(draft(off, name, series=name)[1])  # one series per wave: a repeated name is a double click
         r = off.post(f"/app/pulse/waves/{cid}/launch", data=HOLDERS, headers=ADM)
         assert r.status_code == 409 and pulse_admin.REAL_OFF in r.text
         assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "draft"

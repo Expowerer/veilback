@@ -75,5 +75,5 @@ def startup_line(mode: str, real_cycles: bool = False) -> str:
     if mode == REAL:
         return f"run mode: real; off: {', '.join(DEV_TEST_FEATURES)}; real cycle launch: {'on' if real_cycles else 'off'}"
     on = ("demo data and test sign-in, view-as, outside-AI paraphrase" if mode == TEST
-          else "dev fake fill, dev launch shortcuts, 2-of-2 holders, view-as, outside-AI paraphrase")
+          else "dev fake fill, dev launch shortcuts, 2-of-2 holders, view-as, sample AI paraphrase (no outside call)")
     return f"run mode: {mode}; NOT a real-cycle mode; dev/test features on: {on}"

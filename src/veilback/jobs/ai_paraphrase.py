@@ -4,18 +4,23 @@ Comments reach here already normalised and shuffled (A6). Each is rewritten by O
 Anthropic Messages API (one request per comment, temperature 0) and ONLY the paraphrase goes into the report
 payload. At the cost cap, or on the first API error/timeout/odd answer, the rest of the cycle keeps the A6 shuffled
 quotes (test/demo cycles) or loses those comments (real data: `drop_on_fallback`, never a verbatim quote). Nothing here logs or
-raises with comment text or an API answer: counts only. This module reads no argv and only the run mode from the
-env (core/run_mode.py), so the ingress map entry of the job covers it.
+raises with comment text or an API answer: counts only. This module reads no argv and, from the env, only the run mode
+(core/run_mode.py) and the provider switch (jobs/ai_themes.py), so the ingress map entry of the job covers it.
+
+With `themes` on (test / dev data only) each question and group with at least 5 PARAPHRASED comments then gets one more
+request for 1-4 themes (jobs/ai_themes.py): same client, caps and timeout.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
 import urllib.request
 from typing import Any, Protocol
 
-from veilback.core.run_mode import DEV, TEST, require_mode
+from veilback.core.run_mode import DEV, TEST, require_mode, run_mode
+from veilback.jobs import ai_themes
 from veilback.web.relay_batch import shuffled  # G3: Fisher-Yates driven by `secrets`
 
 log = logging.getLogger("surveys.ai_paraphrase")
@@ -51,8 +56,8 @@ def wrap(text: str) -> str:
 
 
 class Client(Protocol):
-    def complete(self, system: str, text: str) -> tuple[str, int]:
-        """Return (paraphrase, tokens used). Any failure raises."""
+    def complete(self, system: str, text: str, max_tokens: int = MAX_OUTPUT_TOKENS) -> tuple[str, int]:
+        """Return (answer text, tokens used). Any failure raises."""
 
 
 class AnthropicClient:
@@ -61,9 +66,9 @@ class AnthropicClient:
     def __init__(self, api_key: str, *, model: str = MODEL, timeout: float = TIMEOUT_SECONDS):
         self._key, self._model, self._timeout = api_key, model, timeout
 
-    def complete(self, system: str, text: str) -> tuple[str, int]:
+    def complete(self, system: str, text: str, max_tokens: int = MAX_OUTPUT_TOKENS) -> tuple[str, int]:
         body = json.dumps({
-            "model": self._model, "max_tokens": MAX_OUTPUT_TOKENS, "temperature": 0, "system": system,
+            "model": self._model, "max_tokens": max_tokens, "temperature": 0, "system": system,
             "messages": [{"role": "user", "content": text}],
         }).encode("utf-8")
         req = urllib.request.Request(API_URL, data=body, method="POST", headers={
@@ -82,9 +87,9 @@ class OpenRouterClient:
         self._key, self._model, self._timeout = api_key, model, timeout
         self.last_model: str | None = None  # the model id OpenRouter says answered (not sensitive)
 
-    def complete(self, system: str, text: str) -> tuple[str, int]:
+    def complete(self, system: str, text: str, max_tokens: int = MAX_OUTPUT_TOKENS) -> tuple[str, int]:
         body = json.dumps({
-            "model": self._model, "max_tokens": MAX_OUTPUT_TOKENS, "temperature": 0,
+            "model": self._model, "max_tokens": max_tokens, "temperature": 0,
             # reasoning on (OpenRouter default for this model) spent all 200 output tokens -> empty content
             "reasoning": {"enabled": False},
             # N7: one pinned upstream, no fallback to another host, and only providers that do not retain or train
@@ -109,17 +114,23 @@ class Paraphraser:
     `drop_on_fallback` (real data): a comment that gets no paraphrase is removed, never shown as a quote."""
 
     def __init__(self, client: Client | None, *, max_calls: int = DEFAULT_MAX_CALLS,
-                 max_tokens: int = DEFAULT_MAX_TOKENS, drop_on_fallback: bool = False):
+                 max_tokens: int = DEFAULT_MAX_TOKENS, drop_on_fallback: bool = False, themes: bool = False):
         self.client, self.max_calls, self.max_tokens = client, max_calls, max_tokens
         self.drop_on_fallback = drop_on_fallback
+        self.themes = themes
+        self.mark = "sample" if getattr(client, "sample", False) else "ai"  # what a rewritten text is labelled as
+        self.themed = 0
         self.calls = self.tokens = self.paraphrased = self.fallback = self.skipped = 0
         self.stopped: str | None = None if client is not None else "no_key"
 
-    def _one(self, text: str) -> str | None:
-        """The paraphrase, or None = keep the quote (and, from now on, every later quote)."""
+    def _may_call(self) -> bool:
         if self.stopped is None and (self.calls >= self.max_calls or self.tokens >= self.max_tokens):
             self.stopped = "cap"
-        if self.stopped is not None:
+        return self.stopped is None
+
+    def _one(self, text: str) -> str | None:
+        """The paraphrase, or None = keep the quote (and, from now on, every later quote)."""
+        if not self._may_call():
             return None
         self.calls += 1
         try:
@@ -170,6 +181,31 @@ class Paraphraser:
         for payload, blocks in zip(payloads, per_report):
             self._write_back(payload, blocks, results, offset)
             offset += len(blocks)
+        if self.themes:
+            self._add_themes(payloads)
+
+    def _add_themes(self, payloads: list[dict[str, Any]]) -> None:
+        """One request per question and group with enough paraphrased comments, in random order over the cycle. Only
+        rewritten texts are sent (never a quote). A bad answer = no themes there; an API error stops further calls."""
+        slots = [(q, g) for p in payloads for q in p.get("questions", []) for g in GROUPS]
+        for q, g in shuffled(slots):
+            marks = (q.get("comment_src") or {}).get(g) or []
+            texts = [t for t, m in zip((q.get("comments") or {}).get(g) or [], marks) if m == self.mark]
+            if len(texts) < ai_themes.MIN_COMMENTS or not self._may_call():
+                continue
+            self.calls += 1
+            try:
+                out, used = self.client.complete(ai_themes.THEME_PROMPT, ai_themes.request_text(texts),
+                                                 max_tokens=ai_themes.THEME_MAX_OUTPUT_TOKENS)
+                self.tokens += int(used)
+            except Exception as exc:  # as in _one: the cause is never kept or printed
+                self.stopped = "error"
+                log.warning("ai themes stopped after an API error (%s)", type(exc).__name__)
+                continue
+            items = ai_themes.parse_themes(out, texts)
+            if items:
+                q.setdefault("themes", {})[g] = {"src": self.mark, "items": items}
+                self.themed += 1
 
     def _write_back(self, payload: dict[str, Any], blocks: list[dict[str, Any]],
                     results: dict[tuple[int, str, int], str | None], offset: int) -> None:
@@ -193,7 +229,7 @@ class Paraphraser:
                     else:
                         self.paraphrased += 1
                         out.append(new)
-                        marks.append("ai")
+                        marks.append(self.mark)
                 if out:
                     comments[g] = out
                     src[g] = marks
@@ -210,8 +246,8 @@ class Paraphraser:
 
     def log_summary(self) -> None:
         # the token total is deliberately not logged (no credential-shaped name in a log message)
-        log.info("ai paraphrase: paraphrased=%d fallback=%d skipped=%d calls=%d stopped=%s",
-                 self.paraphrased, self.fallback, self.skipped, self.calls, self.stopped or "no")
+        log.info("ai paraphrase: paraphrased=%d fallback=%d skipped=%d themed=%d calls=%d stopped=%s",
+                 self.paraphrased, self.fallback, self.skipped, self.themed, self.calls, self.stopped or "no")
 
 
 def make_paraphraser(api_key: str | None, *, max_calls: int = DEFAULT_MAX_CALLS,
@@ -220,11 +256,23 @@ def make_paraphraser(api_key: str | None, *, max_calls: int = DEFAULT_MAX_CALLS,
                      real_data: bool = False, env=None) -> Paraphraser:
     """OpenRouter when its key is set, else Anthropic. No key and no injected client = a Paraphraser that falls
     back for every comment (never fails the job). `real_data` = drop instead of quote on fallback.
-    Real run mode: a configured outside-AI key is refused (RunModeError), never silently used."""
+    Real run mode: a configured outside-AI key is refused (RunModeError), never silently used.
+    Dev run mode: a configured key is ignored (one log line), no outside call and no AI texts without the sample provider.
+    SURVEYS_AI_PROVIDER=fake (test / dev only) wins over every key: sample answers, no outside call; real data gets none.
+    Themes: only for test data in test / dev mode."""
+    env = os.environ if env is None else env
+    fake = client is None and ai_themes.fake_selected(env)
+    if fake:
+        client = None if real_data else ai_themes.FakeClient()
+        api_key = openrouter_key = None
     if client is None and (openrouter_key or api_key):
-        require_mode((TEST, DEV), env, what="outside-AI paraphrase")
+        if require_mode((TEST, DEV), env, what="outside-AI paraphrase") == DEV:
+            # dev may hold live names and texts: only the sample provider, whatever key is configured
+            log.warning("ai paraphrase: dev run mode uses only the sample provider, the configured key is not used")
+            api_key = openrouter_key = None
     if client is None and openrouter_key:
         client = OpenRouterClient(openrouter_key, model=openrouter_model or OPENROUTER_MODEL)
     elif client is None and api_key:
         client = AnthropicClient(api_key)
-    return Paraphraser(client, max_calls=max_calls, max_tokens=max_tokens, drop_on_fallback=real_data)
+    themes = client is not None and not real_data and run_mode(env) in (TEST, DEV)
+    return Paraphraser(client, max_calls=max_calls, max_tokens=max_tokens, drop_on_fallback=real_data, themes=themes)

@@ -44,8 +44,11 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
     @app.get("/app/team")
     def team_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         people = trepo.direct_reports(conn, email)
-        cycle = nrepo.pick_cycle(conn)
         me = email.lower()
+        led = [c for c in nrepo.open_cycles(conn, me) if c.get("leads") or c.get("to_decide")]
+        wanted = request.query_params.get("cycle")
+        cycle = next((c for c in led if str(c["id"]) == wanted), None) or \
+            repo_nominate.choose_cycle(led, ("to_decide",)) or nrepo.pick_cycle(conn)
         approver_mode = bool(cycle) and cycle.get("reviewer_mode") == "approver"
         approver = bool(cycle) and is_approver(cycle, me)
         if not people and not approver:
@@ -67,4 +70,5 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
         reports_cycle = next((p["cycle_name"] for p in people if p["cycle_name"]), None)  # the reports come from their own cycle
         return templates.TemplateResponse(request, "team.html", {
             "csrf": csrf_token(request), "reports": reports, "pending": pending, "cycle": cycle,
-            "reports_cycle": reports_cycle, "approver": approver, "approver_mode": approver_mode,"nominations_cycle": (cycle or {}).get("name"), "count": len(people), "test_mode": test_mode})
+            "reports_cycle": reports_cycle, "approver": approver, "approver_mode": approver_mode,
+            "switcher": led if len(led) > 1 else [], "cycle_id": str(cycle["id"]) if cycle else None, "nominations_cycle": (cycle or {}).get("name"), "count": len(people), "test_mode": test_mode})
