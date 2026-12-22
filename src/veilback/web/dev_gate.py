@@ -9,8 +9,10 @@ import re
 DENIED_MESSAGE = "Доступ до тестування на dev лише для учасників тесту"
 SYNC_TYPES = ("directory", "grants")
 # Routes that stay open to a grant holder when the copies are stale: the employee's own flows, incl. ballot issuance.
+# Pulse: the own list, the form, its keys and its ballot only; the series, wave and result pages under /app/pulse stay privileged.
 BALLOT_FLOW = re.compile(
-    r"^/app(/|/reviews(/.*)?|/signin|/account|/trust|/nominate(/.*)?|/team|/cycles/[^/]+/(ballots|keys|done|receipts))?$")
+    r"^/app(/|/reviews(/.*)?|/signin|/account|/trust|/nominate(/.*)?|/team|/cycles/[^/]+/(ballots|keys|done|receipts)"
+    r"|/pulse|/pulse/answer/[^/]+(/(keys|ballot))?)?$")
 
 
 def denied_message(settings, repo, conn, email):

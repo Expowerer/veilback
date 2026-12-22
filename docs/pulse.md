@@ -64,13 +64,20 @@ The server saw the blinded message at issuance anyway. This would break if:
 **Deletion.** A database trigger clears the hash in the transaction that takes the wave out of `launched`. The issuance
 rows follow at aggregation. As with any deleted value, database backups and logs keep it until they expire.
 
-**In the browser.** The blinded message, the blinding inverse, the signature and the salt live only in the memory of the
-open page, never in localStorage. After a network failure the person presses «Надіслати» [Send] again on the same page and
-the same message is sent. **A reload or a closed tab loses them.** If a ballot was already issued and the answer not yet
-stored, that person cannot answer this wave any more: nobody can recover the ballot, and a new one is refused. If the
-answer had reached the relay and only its confirmation was lost, it still counts. The page tells people not to reload
-until it says the answer was sent. localStorage keeps only "sent" or "failed", the checked key code and, in test waves,
-the receipt hash.
+**In the browser.** The blinded message and the blinding inverse, and later the signature, the prepared message and the salt,
+are kept in the tab's sessionStorage, never in localStorage. They are written before the request that needs them. After a
+network failure the person presses «Надіслати» [Send] again and the same message is sent. This also works after a reload of
+the same tab, but the answers must be marked again: **the answer itself is never stored.** The secrets are removed as soon as
+the answer is stored or refused, when the server says that another ballot was issued, and when the page is opened for another
+person or after the wave has closed.
+
+**A closed tab loses them.** If a ballot was already issued and the answer not yet stored, that person cannot answer this wave
+any more: nobody can recover the ballot, and a new one is refused. If the answer had reached the relay and only its
+confirmation was lost, it still counts. The page tells people not to close the tab until it says the answer was sent.
+
+Until they are removed, the secrets can be read on that device: by a script of this site in the same tab, or by someone
+who uses the open tab. A browser may also write sessionStorage to disk to restore tabs after a crash. The blinding inverse
+never leaves the browser. localStorage keeps only "sent" or "failed", the checked key code and, in test waves, the receipt hash.
 
 ## Limited to test and dev
 

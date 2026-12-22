@@ -1,6 +1,6 @@
 """Executive heatmap and 9-box (mock results.html, tabs «Теплова карта» / «9-box»). Figures come only from RELEASED
 reports (`report.payload`, already aggregated under A1-A8; the raw answers are gone, R5). Rules: RULES section M. Tabs are plain links (?tab=), no script (W5). The 9-box: result = the real calibrated score, potential = set by HR per person (table report_potential,
-migration 0052); HR sees names, exec only counts (a cell under k is blank). Demo data stays for the heatmap in test mode only."""
+migration 0052); HR sees names, exec only counts (a cell under k is blank, and so is any cell it could be worked out from). Demo data stays for the heatmap in test mode only."""
 import uuid
 
 from fastapi import Depends, HTTPException, Request
@@ -51,6 +51,19 @@ def heatmap(questions, reports, k=K_MIN):
     return rows
 
 
+def hidden_counts(counts, k=K_MIN):
+    """Which counts of one group with a known total stay hidden: those under k and, where these could be worked out from
+    the total, the smallest shown ones too. They can be when there is one alone, when all are 0 or when all are k-1 (the
+    lowest and the highest sum they can have); any other sum of hidden small counts fits several splits. Ties are hidden
+    together: then swapping two hidden counts gives the same page, so even a reader who knows this rule cannot tell them apart."""
+    hidden = {i for i, n in enumerate(counts) if n < k}
+    total = sum(counts[i] for i in hidden)
+    if hidden and (len(hidden) == 1 or total in (0, len(hidden) * (k - 1))):
+        shown = [n for i, n in enumerate(counts) if i not in hidden]
+        hidden |= {i for i, n in enumerate(counts) if shown and n == min(shown)}
+    return hidden
+
+
 PERF_BANDS = (("high", "Результат: високий", 4.0), ("mid", "Результат: середній", 3.5), ("low", "Результат: низький", 0.0))
 
 
@@ -75,10 +88,8 @@ def performance(reports, k=K_MIN):
     for v in values:
         counts["high" if v >= 4.0 else "mid" if v >= 3.5 else "low"] += 1
     # P9: k applies per band too. A band under k shows no count (n None), so a small band cannot point at people.
-    hidden = {key for key in counts if counts[key] < k}
-    if len(hidden) == 1:  # M7: one blank alone is derivable from the total, so blank the smallest other too
-        hidden.add(min((key for key in counts if key not in hidden), key=lambda key: counts[key]))
-    return [{"title": title, "n": None if key in hidden else counts[key]} for key, title, _ in PERF_BANDS]
+    hidden = hidden_counts([counts[key] for key, _, _ in PERF_BANDS], k)  # M7: nor can it be worked out from the total
+    return [{"title": title, "n": None if i in hidden else counts[key]} for i, (key, title, _) in enumerate(PERF_BANDS)]
 
 
 # 9-box: rows from the top (high result first), columns from the left (low potential first): (title, tone)
@@ -107,9 +118,15 @@ def result_band(value):
     return "high" if value >= 4.0 else "mid" if value >= 3.5 else "low"
 
 
-def ninebox(rows, with_names, k=K_MIN):
+def ninebox(rows, with_names, perf=None, k=K_MIN):
     """The 9 cells from released reports that have both a result and a potential. HR (with_names): names and the count of
-    every cell. Everyone else (exec): a count only, and a cell under k shows no count at all ('too little data', n None)."""
+    every cell. Everyone else (exec): a count only, and a cell under k shows no count at all ('too little data', n None).
+
+    A hidden cell must not follow from what else the exec sees: `perf` (the band list of `performance`, on the same tab) is
+    the total of each row, and the department counts of the heatmap add up to the grand total. So: a row whose band is
+    hidden is hidden whole (its shown cells would bound the band), and every other row is a group with a known total
+    (`hidden_counts`). Column totals (how many people have a given potential) are shown nowhere, and nothing else on the
+    page depends on a potential, so a column gives no second equation. Without `perf` every row is hidden."""
     grid = [[[] for _ in NINE_POTENTIAL] for _ in NINE_RESULT]
     for r in rows:
         value = result_value(r)
@@ -118,11 +135,17 @@ def ninebox(rows, with_names, k=K_MIN):
         grid[NINE_RESULT.index(result_band(value))][NINE_POTENTIAL.index(r["potential"])].append(r["name"])
     out = []
     for ri, row in enumerate(NINE_ROWS):
+        if with_names:
+            hidden = set()
+        elif not perf or perf[ri]["n"] is None:
+            hidden = set(range(len(row)))
+        else:
+            hidden = hidden_counts([len(names) for names in grid[ri]], k)
         cells = []
         for ci, (title, tone) in enumerate(row):
             names = grid[ri][ci]
             cell = {"title": title, "tone": tone, "n": len(names), "names": names if with_names else [], "hidden": False}
-            if not with_names and len(names) < k:
+            if ci in hidden:
                 cell.update(n=None, hidden=True)
             cells.append(cell)
         out.append(cells)
@@ -172,7 +195,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap
             perf = performance(reports)
             if tab == "nb":
                 nine_rows = repo_heatmap.load_nine(conn, found["id"])
-                nine = ninebox(nine_rows, with_names=is_hr)
+                nine = ninebox(nine_rows, with_names=is_hr, perf=perf)
         else:
             head, heat, demo_heat_on = (demo.COMPETENCIES, demo_heat(), True) if test_mode else ([], [], False)
             perf = None

@@ -91,6 +91,14 @@ def test_ballot_flow_and_ordinary_pages_stay_open_when_copies_are_stale(msal):
     assert not dev_gate.privileged_path(f"/app/cycles/{CYCLE}/ballots") and dev_gate.privileged_path("/app/launch/x")
 
 
+def test_only_the_respondent_pulse_paths_join_the_ballot_flow():
+    for path in ("", "/", f"/answer/{CYCLE}", f"/answer/{CYCLE}/keys", f"/answer/{CYCLE}/ballot"):
+        assert not dev_gate.privileged_path("/app/pulse" + path), path
+    for path in ("/new", "/results", "/series", f"/series/{CYCLE}", f"/series/{CYCLE}/waves", f"/waves/{CYCLE}", f"/waves/{CYCLE}/launch",
+                 f"/waves/{CYCLE}/close", f"/waves/{CYCLE}/results", f"/waves/{CYCLE}/results.csv", "/answer", f"/answer/{CYCLE}/x"):
+        assert dev_gate.privileged_path("/app/pulse" + path), path
+
+
 def test_max_age_is_configurable_and_validated():
     assert load_settings({**DEV_ENV, "SURVEYS_SYNC_MAX_AGE_SECONDS": "600"}).sync_max_age_seconds == 600
     assert load_settings(DEV_ENV).sync_max_age_seconds == 86400

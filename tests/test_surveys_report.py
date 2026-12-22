@@ -7,7 +7,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from veilback.web import repo_report
+from veilback.web import repo_report, testkeys
 from veilback.web.screens.report import access, build_view
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
@@ -58,7 +58,8 @@ def test_r2_r3_access_matrix():  # rule: R2, R3
 
 
 class FakeReports:
-    def __init__(self, released=True, view="summary", hr=False, corrected=None):
+    def __init__(self, released=True, view="summary", hr=False, corrected=None, flagged=False):
+        self.flagged = flagged  # system-held test keys (0057)
         self.cid = uuid.uuid4()
         self.row = {"cycle_id": self.cid, "cycle_name": "H2", "manager_report_view": view, "hr_sees_comments": hr,
                     "reviewee": "ann@x.test", "reviewee_name": "Ann", "payload": payload(),
@@ -68,6 +69,7 @@ class FakeReports:
         self.assigned = {"self": 1, "manager": 1, "peer": 5, "report": 0}
 
     def install(self, monkeypatch):
+        monkeypatch.setattr(testkeys, "is_flagged", lambda conn, cid: self.flagged)
         monkeypatch.setattr(repo_report, "get_report", lambda conn, cid, rev: self.row)
         monkeypatch.setattr(repo_report, "is_manager_of", lambda conn, email, cid, rev: email in self.managers)
         monkeypatch.setattr(repo_report, "is_reviewee", lambda conn, email, cid, rev: email == self.owner)
@@ -100,6 +102,12 @@ def test_r2_r3_the_page_shows_comments_only_where_the_right_says(monkeypatch, em
     assert r.status_code == 200
     assert (SECRET in r.text) == sees_comments
     assert "n=5" in r.text and "<svg" in r.text and "http" not in r.text  # no third-party chart code
+
+
+def test_a_report_of_a_cycle_on_test_keys_says_there_is_no_anonymity(monkeypatch):
+    for who in ("ann@x.test", "mgr@x.test", "hr@x.test"):
+        assert testkeys.NO_ANONYMITY in open_report(monkeypatch, who, flagged=True).text
+        assert testkeys.NO_ANONYMITY not in open_report(monkeypatch, who).text
 
 
 def test_v3_a_corrected_report_says_updated_with_the_date(monkeypatch):  # rule: V3

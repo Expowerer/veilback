@@ -46,9 +46,17 @@ export async function verifyPulseKeys(cfg, io) {
 export const pulseKey = (cfg) => `sv-pulse:${cfg.rh}:${cfg.cycleId}`;
 export const pulseCodeKey = (cfg) => `sv-pcode:${cfg.rh}:${cfg.cycleId}`;
 const load = (st, key) => { const v = st.getItem(key); return v ? JSON.parse(v) : {}; };
-/** The ballot in progress (prepared and blinded message, blinding inverse, signature, salt), by `pulseKey`. In this page's
- *  memory only, never in storage: a reload or a closed tab loses it, and the server issues no second ballot (P21). */
-const ballots = new Map();
+// The ballot in progress (prepared and blinded message, blinding inverse, signature, salt), by `pulseKey` in the tab's
+// sessionStorage (`io.session`): it survives a reload of this tab and goes when the tab closes. Never in localStorage, never
+// the answer itself. The server issues no second ballot (P21), so without it a reload would cost the person their vote.
+/** Drops from this tab's storage every ballot of another person or of a wave that is no longer open for this one. */
+export function wipeStaleBallots(session, rh, openCycles) {
+  const keep = new Set(openCycles.map((c) => `sv-pulse:${rh}:${c}`));
+  for (let i = session.length - 1; i >= 0; i--) {
+    const k = session.key(i);
+    if (k.startsWith("sv-pulse:") && !keep.has(k)) session.removeItem(k);
+  }
+}
 
 /** Drops this person's pulse entries of waves that are no longer open for them (`openCycles` = launched wave ids), and
  *  any entry in which an older build of this page kept ballot secrets. */
@@ -67,34 +75,45 @@ export function requirePulseCode(cfg, io, code) {
   if (normCode(want) !== code) throw new FlowError("keys-mismatch");
 }
 
-/** F4 for a wave. The blinded message, the signature and the salt are kept in memory before the call that needs them, so a
- *  retry on this page sends the same blinded message (the server answers it with the same signature, 0058), the same
- *  ballot and the same commitment; the answer is encrypted afresh each try. L1: storage only ever holds `sent` or
- *  `failed`; the ballot leaves memory with either. */
+/** F4 for a wave. The blinded message, the signature and the salt are stored for this tab BEFORE the call that needs them, so
+ *  a retry, also after a reload, sends the same blinded message (the server answers it with the same signature, 0058), the
+ *  same ballot and the same commitment; the answer is encrypted afresh each try. L1: localStorage only ever holds `sent` or
+ *  `failed`; the ballot is removed with either, and when the server refuses it because it issued another one. */
 export function runPulseSubmit(cfg, items, io) {
   return io.withLock(pulseKey(cfg), () => submitLocked(cfg, items, io));
 }
 async function submitLocked(cfg, items, io) {
   const key = pulseKey(cfg);
-  const finish = (state) => { io.storage.setItem(key, JSON.stringify(state)); ballots.delete(key); };
+  const drop = () => io.session.removeItem(key);
+  const finish = (state) => { io.storage.setItem(key, JSON.stringify(state)); drop(); };
   const past = load(io.storage, key);
+  if (past.sent || past.failed) drop(); // finished in another tab: a copy of the ballot here is of no use
   if (past.sent) return;
   if (past.failed) throw new FlowError("not-accepted");
   const k = await verifyPulseKeys(cfg, io); // F1: before anything is blinded or encrypted
   requirePulseCode(cfg, io, k.code);
   const info = ballotInfo(cfg.cycleId, PULSE_TARGET, PULSE_ROLE); // B7: the metadata the server signs for
-  const st = ballots.get(key) || {};
-  ballots.set(key, st);
+  const st = load(io.session, key);
+  const keep = () => io.session.setItem(key, JSON.stringify(st));
   if (!st.sig) {
     if (!st.blinded) {
       const msg = ballotMessage(cfg.cycleId, PULSE_TARGET, PULSE_ROLE, crypto.getRandomValues(new Uint8Array(32)));
       const { prepared, blindedMsg, inv } = await blindBallot(k.sign, msg, info);
       Object.assign(st, { prepared: b64(prepared), blinded: b64(blindedMsg), inv: b64(inv) });
+      keep(); // before the call: if this fails, no ballot has been issued yet
     }
-    const blindSig = await io.postIssue(cfg.issueUrl, { blinded: st.blinded });
+    let blindSig;
+    try {
+      blindSig = await io.postIssue(cfg.issueUrl, { blinded: st.blinded });
+    } catch (e) {
+      if (e.code === "already-issued") drop(); // another message was signed: this one never will be
+      throw e;
+    }
     st.sig = b64(await finalizeBallot(k.sign, unb64(st.prepared), info, unb64(blindSig), unb64(st.inv)));
+    st.salt = b64(crypto.getRandomValues(new Uint8Array(32)));
+    delete st.blinded; delete st.inv; // not needed once the signature is there
+    keep();
   }
-  if (!st.salt) st.salt = b64(crypto.getRandomValues(new Uint8Array(32)));
   const ciphertext = await encryptAnswer(k.hpke, cfg.ns, cfg.cycleId, buildPulseAnswer(items, st.salt, 0));
   const receipt = cfg.receipt ? await receiptHash(unb64(st.prepared), cfg.ns) : null; // T2, TEST waves only (T7)
   try {
@@ -114,8 +133,8 @@ async function submitLocked(cfg, items, io) {
 const MESSAGES = {
   "keys-mismatch": "Не вдалося перевірити захист опитування — нічого не надіслано. Повідомте HR.",
   "need-code": "Спершу вставте код ключів із повідомлення про запуск.",
-  "network": "Немає звʼязку із сервером. Натисніть «Надіслати» ще раз. Не оновлюйте й не закривайте цю сторінку: бюлетень є лише на ній.",
-  "server": "Сервер тимчасово недоступний. Натисніть «Надіслати» ще раз за хвилину. Не оновлюйте й не закривайте цю сторінку: бюлетень є лише на ній.",
+  "network": "Немає звʼязку із сервером. Натисніть «Надіслати» ще раз. Не закривайте цю вкладку: бюлетень зберігається лише в ній. Після оновлення сторінки позначте відповіді знову.",
+  "server": "Сервер тимчасово недоступний. Натисніть «Надіслати» ще раз за хвилину. Не закривайте цю вкладку: бюлетень зберігається лише в ній. Після оновлення сторінки позначте відповіді знову.",
   "not-allowed": "Для цього опитування немає дозволу, або його вже закрито. Оновіть сторінку.",
   "already-issued": "Бюлетень для цього опитування вже видано, повторно його не видають. Якщо ви починали в іншій вкладці, завершіть там.",
   "bad-signature": "Не вдалося підтвердити бюлетень. Нічого не надіслано. Повідомте HR.",
@@ -129,6 +148,7 @@ function browserIo(cfg) {
   const call = (url, init) => net(fetch(url, init));
   return {
     storage: window.localStorage,
+    session: window.sessionStorage, // this tab only
     withLock(name, fn) {
       if (!navigator.locks) return fn();
       return navigator.locks.request("sv:" + name, { ifAvailable: true }, (lock) => {
@@ -171,8 +191,11 @@ async function init() {
   const io = browserIo(cfg);
 
   const fragCode = takeFragmentCode(window.location, window.history); // first: the code leaves the address bar
-  wipeStalePulse(io.storage, cfg.rh, JSON.parse(d.open || "[]"));
+  const open = JSON.parse(d.open || "[]");
+  wipeStalePulse(io.storage, cfg.rh, open);
+  wipeStaleBallots(io.session, cfg.rh, open);
   const st = load(io.storage, pulseKey(cfg));
+  if (st.sent || st.failed) io.session.removeItem(pulseKey(cfg));
   if (st.sent) { lock(true); send.disabled = true; say("Вашу відповідь надіслано."); return; }
   if (!(await x25519Supported())) { // F3: no fallback
     document.getElementById("pf-unsupported").hidden = false;

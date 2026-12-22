@@ -191,9 +191,10 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys) -> N
 
 # --- respondent side: roster membership, the one issuance row and the blind signature (P13, P21)
 def my_waves(conn, email):
-    """Launched waves whose frozen audience holds this person: name, close date and whether a ballot was taken (P21)."""
+    """Launched waves whose frozen audience holds this person: name, close date, whether a ballot was taken (P21) and whether
+    the system holds the keys (`test_keys`: no anonymity, the page must say so)."""
     return conn.execute(
-        """SELECT w.cycle_id, c.name, w.closes_on, (i.cycle_id IS NOT NULL) AS issued
+        """SELECT w.cycle_id, c.name, w.closes_on, c.test_keys, (i.cycle_id IS NOT NULL) AS issued
              FROM pulse_audience a JOIN directory d ON d.person_key = a.person_key
              JOIN pulse_wave w ON w.cycle_id = a.cycle_id JOIN cycle c ON c.id = w.cycle_id
              LEFT JOIN pulse_issuance i ON i.cycle_id = a.cycle_id AND i.person_key = a.person_key

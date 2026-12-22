@@ -19,6 +19,7 @@
 {% if own %}<span class="chip">Ваш звіт</span>{% elif not comments_allowed %}<span class="chip">Без коментарів</span>{% endif %}</div>
 <div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint"><button class="btn sm" type="button" data-print>Друк або PDF</button></span></div>
 
+{% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 {% if own %}{% include "_receipt.html" %}{% endif %}
 {% if not comments_allowed %}
 <div class="note">Це версія звіту без коментарів: тільки оцінки. Дослівні коментарі в цій версії не показуються.</div>
