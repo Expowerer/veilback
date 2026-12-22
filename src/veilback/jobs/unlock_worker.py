@@ -65,7 +65,7 @@ def paraphraser_from_env(env: Any, real_data: bool | None = None) -> Any:
     raw_calls, raw_tokens = env.get(job.ENV_AI_MAX_CALLS, ""), env.get(job.ENV_AI_MAX_TOKENS, "")
     return job.make_paraphraser(
         env.get(job.ENV_AI_KEY) or None, openrouter_key=env.get(job.ENV_OPENROUTER_KEY) or None,
-        openrouter_model=env.get(job.ENV_OPENROUTER_MODEL) or None, real_data=real_data,
+        openrouter_model=env.get(job.ENV_OPENROUTER_MODEL) or None, real_data=real_data, env=env,
         max_calls=int(raw_calls) if raw_calls.isdigit() and int(raw_calls) > 0 else job.DEFAULT_MAX_CALLS,
         max_tokens=int(raw_tokens) if raw_tokens.isdigit() and int(raw_tokens) > 0 else job.DEFAULT_MAX_TOKENS)
 

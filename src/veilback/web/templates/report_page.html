@@ -59,13 +59,14 @@
 
 {% if comments_allowed %}
 <details class="sec" open><summary><span class="ico">{{ icon("people") }}</span>Відгуки за компетенціями</summary><div class="body">
-<div class="note">Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Коментарі під кожною компетенцією перемішано окремо.</div>
+<div class="note">Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо.</div>
 {% for q in view.comments %}
 <details class="sec inner"{{ " open" if loop.index <= 2 }}><summary>{{ q.text }}</summary><div class="body">
 {% for b in q.blocks %}<h3>{{ b.title }}{% if b.group == "self" %}{% elif b.single %} <span class="chip">{% if b.n %}n={{ b.n }}, {% endif %}не анонімно</span>{% elif b.n %} <span class="chip">n={{ b.n }}</span>{% endif %}</h3>
+{% if b.themes %}<div class="ai-themes"><p class="muted small">{{ b.themes.label }}</p>{% for t in b.themes["items"] %}<div class="theme"><b>{{ t.title }}</b>: {{ t.summary }} <span class="chip">коментарів: {{ t.count }}</span></div>{% endfor %}</div>{% endif %}
 {% if b.hidden %}<div class="theme hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)</div>
-{% elif b.group in ("self", "manager") %}{% for it in b.entries %}<p>{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% endif %}</p>{% endfor %}
-{% else %}<h3>Приклади коментарів {{ "колег" if b.group == "peer" else "підлеглих" }}</h3>{% for it in b.entries %}<div class="theme">{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% endif %}</div>{% endfor %}{% endif %}
+{% elif b.group in ("self", "manager") %}{% for it in b.entries %}<p>{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% elif it.kind == "sample" %} <span class="chip">зразок (не ШІ)</span>{% endif %}</p>{% endfor %}
+{% else %}<h3>Приклади коментарів {{ "колег" if b.group == "peer" else "підлеглих" }}</h3>{% for it in b.entries %}<div class="theme">{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% elif it.kind == "sample" %} <span class="chip">зразок (не ШІ)</span>{% endif %}</div>{% endfor %}{% endif %}
 {% endfor %}
 <p class="muted small">Порядок перемішано окремо для кожного питання, щоб відповіді однієї людини не можна було звʼязати.</p>
 </div></details>
