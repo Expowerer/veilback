@@ -1,0 +1,121 @@
+"""Aggregate and destroy a closed pulse wave, slice 1: totals only (pulse rules P1, P8, P16, P18).
+
+Called by the unlock worker for a cycle of kind 'pulse' (`python -m veilback.jobs.unlock_worker`); there is no separate
+command line. Same preconditions as the 360 job (`aggregate_destroy.run`): surveys_aggregate, closed, relay flushed,
+reshuffled, not yet aggregated, holder shares that rebuild the wave key. ONE transaction: decrypt, check each ballot's
+commitment, parse, cut off on too many rejects, aggregate, write the total result cell, publish counts, destroy the raw
+data, destroy the roster. Under the threshold the wave is abandoned: nothing but the counts is published. Any error
+rolls everything back. Nothing here logs, prints or raises answer content, keys or person keys: counts only.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import hmac
+import json
+import uuid
+from typing import Sequence
+
+import psycopg
+
+from veilback.core import db_guard
+from veilback.core.hpke import HpkeError, decrypt_answer
+from veilback.core.pulse_aggregate import K_TOTAL, aggregate_wave
+from veilback.core.pulse_schema import PulseSchemaError, SCALES, parse_pulse_answer, pulse_target_commit
+from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret
+from veilback.jobs.aggregate_destroy import (
+    CONFLICT_MESSAGE, SCHEMA_CUTOFF_MESSAGE, ROLE, AggregateError, ConflictError, SchemaCutoffError,
+    destroy_cycle_data, record_cycle_receipts, too_many_rejected)
+
+ABANDON_ACTOR = "system:pulse"  # audit actor of a wave abandoned under the threshold (no person)
+
+
+def _publish_counts(conn: psycopg.Connection, cycle_id: str, received: int, rejected: int, destroyed: int) -> None:
+    """`issued` from the pulse roster via the count-only function (0054): call BEFORE the roster is destroyed."""
+    updated = conn.execute(
+        "UPDATE published_counts SET received = %s, rejected = %s, destroyed = %s, issued = pulse_issued_count(%s) "
+        "WHERE cycle_id = %s", (received, rejected, destroyed, cycle_id, cycle_id)).rowcount
+    if updated != 1:
+        raise AggregateError("no published_counts row for the cycle")
+
+
+def _total_payload(result) -> dict:
+    return {"v": 1, "received": result.received, "questions": [dataclasses.asdict(q) for q in result.questions]}
+
+
+def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: int = K_TOTAL) -> dict[str, int]:
+    """Aggregate (or abandon) and destroy one closed pulse wave in one transaction; return the published counts.
+    `k` is the total threshold; aggregate_wave refuses a value below the engine floor."""
+    cycle_id = str(uuid.UUID(cycle_id))
+    with conn.transaction():
+        db_guard.take_transition_lock(conn)
+        if conn.execute("SELECT current_user").fetchone()[0] != ROLE:
+            raise AggregateError(f"must run as {ROLE}")
+        row = conn.execute("SELECT status, kind FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+        if row is None or row[0] != "closed":
+            raise AggregateError("cycle is not closed")
+        if row[1] != "pulse":
+            raise AggregateError("cycle is not a pulse wave")
+        if conn.execute("SELECT 1 FROM cycle_flushed WHERE cycle_id = %s", (cycle_id,)).fetchone() is None:
+            raise AggregateError("relay has not flushed this cycle yet (G7)")
+        if conn.execute("SELECT 1 FROM cycle_reshuffled WHERE cycle_id = %s", (cycle_id,)).fetchone() is None:
+            raise AggregateError("the cycle's answers are not reshuffled yet (U1a)")
+        if conn.execute("SELECT 1 FROM published_counts WHERE cycle_id = %s AND destroyed > 0", (cycle_id,)).fetchone():
+            raise AggregateError("cycle is already aggregated (P1)")
+
+        secret = reconstruct_secret(list(shares))
+        key_row = conn.execute("SELECT hpke_fingerprint FROM cycle_key WHERE cycle_id = %s", (cycle_id,)).fetchone()
+        if key_row is None or key_row[0] != public_key_fingerprint(secret):
+            raise AggregateError("key shares do not belong to this cycle")
+
+        questions = {c: s for c, s in conn.execute(
+            "SELECT question_code, scale FROM pulse_wave_question WHERE cycle_id = %s ORDER BY position", (cycle_id,))}
+        if not questions or any(s not in SCALES for s in questions.values()):
+            raise AggregateError("wave has no usable questions")
+
+        stored = conn.execute("SELECT target_commit, ciphertext FROM submission WHERE cycle_id = %s", (cycle_id,)).fetchall()
+        valid: list[dict] = []
+        rejected = 0
+        if len(stored) >= k:  # P8: a wave that cannot reach the threshold is destroyed unread
+            seen_salts: set[bytes] = set()
+            for commit, ct in stored:
+                try:
+                    plaintext = decrypt_answer(secret, cycle_id, bytes(ct))
+                    parsed = parse_pulse_answer(plaintext, questions=questions)
+                except (HpkeError, PulseSchemaError):
+                    rejected += 1
+                    continue
+                if not hmac.compare_digest(pulse_target_commit(cycle_id, parsed.salt), bytes(commit)):
+                    rejected += 1  # not a ballot of this wave: wrong cycle, wrong target, forged salt
+                elif parsed.salt in seen_salts:
+                    rejected += 1  # the same salt twice = a replayed answer: only the first is counted
+                else:
+                    seen_salts.add(parsed.salt)
+                    valid.append(parsed.answers)
+        del secret
+        if too_many_rejected(len(stored), rejected):
+            raise SchemaCutoffError(SCHEMA_CUTOFF_MESSAGE)
+        issued = conn.execute("SELECT pulse_issued_count(%s)", (cycle_id,)).fetchone()[0]
+        if len(valid) > issued:  # more counted answers than ballots issued: tampering, nothing changes
+            raise ConflictError(CONFLICT_MESSAGE)
+
+        result = aggregate_wave(valid, questions, k_total=k) if len(stored) >= k else None
+        if result is None:  # P8: abandoned. Same published counts as the 360 abandon: every deleted row received+destroyed
+            destroyed = destroy_cycle_data(conn, cycle_id)
+            if destroyed != len(stored):
+                raise AggregateError("submissions changed during the run")
+            _publish_counts(conn, cycle_id, destroyed, 0, destroyed)
+            conn.execute("SELECT pulse_destroy_roster(%s)", (cycle_id,))
+            conn.execute("SELECT abandon_cycle_finish(%s, %s, %s)", (cycle_id, ABANDON_ACTOR, ABANDON_ACTOR))
+            return {"received": destroyed, "rejected": 0, "destroyed": destroyed, "results": 0}
+
+        conn.execute(
+            "INSERT INTO pulse_result (cycle_id, dim, label, shown, payload) VALUES (%s, 'total', 'total', true, %s::jsonb)",
+            (cycle_id, json.dumps(_total_payload(result))))
+        record_cycle_receipts(conn, cycle_id)  # T3: before the spent tokens go
+        destroyed = destroy_cycle_data(conn, cycle_id)
+        if destroyed != len(stored):
+            raise AggregateError("submissions changed during the run")
+        _publish_counts(conn, cycle_id, len(stored), rejected, destroyed)
+        conn.execute("SELECT pulse_destroy_roster(%s)", (cycle_id,))
+    return {"received": len(stored), "rejected": rejected, "destroyed": destroyed, "results": 1}

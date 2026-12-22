@@ -33,6 +33,7 @@ from veilback.core import db_guard, hpke, protocol, shamir  # noqa: E402
 from veilback.core.run_mode import run_mode  # noqa: E402
 from veilback.jobs import aggregate_destroy as job  # noqa: E402
 from veilback.jobs import lifecycle  # noqa: E402
+from veilback.jobs import pulse_aggregate_destroy as pulse_job  # noqa: E402
 
 ACTOR = "unlock-worker"
 REFUSED_MESSAGE = "the shares do not rebuild this cycle's key"  # U8: names no holder
@@ -169,7 +170,10 @@ def poll_once(conn: psycopg.Connection, window_id: str, private_raw: bytes, *, k
             if [(i, bytes(c)) for i, c in current] != [(i, bytes(c)) for i, c in stored if i not in bad]:
                 return "waiting"  # the share set moved since it was decrypted: nothing is run, the next pass re-reads
             running = True
-            job.run(conn, cycle_id, shares, k=k, rng=rng, paraphraser=paraphraser)
+            if conn.execute("SELECT kind FROM cycle WHERE id = %s", (cycle_id,)).fetchone()[0] == "pulse":
+                pulse_job.run(conn, cycle_id, shares)  # the pulse threshold is an engine constant, not the 360 --k
+            else:
+                job.run(conn, cycle_id, shares, k=k, rng=rng, paraphraser=paraphraser)
             _finish(conn, window_id, cycle_id, "done", OK_MESSAGE, "unlock run ok")
             return "done"
     except (shamir.ShamirError, job.AggregateError) as exc:  # U8: nothing changed; fixed message, no holder named
