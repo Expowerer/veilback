@@ -4,10 +4,11 @@
 {% block body %}
 <div class="pagehead"><div><div class="crumb">Цикли ›</div>
 <h1>Результати{% if cycle_name %}: {{ cycle_name }}{% endif %}</h1>
-<div class="muted">Дані агреговано, сирі відповіді знищено</div></div><div class="right row">{% if heat_link %}<a class="btn sm" href="/app/heatmap">Теплова карта й 9-box</a>{% endif %}</div></div>
-{% if not cycle_name %}<div class="card"><p class="muted">Агрегованих циклів ще немає.</p></div>
+<div class="muted">{% if cycle_name %}Дані агреговано, сирі відповіді знищено{% else %}Результати зʼявляються лише після закриття циклу та їх відкриття{% endif %}</div></div><div class="right row">{% if heat_link %}<a class="btn sm" href="/app/heatmap">Теплова карта й 9-box</a>{% endif %}</div></div>
+{% if cycles|length > 1 or (cycles and not cycle_name) %}<div class="row" role="group" aria-label="Цикл"><span class="muted small">Цикл:</span>{% for c in cycles %}<a class="btn sm{% if c.id == cycle_id %} primary{% endif %}" href="/app/results?tab={{ tab }}&amp;cycle={{ c.id }}"{% if c.id == cycle_id %} aria-current="true"{% endif %}>{{ c.name }}</a>{% endfor %}</div>{% endif %}
+{% if not cycle_name %}<div class="card"><p class="muted">{{ "Для вибраного циклу агрегованих результатів немає." if cycles else "Агрегованих циклів ще немає." }}</p></div>
 {% else %}
-<div class="tabs">{% for key, title in tabs %}<a href="/app/results?tab={{ key }}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
+<div class="tabs">{% for key, title in tabs %}<a href="/app/results?tab={{ key }}&amp;cycle={{ cycle_id }}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
 
 {% if tab == "cal" %}
 <div class="card"><h2>Калібрування оцінок</h2>

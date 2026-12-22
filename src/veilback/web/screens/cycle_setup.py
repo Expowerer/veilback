@@ -260,7 +260,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                  "report_access_level": values["report_access_level"], "cycle_type": values["cycle_type"],
                  "peer_approver": values["peer_approver"]}
         return page(request, "edit.html", 400 if error else 200, cycle=shown, rows=rows, editable=True,
-                    error=error, saved=None, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
+                    error=error, saved=None, unsaved=True, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
                     people=(people := await run_in_threadpool(cycles.list_people, conn, cycle_id)),
                     managers=await run_in_threadpool(cycles.directory_options, conn) if people else [],
                     approvers=await run_in_threadpool(cycles.directory_options, conn),

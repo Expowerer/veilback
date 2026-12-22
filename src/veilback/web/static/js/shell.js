@@ -64,6 +64,23 @@
     if (saved && bar.querySelector('[data-tab="' + saved + '"]')) show(saved);
   });
 
+  // Cycle setup: the participant buttons are separate forms, so sending one would drop what is typed but not saved in the
+  // settings form. Hold the action and offer «Зберегти» instead. data-unsaved = the server showed values it has not saved.
+  var setup = document.querySelector("form[data-setup-form]");
+  if (setup) {
+    var snapshot = function () { return new URLSearchParams(new FormData(setup)).toString(); };
+    var saved = snapshot();
+    var hold = function (e) {
+      if (!setup.hasAttribute("data-unsaved") && snapshot() === saved) return;
+      e.preventDefault();
+      var warn = document.getElementById("unsaved-warn");
+      warn.hidden = false;
+      warn.scrollIntoView({ block: "center" });
+    };
+    all("form[data-needs-saved]").forEach(function (f) { f.addEventListener("submit", hold); });
+    all("a[data-needs-saved]").forEach(function (a) { a.addEventListener("click", hold); });
+  }
+
   // A slow POST (the launch takes up to a minute): on submit, disable the button and show the form's own wait text
   // (data-busy-submit on the form, data-busy-text = the message, data-busy-note = the element that shows it).
   all("form[data-busy-submit]").forEach(function (f) {
