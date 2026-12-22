@@ -50,6 +50,14 @@ From the trust page:
 - Database backups can hold raw answers until they expire. The trust page states the period the deployment
   promises.
 
+Pulse results by department (off by default, test and dev only; [pulse.md](pulse.md#results-by-department)):
+
+- The department travels inside the encrypted answer and is what the browser says; a false one that stays within the
+  department's headcount cannot be detected.
+- A member of a group of 5 learns the average of the other 4.
+- Comparing two waves by hand can show the answer of a person who moved between departments.
+- Until aggregation the web role can see who took a ballot in a department, not what they answered.
+
 ## Where the run modes differ
 
 In real mode a 360 cycle can be launched only if the operator has set `SURVEYS_REAL_CYCLES=1`, and later steps work

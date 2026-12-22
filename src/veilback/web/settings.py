@@ -35,6 +35,7 @@ class Settings:
     test_keys: bool = False  # SURVEYS_TEST_KEYS=1: a TEST cycle may be launched with system-held keys (test/dev mode only)
     real_cycles: bool = False  # SURVEYS_REAL_CYCLES=1: a real 360 cycle may be LAUNCHED (real mode only); later steps follow cycle.real_run
     announce_place: str = ""  # SURVEYS_ANNOUNCE_PLACE: where the holders post the cycle code (plain text shown to staff)
+    pulse_segments: bool = False  # SURVEYS_PULSE_SEGMENTS=1: a pulse wave launched now also gets results by department (test/dev)
 
 
 TEST_DB_NAME = "surveys_dev"
@@ -69,6 +70,11 @@ ENV_PULSE_REAL_LAUNCH = "SURVEYS_PULSE_REAL_LAUNCH"  # retired: "1" refuses to s
 ENV_TEST_KEYS = "SURVEYS_TEST_KEYS"  # "1" = system-held test keys may be chosen at launch; test / dev run mode only
 ENV_MASTER_KEY = "SURVEYS_MASTER_KEY"
 ENV_ANNOUNCE_PLACE = "SURVEYS_ANNOUNCE_PLACE"
+ENV_PULSE_SEGMENTS = "SURVEYS_PULSE_SEGMENTS"  # "1" = pulse results by department; test / dev run mode only
+
+
+def pulse_segments_enabled(env) -> bool:
+    return env.get(ENV_PULSE_SEGMENTS) == "1"
 
 
 def dev_test_launch_reasons(env, dsn_var="SURVEYS_WEB_DATABASE_URL") -> list:
@@ -125,6 +131,9 @@ def load_settings(env=None) -> Settings:
         raise RuntimeError(f"{ENV_TEST_KEYS}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
     if env.get(ENV_PULSE_REAL_LAUNCH) == "1" and mode == "real":
         raise RuntimeError(f"{ENV_PULSE_REAL_LAUNCH}=1 refused: a pulse wave runs only in test or dev mode")
+    pulse_segments = pulse_segments_enabled(env)
+    if pulse_segments and mode == "real":
+        raise RuntimeError(f"{ENV_PULSE_SEGMENTS}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
     real_cycles = real_cycles_enabled(env)  # on in test / dev: refuses to start
     if real_cycles and (reasons := real_cycles_reasons(env)):
         raise RuntimeError(f"{ENV_REAL_CYCLES}=1 refused: " + "; ".join(reasons))
@@ -149,7 +158,7 @@ def load_settings(env=None) -> Settings:
             entra_client_secret="", session_secret=need("SURVEYS_SESSION_SECRET"),
             base_url=need("SURVEYS_BASE_URL").rstrip("/"), test_mode=True, view_as_admins=view_as,
             impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
-            announce_place=announce_place,
+            announce_place=announce_place, pulse_segments=pulse_segments,
         )
     tenant = need("SURVEYS_ENTRA_TENANT_ID")
     try:  # a concrete tenant GUID, never common/organizations/consumers
@@ -164,5 +173,5 @@ def load_settings(env=None) -> Settings:
         session_secret=need("SURVEYS_SESSION_SECRET"),
         base_url=need("SURVEYS_BASE_URL").rstrip("/"), dev_test_launch=dev_launch, view_as_admins=view_as,
         impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
-        real_cycles=real_cycles, announce_place=announce_place,
+        real_cycles=real_cycles, announce_place=announce_place, pulse_segments=pulse_segments,
     )

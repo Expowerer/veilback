@@ -10,8 +10,8 @@ from zoneinfo import ZoneInfo
 
 from veilback.core import db_guard, notify, role_keys
 from veilback.core.blind_ballot import BallotError, ballot_info, pulse_keyset_code
-from veilback.core.pulse_aggregate import K_TOTAL, Agree, Enps, QuestionTotal, WaveResult
-from veilback.core.pulse_schema import PULSE_TARGET
+from veilback.core.pulse_aggregate import K_DELTA, K_SEG, K_THEME, K_TOTAL, Agree, Enps, QuestionTotal, WaveResult
+from veilback.core.pulse_schema import PULSE_TARGET, SEG_DIM
 from veilback.web import issuance
 from veilback.web.holders import audit
 
@@ -30,7 +30,8 @@ CATALOGUE = {
     "monthly": {"name": "Пульс місяця", "text": "eNPS + 3 питання залученості 1-5 (без відкритого питання)",
                 "questions": (("enps", "nps11"), ("impact", "agree5"), ("resources", "agree5"), ("voice", "agree5"))},
 }
-THRESHOLDS = (("k_total", K_TOTAL), ("k_seg", 5), ("k_theme", 5), ("k_delta", 3))  # shown as text, never inputs
+NO_DEPARTMENT = "Без підрозділу"  # the one label of a null or blank department: labels partition the audience
+THRESHOLDS = (("k_total", K_TOTAL), ("k_seg", K_SEG), ("k_theme", K_THEME), ("k_delta", K_DELTA))  # shown as text, never inputs
 
 
 class Refused(Exception):
@@ -163,11 +164,12 @@ def _wave_row(conn, cycle_id, lock=""):
     return conn.execute("SELECT status, name FROM cycle WHERE id = %s AND kind = 'pulse'" + lock, (cycle_id,)).fetchone()
 
 
-def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, signing_key=None) -> None:
+def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, signing_key=None, segments=False) -> None:
     """The signing key takes long to make, so it is made first, with no transaction and no lock held (a caller that
     wraps this in its own transaction passes `signing_key`, made before it). Then ONE transaction (the order the schema guard needs): audience = every directory person by person key, its count on
     the wave, then the single 'pulse' signing key, the answer key, the frozen holders and wrapped shares (as a 360 launch),
-    then the draft -> launched flip. A wave whose audience could never reach k_total is refused before anything is written."""
+    then the draft -> launched flip. A wave whose audience could never reach k_total is refused before anything is written.
+    `segments`: each person's department is frozen with their audience row, and the headcount per department in the frame."""
     seen = _wave_row(conn, cycle_id)
     if seen is None or seen["status"] != "draft":
         raise Refused("Хвиля вже не чернетка.")
@@ -179,11 +181,17 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, sign
             raise Refused("Хвиля вже не чернетка.")
         if row != seen:  # renamed meanwhile: the name is what the screen's admission read
             raise Refused("Хвиля змінилася під час запуску. Перевірте її і запустіть ще раз.")
-        n = conn.execute("INSERT INTO pulse_audience (cycle_id, person_key) SELECT %s, person_key FROM directory "
-                         "WHERE person_key IS NOT NULL", (cycle_id,)).rowcount
+        n = conn.execute(
+            "INSERT INTO pulse_audience (cycle_id, person_key, seg_label) SELECT %s, person_key, "
+            "CASE WHEN %s THEN coalesce(nullif(btrim(left(btrim(department), 200)), ''), %s) END "
+            "FROM directory WHERE person_key IS NOT NULL", (cycle_id, segments, NO_DEPARTMENT)).rowcount
         if n < K_TOTAL:
             raise Refused(f"В аудиторії {n} людей: потрібно щонайменше {K_TOTAL}, інакше результат не буде показано.", 400)
         conn.execute("UPDATE pulse_wave SET audience_count = %s WHERE cycle_id = %s", (n, cycle_id))
+        if segments:  # before the flip: the frame is frozen with the wave
+            conn.execute("INSERT INTO pulse_segment_frame (cycle_id, dim, label, headcount) "
+                         "SELECT cycle_id, %s, seg_label, count(*) FROM pulse_audience WHERE cycle_id = %s "
+                         "GROUP BY cycle_id, seg_label", (SEG_DIM, cycle_id))
         conn.execute("INSERT INTO cycle_role_key (cycle_id, role, sign_public_key, sign_fingerprint, sign_private_key_enc) "
                      "VALUES (%s, 'pulse', %s, %s, %s)",
                      (cycle_id, k["sign_public_key"], k["sign_fingerprint"], k["sign_private_key_enc"]))
@@ -210,6 +218,14 @@ def my_waves(conn, email):
              LEFT JOIN pulse_issuance i ON i.cycle_id = a.cycle_id AND i.person_key = a.person_key
             WHERE lower(d.work_email) = lower(%s) AND c.status = 'launched' AND c.kind = 'pulse'
             ORDER BY w.closes_on, c.name""", (email,)).fetchall()
+
+
+def my_seg_label(conn, cycle_id, email) -> str | None:
+    """The person's OWN frozen label in a wave (None: the wave has no segments)."""
+    row = conn.execute(
+        "SELECT a.seg_label FROM pulse_audience a JOIN directory d ON d.person_key = a.person_key "
+        "WHERE a.cycle_id = %s AND lower(d.work_email) = lower(%s)", (cycle_id, email)).fetchone()
+    return row["seg_label"] if row else None
 
 
 def claim_issuance(conn, cycle_id, pkey, blinded_hash) -> bool:
@@ -293,6 +309,15 @@ def wave_result(conn, cycle_id) -> WaveResult | None:
     row = conn.execute("SELECT payload FROM pulse_result WHERE cycle_id = %s AND dim = 'total' AND label = 'total' AND shown",
                        (cycle_id,)).fetchone()
     return wave_result_from_payload(row["payload"]) if row else None
+
+
+def segment_results(conn, cycle_id) -> list[tuple[str, dict[str, tuple[int, float]]]]:
+    """(label, {question code -> (n, score)}) of every department row; a question that is not in the dict is hidden. The
+    one source of the results page and the CSV. Empty: the wave has no breakdown."""
+    rows = conn.execute("SELECT label, payload FROM pulse_result WHERE cycle_id = %s AND dim = %s ORDER BY label",
+                        (cycle_id, SEG_DIM)).fetchall()
+    return [(r["label"], {q["code"]: (q["n"], q["score"]) for q in (r["payload"] or {}).get("questions", ())})
+            for r in rows]
 
 
 def series_results(conn, series_id) -> list[tuple[int, WaveResult | None]]:

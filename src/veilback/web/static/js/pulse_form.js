@@ -23,11 +23,12 @@ export async function pulseKeysetCode(signDer, hpkeRaw) {
   return sha256hex(all);
 }
 
-/** Payload v1-pulse, exactly what parse_pulse_answer accepts: scores are ints or null, no comment, `seg` empty (slice 1),
- *  `salt` = the base64 salt the relay derives the commitment from. */
-export function buildPulseAnswer(items, salt, attempt) {
+/** Payload v1-pulse, exactly what parse_pulse_answer accepts: scores are ints or null, no comment, `seg` empty or (a wave
+ *  with segments) the person's own frozen department label, `salt` = the base64 salt the relay derives the commitment from. */
+export function buildPulseAnswer(items, salt, attempt, label) {
   const answers = items.map((i) => ({ q: String(i.q), score: Number.isInteger(i.score) ? i.score : null }));
-  return JSON.stringify({ v: 1, kind: "pulse", salt, attempt, answers, seg: {} });
+  const seg = label ? { department: label } : {};
+  return JSON.stringify({ v: 1, kind: "pulse", salt, attempt, answers, seg });
 }
 
 /** F1: fetch the wave's two keys, check them against their fingerprints, compute the code. */
@@ -114,7 +115,7 @@ async function submitLocked(cfg, items, io) {
     delete st.blinded; delete st.inv; // not needed once the signature is there
     keep();
   }
-  const ciphertext = await encryptAnswer(k.hpke, cfg.ns, cfg.cycleId, buildPulseAnswer(items, st.salt, 0));
+  const ciphertext = await encryptAnswer(k.hpke, cfg.ns, cfg.cycleId, buildPulseAnswer(items, st.salt, 0, cfg.seg));
   const receipt = cfg.receipt ? await receiptHash(unb64(st.prepared), cfg.ns) : null; // T2, TEST waves only (T7)
   try {
     await io.postSubmit(relayBody({
@@ -183,7 +184,7 @@ async function init() {
   const root = document.getElementById("pf");
   if (!root) return;
   const d = root.dataset;
-  const cfg = { ns: d.ns, cycleId: d.cycleId, csrf: d.csrf, rh: d.rh, receipt: d.receipt === "1",
+  const cfg = { ns: d.ns, cycleId: d.cycleId, csrf: d.csrf, rh: d.rh, receipt: d.receipt === "1", seg: d.seg ? JSON.parse(d.seg) : null,
     keysUrl: `/app/pulse/answer/${d.cycleId}/keys`, issueUrl: `/app/pulse/answer/${d.cycleId}/ballot` };
   const form = document.getElementById("pf-form"), send = document.getElementById("pf-send"), status = document.getElementById("pf-status");
   const say = (text, cls) => { status.textContent = text; status.className = "small " + (cls || ""); };
