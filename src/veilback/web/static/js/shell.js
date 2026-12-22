@@ -93,6 +93,15 @@
     });
   });
 
+  // Language: a cookie the server reads (veilback/i18n.py); the page is rendered again in the chosen language.
+  all("[data-lang-set]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.cookie = "sv-lang=" + b.getAttribute("data-lang-set") + "; path=/app; max-age=31536000; samesite=lax"
+        + (location.protocol === "https:" ? "; secure" : "");
+      location.reload();
+    });
+  });
+
   all("[data-menu]").forEach(function (b) {
     b.addEventListener("click", function () {
       var side = document.getElementById(b.getAttribute("data-menu"));

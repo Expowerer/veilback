@@ -30,7 +30,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 veilback = ["migrations/*.sql"]
-"veilback.web" = ["static/**/*", "templates/**/*"]
+"veilback.web" = ["static/**/*", "templates/**/*", "locale/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

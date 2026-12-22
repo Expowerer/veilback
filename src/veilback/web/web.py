@@ -23,6 +23,7 @@ import logging
 
 from veilback.core import cycle_kind, db_guard
 from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
+from veilback import i18n
 from veilback.web import auth, db, dev_gate, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web
 from veilback.web.screens import account, answer_form, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_export, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import cycle_copy, cycle_manage, people, shell
@@ -469,6 +470,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     if mode != REAL:  # reviewers from outside the company: test / dev only
         guest.register(app, repo, get_conn, signed_in_email, mode=mode, secret=settings.session_secret,
                        base_url=settings.base_url, master_key=master_key)
+    app.add_middleware(i18n.LanguageMiddleware)  # last = outermost: the banner and the view-as bar follow the language too
     return app
 
 
