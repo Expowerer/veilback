@@ -1,6 +1,7 @@
 """'Як захищена анонімність' (scorecard unit `anonymity-page`): a static explanation page for every signed-in person.
 The text states only what is built (RULES A, B, F2, G, H, J, K1, U); the one live part is the published counts of the
 latest closed cycle (`published_counts`, J5; readable by `surveys_web`). Counts are totals, never per person."""
+import base64
 import hashlib
 from pathlib import Path
 
@@ -12,11 +13,16 @@ from veilback.web.screens.shell import templates
 HOLDER_JS = ("holder_key.js", "unlock.js")  # K16: the pages whose code a holder must trust (K6)
 
 
-def holder_js_hashes(js_dir=None) -> list[tuple[str, str]]:
+FORM_JS = ("answer_form.js", "signin_ballot.js", "receipt.js")  # the form scripts the in-browser check hashes
+JS_DIR = Path(__file__).resolve().parent.parent / "static" / "js"
+FINGERPRINT_JS_SRI = "sha384-" + base64.b64encode(hashlib.sha384((JS_DIR / "trust_fingerprint.js").read_bytes()).digest()).decode()
+
+
+def holder_js_hashes(js_dir=None, names=HOLDER_JS) -> list[tuple[str, str]]:
     """K16: (file name, full SHA-256 hex) of the holder-page scripts exactly as this server serves them, so a second
     person can compare with `sha256sum` of the same files in the release they reviewed."""
-    js_dir = js_dir or Path(__file__).resolve().parent.parent / "static" / "js"
-    return [(name, hashlib.sha256((js_dir / name).read_bytes()).hexdigest()) for name in HOLDER_JS]
+    js_dir = js_dir or JS_DIR
+    return [(name, hashlib.sha256((js_dir / name).read_bytes()).hexdigest()) for name in names]
 
 
 def latest_counts(conn):
@@ -31,7 +37,9 @@ def latest_counts(conn):
 
 def register(app, get_conn, signed_in_email):
     js_hashes = holder_js_hashes()  # fixed files of this image: read once
+    form_hashes = holder_js_hashes(names=FORM_JS)
 
     @app.get("/app/trust")
     def trust_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        return templates.TemplateResponse(request, "trust.html", {"counts": latest_counts(conn), "js_hashes": js_hashes})
+        return templates.TemplateResponse(request, "trust.html", {"counts": latest_counts(conn), "js_hashes": js_hashes,
+            "form_hashes": form_hashes, "fingerprint_js_sri": FINGERPRINT_JS_SRI})

@@ -1,4 +1,4 @@
-"""'Меню акаунта' (mock account.html): identity, scopes, theme (light/dark/system, kept in the browser), language (not built), trust link, sign-out. For every
+"""'Меню акаунта' (mock account.html): identity, scopes, theme (light/dark/system, kept in the browser), trust link, sign-out. For every
 signed-in person; shows only the person's own directory row and their own scopes."""
 from fastapi import Depends, Request
 
@@ -8,7 +8,6 @@ from veilback.web.security import csrf_token
 
 SCOPE_TITLES = {
     "surveys_admin": "HR-адмін", "surveys_hr": "Звіти HR", "surveys_key_holder": "Тримач ключа",
-    "surveys_ninebox": "9-box",
     "surveys_exec": "Керівництво (CEO)",
 }
 

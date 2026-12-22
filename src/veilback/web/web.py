@@ -120,6 +120,11 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         msal_app = msal_app or auth.build_msal_app(
             settings.entra_client_id, settings.entra_tenant_id, settings.entra_client_secret)
     stash = auth.FlowStash()
+
+    def log_signin_failure(reason: str) -> None:
+        """A failed sign-in leaves ONE line with a fixed reason class: never the address, token or any claim value."""
+        logging.getLogger("surveys.web").warning("sign-in failed: reason=%s", reason)
+
     redirect_uri = f"{settings.base_url}/app/auth/callback"
 
     # view-as: only on dev (SURVEYS_DEV_TEST_LAUNCH=1, surveys_dev) or in test mode, only for the allowlist
@@ -261,7 +266,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         def test_login(request: Request, email: str = Form(), conn=Depends(get_conn)):
             try:
                 picked = auth.pick_test_user(email, [u["work_email"] for u in list_test_users(conn)])
-            except auth.SignInError:
+            except auth.SignInError as exc:
+                log_signin_failure(exc.reason)
                 request.session.clear()
                 request.session["error"] = "Sign-in failed."
                 return RedirectResponse("/app/", status_code=303)
@@ -293,7 +299,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
                 who = auth.complete_sign_in(
                     msal_app, stash, request.query_params, request.cookies.get(LOGIN_COOKIE_NAME),
                     settings.entra_tenant_id)
-            except auth.SignInError:
+            except auth.SignInError as exc:
+                log_signin_failure(exc.reason)
                 request.session.clear()
                 return back("Sign-in failed.")
             request.session.clear()  # no session fixation
@@ -301,9 +308,11 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             # and only for a person who has no account yet. Not in the directory / not bindable -> refused.
             person = repo.bind_identity(conn, who.tenant_id, who.account_id, who.email)
             if person is None:
+                log_signin_failure("not_in_directory")
                 return back("Your account is not in the directory.")
             email = person["work_email"]
             if msg := dev_gate.denied_message(settings, repo, conn, email):  # dev only: grant holders
+                log_signin_failure("no_grant_dev")
                 return back(msg)
             repo.record_signin(conn, email)  # W6 (autocommit connection)
             request.session["email"] = email
@@ -370,7 +379,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
     trust.register(app, get_conn, signed_in_email)  # anonymity-page
     nominate.register(app, repo, get_conn, signed_in_email)  # N1-N7
-    system.register(app, repo, get_conn, signed_in_email, test_mode)  # Система (surveys_admin)
+    system.register(app, repo, get_conn, signed_in_email, test_mode, settings.sync_max_age_seconds)  # Система (surveys_admin)
     account.register(app, repo, get_conn, signed_in_email)  # Меню акаунта
     if view_as_admins:
         view_as.register(app, repo, get_conn, test_mode, settings)  # «Переглянути як…» (dev / test mode only)

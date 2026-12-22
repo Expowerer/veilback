@@ -14,7 +14,12 @@ _MAX_FLOWS = 500
 
 
 class SignInError(Exception):
-    """The Entra exchange failed or returned no usable identity."""
+    """The Entra exchange failed or returned no usable identity. `reason` is a fixed class code (never a value from the
+    token or the request), the only part that is logged."""
+
+    def __init__(self, message="", reason="other"):
+        super().__init__(message)
+        self.reason = reason
 
 
 def build_msal_app(client_id, tenant_id, client_secret):
@@ -53,7 +58,7 @@ def pick_test_user(picked, directory_emails) -> str:
     `Settings.test_mode` is set (which `load_settings` refuses on a prod-looking environment)."""
     email = str(picked or "").strip().lower()
     if email not in {e.lower() for e in directory_emails}:
-        raise SignInError("not a test user")
+        raise SignInError("not a test user", "not_test_user")
     return email
 
 
@@ -83,7 +88,7 @@ def account_id_of(claims) -> str:
         value = claims.get(name)
         if isinstance(value, str) and value.strip():
             return value.strip().lower()
-    raise SignInError("no account id (oid/sub) in the ID token")
+    raise SignInError("no account id (oid/sub) in the ID token", "no_account_id")
 
 
 def complete_sign_in(msal_app, stash, query_params, nonce, tenant_id) -> Identity:
@@ -93,22 +98,22 @@ def complete_sign_in(msal_app, stash, query_params, nonce, tenant_id) -> Identit
     A guest account (`idtyp`/`acct` not a member, or an `#EXT#` UPN) is refused: surveys is for members of the tenant."""
     popped = stash.pop(query_params.get("state", ""))
     if popped is None:
-        raise SignInError("unknown or expired sign-in state")
+        raise SignInError("unknown or expired sign-in state", "unknown_state")
     flow, expected = popped
     if not nonce or not hmac.compare_digest(str(nonce), expected):
-        raise SignInError("sign-in was not started by this browser")
+        raise SignInError("sign-in was not started by this browser", "wrong_browser")
     result = msal_app.acquire_token_by_auth_code_flow(flow, dict(query_params))
     if "error" in result:
-        raise SignInError(result["error"])
+        raise SignInError(result["error"], "idp_error")
     claims = result.get("id_token_claims") or {}
     if str(claims.get("tid", "")).lower() != str(tenant_id).lower():
-        raise SignInError("token is from another tenant")
+        raise SignInError("token is from another tenant", "wrong_tenant")
     email = claims.get("email")
     if not email or not isinstance(email, str):
-        raise SignInError("no email claim in the ID token")
+        raise SignInError("no email claim in the ID token", "no_email_claim")
     upn = claims.get("preferred_username")
     if upn and str(upn).lower() != email.lower():
-        raise SignInError("email claim and preferred_username disagree")
+        raise SignInError("email claim and preferred_username disagree", "email_mismatch")
     if str(claims.get("acct", "0")) == "1" or "#ext#" in f"{upn or ''}{claims.get('upn') or ''}".lower():
-        raise SignInError("guest accounts are not allowed")
+        raise SignInError("guest accounts are not allowed", "guest_account")
     return Identity(str(tenant_id).lower(), account_id_of(claims), email.lower())
