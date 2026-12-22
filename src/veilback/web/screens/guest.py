@@ -203,13 +203,14 @@ def register(app, repo, get_conn, signed_in_email, *, mode, secret, base_url, ma
 
     @app.get(PREFIX + "consent")
     def consent_page(request: Request, guest=Depends(current), conn=Depends(get_conn)):
-        return page(request, "consent.html", guest=guest,
+        return page(request, "consent.html", guest=guest, no_anonymity=af.NO_ANONYMITY,
                     form_url=form_url(conn, guest) if guest["consent_at"] else None)
 
     @app.post(PREFIX + "consent")
     def give_consent(request: Request, agree: str = Form(""), guest=Depends(current), conn=Depends(get_conn)):
         if agree != "1":
-            return page(request, "consent.html", 400, guest=guest, form_url=None, missing=True)
+            return page(request, "consent.html", 400, guest=guest, form_url=None, missing=True,
+                        no_anonymity=af.NO_ANONYMITY)
         grepo.consent(conn, guest["id"])
         return RedirectResponse(form_url(conn, guest), status_code=303)
 
@@ -227,6 +228,7 @@ def register(app, repo, get_conn, signed_in_email, *, mode, secret, base_url, ma
         return templates.TemplateResponse(request, "answer_form/form.html", {
             "csrf": csrf_token(request), "guest": True, "review": review, "title": af.ROLE_TITLES["peer"],
             "closed": closed, "closes": af.closes_label(review["closes_at"]), "rhash": af.reviewer_hash(email),
+            "auto_close": af.auto_closes(review, mode),
             "open_rows": [] if review["done"] or closed else [f"{cycle_id}:peer:{reviewee}"], "receipt": False,
             "questions": af.get_questions(conn, cycle_id, "peer"), "scale": af.SCALE, "k_min": af.K_MIN,
             "importmap": importmap, "form_js_sri": form_js_sri,

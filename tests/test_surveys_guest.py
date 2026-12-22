@@ -509,3 +509,24 @@ def test_no_code_or_consent_time_stays_next_to_the_guests_address(env):  # migra
     assert times(env)[:4] == (None, None, None, 0)
     assert not outbox(env, "guest_code")
 
+
+@db
+def test_the_consent_page_says_what_is_not_private_and_the_form_when_it_closes(env):
+    app = real_app(env)
+    admin = staff(app)
+    cid = draft_with_peers(env)
+    path = re.search(r"/app/guest/i/[A-Za-z0-9_-]+", invite(admin, cid).text).group(0)
+    env.admin.execute("UPDATE cycle SET closes_at = now() + interval '3 days' WHERE id = %s", (cid,))
+    launch(env, admin, cid)
+    client = guest_client(app)
+    only_cookie(client, gpost(client, path + "/enter"))
+    page = client.get("/app/guest/consent").text
+    assert 'id="guest-admin-link"' in page and "НЕ анонімні" not in page
+    env.admin.execute("ALTER TABLE cycle DISABLE TRIGGER USER")  # the flag is locked after launch
+    env.admin.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cid,))
+    env.admin.execute("ALTER TABLE cycle ENABLE TRIGGER USER")
+    for page in (client.get("/app/guest/consent").text, gpost(client, "/app/guest/consent").text):
+        assert "НЕ анонімні" in page and "жодної гарантії анонімності" in page
+    only_cookie(client, gpost(client, "/app/guest/consent", agree="1"))
+    assert "Після цього надіслати відповідь буде неможливо" in client.get("/app/guest/form").text
+

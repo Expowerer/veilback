@@ -107,6 +107,12 @@ def level_text(level, share_announced) -> str:
     return f"{text} {PASS_ON[bool(share_announced)]}" if level in ("share", "full") else text
 
 
+def auto_closes(review, mode) -> bool:
+    """Migration 0076: the job closes a test cycle at its planned time; else an admin closes it by hand."""
+    return (mode != "real" and not review["real_run"] and review["closes_at"] is not None
+            and review["closes_at"] > datetime.now(timezone.utc))
+
+
 def r4_texts(manager_report_view, hr_sees_comments, level="share") -> dict:
     """F5/R4: what the manager and HR will see, from the cycle's locked settings. The access level only narrows them
     (`report.access`); an unknown value narrows."""
@@ -264,8 +270,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         open_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in list_reviews(conn, email) if not r["done"]]
         return render(request, "form.html", email=email, review=review, title=ROLE_TITLES[role],
                       closed=review["cycle_status"] != "launched", closes=closes_label(review["closes_at"]),
-                      auto_close=mode != "real" and not review["real_run"] and review["closes_at"] is not None
-                      and review["closes_at"] > datetime.now(timezone.utc),  # migration 0076: the job closes a test cycle
+                      auto_close=auto_closes(review, mode),
                       rhash=reviewer_hash(email), open_rows=open_rows,
                       receipt=step_refusal({"name": review["cycle_name"], "real_run": review["real_run"]}, mode) is None,  # T7
                       questions=get_questions(conn, cycle_id, role), scale=SCALE, k_min=K_MIN, importmap=importmap,

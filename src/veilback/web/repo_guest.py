@@ -150,7 +150,7 @@ def session_row(conn, guest_id, cycle_id):
     """Re-read on every guest request: the invitation, its one assignment and the cycle; None = no access any more."""
     return conn.execute(
         """SELECT e.id, e.email, e.display_name, e.consent_at, p.reviewee, c.id AS cycle_id, c.name, c.status,
-                  c.real_run, COALESCE(d.display_name, p.reviewee) AS reviewee_name
+                  c.real_run, c.test_keys, COALESCE(d.display_name, p.reviewee) AS reviewee_name
              FROM external_reviewer e JOIN cycle c ON c.id = e.cycle_id
              JOIN participant p ON p.cycle_id = e.cycle_id AND p.role = 'peer' AND p.approved
                                 AND lower(p.reviewer) = e.email
