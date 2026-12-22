@@ -72,11 +72,6 @@ def list_my_tasks(conn, email):
     ).fetchall()
 
 
-def create_role_keys(conn, cycle_id, master_key, bits=4096):
-    """Both steps below in one call, for the test-only seed launch (web.launch_test_cycle)."""
-    store_role_keys(conn, cycle_id, generate_role_keys(master_key, bits))
-
-
 def generate_role_keys(master_key, bits) -> dict:
     """B4: one RSA key per role, private half encrypted under the master key. Slow (a minute or more) and without a
     connection on purpose: the caller must hold no transaction and no lock meanwhile."""

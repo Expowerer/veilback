@@ -82,16 +82,17 @@ def launch(conn, cycle_id, actor, master_key, bits) -> None:
 def launch_wave(conn, cycle_id, actor, master_key, bits, launch_fn) -> None:
     """A pulse wave with system-held keys: the flag, its audit row and the unchanged `repo_pulse.launch_wave` (`launch_fn`) in
     ONE transaction, the transition lock first (the same order as every status change), so a refused launch leaves no flag."""
-    from veilback.core import db_guard
+    from veilback.core import db_guard, role_keys
     rows = seat_rows(master_key, cycle_id)
     keys = holders.build_keys(cycle_id, rows)
+    signing_key = role_keys.generate_role_key(master_key, bits)  # slow: before the transaction and its lock
     with conn.transaction():
         db_guard.take_transition_lock(conn)
         if conn.execute("UPDATE cycle SET test_keys = true WHERE id = %s AND kind = 'pulse' AND status = 'draft'",
                         (cycle_id,)).rowcount != 1:
             raise holders.Refused(holders.NOT_DRAFT)
         holders.audit(conn, cycle_id, "launch_test_keys", actor, "test keys: the system holds this wave's keys, no anonymity, testing only")
-        launch_fn(conn, cycle_id, actor, rows, master_key, bits, keys)
+        launch_fn(conn, cycle_id, actor, rows, master_key, bits, keys, signing_key=signing_key)
 
 
 def unlock(conn, cycle_id, actor, master_key) -> int:

@@ -168,10 +168,15 @@ def build_keys(cycle_id, holder_rows):
 
 
 # --- SQL
+# A key belongs to the person who registered it (holder_key.person_key, migration 0063), not to the address: whoever gets
+# the address later is never shown it, offered with it, or able to retire it as their own.
+MY_KEY = "person_key IS NOT DISTINCT FROM (SELECT d.person_key FROM directory d WHERE lower(d.work_email) = holder_key.email)"
+
+
 def get_my_keys(conn, email):
     return conn.execute(
         "SELECT public_key, fingerprint, created_at, verified_at, revoked_at, superseded_at FROM holder_key "
-        "WHERE email = lower(%s) AND revoked_at IS NULL ORDER BY created_at DESC", (email,)).fetchall()
+        "WHERE email = lower(%s) AND revoked_at IS NULL AND " + MY_KEY + " ORDER BY created_at DESC", (email,)).fetchall()
 
 
 def register_pending(conn, email, pub, fp):
@@ -227,7 +232,8 @@ def revoke_keys(conn, email, master_key) -> int:
     flagged (`holder_leak`, one row per cycle and holder). Two holders flagged on one cycle = abandoned by the job (C4)."""
     with conn.transaction():
         fps = [r["fingerprint"] for r in conn.execute(
-            "SELECT fingerprint FROM holder_key WHERE email = lower(%s) AND revoked_at IS NULL", (email,)).fetchall()]
+            "SELECT fingerprint FROM holder_key WHERE email = lower(%s) AND revoked_at IS NULL AND " + MY_KEY,
+            (email,)).fetchall()]
         n = 0
         for fp in fps:  # each verified key needs its own retire proof
             n += conn.execute("UPDATE holder_key SET revoked_at = now(), retire_proof = %s WHERE email = lower(%s) "
@@ -256,7 +262,7 @@ def list_candidates(conn):
     return conn.execute(
         """SELECT k.email, coalesce(d.display_name, k.email) AS name, k.public_key, k.fingerprint, k.mac,
                   EXISTS (SELECT 1 FROM directory_grant g WHERE g.person_key = d.person_key AND g.scope = 'surveys_key_holder') AS holds_scope
-             FROM holder_key k JOIN directory d ON lower(d.work_email) = k.email
+             FROM holder_key k JOIN directory d ON lower(d.work_email) = k.email AND d.person_key IS NOT DISTINCT FROM k.person_key
             WHERE k.verified_at IS NOT NULL AND k.revoked_at IS NULL AND k.superseded_at IS NULL
               AND NOT EXISTS (SELECT 1 FROM directory_grant g WHERE g.scope = 'surveys_admin'
                                  AND (lower(g.email) = k.email OR g.person_key = d.person_key))
@@ -287,7 +293,8 @@ def list_cycle_holders(conn, cycle_id):
     """The 3 frozen holders; `left` = no longer in the directory (U3-L warning)."""
     return conn.execute(
         """SELECT h.idx, h.email, h.fingerprint, coalesce(d.display_name, h.email) AS name, d.work_email IS NULL AS "left"
-             FROM cycle_holder h LEFT JOIN directory d ON lower(d.work_email) = h.email
+             FROM cycle_holder h LEFT JOIN directory d
+               ON CASE WHEN h.person_key IS NULL THEN lower(d.work_email) = h.email ELSE d.person_key = h.person_key END
             WHERE h.cycle_id = %s ORDER BY h.idx""", (cycle_id,)).fetchall()
 
 
