@@ -16,7 +16,17 @@ vendored browser crypto bundle and its build manifest).
 Out of scope: a particular deployment's infrastructure (reverse proxy, identity provider configuration,
 database hosting, backups), and third-party dependencies (report those upstream).
 
-## Known limitations (v0.1.2)
+## Added in v0.1.4
+
+- **Pulse / eNPS waves.** They reuse the 360 keys, relay, unlock and destruction path, with their own audience,
+  issuance and result tables. **Pulse has had no independent review.** Real run mode refuses to launch a wave unless
+  `SURVEYS_PULSE_REAL_LAUNCH=1`; leave it off.
+- **Test keys** (`SURVEYS_TEST_KEYS=1`, off by default; real mode refuses to start with it). The server derives all
+  three holder keys from the master key, so it can open every answer of such a cycle. **A cycle run with test keys
+  gives no anonymity.** Use made-up data only. **Test keys have had no independent review either.**
+- Failed sign-ins are logged with a fixed reason class only.
+
+## Known limitations (v0.1.4)
 
 These are known and tracked for a later release:
 

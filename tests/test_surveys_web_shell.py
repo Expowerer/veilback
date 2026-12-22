@@ -310,11 +310,26 @@ def test_w3_nav_shows_each_link_once_across_scopes_but_every_scope_keeps_its_own
     from veilback.web.screens.shell import nav_groups
 
     def hrefs(scopes):
-        return [(i["label"], i["href"]) for g in nav_groups(scopes, "/app/", True) for i in g["items"]]
+        return [(i["label"], i["href"]) for g in nav_groups(scopes, "/app/") for i in g["items"]]
 
     many = hrefs({"surveys_admin", "surveys_hr", "surveys_key_holder"})
     assert len(many) == len(set(many))
     assert ("Прогрес", "/app/admin/progress") in hrefs({"surveys_hr"}) and ("Відкриття результатів", "/app/unlock") in hrefs({"surveys_key_holder"})
+
+
+def test_nav_pulse_and_heatmap_entries_follow_the_page_scopes():
+    from veilback.web.screens.shell import nav_groups
+
+    def links(scopes, path="/app/"):
+        return {i["href"]: i for g in nav_groups(scopes, path) for i in g["items"]}
+
+    assert "/app/pulse" in links(set()) and not {"/app/pulse/new", "/app/pulse/results", "/app/heatmap"} & set(links(set()))
+    hr = links({"surveys_hr"})
+    assert "/app/pulse/results" in hr and "/app/heatmap" in hr and "/app/pulse/new" not in hr
+    assert {"/app/pulse/new", "/app/pulse/results"} <= set(links({"surveys_admin"})) and "/app/heatmap" not in links({"surveys_admin"})
+    on = links({"surveys_admin"}, "/app/pulse/new")
+    assert on["/app/pulse/new"]["on"] and not on["/app/pulse"]["on"]
+    assert all(i["href"] for g in nav_groups({"surveys_admin"}, "/app/") for i in g["items"])  # no greyed entries
 
 
 def test_w3_hr_keeps_the_reports_link_next_to_my_report():  # rule: W3

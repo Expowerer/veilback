@@ -1,7 +1,7 @@
 """Changes after publication (Q5): only a recalibration, a new report version with a mandatory reason, no un-publish.
 The pure rules and route gates run everywhere; the database tier (0051 on top of the 0028/0031/0042 guards) runs only
 when VEILBACK_TEST_PG_DSN names a throwaway Postgres superuser DSN (it creates and drops its own database). The 0050
-column `cycle.report_access_level` belongs to lane S: the DB fixture adds it itself, it is not in a migration here."""
+column `cycle.report_access_level` comes from migration 0050."""
 import contextlib
 import dataclasses
 import os
@@ -113,7 +113,6 @@ def db(monkeypatch):
     monkeypatch.setattr("sys.argv", ["apply_migrations"])
     assert apply_migrations.main() == 0
     conn = psycopg.connect(dsn, autocommit=True, row_factory=dict_row)
-    conn.execute("ALTER TABLE cycle ADD COLUMN report_access_level text NOT NULL DEFAULT 'share'")  # lane S's 0050 stand-in
     yield conn
     conn.close()
     with psycopg.connect(PG, autocommit=True) as admin:

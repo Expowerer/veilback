@@ -3,16 +3,16 @@
 Anonymous 360° reviews and pulse surveys where anonymity is enforced by cryptography, not by a setting an
 admin can switch off.
 
-- **Blind-signature ballots** (RFC 9474): the server issues one ballot per reviewer without learning which
+- **Blind-signature ballots** (partially blind RSA after `draft-irtf-cfrg-partially-blind-rsa-02`, not yet an RFC): the server issues one ballot per reviewer without learning which
   ballot belongs to whom.
 - **Encrypted answers** (HPKE, RFC 9180): answers are encrypted in the browser; only the key holders can open a
   cycle's results together.
 - **Split keys** (Shamir 2-of-3): no single person, including the administrator, can open results alone.
 - **Thresholds**: results show only when enough people answered.
 
-Product line: **Veilback 360** (360° review cycles).
+Product lines: **Veilback 360** (360° review cycles) and pulse / eNPS waves (test and dev run modes).
 
-Status: v0.1.2, early release. Extracted from a running deployment; this repository is the single source of
+Status: v0.1.4, early release. Extracted from a running deployment; this repository is the single source of
 the core. Known limitations: [SECURITY.md](SECURITY.md).
 
 ## Documentation

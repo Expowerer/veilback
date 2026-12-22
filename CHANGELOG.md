@@ -1,5 +1,53 @@
 # Changelog
 
+## v0.1.4 (2026-12-22)
+
+Pulse / eNPS waves, test keys for test cycles, and several 360 additions. Migrations 0049 to 0057: run them in order,
+as the database owner, after a backup. The signing and encryption of 360 answers are unchanged. Neither pulse nor test
+keys has had an independent review (see SECURITY.md).
+
+After upgrading: if your deployment has facts to state on the trust page (who the key holders are, how key
+fingerprints are announced, how long backups are kept), put them in the branding override
+`templates/branding/trust_extra.html`; the engine no longer states them.
+
+360 cycles
+
+- Reviewer selection mode per cycle (0049): the employee proposes and the manager approves (default), or a cycle admin
+  assigns the peers.
+- Report access level per cycle (0050): «Лише перегляд у порталі», «Перегляд і передавання» (default) or «Перегляд,
+  передавання й експорт». It only narrows what the manager and HR see. The answer form states it before the person
+  answers. No share or export function exists yet.
+- A cycle admin can add a directory person outside the generated set as a reviewer of one person.
+- Recalibration after publication (0051): a released report can be corrected; it becomes a new version with a reason.
+- 9-box (0052): HR sets each person's potential for a fully released cycle; the executive scope sees counts only.
+- Results screens show no demo data. The old unlock demo screen is removed.
+
+Pulse / eNPS (0053 to 0055; see docs/pulse.md)
+
+- Series from a fixed catalogue, waves, anonymous answering, launch, close, unlock, results with trend and CSV export.
+- Thresholds: a wave with fewer than 10 answers is destroyed unread.
+- Real run mode cannot launch a wave unless `SURVEYS_PULSE_REAL_LAUNCH=1` (default off), and its results cannot be
+  opened in real mode in this release.
+- Retention class `pulse_results` (`SURVEYS_RETENTION_PULSE_RESULTS_DAYS`, default 1825).
+
+Test keys (0057)
+
+- With `SURVEYS_TEST_KEYS=1` (default off; test or dev run mode only) a TEST cycle or wave can be launched without
+  key holders and unlocked by an admin. Such a cycle has **no anonymity**; its pages say so. See docs/test-mode.md.
+
+Screens and operations
+
+- Menu: the pulse screens are real entries; the heatmap entry also shows for HR. The greyed "coming soon" group and
+  the unbuilt account, team and scope items are gone.
+- «Система» shows only rows with a real source: database, package version, notification queue (0056) and the age of
+  the directory and grants copies.
+- A failed sign-in logs one line with a fixed reason class, never the address or a claim.
+- Trust page: it can show the SHA-256 of the form scripts as your browser received them (not an independent check);
+  statements about a particular deployment are removed.
+- A pulse wave cannot be opened on the 360 setup and progress screens (404).
+- Wording: the ballot is described as the partially blind RSA draft (not RFC 9474) on the ballot-state screen and in
+  the README; the unlock page shows the real worker command `python -m veilback.jobs.unlock_worker`.
+
 ## v0.1.3 (2026-12-21)
 
 Directory sync fix; no protocol or schema change.

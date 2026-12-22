@@ -88,7 +88,7 @@ def test_access_level_is_a_read_only_card_not_radios(client, msal, repo, monkeyp
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [])
     rel = page(client, msal, repo, {"surveys_hr"}, "/app/results?tab=rel").text
     assert 'type="radio"' not in rel and "не в POC" not in rel
-    assert "<b>View</b>" in rel and "не бачить" not in rel and "HR бачить коментарі" in rel and "керівник бачить повний звіт" in rel
+    assert "<b>Лише перегляд у порталі</b>" in rel and "не бачить" not in rel and "HR бачить коментарі" in rel and "керівник бачить повний звіт" in rel
 
 
 def test_nav_entries_are_links():

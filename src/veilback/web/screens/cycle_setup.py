@@ -105,6 +105,14 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             raise HTTPException(status_code=403, detail="not allowed")
         return conn
 
+    def cycle_360(conn, cycle_id):
+        """The 360 cycle of this id, else 404. `get_cycle` does not check `kind`; `list_cycles` holds 360 cycles only, so
+        a pulse wave (its screens are under /app/pulse) is never opened or changed here."""
+        cycle = cycles.get_cycle(conn, cycle_id)
+        if cycle is None or all(c["id"] != cycle_id for c in cycles.list_cycles(conn)):
+            raise HTTPException(status_code=404)
+        return cycle
+
     def page(request, name, status_code=200, **ctx):
         return templates.TemplateResponse(request, f"cycle_setup/{name}", {"csrf": csrf_token(request), "dev_launch": dev_launch,
                                           "test_keys_on": testkeys.enabled_on(app), "no_anonymity": testkeys.NO_ANONYMITY, **ctx},
@@ -125,9 +133,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
 
     @app.get("/app/admin/cycles/{cycle_id}")
     def edit_page(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
-        cycle = cycles.get_cycle(conn, cycle_id)
-        if cycle is None:
-            raise HTTPException(status_code=404)
+        cycle = cycle_360(conn, cycle_id)
         people = cycles.list_people(conn, cycle_id)
         return page(request, "edit.html", cycle=cycle, rows=cycles.list_questions(conn, cycle_id),
                     editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
@@ -141,9 +147,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     @app.post("/app/admin/cycles/{cycle_id}/participants")
     async def participants(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
         """C6-C8: generate the fixed rows from the directory, or change one person's manager for this cycle."""
-        cycle = await run_in_threadpool(cycles.get_cycle, conn, cycle_id)
-        if cycle is None:
-            raise HTTPException(status_code=404)
+        cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
         if cycle["status"] != "draft":  # C9
             raise HTTPException(status_code=409, detail="the cycle is not a draft")
         form = await request.form()
@@ -162,9 +166,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     @app.post("/app/admin/cycles/{cycle_id}/guest")
     async def add_guest(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
         """Draft only: a directory person outside the generated set becomes an approved peer reviewer of one person."""
-        cycle = await run_in_threadpool(cycles.get_cycle, conn, cycle_id)
-        if cycle is None:
-            raise HTTPException(status_code=404)
+        cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
         if cycle["status"] != "draft":
             raise HTTPException(status_code=409, detail="the cycle is not a draft")
         form = await request.form()
@@ -180,9 +182,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     async def close(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
         """C11: a launched TEST cycle in test mode -> closed (C5: signing keys deleted in the same step); the relay's
         tick then writes its close marker (G3, G7). Anything else: 409, nothing written."""
-        cycle = await run_in_threadpool(cycles.get_cycle, conn, cycle_id)
-        if cycle is None:
-            raise HTTPException(status_code=404)
+        cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
         if not (test_mode or dev_launch or getattr(app.state, "pulse_demo", False)) or not is_test_cycle(cycle["name"], dev_launch):
             raise HTTPException(status_code=409, detail="Лише для тестових циклів у POC")
         if cycle["status"] != "launched":
@@ -195,9 +195,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     async def notify_closed(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
         """X10: queue the all-participants "closed" mail once per cycle. The result is neutral (no count, nothing about
         who answered); a second click says "already"."""
-        cycle = await run_in_threadpool(cycles.get_cycle, conn, cycle_id)
-        if cycle is None:
-            raise HTTPException(status_code=404)
+        cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
         if cycle["status"] not in ("closed", "released"):
             raise HTTPException(status_code=409, detail="the cycle is not closed")
         queued = await run_in_threadpool(cycles.request_close_notice, conn, cycle_id, request.session["email"])
@@ -206,9 +204,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
 
     @app.post("/app/admin/cycles/{cycle_id}")
     async def save(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
-        cycle = await run_in_threadpool(cycles.get_cycle, conn, cycle_id)
-        if cycle is None:
-            raise HTTPException(status_code=404)
+        cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
         if cycle["status"] != "draft":  # C1/C2: nothing changes once launched
             raise HTTPException(status_code=409, detail="the cycle is not a draft")
         values = parse_form(await request.form())

@@ -20,7 +20,9 @@ def test_trust_page_for_a_person_with_no_scopes_and_counts_are_the_published_one
     assert "<b>412</b>" in r.text and "<b>389</b>" in r.text and "<b>388</b>" in r.text and "H2 2026" in r.text
     assert "<b>1</b>відхилено" in r.text  # HOW_IT_WORKS lists rejected
     assert "жодна окрема людина" not in r.text and "лише агрегати" not in r.text  # no absolute promise
-    assert "14 днів" in r.text and "5 років" in r.text and "90 днів" in r.text  # retention stated
+    assert "5 років" in r.text and "90 днів" in r.text  # engine retention defaults stated
+    for fact in ("14 днів", "Head of HR", "CEO", "Teams"):  # deployment facts belong to branding/trust_extra.html
+        assert fact not in r.text
     assert 'href="/app/trust"' in r.text  # the shell nav entry, current page
 
 

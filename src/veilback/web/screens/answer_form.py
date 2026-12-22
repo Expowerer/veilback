@@ -61,6 +61,7 @@ def get_review(conn, email, cycle_id, reviewee, role):
         """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
                   c.manager_report_view, c.hr_sees_comments, c.free_text, c.status AS cycle_status, c.closes_at, c.test_keys,
+                  c.report_access_level,
                   (SELECT count(*) FROM ballot_reissue b WHERE (b.cycle_id, b.reviewer, b.reviewee, b.role)
                                     = (p.cycle_id, p.reviewer, p.reviewee, p.role))::integer AS issue_gen  -- L5 generation
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
@@ -87,8 +88,20 @@ def get_hpke_key(conn, cycle_id, email):
 
 
 # --- pure helpers
-def r4_texts(manager_report_view, hr_sees_comments) -> dict:
-    """F5/R4: what the manager and HR will see, from the cycle's locked settings."""
+LEVEL_TEXTS = {  # cycle.report_access_level: the one sentence a respondent reads before answering
+    "view": "Рівень доступу до звіту «Лише перегляд у порталі»: керівник і HR бачитимуть оцінки без коментарів.",
+    "share": ("Рівень доступу до звіту «Перегляд і передавання»: керівник і HR бачитимуть те, що дозволяють "
+              "налаштування цього циклу."),
+    "full": ("Рівень доступу до звіту «Перегляд, передавання й експорт»: керівник і HR бачитимуть те, що дозволяють "
+             "налаштування цього циклу."),
+}
+
+
+def r4_texts(manager_report_view, hr_sees_comments, level="share") -> dict:
+    """F5/R4: what the manager and HR will see, from the cycle's locked settings. The access level only narrows them
+    (`report.access`); an unknown value narrows."""
+    if level not in ("share", "full"):
+        manager_report_view, hr_sees_comments = "summary", False
     return {
         "manager": ("повну версію звіту" if manager_report_view == "full" else "скорочену версію звіту (підсумок)"),
         "hr": ("звіти разом із коментарями" if hr_sees_comments else "звіти без коментарів"),
@@ -235,6 +248,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         if review is None:
             raise HTTPException(status_code=404)
         cycle_id, role = row["cycle_id"], row["role"]
+        level = review.get("report_access_level") or "share"
         request.state.af_form = True  # this page carries the import map: its hash goes into the CSP
         open_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in list_reviews(conn, email) if not r["done"]]
         return render(request, "form.html", email=email, review=review, title=ROLE_TITLES[role],
@@ -242,5 +256,6 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
                       rhash=reviewer_hash(email), open_rows=open_rows,
                       receipt=receipts_apply(test_mode, review["cycle_name"], dev_launch),  # T7: keep a receipt only on TEST cycles
                       questions=get_questions(conn, cycle_id), scale=SCALE, k_min=K_MIN, importmap=importmap,
-                      form_js_sri=form_js_sri, r4=r4_texts(review["manager_report_view"], review["hr_sees_comments"]),
+                      form_js_sri=form_js_sri, r4=r4_texts(review["manager_report_view"], review["hr_sees_comments"], level),
+                      level_text=LEVEL_TEXTS.get(level, LEVEL_TEXTS["view"]),
                       no_anonymity=NO_ANONYMITY if review.get("test_keys") else None)  # test keys (migration 0057)

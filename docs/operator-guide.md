@@ -38,7 +38,7 @@ explicit value, stop the process from starting. The web log's first line states 
 | Launch, close, unlock window, calibrate, publish, receipts | refused | test cycles | every cycle |
 | 2-of-2 holders at launch | no | no | yes |
 | Dev fake fill on «Прогрес» | no | no | yes |
-| Demo data (heatmap with no cycle, pulse screens) | no | yes | no |
+| Demo data (heatmap with no cycle) | no | yes | no |
 | View-as («Переглянути як…» [View as]) | never | with the allowlist + `SURVEYS_ALLOW_IMPERSONATION=1` | same |
 | Outside-AI paraphrase switch in the cycle builder | disabled | enabled | disabled |
 | Default signing key size | 4096 bits | 2048 | 2048 |
@@ -62,6 +62,8 @@ check to their own database URL.
 | `SURVEYS_RUN_MODE` | `real` | see [Run modes](#run-modes) |
 | `SURVEYS_VIEW_AS_ADMINS` | empty | comma-separated addresses allowed to use view-as; refused at start unless test/dev mode and `SURVEYS_ALLOW_IMPERSONATION=1` |
 | `SURVEYS_ALLOW_IMPERSONATION` | off | `1` lets view-as exist (test/dev only) |
+| `SURVEYS_TEST_KEYS` | off | `1` offers [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) on TEST cycles: no anonymity; test/dev only, a real-mode process refuses to start |
+| `SURVEYS_PULSE_REAL_LAUNCH` | off | `1` lets real mode launch a pulse wave; leave off ([pulse.md](pulse.md#limited-to-test-and-dev)) |
 | `SURVEYS_SYNC_MAX_AGE_SECONDS` | 86400 | a directory or grants copy older than this (or never synced) refuses every privileged action; must be positive |
 | `SURVEYS_MASTER_KEY` | unset | encrypts the cycle signing keys and stamps holder keys; unset means ballot issuance, launch and holder-key verification answer 503 |
 | `SURVEYS_SIGNER_KEY_BITS` | 4096 real, 2048 test/dev | signing key size, a multiple of 16 from 2048 to 8192; launch makes four keys inside the request, and pure-Python generation of 4096-bit keys takes minutes |
@@ -146,8 +148,6 @@ The employee's own flows keep working: forms, ballots, nominations, team, trust,
 2. Run `python -m veilback.jobs.aggregate_destroy --cycle <cycle id> --reshuffle`. It prints
    `{"reshuffled": N}`. Then run `VACUUM FULL submission`.
 3. The admin opens the window on «Відкриття результатів». The card shows the command with the window id.
-   The card's text names an older module path (`jobs.surveys.unlock_worker`); the package module is
-   `veilback.jobs.unlock_worker`.
 4. Run `DEPLOYED_IMAGE_SHA=<version> python -m veilback.jobs.unlock_worker --window <window id>`. Options:
    `--k` (group threshold, default 3), `--poll-seconds` (5), `--third-wait-seconds` (30).
 5. At start, the worker abandons every closed cycle that can never be opened (two leak reports or two holders
