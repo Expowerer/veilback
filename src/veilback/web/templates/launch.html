@@ -9,12 +9,23 @@
 {% if refused %}<div class="note bad" id="refused">{{ refused }}</div>
 {% elif cycle.status != "draft" %}
 <div class="card"><h2>Цикл запущено <span class="chip ok">{{ cycle.status }}</span></h2>
-{% if system_keys %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
+{% if system_keys %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>
+<p class="muted" id="system-holder">{{ system_holder }}: три частини ключа відповідей створила й тримає система, тримачів-людей у цього циклу немає. Після закриття адміністратор відкриває результати кнопкою «Відкрити тестовими ключами» на сторінці відкриття результатів.</p></div>
+{% else %}
 <p class="muted">Ключ відповідей розділено на {{ 'дві частини (2 з 2, тест на dev)' if frozen|length == 2 else 'три частини (2 з 3)' }}, кожну зашифровано на публічний ключ свого тримача. Ключі тримачів зафіксовано на момент запуску. Кожен тримач звіряє свій відбиток: розбіжність, про яку повідомлено до закриття, переводить цикл у «залишений».</p>
 <ul class="timeline">{% for h in frozen %}<li><span class="dot">{{ h.idx }}</span><div><b>{{ h.name }}</b><div class="muted small">відбиток <code>{{ h.fp }}</code></div>{% if h.left %}<div class="note warn left-warning">Немає в довіднику: доступу не має. Результати циклу відкриваються двома, що лишилися.</div>{% endif %}</div></li>
 {% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul></div>
+{% endif %}
 {% else %}
-<div class="card"><h2>Тримачі ключа</h2>
+{% if test_keys_option %}
+<div class="card" id="test-keys-card"><h2>Запуск із тестовими ключами</h2>
+<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>
+<p class="muted">Три частини ключа створює і зберігає система; тримачів обирати не потрібно, а після закриття цикл відкриває адміністратор однією дією. Лише для тестових циклів. Це незворотно.</p>
+<form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-busy-submit data-busy-note="launch-busy-tk" data-busy-text="Запуск триває, 1–2 хвилини…"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="test_keys" value="1">
+<button class="btn primary" type="submit">Запустити тестовий цикл із ключами системи</button><div class="note warn" id="launch-busy-tk" role="status" hidden></div></form></div>
+<details class="card" id="real-holders"><summary>Запуск зі справжніми тримачами ключа (троє людей)</summary>
+{% else %}
+<div class="card">{% endif %}<h2>Тримачі ключа</h2>
 <p class="muted">{% if dev_launch %}Тест на dev: 2 тримачі, відкриття результатів потребує обох. Частину ключа 3 можна лишити порожньою; з трьома тримачами діє звичайне 2 з 3.{% else %}Оберіть трьох різних людей з активним ключем.{% endif %} Запуск не потребує, щоб вони були онлайн. Адміністратор частин ключа не отримує. Після запуску тримачів і налаштування змінити не можна.</p>
 {% set need = 2 if dev_launch else 3 %}{% if candidates|length < need %}<div class="note warn">Активних ключів: {{ candidates|length }}. Потрібно щонайменше {{ need }}: кожен тримач реєструє ключ на сторінці «Ключ тримача».</div>{% endif %}
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-busy-submit data-busy-note="launch-busy" data-busy-text="Запуск триває, 1–2 хвилини…"><input type="hidden" name="csrf" value="{{ csrf }}">
@@ -23,13 +34,6 @@
 {% for c in candidates %}<option value="{{ c.email }}">{{ c.name }} ({{ c.email }}){% if c.left %} ⚠ немає в довіднику{% endif %}</option>{% endfor %}</select></div>{% endfor %}
 {% if candidates | selectattr('left') | list %}<div class="note warn left-warning">Деяких кандидатів уже немає в довіднику (звільнені): вони не матимуть доступу. Не призначайте їх тримачами.</div>{% endif %}
 <div class="note">Запуск створює ключі підпису ролей і ключ відповідей, ділить його, шифрує частини й блокує налаштування циклу. Це незворотно.</div>
-<button class="btn primary" type="submit"{% if candidates|length < need %} disabled title="Потрібно {{ need }} активні ключі"{% endif %}>Запустити тестовий цикл</button><div class="note warn" id="launch-busy" role="status" hidden></div></form></div>
-{% if test_keys_option %}
-<div class="card" id="test-keys-card"><h2>Запуск із тестовими ключами</h2>
-<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>
-<p class="muted">Три частини ключа створює і зберігає систему; тримачів обирати не потрібно, а після запуску цикл відкриває адміністратор однією дією. Лише для тестових циклів. Це незворотно.</p>
-<form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-busy-submit data-busy-note="launch-busy-tk" data-busy-text="Запуск триває, 1–2 хвилини…"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="test_keys" value="1">
-<button class="btn" type="submit">Запустити тестовий цикл із ключами системи</button><div class="note warn" id="launch-busy-tk" role="status" hidden></div></form></div>
-{% endif %}
+<button class="btn primary" type="submit"{% if candidates|length < need %} disabled title="Потрібно {{ need }} активні ключі"{% endif %}>Запустити тестовий цикл</button><div class="note warn" id="launch-busy" role="status" hidden></div></form>{% if test_keys_option %}</details>{% else %}</div>{% endif %}
 {% endif %}
 {% endblock %}

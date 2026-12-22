@@ -22,6 +22,16 @@ UNLOCK_NOTE = "test keys unlock: the system confirmed every seat, no anonymity, 
 OFF = "Тестові ключі вимкнено в налаштуваннях застосунку."
 NO_ANONYMITY = ("Систему призначено тримачем ключів цього циклу, тож цикл не дає жодної гарантії анонімності і призначений "
                 "лише для тестування.")
+SYSTEM_HOLDER = "ключі тримає система (тест)"  # shown instead of a holder picker / a holder name on a flagged cycle
+TRUST_NOTE = ("Тестові ключі. На тестовому сервері або на dev адміністратор може запустити тестовий цикл, ключі якого тримає "
+              "сама система замість трьох людей. Такий цикл позначено на кожній його сторінці: він не дає жодної гарантії "
+              "анонімності, бо сервер може відкрити всі його відповіді. На робочому сервері цей режим вимкнено.")
+
+
+def enabled_on(app) -> bool:
+    """The deployment setting as `screens.launch.register` recorded it on the app (web.py passes settings.test_keys
+    there); screens registered without it read False. Admission is still checked in full at every action."""
+    return bool(getattr(app.state, "test_keys", False))
 
 
 def require_admission(cycle, test_mode, dev_flag, enabled) -> None:
@@ -66,6 +76,21 @@ def launch(conn, cycle_id, actor, master_key, bits) -> None:
     rows = seat_rows(master_key, cycle_id)
     keys = holders.build_keys(cycle_id, rows)
     holders.launch(conn, cycle_id, actor, rows, master_key, bits, keys, test_keys=True)
+
+
+def launch_wave(conn, cycle_id, actor, master_key, bits, launch_fn) -> None:
+    """A pulse wave with system-held keys: the flag, its audit row and the unchanged `repo_pulse.launch_wave` (`launch_fn`) in
+    ONE transaction, the transition lock first (the same order as every status change), so a refused launch leaves no flag."""
+    from veilback.core import db_guard
+    rows = seat_rows(master_key, cycle_id)
+    keys = holders.build_keys(cycle_id, rows)
+    with conn.transaction():
+        db_guard.take_transition_lock(conn)
+        if conn.execute("UPDATE cycle SET test_keys = true WHERE id = %s AND kind = 'pulse' AND status = 'draft'",
+                        (cycle_id,)).rowcount != 1:
+            raise holders.Refused(holders.NOT_DRAFT)
+        holders.audit(conn, cycle_id, "launch_test_keys", actor, "test keys: the system holds this wave's keys, no anonymity, testing only")
+        launch_fn(conn, cycle_id, actor, rows, master_key, bits, keys)
 
 
 def unlock(conn, cycle_id, actor, master_key) -> int:

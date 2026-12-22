@@ -15,7 +15,7 @@ from veilback.core import notify
 from veilback.core.cycle_kind import TEST_CYCLE_PREFIX
 from veilback.core.pulse_aggregate import trend_total
 from veilback.core.run_mode import mode_for
-from veilback.web import holders as holders_repo, repo_cycles, repo_pulse
+from veilback.web import holders as holders_repo, repo_cycles, repo_pulse, testkeys
 from veilback.web.demo import pulse as geometry
 from veilback.web.screens.launch import signer_key_bits
 from veilback.web.screens.shell import templates
@@ -28,8 +28,11 @@ REAL_OFF = "У реальному режимі пульс вимкнено: за
 
 
 def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, dev_launch=False, real_launch=False,
-             bits=None, pulse=repo_pulse, holders=holders_repo, cycles=repo_cycles, today=None):
+             bits=None, pulse=repo_pulse, holders=holders_repo, cycles=repo_cycles, today=None, test_keys=None):
     mode = mode_for(test_mode, dev_launch)
+
+    def tk_enabled() -> bool:  # None = the setting as screens.launch recorded it (web.py wires it there)
+        return bool(test_keys) if test_keys is not None else testkeys.enabled_on(app)
     bits = bits if bits is not None else signer_key_bits(mode)
     today = today or (lambda: notify.today_kyiv(datetime.now(timezone.utc)))
 
@@ -100,6 +103,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
 
     def wave_ctx(conn, wave, **extra):
         draft = wave["status"] == "draft"
+        system = not draft and testkeys.is_flagged(conn, wave["cycle_id"])  # the flag alone decides the warning
+        extra = {"test_keys_option": draft and tk_enabled(), "system_keys": system, "no_anonymity": testkeys.NO_ANONYMITY,
+                 "system_holder": testkeys.SYSTEM_HOLDER, **extra}
         return {"wave": wave, "questions": pulse.wave_questions(conn, wave["cycle_id"]),
                 "candidates": holders.list_candidates(conn) if draft else [], "dev_launch": dev_launch,
                 "real_off": mode == "real" and not real_launch, "test_mode": test_mode,
@@ -120,6 +126,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 raise pulse.Refused(REAL_OFF)
             if master_key is None:
                 raise pulse.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
+            if form.get("test_keys") == "1":  # system-held keys: the same three admissions as a 360 cycle, then one transaction
+                testkeys.require_admission({"name": wave["name"], "status": wave["status"]}, test_mode, dev_launch, tk_enabled())
+                await run_in_threadpool(testkeys.launch_wave, conn, cycle_id, email, master_key, bits, pulse.launch_wave)
+                return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
             active = {r["email"]: r for r in await run_in_threadpool(holders.list_candidates, conn)}
             admins = await run_in_threadpool(holders.admin_emails, conn)
             # the 360 rule set, unchanged: TEST name in test mode, any name on dev; real mode (setting on) judges only the holders

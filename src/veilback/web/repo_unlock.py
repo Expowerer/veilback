@@ -15,7 +15,7 @@ def closed_test_cycles(conn, dev_flag=False):
     the hard test-mode rule), with the U1a marker as `reshuffled`; plus cycles whose last unlock finished (shown read-only
     as «результати відкрито»)."""
     return conn.execute(
-        """SELECT c.id, c.name, EXISTS (SELECT 1 FROM cycle_reshuffled s WHERE s.cycle_id = c.id) AS reshuffled
+        """SELECT c.id, c.name, EXISTS (SELECT 1 FROM cycle_reshuffled s WHERE s.cycle_id = c.id) AS reshuffled, c.test_keys
              FROM cycle c
             WHERE (%s OR c.name LIKE 'TEST%%')
               AND ((c.status = 'closed' AND EXISTS (SELECT 1 FROM cycle_flushed f WHERE f.cycle_id = c.id)

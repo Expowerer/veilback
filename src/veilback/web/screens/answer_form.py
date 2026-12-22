@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import Depends, HTTPException, Request
 
 from veilback.web import repo_web
+from veilback.web.testkeys import NO_ANONYMITY
 from veilback.web.screens.receipt import receipts_apply
 from veilback.web.security import CSP, csrf_token
 from veilback.core.blind_ballot import ROLES, keyset_code
@@ -59,7 +60,7 @@ def get_review(conn, email, cycle_id, reviewee, role):
     return conn.execute(
         """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
-                  c.manager_report_view, c.hr_sees_comments, c.free_text, c.status AS cycle_status, c.closes_at,
+                  c.manager_report_view, c.hr_sees_comments, c.free_text, c.status AS cycle_status, c.closes_at, c.test_keys,
                   (SELECT count(*) FROM ballot_reissue b WHERE (b.cycle_id, b.reviewer, b.reviewee, b.role)
                                     = (p.cycle_id, p.reviewer, p.reviewee, p.role))::integer AS issue_gen  -- L5 generation
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
@@ -241,4 +242,5 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
                       rhash=reviewer_hash(email), open_rows=open_rows,
                       receipt=receipts_apply(test_mode, review["cycle_name"], dev_launch),  # T7: keep a receipt only on TEST cycles
                       questions=get_questions(conn, cycle_id), scale=SCALE, k_min=K_MIN, importmap=importmap,
-                      form_js_sri=form_js_sri, r4=r4_texts(review["manager_report_view"], review["hr_sees_comments"]))
+                      form_js_sri=form_js_sri, r4=r4_texts(review["manager_report_view"], review["hr_sees_comments"]),
+                      no_anonymity=NO_ANONYMITY if review.get("test_keys") else None)  # test keys (migration 0057)

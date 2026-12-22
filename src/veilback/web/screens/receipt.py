@@ -10,6 +10,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from veilback.web import repo_cycles, repo_receipt
+from veilback.web.testkeys import NO_ANONYMITY
 from veilback.web.screens.shell import templates
 from veilback.core.cycle_kind import TEST_CYCLE_PREFIX, is_test_cycle  # noqa: F401  (prefix re-exported)
 
@@ -45,5 +46,7 @@ def register(app, get_conn, signed_in_email, test_mode, cycles_repo=repo_cycles,
         if not receipts_apply(test_mode, cycle["name"], dev_launch):
             raise HTTPException(status_code=409, detail=REFUSED)  # T7
         listed = repo.list_receipts(conn, cycle_id)
-        return JSONResponse({"name": cycle["name"], "counted": bool(listed) or repo.has_reports(conn, cycle_id),
-                             "receipts": listed}, headers={"Cache-Control": "no-store"})
+        body = {"name": cycle["name"], "counted": bool(listed) or repo.has_reports(conn, cycle_id), "receipts": listed}
+        if cycle.get("test_keys"):  # test keys (migration 0057): the receipt check says the cycle has no anonymity
+            body["no_anonymity"] = NO_ANONYMITY
+        return JSONResponse(body, headers={"Cache-Control": "no-store"})
