@@ -2,7 +2,7 @@
 cycle that is not named TEST in test mode (HTTP 409 «Лише для тестових циклів у POC»). A surveys_admin opens or cancels a
 48 h window for a closed cycle (U1); each named holder (never an admin, U3) confirms in the browser (static/js/unlock.js:
 opens their key file, unwraps their K4 share, checks it, encrypts it to the worker's one-time key, U4-U5). The server only
-ever sees that ciphertext (U6). `?state=` keeps the old demo screen for the state switcher, test mode only."""
+ever sees that ciphertext (U6)."""
 import base64
 import binascii
 import json
@@ -13,7 +13,6 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from veilback.web import holders as holders_repo, repo_cycles, repo_unlock
-from veilback.web.demo import unlock as demo
 from veilback.web.screens import answer_form
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -96,16 +95,13 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         request.state.importmap = importmap
         return templates.TemplateResponse(request, "unlock.html", {
             "csrf": csrf_token(request), "items": items, "is_admin": is_admin, "refused": refused, "email": email, "leaks": leaks,
-            "importmap": importmap, "unlock_js_sri": js_sri, "has_demo": True, "dev_launch": dev_launch}, status_code=status)
+            "importmap": importmap, "unlock_js_sri": js_sri, "dev_launch": dev_launch}, status_code=status)
 
     @app.get("/app/unlock")
-    def unlock_page(request: Request, state: str | None = None, email: str = Depends(signed_in_email),
-                    conn=Depends(get_conn)):
+    def unlock_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         scopes = scopes_of(conn, email)
         if not scopes & {HOLDER_SCOPE, ADMIN_SCOPE, HR_SCOPE}:  # K14: surveys_hr sees the leak warning
             raise HTTPException(status_code=403, detail="not allowed")
-        if state is not None and test_mode:
-            return templates.TemplateResponse(request, "unlock_demo.html", demo.build(state))
         if not (test_mode or dev_launch):
             return templates.TemplateResponse(request, "unlock.html", {
                 "refused": "Лише для тестових циклів у POC", "csrf": "", "items": [], "importmap": None},

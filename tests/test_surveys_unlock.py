@@ -1,5 +1,5 @@
 """Unlock (RULES U1-U9): the routes' gates, the U5 binding, the browser code under node. The SQL and the worker run on
-the Postgres tier (tests/integration/test_surveys_unlock_db.py). The old demo screen stays at ?state= in test mode."""
+the Postgres tier (tests/integration/test_surveys_unlock_db.py)."""
 import base64
 import contextlib
 import datetime
@@ -18,7 +18,6 @@ from fastapi.testclient import TestClient
 
 from test_surveys_web_shell import IdentityFake
 from veilback.web import holders, repo_unlock
-from veilback.web.demo import unlock as demo
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
 from veilback.core import hpke, launch_plan, protocol, shamir
@@ -123,7 +122,7 @@ def test_u3_u5_the_share_post_is_ciphertext_only_for_a_named_holder_never_an_adm
 
 
 # rule: U1 / U2 (the page: scopes, TEST banner, CSP carries the import map hash, no inline script but the map)
-def test_u_page_scopes_label_and_csp_and_the_old_demo_stays_behind_state(env):
+def test_u_page_scopes_label_and_csp_and_the_old_demo_state_is_gone(env):
     client, cycles, _, sign_in = env
     sign_in("emp@x.test")
     assert client.get("/app/unlock").status_code == 403
@@ -138,9 +137,8 @@ def test_u_page_scopes_label_and_csp_and_the_old_demo_stays_behind_state(env):
     assert "/app/static/js/unlock.js" in json.loads(imap)["integrity"]
     sign_in("hold@x.test")
     assert "Відбиток вікна" not in client.get("/app/unlock").text  # no open window: nothing to confirm
-    demo_page = client.get("/app/unlock?state=threshold")
-    assert demo_page.status_code == 200 and "демо-дані" in demo_page.text and "2 з 3" in demo_page.text
-    assert demo.build("nope")["state"] == demo.DEFAULT_STATE
+    gone = client.get("/app/unlock?state=threshold")  # the old demo switcher is deleted: ?state= is ignored
+    assert gone.text == client.get("/app/unlock").text and "демо-дані" not in gone.text and "2 з 3" not in gone.text
 
 
 # rule: U5 (Python side of the binding; the JS twin is checked under node below)
