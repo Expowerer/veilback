@@ -47,9 +47,10 @@ def queue_events(conn, now) -> dict[str, int]:
         cid, closes = c["id"], c["closes_at"]
         # A real cycle's launch mail waits for «Код оголошено»: before it nobody can answer. Its window starts there.
         started = c["announced_at"] if c["real_run"] else c["launched_at"]
+        waiting = c["real_run"] and c["announced_at"] is None  # the deadline reminders wait for it too
         if c["status"] == "launched" and started and now - started <= EVENT_WINDOW:
             out[n.LAUNCHED] += _queue(conn, n.LAUNCHED, cid, _all_participants(conn, cid), n.ONE_SHOT_SLOT)
-        if c["status"] == "launched" and closes and now < closes:
+        if c["status"] == "launched" and closes and now < closes and not waiting:
             for slot in n.reminder_slots(closes):
                 if n.slot_is_due(slot, now):
                     out[n.DEADLINE_NEAR] += _queue(conn, n.DEADLINE_NEAR, cid, _all_participants(conn, cid), slot)
@@ -68,11 +69,12 @@ def queue_events(conn, now) -> dict[str, int]:
         out[n.REPORT_RELEASED] += _queue(conn, n.REPORT_RELEASED, row["cycle_id"], row["people"],
                                          row["released_at"].astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S"))
     for req in conn.execute("SELECT cycle_id, slot FROM notify_request WHERE processed_at IS NULL").fetchall():
-        status = conn.execute("SELECT status FROM cycle WHERE id = %s", (req["cycle_id"],)).fetchone()["status"]
-        if n.slot_expired(req["slot"], now) or status != "launched":
+        c = conn.execute("SELECT c.status, c.real_run, a.announced_at FROM cycle c LEFT JOIN cycle_code_announced a "
+                         "ON a.cycle_id = c.id WHERE c.id = %s", (req["cycle_id"],)).fetchone()
+        if n.slot_expired(req["slot"], now) or c["status"] != "launched":
             conn.execute("UPDATE notify_request SET processed_at = now() WHERE cycle_id = %s AND slot = %s",
                          (req["cycle_id"], req["slot"]))
-        elif n.slot_is_due(req["slot"], now):
+        elif n.slot_is_due(req["slot"], now) and not (c["real_run"] and c["announced_at"] is None):  # else: stays queued
             out[n.REMINDER_MANUAL] += _queue(conn, n.REMINDER_MANUAL, req["cycle_id"],
                                              _all_participants(conn, req["cycle_id"]), req["slot"])
             conn.execute("UPDATE notify_request SET processed_at = now() WHERE cycle_id = %s AND slot = %s",

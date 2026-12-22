@@ -159,21 +159,31 @@ def draft_wave(conn, series_id, name, closes_on: date) -> str:
     return cid
 
 
-def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys) -> None:
-    """ONE transaction (the order the schema guard needs): audience = every directory person by person key, its count on
+def _wave_row(conn, cycle_id, lock=""):
+    return conn.execute("SELECT status, name FROM cycle WHERE id = %s AND kind = 'pulse'" + lock, (cycle_id,)).fetchone()
+
+
+def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, signing_key=None) -> None:
+    """The signing key takes long to make, so it is made first, with no transaction and no lock held (a caller that
+    wraps this in its own transaction passes `signing_key`, made before it). Then ONE transaction (the order the schema guard needs): audience = every directory person by person key, its count on
     the wave, then the single 'pulse' signing key, the answer key, the frozen holders and wrapped shares (as a 360 launch),
     then the draft -> launched flip. A wave whose audience could never reach k_total is refused before anything is written."""
+    seen = _wave_row(conn, cycle_id)
+    if seen is None or seen["status"] != "draft":
+        raise Refused("Хвиля вже не чернетка.")
+    k = signing_key or role_keys.generate_role_key(master_key, bits)
     with conn.transaction():
         db_guard.take_transition_lock(conn)
-        row = conn.execute("SELECT status FROM cycle WHERE id = %s AND kind = 'pulse' FOR UPDATE", (cycle_id,)).fetchone()
+        row = _wave_row(conn, cycle_id, " FOR UPDATE")
         if row is None or row["status"] != "draft":
             raise Refused("Хвиля вже не чернетка.")
+        if row != seen:  # renamed meanwhile: the name is what the screen's admission read
+            raise Refused("Хвиля змінилася під час запуску. Перевірте її і запустіть ще раз.")
         n = conn.execute("INSERT INTO pulse_audience (cycle_id, person_key) SELECT %s, person_key FROM directory "
                          "WHERE person_key IS NOT NULL", (cycle_id,)).rowcount
         if n < K_TOTAL:
             raise Refused(f"В аудиторії {n} людей: потрібно щонайменше {K_TOTAL}, інакше результат не буде показано.", 400)
         conn.execute("UPDATE pulse_wave SET audience_count = %s WHERE cycle_id = %s", (n, cycle_id))
-        k = role_keys.generate_role_key(master_key, bits)
         conn.execute("INSERT INTO cycle_role_key (cycle_id, role, sign_public_key, sign_fingerprint, sign_private_key_enc) "
                      "VALUES (%s, 'pulse', %s, %s, %s)",
                      (cycle_id, k["sign_public_key"], k["sign_fingerprint"], k["sign_private_key_enc"]))

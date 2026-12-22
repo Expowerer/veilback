@@ -23,6 +23,8 @@ from veilback.core.run_mode import mode_for
 HR_SCOPES = {"surveys_admin", "surveys_hr"}  # the mock's "hr-only" tabs
 WRITE_SCOPE = "surveys_hr"  # V1: only HR calibrates and releases
 MAX_REASON = 200
+REASON_NEEDED = ("Поки ви редагували, звіт уже опублікували: зміна опублікованої оцінки потребує причини. Нічого не "
+                 "збережено. Додайте причину й збережіть ще раз.")
 TABS = (("cal", "Калібрування", {WRITE_SCOPE}),("rel", "Публікація й доступ", HR_SCOPES))  # heatmap + 9-box: screens/heatmap.py
 
 
@@ -252,6 +254,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             return await run_in_threadpool(render_results, request, conn, email, "cal", cycle_id, str(e), form, 400)
         try:
             await run_in_threadpool(repo_calibrate.save_calibration, conn, cycle_id, email, items)
+        except repo_calibrate.ReasonNeeded:  # before NotClosed, its base class: the cycle IS closed here
+            return await run_in_threadpool(render_results, request, conn, email, "cal", cycle_id, REASON_NEEDED, form, 409)
         except repo_calibrate.NotClosed:
             raise HTTPException(status_code=409, detail="the cycle is not closed")
         return back(cycle_id, "cal")

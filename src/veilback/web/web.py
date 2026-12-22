@@ -92,9 +92,10 @@ def launch_test_cycle(conn, cycle_id, master_key, repo=repo_web, cycles_repo=rep
     sk = X25519PrivateKey.generate()
     pub = sk.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     priv = sk.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
+    signing_keys = repo.generate_role_keys(master_key, bits)  # a minute or more: no transaction and no lock held
     with conn.transaction():
         db_guard.take_transition_lock(conn)
-        repo.create_role_keys(conn, cycle_id, master_key, bits)
+        repo.store_role_keys(conn, cycle_id, signing_keys)
         conn.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
                      (cycle_id, pub, hashlib.sha256(pub).hexdigest()))
         conn.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cycle_id,))
