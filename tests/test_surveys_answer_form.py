@@ -2,6 +2,7 @@
 F6 state, L1 wipe) runs under node on the real JS; the SQL on the Postgres tier."""
 import base64
 import contextlib
+import dataclasses
 import hashlib
 import json
 import pathlib
@@ -142,7 +143,19 @@ def test_form_shows_questions_f3_message_and_fingerprint_area(client):  # rule: 
     # result line + collapsed details; the paste box is only a fallback with one short line
     assert 'id="af-secure"' in html and "✓ Відповідь надсилається зашифрованою" in html and "Ключі циклу збігаються з кодом" in html
     assert re.search(r'<details[^>]*id="af-fp".*id="af-code-done".*Змінити код', html, re.S)
-    assert "Технічні деталі" in html and "Вставте код перевірки з листа або повідомлення про запуск" in html
+    assert "Технічні деталі" in html
+    ask = re.search(r'<div [^>]*id="af-ask".*?</label>', html, re.S).group(0)  # real mode: the key holders publish the code
+    assert "опублікували тримачі ключів в повідомленні для всіх працівників" in ask and "Вставте код перевірки з листа" not in ask
+
+
+def test_missing_code_text_names_the_place_in_real_mode_and_stays_as_it_was_on_dev(setting):  # rule: F2
+    def ask(**settings):
+        app = create_app(dataclasses.replace(SETTINGS, **settings), connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=(msal := FakeMsal()))
+        c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
+        sign_in(c, msal)
+        return re.search(r'<div [^>]*id="af-ask".*?</label>', c.get(form_url()).text, re.S).group(0)
+    assert "тут: канал &lt;Усі&gt;." in ask(announce_place="канал <Усі>")
+    assert "Вставте код перевірки з листа або повідомлення про запуск" in ask(announce_place="канал", dev_test_launch=True)
 
 
 @pytest.mark.parametrize("view,hr,mgr_text,hr_text", [
