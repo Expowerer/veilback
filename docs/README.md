@@ -6,6 +6,7 @@ Ukrainian UI shows them, with an English gloss in brackets the first time a labe
 | Guide | For |
 |---|---|
 | [roles.md](roles.md) | everyone: who can see and do what |
+| [scopes-and-grants.md](scopes-and-grants.md) | admins and operators: the scope list, where grants come from, how they are synced |
 | [admin-guide.md](admin-guide.md) | cycle administrators (`surveys_admin`) |
 | [hr-guide.md](hr-guide.md) | HR (`surveys_hr`) and executives (`surveys_exec`) |
 | [key-holder-guide.md](key-holder-guide.md) | key holders (`surveys_key_holder`) |

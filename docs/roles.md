@@ -1,19 +1,9 @@
 # Roles and rights
 
-Rights come from two places:
-
-- **Scopes** are grants copied from the host application's grants store by the grants sync job. The app knows
-  five: `surveys_admin`, `surveys_hr`, `surveys_exec`, `surveys_key_holder` and `surveys_ninebox`. The app
-  re-reads them on every request, so a removed grant takes effect at the next sync.
-- **Relations** need no scope: being in the directory (employee), being someone's manager, being a participant
-  of a cycle.
-
-`surveys_ninebox` is synced and listed, but no screen on this branch checks it. The 9-box is opened by
-`surveys_hr` and `surveys_exec`.
-
-If the directory copy or the grants copy is older than the configured maximum age (default one day) or was
-never synced, every action that needs a scope is refused with «Дані прав доступу застаріли…» [Access data is
-stale]. The employee's own pages keep working: forms, ballots, nominations, team, trust page, account.
+Rights come from **scopes** (grants copied from the host application) and from **relations** that need no
+scope: being in the directory (employee), being someone's manager, being a participant of a cycle. The list of
+scopes, where grants come from, how the copy is refreshed, what happens when it is stale and the rules no
+grant overrides are all in [scopes-and-grants.md](scopes-and-grants.md).
 
 ## What each role can do
 
