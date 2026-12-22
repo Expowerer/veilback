@@ -305,8 +305,11 @@ def test_test_keys_and_pulse_can_never_be_real(conns, sql, constraint):
 @db
 def test_a_cycle_inserted_as_launched_or_checked_early_cannot_skip_the_check(conns):
     admin, web, _ = conns
-    with pytest.raises(psycopg.Error, match="cannot launch"):
-        web.execute("INSERT INTO cycle (name, status, real_run) VALUES ('Q3', 'launched', true)")
+    born_launched = "INSERT INTO cycle (name, status, real_run) VALUES ('Q3', 'launched', true)"
+    with pytest.raises(psycopg.Error, match="created as a draft"):  # an application role: 0060 stops it first
+        web.execute(born_launched)
+    with pytest.raises(psycopg.Error, match="cannot launch"):  # the table owner is exempt from 0060, never from 0059
+        admin.execute(born_launched)
     x = Launch(admin)
     x.shares = [1, 2]
     x.also = lambda conn: conn.execute("SET CONSTRAINTS ALL IMMEDIATE")
