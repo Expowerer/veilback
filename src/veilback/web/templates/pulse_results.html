@@ -11,11 +11,14 @@
 {% else %}<div class="pulse-center"><b>{{ "%.2f"|format(q.agree.mean) }}</b><div class="muted small">n={{ q.agree.n }}</div></div>
 <table>{% for i in (1, 2, 3, 4, 5) %}<tr><td>{{ i }}</td><td>{{ q.agree.distribution.get(i, 0) }}</td></tr>{% endfor %}</table>{% endif %}</div>
 {% endfor %}</div>
-{% if segments %}<div class="card pulse-top" id="by-department"><h2>За підрозділами</h2>{% for c in cards if c.shown %}
+{% if segments %}<div class="card pulse-top" id="by-department"><h2>{{ by[1] }}</h2>{% for c in cards if c.shown %}
 <h3>{{ p.QUESTION_TEXT[c.code].format(org=brand.org_acc) }}</h3>
-<table><tr><th>Підрозділ</th><th>Відповідей</th><th>{{ "eNPS" if c.q.enps else "Середнє" }}</th></tr>
+<table><tr><th>{{ p.DIMENSIONS.get(wave.seg_dim, "Підрозділ") }}</th><th>Відповідей</th><th>{{ "eNPS" if c.q.enps else "Середнє" }}</th></tr>
 {% for label, cells in segments %}<tr><td>{{ label }}</td>{% if c.code in cells %}<td>{{ cells[c.code][0] }}</td><td>{{ "%d"|format(cells[c.code][1]) if c.q.enps else "%.1f"|format(cells[c.code][1]) }}</td>{% else %}<td colspan="2" class="muted">приховано</td>{% endif %}</tr>
 {% endfor %}</table>{% endfor %}
-<p class="muted small">Підрозділ приховано, якщо в ньому менше 5 відповідей або щоб приховані дані не можна було відняти від загального підсумку. Якщо якась цифра показала б, що всі в підрозділі відповіли однаково крайньою оцінкою, приховано всі підрозділи хвилі.</p></div>{% endif %}
-<div class="note">Нижче порогу {{ thresholds[0][1] }} відповідей клітинка не показується взагалі. {% if segments %}Вільного тексту{% else %}Сегментів і вільного тексту{% endif %} в цій версії немає. Імен і списку «хто відповів» немає.</div>
+<p class="muted small">Групу приховано, якщо в ній менше 5 відповідей або щоб приховані дані не можна було відняти від загального підсумку. Якщо якась цифра показала б, що всі в групі відповіли однаково крайньою оцінкою, приховано всі групи хвилі.</p></div>{% endif %}
+{% if open_question %}<div class="card pulse-top" id="open-texts"><h2>{{ p.QUESTION_TEXT["open"] }}</h2>
+{% if texts %}<p class="muted small">Відповідей: {{ texts|length }}. Порядок випадковий.</p><ul>{% for t in texts %}<li>{{ t }}</li>{% endfor %}</ul>
+{% else %}<p class="muted">Текст написали менше 10 людей: тексти знищено непрочитаними.</p>{% endif %}</div>{% endif %}
+<div class="note">Нижче порогу {{ thresholds[0][1] }} відповідей клітинка не показується взагалі. {% if not segments and not open_question %}Сегментів і вільного тексту в цій хвилі немає.{% elif not segments %}Розбивки на групи в цій хвилі немає.{% elif not open_question %}Вільного тексту в цій хвилі немає.{% endif %} Імен і списку «хто відповів» немає.</div>
 {% endblock %}

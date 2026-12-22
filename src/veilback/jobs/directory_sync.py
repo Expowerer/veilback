@@ -13,7 +13,7 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
 import psycopg  # noqa: E402
 
 from veilback.core.directory import (  # noqa: E402
-    assign_person_keys, build_ambiguous, build_directory, build_mismatches)
+    assign_person_keys, build_ambiguous, build_directory, build_mismatches, build_places)
 from veilback.core import db_guard, wiring  # noqa: E402
 
 
@@ -61,7 +61,7 @@ def stamp_success(surveys_conn, sync_type):
         "ON CONFLICT (sync_type) DO UPDATE SET last_success_at = excluded.last_success_at", (sync_type,))
 
 
-def sync_directory(surveys_conn, zoho_records, email_domains=None):
+def sync_directory(surveys_conn, zoho_records, email_domains=None, today=None):
     """W6: replace `directory` with the active people of `zoho_records`; a person no longer active is gone (loses
     sign-in at once). Rewrites the mismatch list (never signed in, plus addresses that cannot be given to one person).
     An empty result is refused (never wipe on a bad read)."""
@@ -76,13 +76,14 @@ def sync_directory(surveys_conn, zoho_records, email_domains=None):
             "(SELECT person_key FROM person_source)")}
         directory, new_sources = assign_person_keys(people, known, provisional)
         mismatches = sorted(build_mismatches(people, signed_in) + build_ambiguous(zoho_records, email_domains))
+        places = build_places(zoho_records, email_domains, today)
         surveys_conn.execute("DELETE FROM directory")
         surveys_conn.execute("DELETE FROM directory_mismatch")
         with surveys_conn.cursor() as cur:
             cur.executemany("INSERT INTO person_source (source_id, person_key) VALUES (%s,%s)", new_sources)
             cur.executemany(
-                "INSERT INTO directory (work_email, display_name, manager_email, department, person_key) "
-                "VALUES (%s,%s,%s,%s,%s)", directory)
+                "INSERT INTO directory (work_email, display_name, manager_email, department, person_key, location, tenure_band) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s)", [(*row, *places.get(row[0], (None, None))) for row in directory])
             cur.executemany(
                 "INSERT INTO directory_mismatch (work_email, display_name, reason) VALUES (%s,%s,%s)", mismatches)
         stamp_success(surveys_conn, "directory")

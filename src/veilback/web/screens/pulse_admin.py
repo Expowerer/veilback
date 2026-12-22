@@ -32,6 +32,10 @@ REAL_OFF = "У реальному режимі пульс вимкнено: хв
 
 
 HIDDEN_CELL = "приховано"
+SEGMENTS_OFF = "Розбивку результатів на цьому сервері вимкнено."
+# dimension -> (CSV column, heading on the results page)
+BY = {"department": ("department", "За підрозділами"), "location": ("location", "За локацією"),
+      "tenure": ("tenure", "За стажем роботи")}
 
 
 def issued_label(wave) -> str:
@@ -103,6 +107,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         results = pulse.series_results(conn, series_id)
         qs = pulse.CATALOGUE[series["template_code"]]["questions"]
         return {"series": series, "waves": pulse.list_waves(conn, series_id), "min_close": pulse.min_close_date(today()),
+                "options": mode != "real", "segments_on": segments, "test_mode": test_mode,
                 "trends": [{"code": c, "scale": s, "points": trend_total(results, c)} for c, s in qs], **extra}
 
     @app.get(PREFIX + "/series/{series_id}")
@@ -114,7 +119,14 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         form = await request.form()
         try:
             closes_on = pulse.parse_close_date(form.get("closes_on"), today())
-            cid = await run_in_threadpool(pulse.draft_wave, conn, series_id, form.get("name"), closes_on)
+            dimension = form.get("dimension") or "none"  # no choice offered or made: no breakdown
+            open_question = form.get("open_question") == "1"
+            if mode == "real" and (open_question or dimension != "none"):  # both are test and dev only
+                raise pulse.Refused(REAL_OFF)
+            if dimension != "none" and not segments:
+                raise pulse.Refused(SEGMENTS_OFF)
+            cid = await run_in_threadpool(pulse.draft_wave, conn, series_id, form.get("name"), closes_on,
+                                          dimension, open_question)
         except pulse.Refused as e:
             return page(request, "pulse_series.html", conn, e.status, **series_ctx(conn, series_id, error=e.message))
         return RedirectResponse(f"{PREFIX}/waves/{cid}", status_code=303)
@@ -127,7 +139,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         return {"wave": wave, "questions": pulse.wave_questions(conn, wave["cycle_id"]),
                 "candidates": holders.list_candidates(conn) if draft else [], "dev_launch": dev_launch,
                 "issued": None if draft else issued_label(wave),
-                "real_off": mode == "real", "test_mode": test_mode,
+                "real_off": mode == "real", "test_mode": test_mode, "segments_on": segments,
                 "code": pulse.launched_code(conn, wave["cycle_id"]) if wave["status"] == "launched" else None,
                 "frozen": [{**dict(h), "fp": holders.display_fp(h["fingerprint"])}
                            for h in holders.list_cycle_holders(conn, wave["cycle_id"])] if wave["status"] != "draft" else [], **extra}
@@ -192,8 +204,11 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
             if q.shown and q.enps is not None:
                 card["gauge"] = geometry.gauge(q.enps.score)
             cards.append(card)
+        rows = pulse.segment_results(conn, cycle_id)
         return page(request, "pulse_results.html", conn, wave=wave, res=res, cards=cards,
-                    segments=pulse.segment_results(conn, cycle_id),
+                    open_question=bool(wave.get("open_question")),
+                    texts=pulse.open_answers(conn, cycle_id) if wave.get("open_question") else [], by=BY.get(wave.get("seg_dim"), BY["department"]),
+                    segments=rows,
                     no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,
                     series=pulse.get_series(conn, wave["series_id"]))
 
@@ -205,16 +220,21 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         w.writerow(["wave_no", "question", "metric", "value"])
         for q, metric, value in pulse.shown_cells(res):
             w.writerow([wave["wave_no"], q, metric, value])
-        by_department = pulse.segment_results(conn, cycle_id)
-        if by_department:  # a second table; a hidden cell has no n and no score
+        by_segment = pulse.segment_results(conn, cycle_id)
+        if by_segment:  # a second table; a hidden cell has no n and no score
             w.writerow([])
-            w.writerow(["wave_no", "question", "department", "n", "score"])
+            w.writerow(["wave_no", "question", BY.get(wave.get("seg_dim"), BY["department"])[0], "n", "score"])
             for q in res.questions:
                 if not q.shown:
                     continue
-                for label, cells in by_department:
+                for label, cells in by_segment:
                     n, score = cells.get(q.code, (HIDDEN_CELL, ""))
                     w.writerow([wave["wave_no"], q.code, safe(label), n, score])
+        texts = pulse.open_answers(conn, cycle_id) if wave.get("open_question") else []
+        if texts:  # its own table: never beside a score or a label
+            w.writerow([])
+            w.writerow(["wave_no", "open_answer"])
+            w.writerows([wave["wave_no"], safe(t)] for t in texts)
         holders.audit(conn, cycle_id, "pulse_export", email, "csv")
         return Response(out.getvalue(), media_type="text/csv; charset=utf-8", headers={
             "Content-Disposition": f'attachment; filename="pulse-wave-{wave["wave_no"]}.csv"', "Cache-Control": "no-store"})
