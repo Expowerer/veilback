@@ -55,6 +55,7 @@ def test_own_waves_link_to_a_working_form_with_the_honest_wording(monkeypatch):
     monkeypatch.setattr(repo_pulse, "my_waves", lambda conn, email: [
         {"cycle_id": CID, "name": "TEST Pulse", "closes_on": date(2099, 1, 5), "issued": False}])
     monkeypatch.setattr(repo_pulse, "wave_keys", lambda conn, cid, email: None)  # no key row: the link has no code
+    monkeypatch.setattr(repo_pulse, "my_seg_label", lambda conn, cid, email: None)  # a wave without segments
     monkeypatch.setattr(repo_pulse, "wave_questions", lambda conn, cid: [
         {"position": 1, "code": "enps", "scale": "nps11"}, {"position": 2, "code": "impact", "scale": "agree5"}])
     c = client(monkeypatch, "emp@x.test")
@@ -93,6 +94,7 @@ def test_the_results_page_of_a_wave_on_test_keys_warns(monkeypatch, flagged):
         "cycle_id": CID, "series_id": CID, "name": "TEST Pulse", "status": "closed", "aggregated": True, "audience_count": 12})
     monkeypatch.setattr(repo_pulse, "wave_result", lambda conn, cid: res)
     monkeypatch.setattr(repo_pulse, "get_series", lambda conn, sid: {"name": "S"})
+    monkeypatch.setattr(repo_pulse, "segment_results", lambda conn, cid: [])
     monkeypatch.setattr(testkeys, "is_flagged", lambda conn, cid: flagged)
     page = client(monkeypatch, "hr@x.test").get(f"/app/pulse/waves/{CID}/results")
     assert page.status_code == 200 and (testkeys.NO_ANONYMITY in page.text) is flagged

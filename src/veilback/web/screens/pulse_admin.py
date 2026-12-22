@@ -4,8 +4,10 @@ Counts only, never a name or a list of who answered (P14). Launch needs what a 3
 active key, a TEST cycle in test mode, any cycle on dev). Real run mode never launches a wave."""
 import csv
 import io
+import os
 import uuid
 from datetime import datetime, timezone
+from functools import partial
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -19,12 +21,21 @@ from veilback.web.demo import pulse as geometry
 from veilback.web.screens.launch import signer_key_bits
 from veilback.web.screens.progress import band, percent
 from veilback.web.screens.shell import templates
+from veilback.web.settings import pulse_segments_enabled
 from veilback.web.security import csrf_token
 
 ADMIN, HR = "surveys_admin", "surveys_hr"
 PREFIX = "/app/pulse"
 NOT_AGGREGATED = "Результат з'явиться після закриття хвилі й підсумку."
 REAL_OFF = "У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому та dev режимах."
+
+
+HIDDEN_CELL = "приховано"
+
+
+def csv_text(value: str) -> str:
+    """A directory value in a CSV cell, never read as a formula by a spreadsheet."""
+    return "'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
 
 
 def issued_label(wave) -> str:
@@ -37,8 +48,10 @@ def issued_label(wave) -> str:
 
 
 def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, dev_launch=False,
-             bits=None, pulse=repo_pulse, holders=holders_repo, cycles=repo_cycles, today=None, test_keys=None):
+             bits=None, pulse=repo_pulse, holders=holders_repo, cycles=repo_cycles, today=None, test_keys=None, segments=None):
     mode = mode_for(test_mode, dev_launch)
+    # None = the deployment setting (load_settings refuses it in real mode, and real mode launches no wave at all)
+    segments = pulse_segments_enabled(os.environ) if segments is None else bool(segments)
 
     def tk_enabled() -> bool:  # None = the setting as screens.launch recorded it (web.py wires it there)
         return bool(test_keys) if test_keys is not None else testkeys.enabled_on(app)
@@ -139,7 +152,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 raise pulse.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
             if form.get("test_keys") == "1":  # system-held keys: the same three admissions as a 360 cycle, then one transaction
                 testkeys.require_admission({"name": wave["name"], "status": wave["status"]}, test_mode, dev_launch, tk_enabled())
-                await run_in_threadpool(testkeys.launch_wave, conn, cycle_id, email, master_key, bits, pulse.launch_wave)
+                await run_in_threadpool(testkeys.launch_wave, conn, cycle_id, email, master_key, bits,
+                                        partial(pulse.launch_wave, segments=segments))
                 return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
             active = {r["email"]: r for r in await run_in_threadpool(holders.list_candidates, conn)}
             admins = await run_in_threadpool(holders.admin_emails, conn)
@@ -151,7 +165,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 raise pulse.Refused(e.message, e.status) from None
             holders.check_keys_intact(rows, master_key)
             keys = holders.build_keys(cycle_id, rows)
-            await run_in_threadpool(pulse.launch_wave, conn, cycle_id, email, rows, master_key, bits, keys)
+            await run_in_threadpool(partial(pulse.launch_wave, segments=segments), conn, cycle_id, email, rows,
+                                    master_key, bits, keys)
         except (pulse.Refused, holders.Refused) as e:
             if e.message in ("Хвиля вже не чернетка.", holders.NOT_DRAFT):  # a second click on a launch that went through
                 return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
@@ -182,6 +197,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 card["gauge"] = geometry.gauge(q.enps.score)
             cards.append(card)
         return page(request, "pulse_results.html", conn, wave=wave, res=res, cards=cards,
+                    segments=pulse.segment_results(conn, cycle_id),
                     no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,
                     series=pulse.get_series(conn, wave["series_id"]))
 
@@ -193,6 +209,16 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         w.writerow(["wave_no", "question", "metric", "value"])
         for q, metric, value in pulse.shown_cells(res):
             w.writerow([wave["wave_no"], q, metric, value])
+        by_department = pulse.segment_results(conn, cycle_id)
+        if by_department:  # a second table; a hidden cell has no n and no score
+            w.writerow([])
+            w.writerow(["wave_no", "question", "department", "n", "score"])
+            for q in res.questions:
+                if not q.shown:
+                    continue
+                for label, cells in by_department:
+                    n, score = cells.get(q.code, (HIDDEN_CELL, ""))
+                    w.writerow([wave["wave_no"], q.code, csv_text(label), n, score])
         holders.audit(conn, cycle_id, "pulse_export", email, "csv")
         return Response(out.getvalue(), media_type="text/csv; charset=utf-8", headers={
             "Content-Disposition": f'attachment; filename="pulse-wave-{wave["wave_no"]}.csv"', "Cache-Control": "no-store"})

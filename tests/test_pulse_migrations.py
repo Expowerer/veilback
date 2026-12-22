@@ -109,7 +109,8 @@ def test_roster_has_no_time_or_address_column(admin):
     cols = admin.execute(
         "SELECT table_name, column_name, data_type FROM information_schema.columns "
         "WHERE table_name IN ('pulse_audience', 'pulse_issuance')").fetchall()
-    assert {c[1] for c in cols} == {"cycle_id", "person_key", "blinded_hash"}  # the hash (0058): issuance only
+    assert {c[1] for c in cols} == {"cycle_id", "person_key", "blinded_hash", "seg_label"}  # the hash (0058): issuance only
+    assert [c[0] for c in cols if c[1] == "seg_label"] == ["pulse_audience"]  # the department (0066)
     assert [c[0] for c in cols if c[1] == "blinded_hash"] == ["pulse_issuance"]
     assert not [c for c in cols if "time" in c[2] or c[2] in ("date", "interval")]
     assert not [c for c in cols if "mail" in c[1] or "address" in c[1]]
