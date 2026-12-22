@@ -17,7 +17,9 @@ from veilback.web.screens.nominate import MAX_PEERS
 
 SCOPE = "surveys_admin"
 VIEWS = ("summary", "full")  # R2, default first
-MODES = ("employee", "admin")  # reviewer selection mode, default first; locked at launch (0049)
+MODES = ("employee", "manager", "approver", "admin")  # reviewer selection mode, default first; locked at launch (0064)
+CYCLE_TYPES = {"annual": "Річний", "half_year": "Піврічний", "quarterly": "Квартальний",
+               "probation": "Випробувальний термін"}  # NULL = not set (0064)
 ACCESS_LEVELS = ("share", "view", "full")  # report access level, default first; locked at launch (0050)
 MAX_QUESTIONS, MAX_TEXT, MAX_NAME = 60, 500, 200
 PMSG = {"ok": ("ok", "Учасників оновлено."),
@@ -76,6 +78,10 @@ def parse_form(form) -> dict:
         "reviewer_mode": form.get("reviewer_mode") if form.get("reviewer_mode") in MODES else MODES[0],
         "report_access_level": form.get("report_access_level") if form.get("report_access_level") in ACCESS_LEVELS
         else ACCESS_LEVELS[0],
+        "cycle_type": form.get("cycle_type") if form.get("cycle_type") in CYCLE_TYPES else None,
+        # kept only in approver mode: no other mode has an appointed person
+        "peer_approver": ((form.get("peer_approver") or "").strip().lower() or None)
+        if form.get("reviewer_mode") == "approver" else None,
         "closes_raw": closes_raw,
         "closes_at": parse_closes_at(closes_raw) if closes_raw else None,
         "rows": rows[:MAX_QUESTIONS],
@@ -116,9 +122,18 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             raise HTTPException(status_code=404)
         return cycle
 
+    def approver_refusal(conn, values) -> str | None:
+        """Mode `approver` needs a person of the directory, whatever the form sent."""
+        if values["reviewer_mode"] != "approver":
+            return None
+        if values["peer_approver"] in {o["work_email"].lower() for o in cycles.directory_options(conn)}:
+            return None
+        return "Оберіть із довідника людину, яка затверджуватиме колег."
+
     def page(request, name, status_code=200, **ctx):
         return templates.TemplateResponse(request, f"cycle_setup/{name}", {"csrf": csrf_token(request), "dev_launch": dev_launch,
-                                          "test_keys_on": testkeys.enabled_on(app), "no_anonymity": testkeys.NO_ANONYMITY, **ctx},
+                                          "test_keys_on": testkeys.enabled_on(app), "no_anonymity": testkeys.NO_ANONYMITY,
+                                          "cycle_types": CYCLE_TYPES, **ctx},
                                           status_code=status_code)
 
     @app.get("/app/admin/cycles")
@@ -143,6 +158,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     ai_allowed=ai_allowed(),
                     closes_value=closes_input(cycle["closes_at"]), people=people,
                     managers=cycles.directory_options(conn) if people else [],
+                    approvers=cycles.directory_options(conn) if cycle["status"] == "draft" else [],
                     guests=cycles.guest_options(conn, cycle_id) if people and cycle["status"] == "draft" else [],
                     pmsg=PMSG.get(request.query_params.get("p")), closed=request.query_params.get("closed"),
                     closenotice=request.query_params.get("closenotice"))
@@ -217,12 +233,13 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             rows = [r for r in rows if r["text"]]  # blank rows are dropped on save, kept while editing
             if not values["free_text"]:  # no free text: no question may carry a comment field
                 rows = [{**r, "has_comment": False} for r in rows]
-            error = validate(values)
+            error = validate(values) or await run_in_threadpool(approver_refusal, conn, values)
             if error is None:
                 ok = await run_in_threadpool(
                     cycles.save_draft, conn, cycle_id, values["name"], values["manager_report_view"],
                     values["hr_sees_comments"], values["closes_at"], [(r["text"], r["has_comment"]) for r in rows],
-                    values["ai_paraphrase"], values["free_text"], values["reviewer_mode"], values["report_access_level"])
+                    values["ai_paraphrase"], values["free_text"], values["reviewer_mode"], values["report_access_level"], values["cycle_type"],
+                    values["peer_approver"])
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
                 return RedirectResponse(f"/app/admin/cycles/{cycle_id}?saved=1", status_code=303)
@@ -231,9 +248,11 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         shown = {**cycle, "name": values["name"], "manager_report_view": values["manager_report_view"],
                  "hr_sees_comments": values["hr_sees_comments"], "ai_paraphrase": values["ai_paraphrase"],
                  "free_text": values["free_text"], "reviewer_mode": values["reviewer_mode"],
-                 "report_access_level": values["report_access_level"]}
+                 "report_access_level": values["report_access_level"], "cycle_type": values["cycle_type"],
+                 "peer_approver": values["peer_approver"]}
         return page(request, "edit.html", 400 if error else 200, cycle=shown, rows=rows, editable=True,
                     error=error, saved=None, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
                     people=(people := await run_in_threadpool(cycles.list_people, conn, cycle_id)),
                     managers=await run_in_threadpool(cycles.directory_options, conn) if people else [],
+                    approvers=await run_in_threadpool(cycles.directory_options, conn),
                     guests=await run_in_threadpool(cycles.guest_options, conn, cycle_id) if people else [], pmsg=None)

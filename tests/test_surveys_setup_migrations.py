@@ -1,0 +1,77 @@
+"""Migration 0064 (cycle type, reviewer modes) on a real database, and the setup SQL over it. The database tests need
+VEILBACK_TEST_PG_ADMIN_URL (as in test_surveys_testkeys.py)."""
+import uuid
+
+import psycopg
+import pytest
+
+from veilback.core import protocol
+from veilback.jobs import apply_migrations
+from veilback.web import repo_cycles
+from test_surveys_testkeys import ADMIN_URL, conns, db, dbname, draft  # noqa: F401  (fixtures)
+
+LOCKED = {"manager_report_view": "full", "hr_sees_comments": True, "ai_paraphrase": True, "free_text": True,
+          "reviewer_mode": "manager", "report_access_level": "full", "cycle_type": "annual",
+          "peer_approver": "a@x.test"}
+
+
+@db
+def test_every_locked_setting_changes_in_draft_and_never_after_launch(conns):  # noqa: F811  rule: R4
+    admin = conns[0]
+    free, launched = draft(admin), draft(admin)
+    admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (launched,))
+    for column, value in LOCKED.items():
+        admin.execute(f"UPDATE cycle SET {column} = %s WHERE id = %s", (value, free))
+        with pytest.raises(psycopg.errors.RaiseException, match="locked once the cycle has launched"):
+            admin.execute(f"UPDATE cycle SET {column} = %s WHERE id = %s", (value, launched))
+
+
+@db
+def test_the_database_refuses_an_unknown_type_and_approver_mode_without_a_person(conns):  # noqa: F811
+    admin = conns[0]
+    cid = draft(admin)
+    for sql in ("cycle_type = 'weekly'", "reviewer_mode = 'approver'", "reviewer_mode = 'approver', peer_approver = ''"):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            admin.execute(f"UPDATE cycle SET {sql} WHERE id = %s", (cid,))
+
+
+@db
+def test_setup_sql_round_trip_of_type_and_approver_as_the_web_role(conns):  # noqa: F811
+    admin, web, _ = conns
+    cid = draft(admin)
+    assert repo_cycles.save_draft(web, cid, "TEST t", "summary", False, None, [("Q?", False)],
+                                  reviewer_mode="approver", cycle_type="probation", peer_approver="a@x.test")
+    got = repo_cycles.get_cycle(web, cid)
+    assert (got["reviewer_mode"], got["cycle_type"], got["peer_approver"]) == ("approver", "probation", "a@x.test")
+    assert [c["cycle_type"] for c in repo_cycles.list_cycles(web) if c["id"] == cid] == ["probation"]
+
+
+def _apply(conn, files):
+    for f in files:
+        with conn.transaction():
+            conn.execute("SELECT set_config('surveys.protocol_namespace', %s, true)", (protocol.namespace(),))
+            conn.execute(f.read_text(encoding="utf-8"))
+
+
+@db
+def test_the_upgrade_leaves_a_released_cycle_as_it_was():
+    name = "up_" + uuid.uuid4().hex[:8]
+    files = sorted((f for f in apply_migrations.MIGRATIONS.iterdir() if f.name.endswith(".sql")), key=lambda f: f.name)
+    with psycopg.connect(ADMIN_URL, autocommit=True) as c:
+        c.execute(f'CREATE DATABASE "{name}"')
+    try:
+        with psycopg.connect(psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=name), autocommit=True) as admin:
+            _apply(admin, [f for f in files if f.name < "0064"])
+            cid = draft(admin)
+            with admin.transaction():
+                admin.execute("SET LOCAL session_replication_role = replica")
+                admin.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (cid,))
+            snapshot = "SELECT to_jsonb(c) FROM cycle c"
+            question = "SELECT to_jsonb(q) FROM cycle_question q"
+            old_cycle, old_question = admin.execute(snapshot).fetchone()[0], admin.execute(question).fetchone()[0]
+            _apply(admin, [f for f in files if f.name >= "0064"])
+            assert admin.execute(snapshot).fetchone()[0] == {**old_cycle, "cycle_type": None, "peer_approver": None}
+            assert admin.execute(question).fetchone()[0] == old_question
+    finally:
+        with psycopg.connect(ADMIN_URL, autocommit=True) as c:
+            c.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')

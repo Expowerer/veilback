@@ -17,9 +17,12 @@
 <button type="button" data-tab="s">4 · Налаштування</button></div>
 
 <div data-pane="t" data-group="bw" class="on"><div class="card"><h2>Тип циклу</h2>
-<div class="note">Вибір типу (річний, піврічний, квартальний, випробувальний термін) не в цьому POC: тут один вид циклу.</div>
 <fieldset class="plain" {{ dis }}><div class="field"><label for="name">Назва циклу</label>
-<input id="name" type="text" name="name" maxlength="200" value="{{ cycle.name }}" required></div></fieldset></div>
+<input id="name" type="text" name="name" maxlength="200" value="{{ cycle.name }}" required></div>
+<div class="field"><label for="cycle_type">Тип циклу (необовʼязково)</label>
+<select id="cycle_type" name="cycle_type">
+<option value="">— не вказано —</option>
+{% for value, label in cycle_types.items() %}<option value="{{ value }}" {{ "selected" if cycle.cycle_type == value }}>{{ label }}</option>{% endfor %}</select></div></fieldset></div>
 <button class="btn primary" type="button" data-go="f">Далі: форми</button></div>
 
 <div data-pane="f" data-group="bw"><div class="card"><div class="row"><h2 class="m0">Форми</h2></div>
@@ -49,9 +52,16 @@
 <option value="full" {{ "selected" if cycle.manager_report_view == "full" }}>Повний звіт</option></select></div>
 <div class="field"><label for="reviewer_mode">Як обираються колеги для оцінки</label>
 <select id="reviewer_mode" name="reviewer_mode">
-<option value="employee" {{ "selected" if cycle.reviewer_mode != "admin" }}>Працівник пропонує, керівник затверджує (за замовчуванням)</option>
+<option value="employee" {{ "selected" if cycle.reviewer_mode not in ("manager", "approver", "admin") }}>Працівник пропонує, керівник затверджує (за замовчуванням)</option>
+<option value="manager" {{ "selected" if cycle.reviewer_mode == "manager" }}>Колег обирає керівник</option>
+<option value="approver" {{ "selected" if cycle.reviewer_mode == "approver" }}>Працівник пропонує, затверджує призначена людина</option>
 <option value="admin" {{ "selected" if cycle.reviewer_mode == "admin" }}>Колег призначає адміністратор</option></select>
-<span class="muted small">Після запуску не змінюється. У режимі адміністратора пропозиції працівників і затвердження керівником вимкнено; кількість колег так само 3-6, а групи, менші за поріг анонімності, у звіті приховані.</span></div>
+<span class="muted small">Після запуску не змінюється. Коли колег обирає керівник, працівники себе не пропонують. У режимі адміністратора пропозиції працівників і затвердження керівником вимкнено. У всіх режимах кількість колег 3-6, а групи, менші за поріг анонімності, у звіті приховані.</span></div>
+<div class="field"><label for="peer_approver">Хто затверджує колег (лише коли затверджує призначена людина)</label>
+<select id="peer_approver" name="peer_approver">
+<option value="">— не обрано —</option>
+{% for a in approvers %}<option value="{{ a.work_email|lower }}" {{ "selected" if a.work_email|lower == cycle.peer_approver }}>{{ a.display_name }}</option>{% endfor %}</select>
+<span class="muted small">Людина з довідника. Власний список колег вона не затверджує: це робить адміністратор.</span></div>
 <div class="field"><label for="report_access_level">Рівень доступу до звіту</label>
 <select id="report_access_level" name="report_access_level">
 <option value="view" {{ "selected" if cycle.report_access_level == "view" }}>Лише перегляд у порталі</option>
@@ -84,7 +94,7 @@
 <span class="chip">керівник береться з довідника</span><span class="chip">Оцінка керівника: прямі підлеглі</span>
 </div>
 <h3 class="mt12">Як обираються колеги для оцінки</h3>
-<div class="note">{% if cycle.reviewer_mode == "admin" %}Колег призначає адміністратор на екрані «Обрати колег для оцінки»; пропозиції працівників і затвердження керівником вимкнено.{% else %}Працівник пропонує колег, керівник затверджує (екран «Обрати колег для оцінки»).{% endif %} Режим обирається в кроці «Налаштування» і після запуску не змінюється. Інші способи вибору (лише керівник, апрув призначеної людини) не в цьому POC.</div>
+<div class="note">{% if cycle.reviewer_mode == "admin" %}Колег призначає адміністратор на екрані «Обрати колег для оцінки»; пропозиції працівників і затвердження керівником вимкнено.{% elif cycle.reviewer_mode == "manager" %}Колег обирає керівник (екран «Обрати колег для оцінки»); працівники себе не пропонують.{% elif cycle.reviewer_mode == "approver" %}Працівник пропонує колег, затверджує призначена людина (екран «Обрати колег для оцінки»).{% else %}Працівник пропонує колег, керівник затверджує (екран «Обрати колег для оцінки»).{% endif %} Режим обирається в кроці «Налаштування» і після запуску не змінюється.</div>
 {% if editable and people %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/guest" class="row mt12">
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <select name="reviewee" aria-label="Кого оцінюватимуть">{% for p in people %}<option value="{{ p.work_email }}">{{ p.display_name }}</option>{% endfor %}</select>

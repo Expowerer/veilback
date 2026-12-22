@@ -27,7 +27,8 @@ class FakeCycles:
         cid = uuid.uuid4()
         self.cycles[cid] = {"id": cid, "name": name, "status": status, "real_run": False, "manager_report_view": view,
                             "hr_sees_comments": hr, "ai_paraphrase": False, "free_text": False,
-                            "closes_at": None, "reviewer_mode": "employee", "report_access_level": "share"}
+                            "closes_at": None, "reviewer_mode": "employee", "report_access_level": "share",
+                            "cycle_type": None, "peer_approver": None}
         self.questions[cid] = []
         return cid
 
@@ -44,12 +45,13 @@ class FakeCycles:
         return [{"position": i, "text": t, "has_comment": c} for i, (t, c) in enumerate(self.questions[cid], 1)]
 
     def save_draft(self, conn, cid, name, view, hr, closes_at, questions, ai_paraphrase=False, free_text=False,
-                   reviewer_mode="employee", report_access_level="share"):
+                   reviewer_mode="employee", report_access_level="share", cycle_type=None, peer_approver=None):
         if self.cycles[cid]["status"] != "draft":
             return False
         self.cycles[cid].update(name=name, manager_report_view=view, hr_sees_comments=hr, closes_at=closes_at,
                                   ai_paraphrase=ai_paraphrase, free_text=free_text, reviewer_mode=reviewer_mode,
-                                  report_access_level=report_access_level)
+                                  report_access_level=report_access_level, cycle_type=cycle_type,
+                                  peer_approver=peer_approver)
         self.questions[cid] = list(questions)
         return True
 
@@ -367,3 +369,33 @@ def test_a_pulse_wave_id_is_not_opened_by_the_360_setup_screens(client, msal, cy
     for tail in ("", "/participants", "/guest", "/close", "/notify-closed"):
         assert client.post(f"/app/admin/cycles/{cid}{tail}", data={"csrf": token}).status_code == 404, tail
     assert not cycles.calls
+
+
+def test_cycle_type_form_round_trip_and_list_label(client, msal, cycles):
+    cid = cycles.add("c1")
+    token = sign_in(client, msal)
+    data = {"csrf": token, "name": "n", "q_text": ["Q?"], "action": "save", "cycle_type": "half_year"}
+    assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
+    assert cycles.cycles[cid]["cycle_type"] == "half_year"
+    assert re.search(r'value="half_year" selected', client.get(f"/app/admin/cycles/{cid}").text)
+    assert "<td>Піврічний</td>" in client.get("/app/admin/cycles").text
+    client.post(f"/app/admin/cycles/{cid}", data={**data, "cycle_type": "weekly"})  # unknown -> not set
+    assert cycles.cycles[cid]["cycle_type"] is None
+
+
+def test_manager_and_approver_modes_round_trip_and_approver_is_checked(client, msal, cycles):
+    cid = cycles.add("c1")
+    token = sign_in(client, msal)
+    url = f"/app/admin/cycles/{cid}"
+    data = {"csrf": token, "name": "n", "q_text": ["Q?"], "action": "save", "reviewer_mode": "manager",
+            "peer_approver": "m@x.test"}
+    assert client.post(url, data=data).status_code == 303
+    assert (cycles.cycles[cid]["reviewer_mode"], cycles.cycles[cid]["peer_approver"]) == ("manager", None)
+    for bad in ("", "out@side.test"):
+        r = client.post(url, data={**data, "reviewer_mode": "approver", "peer_approver": bad})
+        assert r.status_code == 400 and "Оберіть із довідника людину" in r.text
+        assert cycles.cycles[cid]["reviewer_mode"] == "manager"
+    assert client.post(url, data={**data, "reviewer_mode": "approver", "peer_approver": " M@x.test "}).status_code == 303
+    assert (cycles.cycles[cid]["reviewer_mode"], cycles.cycles[cid]["peer_approver"]) == ("approver", "m@x.test")
+    page = client.get(url).text
+    assert re.search(r'value="approver" selected', page) and re.search(r'value="m@x.test" selected', page)

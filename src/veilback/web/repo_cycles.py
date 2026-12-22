@@ -6,7 +6,7 @@ from veilback.web import repo_nominate
 
 def list_cycles(conn):
     return conn.execute(
-        """SELECT c.id, c.name, c.status, c.kind, c.real_run, c.manager_report_view, c.hr_sees_comments,
+        """SELECT c.id, c.name, c.status, c.kind, c.real_run, c.manager_report_view, c.hr_sees_comments, c.cycle_type,
                   (SELECT count(*) FROM cycle_question q WHERE q.cycle_id = c.id)::integer AS question_count
              FROM cycle c WHERE c.kind = '360' ORDER BY c.name, c.id"""  # pulse waves live on the pulse pages only
     ).fetchall()
@@ -20,7 +20,7 @@ def create_draft(conn, name) -> str:
 def get_cycle(conn, cycle_id):
     return conn.execute(
         "SELECT id, name, status, kind, real_run, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at, "
-        "reviewer_mode, report_access_level, test_keys FROM cycle WHERE id = %s",
+        "reviewer_mode, report_access_level, test_keys, cycle_type, peer_approver FROM cycle WHERE id = %s",
         (cycle_id,)
     ).fetchone()
 
@@ -160,7 +160,7 @@ def add_extra_reviewer(conn, cycle_id, reviewee, reviewer, actor, max_peers) -> 
 
 def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, closes_at, questions,
                ai_paraphrase=False, free_text=False, reviewer_mode="employee",
-               report_access_level="share") -> bool:
+               report_access_level="share", cycle_type=None, peer_approver=None) -> bool:
     """Replace name, settings, the closing time (None = not set) and the whole ordered question list of a DRAFT
     cycle in one transaction.
     `questions` = [(text, has_comment), ...] in display order. False = no such cycle or not a draft."""
@@ -172,9 +172,10 @@ def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, clos
             return False
         conn.execute(
             "UPDATE cycle SET name = %s, manager_report_view = %s, hr_sees_comments = %s, closes_at = %s, "
-            "ai_paraphrase = %s, free_text = %s, reviewer_mode = %s, report_access_level = %s WHERE id = %s",
+            "ai_paraphrase = %s, free_text = %s, reviewer_mode = %s, report_access_level = %s, "
+            "cycle_type = %s, peer_approver = %s WHERE id = %s",
             (name, manager_report_view, hr_sees_comments, closes_at, ai_paraphrase, free_text, reviewer_mode,
-             report_access_level, cycle_id),
+             report_access_level, cycle_type, peer_approver, cycle_id),
         )
         conn.execute("DELETE FROM cycle_question WHERE cycle_id = %s", (cycle_id,))
         for pos, (text, has_comment) in enumerate(questions, start=1):
