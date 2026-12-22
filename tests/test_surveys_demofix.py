@@ -134,8 +134,8 @@ def test_launch_page_says_how_long_and_what_has_to_happen_after_closing(launch_e
     client, cycles, _, sign = launch_env
     sign("admin@x.test")
     page = client.get(f"/app/admin/cycles/{cycles.cycle['id']}/launch").text
-    assert "від однієї до кількох хвилин" in page and "Не натискайте кнопку вдруге" in page
-    assert "відкрийте сторінку запуску знову" in page and "однією дією" not in page
+    assert "від однієї до кількох хвилин" in page and "Натисніть один раз" in page
+    assert "сторінка сама покаже, коли цикл запущено" in page and "однією дією" not in page
 
 
 def test_every_right_has_a_label():

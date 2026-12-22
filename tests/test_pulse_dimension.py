@@ -161,7 +161,7 @@ def test_a_wave_by_location_with_an_open_question_end_to_end(env, admin, monkeyp
         with env.connect("surveys_web") as c:
             yield c
 
-    pulse_admin.register(app, repo_web, get_conn, lambda request=None, conn=None: ADM["x-user"], True, MASTER, bits=512, segments=True)
+    pulse_admin.register(app, repo_web, get_conn, lambda request=None, conn=None: ADM["x-user"], True, MASTER, bits=512, segments=True, connect=lambda: env.connect("surveys_web"))
     screens = TestClient(app, follow_redirects=False)
     with env.connect("surveys_web") as c:
         sid = str(repo_pulse.create_series(c, "Places", "monthly", "ek1"))
@@ -234,7 +234,8 @@ def test_the_new_options_are_refused_in_real_mode_and_the_breakdown_when_off(env
         with env.connect("surveys_web") as c:
             yield c
 
-    pulse_admin.register(app, repo_web, get_conn, lambda request=None, conn=None: ADM["x-user"], test_mode, MASTER, bits=512, segments=segments)
+    pulse_admin.register(app, repo_web, get_conn, lambda request=None, conn=None: ADM["x-user"], test_mode, MASTER, bits=512, segments=segments,
+                         connect=lambda: env.connect("surveys_web"))
     web = TestClient(app, follow_redirects=False)
     with env.connect("surveys_web") as c:
         sid = str(repo_pulse.create_series(c, f"Refused {real} {next(iter(data))}", "enps", "ek1"))

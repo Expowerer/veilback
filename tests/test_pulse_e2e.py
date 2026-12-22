@@ -70,7 +70,7 @@ def env(dbname, admin):  # noqa: F811
     app = FastAPI()
     app.add_middleware(SessionMiddleware, secret_key="s" * 32)
     pulse.register(app, repo_web, get_conn, signed_in_email, True, master_key=MASTER)
-    pulse_admin.register(app, repo_web, get_conn, signed_in_email, True, MASTER, bits=512)
+    pulse_admin.register(app, repo_web, get_conn, signed_in_email, True, MASTER, bits=512, connect=lambda: connect("surveys_web"))
 
     class SubmitPool:  # the relay's pool interface, connected as the relay's own role
         @contextlib.contextmanager

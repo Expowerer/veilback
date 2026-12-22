@@ -1,7 +1,7 @@
 {% extends "shell.html" %}
 {% block title %}Запуск циклу · {{ brand.title }}{% endblock %}
-{% block css %}<link rel="stylesheet" href="/app/static/css/holder.css">{% endblock %}
-{% block body %}{% set wait_note = "Для всієї компанії запуск може тривати від однієї до кількох хвилин. Не натискайте кнопку вдруге. Якщо зʼявиться сторінка помилки, зачекайте кілька хвилин і відкрийте сторінку запуску знову: вона покаже, чи цикл запущено." %}
+{% block css %}<link rel="stylesheet" href="/app/static/css/holder.css">{% if launching %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block body %}{% set wait_note = "Для всієї компанії запуск може тривати від однієї до кількох хвилин. Натисніть один раз: сторінка сама покаже, коли цикл запущено." %}
 {% set busy_text = "Запуск триває, від однієї до кількох хвилин. Не натискайте вдруге." %}
 {% set open_steps = "Після закриття адміністратор натискає «Відкрити результати» на сторінці «Відкриття результатів»; службові кроки виконуються самі." %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> › <a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>
@@ -19,6 +19,9 @@
 <ul class="timeline">{% for h in frozen %}<li><span class="dot">{{ h.idx }}</span><div><b>{{ h.name }}</b><div class="muted small">відбиток <code>{{ h.fp }}</code></div>{% if h.left %}<div class="note warn left-warning">Немає в довіднику: доступу не має. Результати циклу відкриваються двома, що лишилися.</div>{% endif %}</div></li>
 {% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul></div>
 {% endif %}
+{% elif launching %}
+<div class="card" id="launching"><h2>Запуск триває</h2><p>Система створює ключі. Це може тривати кілька хвилин.</p>
+<p class="muted">Нічого не натискайте: сторінка оновлюється сама й покаже, коли цикл запущено. Її можна закрити, запуск продовжиться.</p></div>
 {% else %}
 <div class="note" id="people-check"><a href="/app/admin/cycles/{{ cycle.id }}/people">Перевірте учасників і пороги перед запуском</a>: скільки людей оцінюють і які групи будуть приховані.</div>
 {% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх у кроці «Учасники». Запуск неможливий.</div>

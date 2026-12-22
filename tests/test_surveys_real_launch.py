@@ -19,7 +19,7 @@ from test_surveys_real_run import holder, person
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname  # noqa: F401  (fixtures)
 from veilback.core import cycle_kind
 from veilback.jobs import apply_migrations
-from veilback.web import holders, repo_cycles, repo_web
+from veilback.web import holders, launch_jobs, repo_cycles, repo_web
 from veilback.web.screens import launch as launch_screen
 
 
@@ -63,7 +63,8 @@ def client_for(connect, real_cycles=True, test_mode=False):
     app = FastAPI()
     app.add_middleware(SessionMiddleware, secret_key="s" * 32)
     app.state.real_cycles = real_cycles
-    launch_screen.register(app, Repo(), get_conn, me, test_mode, MASTER, bits=512, test_keys=test_mode)
+    launch_screen.register(app, Repo(), get_conn, me, test_mode, MASTER, bits=512, test_keys=test_mode,
+                           connect=contextlib.contextmanager(get_conn))
     return TestClient(app, follow_redirects=False)
 
 
@@ -275,6 +276,11 @@ class Pause:
         monkeypatch.setattr(repo_web, "generate_role_keys", generate)
 
 
+class TwoProcesses(set):  # each web process knows only its own launches, so neither sees the other's
+    def __contains__(self, key):
+        return False
+
+
 @db
 @pytest.mark.parametrize("test_keys", [False, True])
 def test_two_launches_at_once_make_one_launch_and_do_not_block_a_close(conns, connect, monkeypatch, test_keys):  # noqa: F811
@@ -283,6 +289,7 @@ def test_two_launches_at_once_make_one_launch_and_do_not_block_a_close(conns, co
     other = admin.execute("INSERT INTO cycle (name) VALUES ('TEST o') RETURNING id").fetchone()[0]
     admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (other,))
     c, data = client_for(connect, not test_keys, test_keys), {"test_keys": "1"} if test_keys else x.picks()
+    monkeypatch.setattr(launch_jobs, "_running", TwoProcesses())
     pause = Pause(monkeypatch)
     with ThreadPoolExecutor(2) as pool:
         both = [pool.submit(c.post, x.url, data=data) for _ in range(2)]

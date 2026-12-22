@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.8 (2026-12-22)
+
+- Launching a cycle or a pulse wave no longer ends in a proxy's time-out page. Making the keys can take minutes; after 10
+  seconds the launch goes on in the background, and the page says so and refreshes itself until it is done or tells why it failed.
+
 ## v0.1.7 (2026-12-22)
 
 - An answer form whose script did not load could be submitted by the browser itself: nothing was sent, and the answers went

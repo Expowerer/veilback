@@ -62,7 +62,7 @@ def make_client(dbname, mode="test"):
     app = FastAPI()
     app.add_middleware(SessionMiddleware, secret_key="s" * 32)
     pulse.register(app, repo_web, get_conn, signed_in_email, mode == "test")
-    pulse_admin.register(app, repo_web, get_conn, signed_in_email, mode == "test", MASTER, mode == "dev", bits=512)
+    pulse_admin.register(app, repo_web, get_conn, signed_in_email, mode == "test", MASTER, mode == "dev", bits=512, connect=connect)
     return TestClient(app, follow_redirects=False), connect
 
 

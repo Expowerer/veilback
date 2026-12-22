@@ -294,6 +294,11 @@ executions for these mails. The link's token is after `#` and never reaches a se
 
 ## Upgrading
 
+### To 0.1.8
+
+Install the new wheel and restart the web app. No migration. Do not restart the web app while a launch is running: the launch
+is rolled back, the cycle stays a draft and must be launched again.
+
 ### To 0.1.7
 
 Install the new wheel and restart the web app. No migration.

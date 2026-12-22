@@ -1,6 +1,7 @@
 """The unlock service (jobs/unlock_service.py) and «Відкрити результати»: a closed cycle reaches its reports with no operator step.
 The walks run the real service in a thread against a database named `surveys_dev` (the only name the service accepts), created and
 dropped here; an existing `surveys_dev` on the scratch server is never touched (the walks skip). Needs VEILBACK_TEST_PG_ADMIN_URL."""
+import contextlib
 import random
 import threading
 import time
@@ -128,7 +129,8 @@ def make_app(web, wait_seconds=30.0):
     app.add_middleware(SessionMiddleware, secret_key="s" * 32)
     get_conn = lambda: web  # noqa: E731
     cycle_setup.register(app, Repo(), repo_cycles, get_conn, me, False, dev_launch=True)
-    launch_screen.register(app, Repo(), get_conn, me, False, MASTER, bits=1024, dev_launch=True, test_keys=True)
+    launch_screen.register(app, Repo(), get_conn, me, False, MASTER, bits=1024, dev_launch=True, test_keys=True,
+                           connect=lambda: contextlib.nullcontext(web))
     unlock_screen.register(app, Repo(), get_conn, me, False, dev_launch=True, test_keys=True, master_key=MASTER,
                            wait_seconds=wait_seconds)
     answer_form.register(app, get_conn, me, templates, False, "form-secret", dev_launch=True)

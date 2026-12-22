@@ -288,7 +288,7 @@ def test_the_launch_screen_follows_the_setting(env, admin, departments, monkeypa
         with env.connect("surveys_web") as c:
             yield c
 
-    pulse_admin.register(app, repo_web, get_conn, lambda: ADM["x-user"], True, MASTER, bits=512)
+    pulse_admin.register(app, repo_web, get_conn, lambda: ADM["x-user"], True, MASTER, bits=512, connect=lambda: env.connect("surveys_web"))
     with env.connect("surveys_web") as c:
         sid = repo_pulse.create_series(c, "Screen" + setting, "monthly", "ek1")
         cid = str(repo_pulse.draft_wave(c, sid, "TEST screen" + setting, repo_pulse.date(2099, 1, 5)))
