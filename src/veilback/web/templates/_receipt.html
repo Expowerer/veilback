@@ -1,6 +1,6 @@
-{# Receipt check (RULES T). Included by the landing page and the own-report page; rendered only when the view passes receipt_rh (test mode). #}
+{# Receipt check (RULES T). Included by the landing page and the own-report page; rendered only when the view passes receipt_rh; receipt_real = real run mode, no test label. #}
 {% if receipt_rh %}
-<div class="card" id="rc" data-rh="{{ receipt_rh }}"><h2>Перевірити квитанцію моєї відповіді <span class="chip warn">тест · аудит безпеки ще не пройдено</span></h2>
+<div class="card" id="rc" data-rh="{{ receipt_rh }}"><h2>Перевірити квитанцію моєї відповіді{% if not receipt_real %} <span class="chip warn">тест · аудит безпеки ще не пройдено</span>{% endif %}</h2>
 <div class="row"><button class="btn primary" type="button" id="rc-check">Перевірити квитанцію</button></div>
 <p class="muted small mt8">З іншого пристрою перевірити не можна: доказ зберігається лише в цьому браузері. Браузер завантажує весь список квитанцій циклу й порівнює сам, сервер не знає, яку саме ви перевіряєте.</p>
 <div id="rc-result" aria-live="polite"></div>

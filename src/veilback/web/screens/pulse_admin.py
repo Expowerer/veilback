@@ -1,7 +1,7 @@
 """Pulse admin screens (slice 1): series from the fixed catalogue, waves, launch, close, results and CSV. Builder, launch
 and close need `surveys_admin`; the series list, a wave's counts and the results are also open to `surveys_hr`.
 Counts only, never a name or a list of who answered (P14). Launch needs what a 360 launch needs (three holders with an
-active key, a TEST cycle in test mode, any cycle on dev) and, in real run mode, an explicit setting that is off by default."""
+active key, a TEST cycle in test mode, any cycle on dev). Real run mode never launches a wave."""
 import csv
 import io
 import uuid
@@ -12,7 +12,6 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 
 from veilback.core import notify
-from veilback.core.cycle_kind import TEST_CYCLE_PREFIX
 from veilback.core.pulse_aggregate import trend_total
 from veilback.core.run_mode import mode_for
 from veilback.web import holders as holders_repo, repo_cycles, repo_pulse, testkeys
@@ -25,7 +24,7 @@ from veilback.web.security import csrf_token
 ADMIN, HR = "surveys_admin", "surveys_hr"
 PREFIX = "/app/pulse"
 NOT_AGGREGATED = "Результат з'явиться після закриття хвилі й підсумку."
-REAL_OFF = "У реальному режимі пульс вимкнено: запуск потребує окремого дозволу в налаштуваннях і незалежної перевірки безпеки."
+REAL_OFF = "У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому та dev режимах."
 
 
 def issued_label(wave) -> str:
@@ -37,7 +36,7 @@ def issued_label(wave) -> str:
     return band(max(1, percent(n, total)) if n else 0)[0]  # 1 of 300 rounds to 0%, but is not "nobody"
 
 
-def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, dev_launch=False, real_launch=False,
+def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, dev_launch=False,
              bits=None, pulse=repo_pulse, holders=holders_repo, cycles=repo_cycles, today=None, test_keys=None):
     mode = mode_for(test_mode, dev_launch)
 
@@ -119,7 +118,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         return {"wave": wave, "questions": pulse.wave_questions(conn, wave["cycle_id"]),
                 "candidates": holders.list_candidates(conn) if draft else [], "dev_launch": dev_launch,
                 "issued": None if draft else issued_label(wave),
-                "real_off": mode == "real" and not real_launch, "test_mode": test_mode,
+                "real_off": mode == "real", "test_mode": test_mode,
                 "code": pulse.launched_code(conn, wave["cycle_id"]) if wave["status"] == "launched" else None,
                 "frozen": [{**dict(h), "fp": holders.display_fp(h["fingerprint"])}
                            for h in holders.list_cycle_holders(conn, wave["cycle_id"])] if wave["status"] != "draft" else [], **extra}
@@ -134,7 +133,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         form = await request.form()
         picks = [form.get(f"holder{i}") or "" for i in (1, 2, 3)]
         try:
-            if mode == "real" and not real_launch:  # the real-mode gate is Python, not SQL (design: Modes)
+            if mode == "real":  # the real-mode gate is Python, not SQL (design: Modes)
                 raise pulse.Refused(REAL_OFF)
             if master_key is None:
                 raise pulse.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
@@ -144,10 +143,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
             active = {r["email"]: r for r in await run_in_threadpool(holders.list_candidates, conn)}
             admins = await run_in_threadpool(holders.admin_emails, conn)
-            # the 360 rule set, unchanged: TEST name in test mode, any name on dev; real mode (setting on) judges only the holders
-            probe = {"name": wave["name"] if mode != "real" else TEST_CYCLE_PREFIX, "status": wave["status"]}
+            # the 360 rule set, unchanged: TEST name in test mode, any name on dev
+            probe = {"name": wave["name"], "status": wave["status"]}
             try:
-                rows = holders.check_launch(probe, test_mode or mode == "real", picks, active, admins, allow_two=dev_launch)
+                rows = holders.check_launch(probe, test_mode, picks, active, admins, allow_two=dev_launch)
             except holders.Refused as e:
                 raise pulse.Refused(e.message, e.status) from None
             holders.check_keys_intact(rows, master_key)

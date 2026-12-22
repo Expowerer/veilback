@@ -18,9 +18,10 @@ from fastapi import Depends, HTTPException, Request
 
 from veilback.web import repo_web
 from veilback.web.testkeys import NO_ANONYMITY
-from veilback.web.screens.receipt import receipts_apply
 from veilback.web.security import CSP, csrf_token
 from veilback.core.blind_ballot import ROLES, keyset_code
+from veilback.core.cycle_kind import step_refusal
+from veilback.core.run_mode import mode_for
 
 STATIC = pathlib.Path(__file__).resolve().parent.parent / "static"
 FORM_PREFIX = "/app/reviews"
@@ -61,7 +62,7 @@ def get_review(conn, email, cycle_id, reviewee, role):
         """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
                   c.manager_report_view, c.hr_sees_comments, c.free_text, c.status AS cycle_status, c.closes_at, c.test_keys,
-                  c.report_access_level,
+                  c.report_access_level, c.real_run,
                   (SELECT count(*) FROM ballot_reissue b WHERE (b.cycle_id, b.reviewer, b.reviewee, b.role)
                                     = (p.cycle_id, p.reviewer, p.reviewee, p.role))::integer AS issue_gen  -- L5 generation
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
@@ -203,6 +204,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
     manifest = json.loads((STATIC / "vendor" / "MANIFEST.json").read_text(encoding="utf-8"))
     form_js_sri = _sri((STATIC / "js" / "answer_form.js").read_bytes())
     importmap = import_map(manifest, form_js_sri)
+    mode = mode_for(test_mode, dev_launch)
 
     # added after csp_middleware, so it is the outer one and has the last word on these pages
     @app.middleware("http")
@@ -254,7 +256,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         return render(request, "form.html", email=email, review=review, title=ROLE_TITLES[role],
                       closed=review["cycle_status"] != "launched", closes=closes_label(review["closes_at"]),
                       rhash=reviewer_hash(email), open_rows=open_rows,
-                      receipt=receipts_apply(test_mode, review["cycle_name"], dev_launch),  # T7: keep a receipt only on TEST cycles
+                      receipt=step_refusal({"name": review["cycle_name"], "real_run": review["real_run"]}, mode) is None,  # T7
                       questions=get_questions(conn, cycle_id), scale=SCALE, k_min=K_MIN, importmap=importmap,
                       form_js_sri=form_js_sri, r4=r4_texts(review["manager_report_view"], review["hr_sees_comments"], level),
                       level_text=LEVEL_TEXTS.get(level, LEVEL_TEXTS["view"]),

@@ -1,4 +1,4 @@
-"""Unlock worker for one key-holder window (RULES U2, U5, U7-U9). TEST cycles only, not security audited.
+"""Unlock worker for one key-holder window (RULES U2, U5, U7-U9). Not security audited.
 
     SURVEYS_AGGREGATE_DATABASE_URL=... python -m veilback.jobs.unlock_worker --window <uuid> [--k 3]
 
@@ -220,6 +220,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             protocol.check_db(conn)  # refuses to run when the database namespace differs from the configured one
             for cycle_id in lifecycle.abandon_unopenable(conn):  # C4/K14/U3-L: leaked or holder-less cycles end here
                 print(f"cycle {cycle_id} can never be opened: abandoned, answers destroyed")
+            for cycle_id in lifecycle.awaiting_operator(conn):  # a real cycle is never destroyed on the directory's word alone
+                print(f"cycle {cycle_id} is a real one and two of its key holders are not in the directory: nothing was destroyed, "
+                      "it stays closed. Check the directory first. To abandon it for good: python -m veilback.jobs.lifecycle "
+                      f"--abandon {cycle_id} --operator <your work email>")
             private_raw, fp = start(conn, args.window, image_identity(os.environ))
             print("window key fingerprint (send to the 3 holders outside the app): " + shamir.display_fingerprint(fp))
             print("full: " + fp)

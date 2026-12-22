@@ -25,7 +25,7 @@ class FakeCycles:
 
     def add(self, name, status="draft", view="summary", hr=False):
         cid = uuid.uuid4()
-        self.cycles[cid] = {"id": cid, "name": name, "status": status, "manager_report_view": view,
+        self.cycles[cid] = {"id": cid, "name": name, "status": status, "real_run": False, "manager_report_view": view,
                             "hr_sees_comments": hr, "ai_paraphrase": False, "free_text": False,
                             "closes_at": None, "reviewer_mode": "employee", "report_access_level": "share"}
         self.questions[cid] = []
@@ -277,8 +277,8 @@ def test_c11_close_only_a_launched_test_cycle_in_test_mode(client, msal, cycles,
     test = cycles.add("TEST H2", status="launched")
     draft = cycles.add("TEST draft")
     token = sign_in(client, msal)
-    assert client.post(f"/app/admin/cycles/{test}/close", data={"csrf": token}).status_code == 409  # test mode off
-    client.app.state.pulse_demo = True  # what pulse.register sets from settings.test_mode
+    assert client.post(f"/app/admin/cycles/{test}/close", data={"csrf": token}).status_code == 409  # real mode: a name admits nothing
+    client, token = client_in_test_mode(monkeypatch, cycles, "ann@x.test")
     assert "Закрити цикл" in client.get(f"/app/admin/cycles/{test}").text
     assert "Закрити цикл" not in client.get(f"/app/admin/cycles/{draft}").text
     assert client.post(f"/app/admin/cycles/{real}/close", data={"csrf": token}).status_code == 409  # not TEST
@@ -287,8 +287,17 @@ def test_c11_close_only_a_launched_test_cycle_in_test_mode(client, msal, cycles,
     assert closed == []
     r = client.post(f"/app/admin/cycles/{test}/close", data={"csrf": token})
     assert r.status_code == 303 and closed == [str(test)]
-    sign_in(client, msal, "bob@x.test")  # surveys_hr only
+    client, token = client_in_test_mode(monkeypatch, cycles, "bob@x.test")  # surveys_hr only
     assert client.post(f"/app/admin/cycles/{test}/close", data={"csrf": token}).status_code == 403
+
+
+def client_in_test_mode(monkeypatch, cycles, email):
+    monkeypatch.setattr("veilback.web.web.list_test_users", lambda conn: [{"work_email": email, "display_name": email}])
+    app = create_app(dataclasses.replace(SETTINGS, test_mode=True), connect=contextlib.nullcontext, repo=FakeRepo(), cycles_repo=cycles)
+    c = TestClient(app, base_url="http://localhost", follow_redirects=False)
+    csrf = lambda path: re.search(r'name="csrf" value="([^"]+)"', c.get(path).text).group(1)  # noqa: E731
+    c.post("/app/test-login", data={"csrf": csrf("/app/login"), "email": email})
+    return c, csrf("/app/")
 
 
 def test_c11_dev_flag_closes_a_launched_test_cycle_with_real_sign_in(cycles, msal, monkeypatch):  # rule: C11 (K10.1)

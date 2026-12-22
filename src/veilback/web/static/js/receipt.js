@@ -34,7 +34,7 @@ export const TEXT = {
   found1: "✓ Ваш дозвіл враховано в підрахунку. Це не доводить, що саму відповідь зараховано.",
   pending: "Ще не підраховано: цикл ще не закрито або його відповіді ще не опрацьовано. Перевірте пізніше.",
   missing: "Дозвіл не знайдено серед врахованих. Можливо, пакет відповідей втрачено. Зверніться до HR. Доказ не видалено з цього браузера.",
-  refused: "Лише для тестових циклів у POC.",
+  refused: "Перевірка для цього циклу зараз недоступна.",
   error: "Не вдалося отримати список. Спробуйте ще раз.",
 };
 const foundText = (n) => (n === 1 ? TEXT.found1 : `✓ ${n} ваших дозволів враховано в підрахунку. Це не доводить, що самі відповіді зараховано.`);
@@ -56,7 +56,10 @@ async function run(root) {
     let r;
     try { r = await fetch(`/app/cycles/${encodeURIComponent(h.cycleId)}/receipts`, { headers: { accept: "application/json" } }); }
     catch { say("", TEXT.error, "warn"); continue; }
-    if (r.status === 409) { say("", TEXT.refused, "warn"); continue; }
+    if (r.status === 409) { // the server says why (a cycle this run mode does not act on)
+      const why = await r.json().catch(() => null);
+      say("", typeof why?.detail === "string" ? why.detail : TEXT.refused, "warn"); continue;
+    }
     if (!r.ok) { say("", TEXT.error, "warn"); continue; }
     const answer = await r.json();
     if (typeof answer.no_anonymity === "string") say(answer.name || "", answer.no_anonymity, "bad"); // test keys (0057)

@@ -18,6 +18,8 @@ from veilback.web.screens.answer_form import STATIC, _sri, import_map, reviewer_
 from veilback.web.screens.receipt import receipts_apply
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
+from veilback.core.cycle_kind import step_refusal
+from veilback.core.run_mode import mode_for
 
 PREFIX = "/app/pulse"
 ANSWER = PREFIX + "/answer"
@@ -36,6 +38,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, pulse=repo_pulse, 
     manifest = json.loads((STATIC / "vendor" / "MANIFEST.json").read_text(encoding="utf-8"))
     pf_sri = _sri(PULSE_JS.read_bytes())
     importmap = pulse_import_map(manifest, _sri((STATIC / "js" / "answer_form.js").read_bytes()), pf_sri)
+    mode = mode_for(test_mode, dev_launch)
     codes_in_links = bool(test_mode or dev_launch)  # F2: like 360, a code in the link only in test mode or on dev
 
     def mine(conn, email, cycle_id):
@@ -88,6 +91,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode, pulse=repo_pulse, 
             ok = False
         if not ok:
             raise HTTPException(status_code=400, detail="bad request")
+        wave = await run_in_threadpool(pulse.get_wave, conn, cycle_id)
+        if wave is None or step_refusal({"name": wave["name"], "real_run": False}, mode):  # a wave is never real (0059 CHECK)
+            raise HTTPException(status_code=403, detail="not allowed")
         try:
             sig = await run_in_threadpool(pulse.issue_ballot, conn, master_key, cycle_id, email, data["blinded"].strip())
         except issuance.NotAllowed:
