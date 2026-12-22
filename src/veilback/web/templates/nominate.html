@@ -25,14 +25,16 @@
 </form>
 {% endmacro %}
 {% block body %}
-<div class="pagehead"><div><h1>Обрати колег для оцінки</h1><div class="muted">{{ cycle.name }} · режим «{{ "колег призначає адміністратор" if admin_picks else "працівник пропонує, керівник затверджує" }}»</div></div><div class="right row"></div></div>
+<div class="pagehead"><div><h1>Обрати колег для оцінки</h1><div class="muted">{{ cycle.name }} · режим «{{ mode_label }}»</div></div><div class="right row"></div></div>
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
 {% if admin_picks and not is_admin %}<div class="note">{{ admin_only }}</div>{% endif %}
 <datalist id="nom-people">{% for p in people %}{% if p.work_email != me %}<option value="{{ p.work_email }}" label="{{ p.display_name }}">{% endif %}{% endfor %}</datalist>
 {% if not (admin_picks and not is_admin) %}<div class="grid2">
 <div class="card"><h2>Оберіть колег, які вас оцінять</h2>
-{% if in_cycle %}
+{% if in_cycle and not can_add_own %}
+<p class="muted">Колег, які вас оцінять, додає ваш керівник або адміністратор. Пропонувати самому в цьому циклі не потрібно.</p>
+{% elif in_cycle %}
 <p class="muted">Оберіть {{ min_peers }}-{{ max_peers }} людей, з якими ви працювали за останні 6 місяців. Не більше {{ max_peers }}.</p>
 {{ add_form(me, "Додати колегу", "me") }}
 <div class="nom-mt muted small">{% if closes %}Дедлайн номінації: {{ closes }}{% else %}Дедлайн номінації не задано{% endif %}</div>
@@ -40,24 +42,30 @@
 <p class="muted">Вас немає серед учасників цього циклу, тож пропонувати колег не потрібно.</p>
 {% endif %}
 </div>
-<div class="card"><h2>Ваш керівник</h2>
+{% set pending = mine|selectattr("approved", "equalto", false)|list|length %}
+{% if mode == "approver" %}<div class="card"><h2>Хто затверджує список</h2>
+{% if approver %}<p class="muted">Ви затверджуєте списки колег у цьому циклі. Ваш власний список затверджує адміністратор.</p>
+{% else %}<div class="row"><b>{{ approver_name or "Призначена людина" }}</b>
+{% if mine %}{% if pending %}<span class="chip warn right">перевіряє список</span>{% else %}<span class="chip ok right">список затверджено</span>{% endif %}{% endif %}</div>
+<p class="muted small nom-mt">Пропозиції затверджує або відхиляє призначена людина, а не керівник. Ви побачите рішення тут.</p>{% endif %}</div>
+{% else %}<div class="card"><h2>Ваш керівник</h2>
 {% if person and person.manager_name %}
 <div class="row"><span class="avatar">{{ initials(person.manager_name) }}</span><div><b>{{ person.manager_name }}</b><div class="muted small">{{ person.manager_department or "" }}</div></div>
-{% set pending = mine|selectattr("approved", "equalto", false)|list|length %}
 {% if mine %}{% if pending %}<span class="chip warn right">перевіряє список</span>{% else %}<span class="chip ok right">список затверджено</span>{% endif %}{% endif %}</div>
+{% elif mode == "manager" %}<p class="muted">Керівника в довіднику не знайдено: колег додає адміністратор.</p>
 {% else %}<p class="muted">Керівника в довіднику не знайдено: список затверджує адміністратор.</p>{% endif %}
-<p class="muted small nom-mt">Керівник може затвердити, відхилити або додати колег. Ви побачите рішення тут.</p></div>
+<p class="muted small nom-mt">{% if mode == "manager" %}Керівник додає колег у ваш список. Ви побачите його тут.{% else %}Керівник може затвердити, відхилити або додати колег. Ви побачите рішення тут.{% endif %}</p></div>{% endif %}
 </div>
 <div class="card"><h2>Мій список</h2>
 {{ row_table(mine, me, False) }}
 {% if mine|length < min_peers and in_cycle %}<p class="muted small nom-mt">У списку менше {{ min_peers }} колег.</p>{% endif %}
 </div>{% endif %}
 {% if groups %}
-<div class="card"><h2>{{ "Усі списки циклу" if is_admin else "Списки вашої команди" }}</h2>
+<div class="card"><h2>{{ "Усі списки циклу" if is_admin else ("Списки на затвердження" if approver else "Списки вашої команди") }}</h2>
 {% for g in groups %}
 <h3 class="nom-h3">{{ g.person.display_name }}{% if admin_picks and g.rows|length < min_peers %} <span class="chip warn">менше {{ min_peers }} колег</span>{% endif %}</h3>
 {{ row_table(g.rows, g.person.work_email, True) }}
-{{ add_form(g.person.work_email, "Додати колегу для " ~ g.person.display_name, loop.index) }}
+{% if can_add_others %}{{ add_form(g.person.work_email, "Додати колегу для " ~ g.person.display_name, loop.index) }}{% endif %}
 {% endfor %}
 </div>
 {% endif %}

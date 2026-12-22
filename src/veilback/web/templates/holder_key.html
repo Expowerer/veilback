@@ -5,7 +5,7 @@
 {% block body %}
 <div class="pagehead"><div><h1>Ключ тримача</h1><div class="muted">Одноразова реєстрація: ключ діє для всіх наступних циклів, де вас призначено.</div></div></div>
 {% if request.app.state.run_mode == 'real' %}<div class="note warn">Код цієї сторінки є точкою довіри: скрипт лише з власних файлів, без сторонніх бібліотек.</div>
-{% else %}<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> POC для тестових циклів. Код цієї сторінки є точкою довіри: скрипт лише з власних файлів, без сторонніх бібліотек.</div>{% endif %}
+{% else %}<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> Лише для тестових циклів. Код цієї сторінки є точкою довіри: скрипт лише з власних файлів, без сторонніх бібліотек.</div>{% endif %}
 <div id="holder-key" data-ns="{{ protocol_namespace }}" data-csrf="{{ csrf }}" data-email="{{ email }}" data-pending-fp="{{ pending_fp }}">
 <div class="card"><h2>Поточний стан</h2>
 {% if active %}<p><span class="chip ok">активний</span> відбиток <code>{{ active.fp }}</code> (з {{ active.verified_at.strftime("%d.%m.%Y") }})</p>

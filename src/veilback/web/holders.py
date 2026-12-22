@@ -81,7 +81,7 @@ def require_test_cycle(cycle, test_mode, dev_flag=False) -> None:
     """K10.1: test mode needs a TEST name; the dev flag (surveys_dev only) makes every cycle a test cycle.
     Real run mode passes neither flag (core/run_mode.py), so it always refuses here: a TEST name alone is no admission."""
     if not (test_mode or dev_flag) or not is_test_cycle(cycle["name"], dev_flag):
-        raise Refused("Лише для тестових циклів у POC")
+        raise Refused("Лише для тестових циклів")
 
 
 def admission_refusal(cycle, mode, real_cycles) -> str | None:
@@ -94,7 +94,7 @@ def admission_refusal(cycle, mode, real_cycles) -> str | None:
 
 def check_launch(cycle, test_mode, holder_emails, active, admins=frozenset(), allow_two=False, *, mode=None,
                  real_cycles=False) -> list[dict]:
-    """K1/K3/K7 + hard rule: the launch runs only for a TEST cycle in test mode (409 «Лише для тестових циклів у POC»),
+    """K1/K3/K7 + hard rule: the launch runs only for a TEST cycle in test mode (409 «Лише для тестових циклів»),
     only from draft, and only with 3 distinct holders that each have an active (verified, not revoked) key.
     A 360 launch passes `mode` (and `real_cycles`): then `admission_refusal` decides, which is also what admits a real cycle.
     Without `mode` (the pulse launch) only the test-cycle rule applies.

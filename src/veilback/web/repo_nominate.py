@@ -9,7 +9,7 @@ def pick_cycle(conn, cycle_id=None):
     """The 360 cycle nominations go to: the given one, else the newest launched, else a draft. Draft/launched only;
     never a pulse wave (it has no participants)."""
     return conn.execute(
-        """SELECT id, name, status, closes_at, reviewer_mode FROM cycle
+        """SELECT id, name, status, closes_at, reviewer_mode, peer_approver FROM cycle
             WHERE kind = '360' AND status IN ('draft', 'launched') AND (%s::uuid IS NULL OR id = %s::uuid)
             ORDER BY (status = 'launched') DESC, name, id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
 
@@ -75,13 +75,18 @@ def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_pee
     return row is not None
 
 
-_MAY_DECIDE = """EXISTS (SELECT 1 FROM cycle c WHERE c.id = p.cycle_id AND c.status IN ('draft', 'launched'))
-              AND p.role = 'peer' AND (%(admin)s OR EXISTS (SELECT 1 FROM directory d
-                    WHERE lower(d.work_email) = lower(p.reviewee) AND lower(d.manager_email) = %(actor)s))"""
+_MAY_DECIDE = """p.role = 'peer' AND EXISTS (SELECT 1 FROM cycle c
+              WHERE c.id = p.cycle_id AND c.status IN ('draft', 'launched')
+                AND (%(admin)s OR CASE WHEN c.reviewer_mode = 'approver'
+                    THEN lower(c.peer_approver) = %(actor)s AND lower(p.reviewee) <> %(actor)s
+                    ELSE EXISTS (SELECT 1 FROM directory d
+                          WHERE lower(d.work_email) = lower(p.reviewee) AND lower(d.manager_email) = %(actor)s)
+                    END))"""
 
 
 def approve(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
-    """N4: only the reviewee's manager (directory) or an admin."""
+    """N4: only the reviewee's manager (directory) or an admin. In approver mode the named approver replaces the
+    manager, never for their own list."""
     return conn.execute(
         f"""UPDATE participant p SET approved = true
              WHERE p.cycle_id = %(cid)s AND lower(p.reviewee) = %(rv)s AND lower(p.reviewer) = %(rr)s
@@ -95,7 +100,7 @@ def approve(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
 
 
 def remove(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
-    """N4/N5: the manager or an admin removes any nomination; the reviewee only their own not-yet-approved one.
+    """N4/N5: whoever may approve (see `approve`) removes any nomination; the reviewee only their own not-yet-approved one.
     N6: once launched only a PENDING pick can go. An approved one is never deleted, so the answer cannot
     depend on whether a ballot exists (that would show who has answered); one statement, no issuance read."""
     return conn.execute(

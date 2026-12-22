@@ -98,3 +98,21 @@ def test_each_section_is_labelled_with_its_own_cycle(monkeypatch):
     monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: {"id": CID, "name": "TEST H2 2026"})
     text = client(monkeypatch, "mgr@x.test", other).get("/app/team").text
     assert "Звіти команди · TEST H1 2026" in text and "Колеги на затвердження · TEST H2 2026" in text
+
+
+def test_approver_mode_pending_lists_go_to_the_approver_not_the_manager(monkeypatch):
+    def open_team(email, team):
+        c = client(monkeypatch, email, team)
+        monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: {
+            "id": CID, "name": "TEST H2 2026", "reviewer_mode": "approver", "peer_approver": "eve@x.test"})
+        monkeypatch.setattr(repo_nominate, "reviewees", lambda conn, cid, manager=None: [
+            {"work_email": e, "display_name": e} for e in ("andrii@x.test", "eve@x.test")])
+        monkeypatch.setattr(repo_nominate, "list_nominations", lambda conn, cid, emails: [
+            n for n in NOMS if n["reviewee"] in emails])
+        return c.get("/app/team").text
+
+    manager = open_team("mgr@x.test", TEAM)
+    assert 'action="/app/nominate/decide"' not in manager and "затверджує призначена людина" in manager
+    approver = open_team("eve@x.test", TEAM)  # no direct reports of her own
+    assert approver.count('action="/app/nominate/decide"') == 2 and "Олена Ткачук" in approver
+    assert "Відкрити звіт" not in approver

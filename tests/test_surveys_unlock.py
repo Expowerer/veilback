@@ -98,7 +98,7 @@ def test_u1_only_an_admin_opens_or_cancels_and_a_real_cycle_is_refused_409(env):
     assert client.post(f"/app/unlock/{cid}/open").status_code == 403  # no CSRF token
     cycles.cycle["name"] = "Annual 2027"
     r = client.post(f"/app/unlock/{cid}/open", data={"csrf": csrf})
-    assert r.status_code == 409 and "Лише для тестових циклів у POC" in r.text and len(calls["open"]) == 1
+    assert r.status_code == 409 and "Лише для тестових циклів" in r.text and len(calls["open"]) == 1
 
 
 # rules: U3, U5, U6
