@@ -439,13 +439,21 @@ def test_retention_takes_the_guest_of_a_cycle_that_was_never_aggregated(env, dbn
 
 
 @db
-@pytest.mark.parametrize("staff_peers,shown", [(2, True), (1, False)])
-def test_a_guest_counts_as_one_peer_toward_the_threshold(env, dbname, monkeypatch, staff_peers, shown):  # noqa: F811
-    """Through the real relay and the real aggregation: 2 staff + 1 client show the peer group, 1 + 1 do not; the
-    client's stored row looks like a staff one."""
+@pytest.mark.parametrize("guests,staff_peers,shown", [(2, 1, False), (2, 2, False), (2, 3, True)])
+def test_each_guest_raises_the_peer_threshold(env, dbname, monkeypatch, guests, staff_peers, shown):  # noqa: F811
+    """F4, through the real relay and the real aggregation: with 2 guests the peer group shows from 5 answers, so at
+    least 3 are from employees; a guest's stored row looks like a staff one. The count survives the guest rows."""
     app = real_app(env)
-    cid = draft_with_peers(env, PEERS[:staff_peers])
-    assert invite(staff(app), cid).status_code == 200
+    staff_rows = (*PEERS, "extra@x.test")[:staff_peers]
+    env.admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES ('extra@x.test', 'extra', "
+                      "'pk-extra') ON CONFLICT DO NOTHING")
+    cid = draft_with_peers(env, staff_rows)
+    outsiders = [f"g{i}@outside.example" for i in range(guests)]
+    admin = staff(app)
+    for email in outsiders:
+        assert invite(admin, cid, email=email).status_code == 200
+    setup = admin.get(f"/app/admin/cycles/{cid}/people").text
+    assert f"потрібно щонайменше {3 + guests}" in setup or f"відповість щонайменше {3 + guests}" in setup
     env.admin.execute("UPDATE cycle_question SET text = 'Q' WHERE cycle_id = %s", (cid,))
     from veilback.web.web import launch_test_cycle
     priv = launch_test_cycle(env.web, cid, MASTER, bits=1024)
@@ -455,7 +463,7 @@ def test_a_guest_counts_as_one_peer_toward_the_threshold(env, dbname, monkeypatc
     try:
         relay, rng = TestClient(store), random.Random(3)
         ctx = dev_fake_fill.load_context(env.web, cid)
-        for reviewer, role in [(ANN, "self"), *[(p, "peer") for p in PEERS[:staff_peers]], (CLIENT, "peer")]:
+        for reviewer, role in [(ANN, "self"), *[(p, "peer") for p in (*staff_rows, *outsiders)]]:
             assert dev_fake_fill.fill_one(
                 env.web, ctx, MASTER, cid, {"reviewer": reviewer, "reviewee": ANN, "role": role}, 0.0, rng,
                 lambda body: relay.post("/b/submit", content=body).json()["status"]) == "stored"
@@ -466,10 +474,13 @@ def test_a_guest_counts_as_one_peer_toward_the_threshold(env, dbname, monkeypatc
     lengths = env.admin.execute("SELECT DISTINCT length(ciphertext), length(target_commit) FROM submission "
                                 "WHERE cycle_id = %s", (cid,)).fetchall()
     assert len(lengths) == 1
+    env.admin.execute("DELETE FROM external_reviewer WHERE cycle_id = %s", (cid,))  # what the retention purge does
     with role_conn(dbname, "surveys_aggregate") as agg:
         agg.row_factory = psycopg.rows.tuple_row
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            agg.execute("SELECT * FROM external_reviewer")
         aggregate_destroy.reshuffle(agg, str(cid))
         aggregate_destroy.run(agg, str(cid), split_secret(bytes.fromhex(priv))[:2], k=3)
     payload = env.admin.execute("SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()[0]
     cell = payload["questions"][0]["groups"]["peer"]
-    assert (cell["shown"], cell.get("n")) == ((True, 3) if shown else (False, None)), cell
+    assert (cell["shown"], cell.get("n")) == ((True, guests + staff_peers) if shown else (False, None)), cell

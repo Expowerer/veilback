@@ -144,7 +144,7 @@ def test_every_table_that_points_at_a_cycle_is_decided(conns):  # noqa: F811
         "holder_leak", "report_access", "cycle_reshuffled", "reissue_log", "notify_outbox", "notify_request",
         "notify_close_request", "retention_purge", "cycle_code_announced", "pulse_issuance", "pulse_result",
         "cycle_cancel_request", "reminder_record", "cycle_aggregation_time", "receipt", "relay_unclean_start",
-        "ballot_reissue"}
+        "ballot_reissue", "outside_reviewer_count"}
     undecided = found - deleted - never_on_a_draft
     known = {r[0] for r in admin.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
     assert not undecided, f"decide what delete_draft_cycle does with {undecided} (known tables: {sorted(known)})"

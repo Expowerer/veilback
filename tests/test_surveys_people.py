@@ -84,6 +84,9 @@ def test_the_outlook_follows_the_thresholds():
     assert text["peer"] == "буде приховано: призначено 2, потрібно щонайменше 3"
     assert text["report"] == "покажеться, якщо відповість щонайменше 3 із 3"
     assert people.group_outlook("peer", 0)[1].startswith("немає")
+    assert people.group_outlook("peer", 4, 2) == (
+        "warn", "буде приховано: призначено 4, потрібно щонайменше 5 (запрошених з-поза компанії: 2, тому поріг 3 + 2)")
+    assert people.group_outlook("peer", 5, 2)[0] == "ok"
 
 
 @db
