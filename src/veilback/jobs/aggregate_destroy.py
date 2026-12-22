@@ -112,8 +112,9 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         if key_row is None or key_row[0] != public_key_fingerprint(secret):
             raise AggregateError("key shares do not belong to this cycle")
 
-        questions = [r[0] for r in conn.execute(
-            "SELECT question_id FROM cycle_question WHERE cycle_id = %s ORDER BY position", (cycle_id,))]
+        question_roles = {q: tuple(roles) for q, roles in conn.execute(
+            "SELECT question_id, roles FROM cycle_question WHERE cycle_id = %s ORDER BY position", (cycle_id,))}
+        questions = list(question_roles)  # form order
         if not questions:
             raise AggregateError("cycle has no form questions")
         assigned = {(r, ro): n for r, ro, n in conn.execute(
@@ -139,7 +140,7 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         try:  # J6 (after decryption, bound assigned + r) and J8 ties raise ConflictingAnswers; nothing written yet
             built = build_reports(rows(), cycle_id=cycle_id, questions=questions, manager_counts=manager_counts,
                                   assigned=assigned, k=k, rng=rng, reissues=reissues,
-                                  free_text=free_text)  # J4
+                                  free_text=free_text, question_roles=question_roles)  # J4
         except ConflictingAnswers:
             raise ConflictError(CONFLICT_MESSAGE) from None
         del secret

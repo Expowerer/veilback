@@ -3,6 +3,7 @@
 {% macro score(c) -%}
 {%- if c.shown -%}<span class="chip {{ c.cls }}">{{ c.text }}</span>
 {%- if c.band %} <span class="chip band">{{ c.band }}</span>{% endif -%}
+{%- elif c.asked is defined and not c.asked -%}<span class="muted not-asked" title="Це питання не ставили цій групі">—</span>
 {%- elif c.none -%}<span class="muted">немає</span>
 {%- else -%}<span class="hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)</span>{%- endif -%}
 {%- endmacro %}
@@ -35,6 +36,7 @@
 {%- if cal %}<div class="small" id="calibrated">Після калібрування: <span class="chip {{ cal.cls }}">{{ cal.text }}</span></div>{% endif %}</td>
 {% for g in view.group_titles %}<td>{{ score(view.total.cells[g]) }}</td>{% endfor %}</tr>
 </table></div>
+{% if view.mixed_roles %}<div class="note" id="mixed-roles">Групи відповідали на різні набори питань, тому підсумки «Загалом» різних груп не можна порівнювати напряму. «—» означає, що питання цій групі не ставили.</div>{% endif %}
 {% if cal and cal.reason %}<div class="note" id="calibration-reason">Причина калібрування (бачить лише HR): {{ cal.reason }}</div>{% endif %}
 <div class="note warn">Групу, де відповідей менше за поріг, не показуємо ні цифрами, ні темами: так ніхто не може
 вирахувати чужу оцінку. Оцінка керівника, якщо він один, не анонімна, і це зазначено в звіті.</div></div></details>

@@ -112,3 +112,53 @@ def test_j8_self_and_single_manager_keep_the_highest_attempt_superseded_count_as
 def test_j8_equal_highest_attempts_stop_like_j6():
     with pytest.raises(ConflictingAnswers):
         _build([_sub("b@x", "self", 2), _sub("b@x", "self", 3)])
+
+
+def _two(reviewee, role, n, scores, comment=None):
+    salt = random.Random(f"{reviewee}{role}{n}").randbytes(32)
+    answers = [{"q": q, "score": s} for q, s in zip(Q, scores)]
+    if comment:
+        answers[0]["comment"] = comment
+    doc = {"v": 2, "reviewee": reviewee, "role": role, "salt": base64.b64encode(salt).decode(), "attempt": 0,
+           "answers": answers}
+    return target_commit(CYCLE, reviewee, role, salt), json.dumps(doc).encode()
+
+
+# the payload of this scenario as v0.1.4 (before role question sets) produced it
+GOLDEN_BEFORE_ROLES = (
+    '{"b@x":{"questions":[{"question":"q1","groups":{"self":{"shown":true,"mean":5.0,"n":1},"manager":{"s'
+    'hown":true,"mean":3.0,"n":1},"peer":{"shown":true,"mean":3.0,"n":3},"report":{"shown":false}},"avera'
+    'ge":{"shown":true,"mean":3.0},"comments":{"self":["s"],"manager":["m"],"peer":["p1","p2","p0"]}},{"q'
+    'uestion":"q2","groups":{"self":{"shown":true,"mean":4.0,"n":1},"manager":{"shown":false},"peer":{"sh'
+    'own":true,"mean":4.0,"n":3},"report":{"shown":false}},"average":{"shown":true,"mean":4.0},"comments"'
+    ':{}}],"total":{"question":"TOTAL","groups":{"self":{"shown":true,"mean":4.5},"manager":{"shown":true'
+    ',"mean":3.0},"peer":{"shown":true,"mean":3.5},"report":{"shown":false}},"average":{"shown":true,"mea'
+    'n":3.5},"comments":{}}}}'
+)
+
+
+# rule: J4 (role question sets): a cycle without them, or with all roles everywhere, reports exactly as before
+@pytest.mark.parametrize("question_roles", [None, {q: ["self", "manager", "peer", "report"] for q in Q}])
+def test_j4_without_role_sets_the_payload_is_byte_identical_to_before(question_roles):
+    subs = [_two("b@x", "self", 0, (5, 4), "s"), _two("b@x", "manager", 0, (3, None), "m"),
+            *[_two("b@x", "peer", i, (i + 2, 4), f"p{i}") for i in range(3)],
+            *[_two("b@x", "report", i, (2, 2)) for i in range(2)]]
+    r = build_reports(subs, cycle_id=CYCLE, questions=Q, manager_counts={"b@x": 1},
+                      assigned={("b@x", "self"): 1, ("b@x", "manager"): 1, ("b@x", "peer"): 3, ("b@x", "report"): 2},
+                      k=3, rng=random.Random(1), question_roles=question_roles)
+    assert r.rejected == 0
+    assert json.dumps(r.reports, separators=(",", ":")) == GOLDEN_BEFORE_ROLES
+
+
+# rule: J3, A1 (role question sets)
+def test_role_sets_mark_unasked_cells_and_count_a_wrong_question_as_rejected():
+    roles = {"q1": ["peer", "report"], "q2": ["self", "manager"]}
+    good = [_sub("b@x", "peer", s) for s in (3, 4, 5)]
+    r = build_reports(good + [_sub("b@x", "peer", 1, q="q2")], cycle_id=CYCLE, questions=Q, manager_counts={},
+                      assigned=ASSIGNED, k=3, rng=random.Random(1), question_roles=roles)
+    assert (r.received, r.rejected) == (4, 1)
+    q1, q2 = r.reports["b@x"]["questions"]
+    assert q1["groups"]["self"] == {"shown": False, "asked": False}
+    assert q1["groups"]["report"] == {"shown": False}  # asked, too few: no flag
+    assert q2["groups"]["peer"] == {"shown": False, "asked": False}
+    assert q2["average"] == {"shown": False}  # the manager is asked: an ordinary hidden average
