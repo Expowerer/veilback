@@ -51,7 +51,7 @@ PEER_CONFLICT = ("Ця людина вже є керівником або під
                  "інакше її відповідь можна буде впізнати (анонімність).")
 
 
-REMOVE_FIXED = "Після запуску циклу список рецензентів зафіксовано: затвердженого колегу вилучити не можна."
+REMOVE_FIXED = "Не вилучено: після запуску циклу затвердженого колегу вилучити не можна. Оновіть сторінку, щоб побачити поточний список."
 
 
 ADMIN_ONLY = "У цьому циклі колег для оцінки призначає адміністратор: пропонувати й затверджувати їх тут не можна."
@@ -185,6 +185,9 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
                 return templates.TemplateResponse(request, "nominate.html", {"csrf": csrf_token(request), "cycle": None})
             cycle_id = chosen["id"]
         cycle, is_admin = ctx(request, conn, email, cycle_id)
+        if not is_admin and not any(c.get("takes_part") or c.get("to_decide") or c.get("leads")
+                                    for c in nrepo.open_cycles(conn, email.lower()) if c["id"] == cycle["id"]):
+            raise HTTPException(status_code=404, detail="no open cycle")  # a cycle is not named to people outside it
         return build(request, conn, email, cycle, is_admin)
 
     @app.post("/app/nominate/open")

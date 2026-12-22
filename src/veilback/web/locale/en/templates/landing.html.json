@@ -15,7 +15,6 @@
  "Заповнити:": "Fill in:",
  "Заповнити": "Fill in",
  "Надсилали, а форма досі тут?": "Sent it, but the form is still here?",
- "Спочатку відкрийте форму й натисніть «Надіслати» ще раз. Якщо не допомогло: «Позначити виконаним» лише прибирає форму з цього списку. Відповідь воно не надсилає, і надіслати її після цього вже не можна.": "First open the form and press ‘Send’ again. If that did not help: ‘Mark as done’ only removes the form from this list. It does not send the answer, and after that the answer can no longer be sent.",
  "Я натискав(ла) «Надіслати» в цій формі": "I pressed ‘Send’ in this form",
  "Позначити виконаним": "Mark as done",
  "Зараз немає форм для заповнення.": "There are no forms to fill in right now.",
@@ -39,5 +38,6 @@
  "додайте колег, які оцінять ваших підлеглих.": "add the peers who will review your direct reports.",
  "Додати колег": "Add peers",
  "відкрито вибір колег. Запропонуйте тих, хто вас оцінить.": "peer choice is open. Propose the people who will review you.",
- "Обрати колег": "Choose peers"
+ "Обрати колег": "Choose peers",
+ "Спочатку відкрийте форму, заповніть її ще раз і натисніть «Надіслати»: зарахується лише одна відповідь. Якщо не допомогло: «Позначити виконаним» лише прибирає форму з цього списку. Відповідь воно не надсилає, і надіслати її після цього вже не можна.": "First open the form, fill it in again and press “Send”: only one answer counts. If that did not help: ‘Mark as done’ only removes the form from this list. It does not send the answer, and after that the answer can no longer be sent."
 }

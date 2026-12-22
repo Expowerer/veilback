@@ -15,13 +15,13 @@
 <p class="muted">HR разом із керівниками вирівнює оцінки між командами до публікації. Змінена оцінка потребує причини.</p>
 {% if recalibrating %}<div class="note">Цикл опубліковано. Можна лише перекалібрувати: кожна зміна створює нову версію звіту (стара зберігається), потребує причини, записується в журнал, а працівник бачить позначку «оновлено» й має ознайомитися ще раз. Відкликати публікацію не можна.</div>{% endif %}
 {% if error %}<div class="note bad" id="save-error">Не збережено: {{ error }}.</div>{% endif %}
-{% if saved %}<div class="note ok">Збережено.</div>{% endif %}
+{% if saved == "0" %}<div class="note" id="nothing-changed">Змін немає: нічого не збережено.</div>{% elif saved %}<div class="note ok">Збережено.</div>{% endif %}
 {% if cal_off %}<div class="note warn">Редагування вимкнено: {{ cal_off }}.</div>{% endif %}
 <form method="post" action="/app/results/calibrate"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}">
 <div class="tablewrap"><table><tr><th>Працівник</th><th>Самооцінка</th><th>Керівник</th><th>Колеги</th><th>Розрахована</th><th>Після калібрування</th><th>Причина зміни</th></tr>
 {% for p in cal %}{% set off = cal_off or ("Немає звіту: калібрувати нічого" if p.no_report) %}<tr><td><b>{{ p.name }}</b>{% if p.locked %}<div class="muted small">опубліковано: зміна створить нову версію і потребує причини</div>{% endif %}</td><td>{{ scorechip(p.self) }}</td><td>{{ scorechip(p.manager) }}</td><td>{{ scorechip(p.peer) }}</td><td>{{ scorechip(p.calc) }}</td>
 <td>{% if off %}<select disabled title="{{ off }}"><option>{{ p.calibrated or (p.calc.text if p.calc.shown else "-") }}</option></select>
-{% else %}<select name="c:{{ p.reviewee }}" aria-label="Калібрована оцінка"><option value="">без калібрування</option>{% for i in range(10, 51) %}{% set v = "%.1f"|format(i / 10) %}<option value="{{ v }}"{% if v == p.calibrated %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>{% endif %}</td>
+{% else %}<select name="c:{{ p.reviewee }}" aria-label="Калібрована оцінка"><option value="">{{ "без змін" if p.locked else "без калібрування" }}</option>{% for i in range(10, 51) %}{% set v = "%.1f"|format(i / 10) %}<option value="{{ v }}"{% if v == p.calibrated %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>{% endif %}</td>
 <td>{% if off %}<input type="text" disabled title="{{ off }}" value="{{ p.reason }}" placeholder="-">
 {% else %}<input type="text" name="w:{{ p.reviewee }}" maxlength="200" value="{{ p.reason }}" placeholder="{{ 'обовʼязково для кожної зміни' if p.locked else 'обовʼязково, якщо оцінка змінена' }}" aria-label="Причина зміни">{% endif %}</td></tr>
 {% else %}<tr><td colspan="7" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>

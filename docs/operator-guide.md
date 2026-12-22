@@ -294,6 +294,10 @@ executions for these mails. The link's token is after `#` and never reaches a se
 
 ## Upgrading
 
+### To 0.1.11
+
+Install the new wheel and restart the web app. No migration.
+
 ### To 0.1.10
 
 Two migrations, `0082_person_language.sql` and `0083_peer_choice_open.sql`: apply them before the new app (and the notification sender) starts. 0082 adds the

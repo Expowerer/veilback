@@ -339,6 +339,13 @@ async function submitLocked(cfg, items, io) {
 }
 
 export const hasPending = (storage, cfg) => !!storage.getItem(ballotKey(cfg));
+/** What a freshly loaded page finds of an earlier try: "failed" (final), "sent" (only the last step is missing) or
+ *  "refill" (a permit without an answer: the answer is never stored, so locked fields would send blanks); else null. */
+export function earlierTry(storage, cfg) {
+  if (!hasPending(storage, cfg)) return null;
+  const st = load(storage, ballotKey(cfg));
+  return st.failed ? "failed" : st.sent ? "sent" : "refill";
+}
 
 // --- browser wiring (not run under node)
 const EN = typeof document !== "undefined" && document.documentElement?.lang === "en";
@@ -478,15 +485,18 @@ async function init() {
       okLine.hidden = true; secure.hidden = true; ask.hidden = false; send.disabled = true; input.value = ""; input.focus();
     });
   }
-  const st = load(io.storage, ballotKey(cfg));
-  if (d.done !== "1" && st.failed) { // F6: final; the only way on is to discard
+  const earlier = d.done === "1" ? null : earlierTry(io.storage, cfg);
+  if (earlier === "failed") { // F6: final; the only way on is to discard
     lock(true); send.disabled = true; say(MESSAGES["not-accepted"], "err");
-  } else if (d.done !== "1" && hasPending(io.storage, cfg)) {
-    lock(true); say(EN ? "The answer is already encrypted: press ‘Send’ to try again." : "Відповідь уже зашифровано: натисніть «Надіслати», щоб повторити.");
+  } else if (earlier === "sent") { // the relay has it, only the last step is missing: nothing to fill in
+    lock(true); say(EN ? "The answer is already sent: press ‘Send’ once more to finish." : "Відповідь уже надіслано: натисніть «Надіслати» ще раз, щоб завершити.");
+  } else if (earlier === "refill") { // only the permit is kept, never the answer (P5): the fields stay open
+    say(EN ? "The last try was not finished, and the browser does not keep answers. Fill in the form again and press ‘Send’: the permit is the same, only one answer counts."
+      : "Минулу спробу не завершено, а відповіді браузер не зберігає. Заповніть форму ще раз і натисніть «Надіслати»: дозвіл той самий, зарахується лише одна відповідь.", "err");
   }
   const offerDiscard = () => { discard.hidden = false; };
   discard.addEventListener("click", () => { discardAttempt(io.storage, cfg); window.location.reload(); });
-  if (st.failed) offerDiscard();
+  if (earlier === "failed") offerDiscard();
 
   form.addEventListener("change", (ev) => { // the mock's "Оберіть оцінку" line follows the pick
     const stat = ev.target.type === "radio" && ev.target.closest("fieldset.q")?.querySelector(".stat");

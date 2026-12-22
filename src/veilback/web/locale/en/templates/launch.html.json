@@ -52,5 +52,7 @@
  "Далі: прогрес циклу": "Next: cycle progress",
  "Вибір колег зараз не відкрито. Якщо люди ще не пропонували колег, спершу": "Peer choice is not open now. If people have not proposed peers yet, first",
  "відкрийте вибір колег": "open peer choice",
- ": після запуску список змінюють лише адміністратор і керівник.": ": after the launch only an administrator and the manager change the list."
+ ": після запуску список змінюють лише адміністратор і керівник.": ": after the launch only an administrator and the manager change the list.",
+ "Цикл уже запускали": "The cycle was launched earlier",
+ ": після запуску людей у список додає лише адміністратор.": ": after the launch only an administrator adds people to the list."
 }

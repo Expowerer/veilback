@@ -269,8 +269,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             raise HTTPException(status_code=409, detail="the cycle is not closed")
         return cycle
 
-    def back(cycle_id, tab):
-        return RedirectResponse(f"/app/results?tab={tab}&cycle={cycle_id}&saved=1", status_code=303)
+    def back(cycle_id, tab, saved=True):
+        return RedirectResponse(f"/app/results?tab={tab}&cycle={cycle_id}&saved={int(saved)}", status_code=303)
 
     @app.post("/app/results/calibrate")
     async def calibrate(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
@@ -291,7 +291,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             return await run_in_threadpool(render_results, request, conn, email, "cal", cycle_id, tr(REASON_NEEDED), form, 409)
         except repo_calibrate.NotClosed:
             raise HTTPException(status_code=409, detail="the cycle is not closed")
-        return back(cycle_id, "cal")
+        return back(cycle_id, "cal", bool(items))
 
     @app.post("/app/results/access")
     async def access_override(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):

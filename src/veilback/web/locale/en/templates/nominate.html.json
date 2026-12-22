@@ -48,5 +48,6 @@
  "Цикл уже запущено, тому список більше не поповнюється вашими пропозиціями.": "The cycle is already launched, so you can no longer propose peers.",
  "Додати колегу може адміністратор.": "An administrator can add a peer.",
  "Додати колегу може ваш керівник або адміністратор.": "Your manager or an administrator can add a peer.",
- "Обирайте до запуску циклу. Відповіді приймаються до": "Choose before the cycle is launched. Answers are accepted until"
+ "Обирайте до запуску циклу. Відповіді приймаються до": "Choose before the cycle is launched. Answers are accepted until",
+ "Додати": "Add"
 }
