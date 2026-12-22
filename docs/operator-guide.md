@@ -94,6 +94,7 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_AGGREGATE_DATABASE_URL` | reshuffle, unlock worker, aggregation, abandon | required | as `surveys_aggregate` |
 | `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI |
 | `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 300, 150000 | hard cap per run |
+| `SURVEYS_AI_PROVIDER` | aggregation, unlock service | empty | `fake` (test and dev only) gives sample paraphrases and themes with no outside call, and wins over every key; empty: chosen by the keys above |
 | `DEPLOYED_IMAGE_SHA` | unlock worker | `unknown` | the version string shown to holders on the unlock card |
 | `SURVEYS_RETENTION_DATABASE_URL` | retention purge | required | as `surveys_retention` |
 | `SURVEYS_RETENTION_*_DAYS` | retention purge | see [Retention purge](#retention-purge) | periods |
@@ -187,6 +188,19 @@ The employee's own flows keep working: forms, ballots, nominations, team, trust,
 ceremony. It needs the raw shares, which the holder pages never reveal. Exit codes: 3 conflicting answers
 (possible tampering), 4 too many answers fail the schema (more than max(2, 5%)), 1 other.
 
+### Unlock service (test and dev)
+
+`python -m veilback.jobs.unlock_service` runs all the time as `surveys_aggregate` and replaces the two manual steps above
+for test cycles. Every pass it reshuffles closed cycles and waves, serves open unlock windows with the same worker code,
+closes cycles whose deadline has passed and carries out cancellations. It refuses to start in real mode and on any
+database but `surveys_dev`.
+
+- Settings: `SURVEYS_AGGREGATE_DATABASE_URL`, `SURVEYS_RUN_MODE`, `SURVEYS_EXPECTED_DB`; optional
+  `SURVEYS_UNLOCK_POLL_SECONDS` (3) and `SURVEYS_UNLOCK_HEARTBEAT` (a file path).
+- Health check without a network port: `python -m veilback.jobs.unlock_service --healthcheck`.
+- Give it the same AI settings and the same master key as a worker started by hand. It must run the same version as the web app.
+- A window served by the service is not a window an operator vouches for. Keep the manual worker for real cycles.
+
 ### A real cycle whose holders are gone
 
 When two holders of a closed real cycle are not in the directory copy, the unlock worker prints the cycle id and
@@ -272,7 +286,24 @@ PYTHONPATH=src python -m pytest -q tests
   (581 passed, 44 skipped).
 - Never point the variables at a server that holds real data.
 
+## Guest links in proxy logs
+
+The path `/app/guest/i/<token>` carries the invitation token. If your proxy writes request paths to a log, mask that
+path or turn the access log off for it. Mails to guests go through the same outbox and sender as every other mail: with
+the sender `off`, a guest gets no code and cannot sign in.
+
 ## Upgrading
+
+### To 0.1.6
+
+1. Back up the database.
+2. Install the new wheel, then apply the migrations after 0067 before the new web app and jobs serve anything.
+3. Restart web, relay and the scheduled jobs. The unlock worker must run the same version as the web app.
+4. Optional, test and dev only: run the [unlock service](#unlock-service-test-and-dev), and set `SURVEYS_AI_PROVIDER=fake`
+   to show AI themes without an outside call.
+5. Mask guest links in your proxy log (above).
+6. For pulse results by location or length of service, the directory source must supply `LocationName` (or `Location`)
+   and `Dateofjoining`. Only the band of the length of service is stored, never the date.
 
 ### To 0.1.5
 

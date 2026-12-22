@@ -61,4 +61,13 @@ at launch. It only narrows the two older settings (manager view, HR sees comment
 | «Перегляд, передавання й експорт» [View, share and export] (`full`) | as `share`, and those who may open the report can also export it (CSV, print view) |
 
 The person's own report is never narrowed. The answer form states the level before the person answers. A person can always export
-their own report. There is no share function. The browser's own print works at every level.
+their own report. The browser's own print works at every level.
+
+## Passing a report to another person
+
+At the levels `share` and `full`, «Поділитися звітом» [Share the report] on a published report gives one named person from
+the directory access to it. The reviewed person can share their own report; the manager with approved access can share a
+direct report's. The recipient sees figures without comments, cannot export the report and cannot pass it on. The
+reviewed person sees who has access and is told when the manager shares. Both the giver and the reviewed person can
+take the access back. It ends by itself after 90 days, or when the recipient leaves the directory. Sharing, viewing by a
+recipient and withdrawal are audited. This works in every run mode.

@@ -1,5 +1,6 @@
 """«Копіювати цикл» (any 360 cycle, any status) and «Завантажити питання» / «Експортувати питання». surveys_admin only.
 A copy and a question upload only ever write a draft; an upload is shown first and saved by a second click."""
+import os
 import uuid
 from functools import partial
 
@@ -8,6 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 
 from veilback.core import question_file
+from veilback.jobs import ai_themes
 from veilback.web.once import Once
 from veilback.web import repo_copy
 from veilback.web.screens.cycle_setup import MAX_NAME, MAX_QUESTIONS, ROLES, SCOPE
@@ -36,9 +38,11 @@ def coverage_refusal(rows: list[dict]) -> str | None:
     return None
 
 
-def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=repo_copy):
+def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=repo_copy, dev_launch=False):
     def ai_allowed() -> bool:  # the same rule as the setup screen (P3)
-        return bool(test_mode) or bool(getattr(app.state, "pulse_demo", False))
+        if bool(test_mode) or bool(getattr(app.state, "pulse_demo", False)):
+            return True
+        return bool(dev_launch) and ai_themes.fake_selected(os.environ)
 
     once = Once()
 

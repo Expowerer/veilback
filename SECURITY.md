@@ -32,7 +32,18 @@ database hosting, backups), and third-party dependencies (report those upstream)
 - **Questions by role, the manager and approver peer modes, the report export and pulse results by department.** None has
   had an independent review. Pulse by department is off by default and real run mode refuses it.
 
-## Known limitations (v0.1.5)
+## Added in v0.1.6
+
+None of this has had an independent review.
+
+- **Real and test cycles:** passing a published report to a named person (figures only, 90 days, audited).
+- **Test and dev only, refused in real mode:** outside reviewers, the unlock service that opens results without an
+  operator, cancelling and deleting from the portal, the sample AI provider.
+- **AI themes** are built from comments that are already paraphrased, never from the originals.
+- **`tools/verify_form.py`** lets anyone compare the form scripts a server sends with the published hash list. It covers
+  the moment it was run. It is not an audit.
+
+## Known limitations (v0.1.6)
 
 These are known and tracked for a later release:
 
