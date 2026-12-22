@@ -13,7 +13,7 @@ admin can switch off.
 Product lines: **Veilback 360** (360° review cycles) and pulse / eNPS waves (test and dev run modes). Real 360
 cycles are off until the operator turns them on. There has been no independent security review.
 
-Status: v0.1.11, early release. Extracted from a running deployment; this repository is the single source of
+Status: v0.1.12, early release. Extracted from a running deployment; this repository is the single source of
 the core. Known limitations: [SECURITY.md](SECURITY.md).
 
 ## Documentation

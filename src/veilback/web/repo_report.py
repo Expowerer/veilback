@@ -62,7 +62,7 @@ def get_report(conn, cycle_id, reviewee):
                   r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
                   """ + ACKNOWLEDGED + """ AS acknowledged_at,
                   r.calibrated, r.calibration_reason, r.version, r.corrected_at, r.reviewee_left,
-                  r.acknowledged_at IS NOT NULL AS acknowledged_before
+                  r.acknowledged_at IS NOT NULL AS acknowledged_before, r.audit_ref
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
             WHERE c.status IN ('closed', 'released') AND r.released_at IS NOT NULL
