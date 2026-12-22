@@ -20,7 +20,7 @@
 {% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul></div>
 {% endif %}
 {% else %}
-{% if not real %}<div class="note" id="people-check"><a href="/app/admin/cycles/{{ cycle.id }}/people">Перевірте учасників і пороги перед запуском</a>: скільки людей оцінюють і які групи будуть приховані.</div>{% endif %}
+<div class="note" id="people-check"><a href="/app/admin/cycles/{{ cycle.id }}/people">Перевірте учасників і пороги перед запуском</a>: скільки людей оцінюють і які групи будуть приховані.</div>
 {% if test_keys_option %}
 <div class="card" id="test-keys-card"><h2>Запуск із тестовими ключами</h2>
 <div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>

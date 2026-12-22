@@ -398,7 +398,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     app.mount("/app/static", StaticFiles(directory=str(answer_form.STATIC)), name="static")  # one mount, all screens
     cycle_setup.register(app, repo, cycles_repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)
     cycle_copy.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo)  # copy a cycle, question files
-    people.register(app, repo, get_conn, signed_in_email, test_mode, settings.dev_test_launch)  # who is reviewed (test/dev)
+    people.register(app, repo, get_conn, signed_in_email, cycles_repo)  # step «Учасники»: who is reviewed
     report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
     report_export.register(app, get_conn, signed_in_email)  # CSV + print view of one report (after report.register)
     trust.register(app, get_conn, signed_in_email)  # anonymity-page

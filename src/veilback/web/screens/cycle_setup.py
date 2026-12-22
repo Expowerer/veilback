@@ -1,6 +1,7 @@
 """Cycle setup screen (RULES C1-C3): list cycles, create a draft, edit name + the two visibility settings
 (R2/R3) + the ordered question list, only while the cycle is a draft. Launch is a later unit (key ceremony)."""
 import os
+import secrets
 import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -9,7 +10,8 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
-from veilback.web import testkeys
+from veilback.web import repo_people, testkeys
+from veilback.web.screens import people as people_step
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 from veilback.core.cycle_kind import step_refusal
@@ -154,6 +156,30 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                                           "cycle_types": CYCLE_TYPES, "roles": ROLES, **ctx},
                                           status_code=status_code)
 
+    def step_context(request, conn, cycle, step=None, flow_state=None):
+        """The wizard's tabs and step «Учасники». A forced step gets its own tab group, so the step the browser kept for
+        this page does not override it."""
+        data = getattr(cycles, "people_repo", repo_people)
+        return {"step": step, "tabs": f"bw-{secrets.token_hex(3)}" if step else "bw",
+                "flow": people_step.context(data, conn, cycle, request.query_params, flow_state)}
+
+    def setup_page(request, conn, cycle, status_code=200, step=None, flow_state=None):
+        """The wizard with the stored values of the cycle. Step «Учасники» (screens/people) renders through it."""
+        cycle_id = cycle["id"]
+        people = cycles.list_people(conn, cycle_id)
+        step = step or ("p" if request.query_params.get("p") else None)
+        return page(request, "edit.html", status_code, cycle=cycle, rows=cycles.list_questions(conn, cycle_id),
+                    editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
+                    ai_allowed=ai_allowed(), kept_peers=approved_peers_warning(conn, cycle),
+                    closes_value=closes_input(cycle["closes_at"]), people=people,
+                    approvers=cycles.directory_options(conn) if cycle["status"] == "draft" else [],
+                    guests=cycles.guest_options(conn, cycle_id) if people and cycle["status"] == "draft" else [],
+                    pmsg=PMSG.get(request.query_params.get("p")), closed=request.query_params.get("closed"),
+                    closenotice=request.query_params.get("closenotice"),
+                    **step_context(request, conn, cycle, step, flow_state))
+
+    app.state.setup_page = setup_page
+
     @app.get("/app/admin/cycles")
     def list_page(request: Request, conn=Depends(admin)):
         return page(request, "list.html", cycles=cycles.list_cycles(conn), error=None)
@@ -169,17 +195,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
 
     @app.get("/app/admin/cycles/{cycle_id}")
     def edit_page(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
-        cycle = cycle_360(conn, cycle_id)
-        people = cycles.list_people(conn, cycle_id)
-        return page(request, "edit.html", cycle=cycle, rows=cycles.list_questions(conn, cycle_id),
-                    editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
-                    ai_allowed=ai_allowed(), kept_peers=approved_peers_warning(conn, cycle),
-                    closes_value=closes_input(cycle["closes_at"]), people=people,
-                    managers=cycles.directory_options(conn) if people else [],
-                    approvers=cycles.directory_options(conn) if cycle["status"] == "draft" else [],
-                    guests=cycles.guest_options(conn, cycle_id) if people and cycle["status"] == "draft" else [],
-                    pmsg=PMSG.get(request.query_params.get("p")), closed=request.query_params.get("closed"),
-                    closenotice=request.query_params.get("closenotice"))
+        return setup_page(request, conn, cycle_360(conn, cycle_id))
 
     @app.post("/app/admin/cycles/{cycle_id}/participants")
     async def participants(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
@@ -272,6 +288,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     error=error, saved=None, unsaved=True, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
                     kept_peers=await run_in_threadpool(approved_peers_warning, conn, shown),
                     people=(people := await run_in_threadpool(cycles.list_people, conn, cycle_id)),
-                    managers=await run_in_threadpool(cycles.directory_options, conn) if people else [],
+                    **await run_in_threadpool(step_context, request, conn, shown,
+                                              "f" if values["action"] != "save" else None),
                     approvers=await run_in_threadpool(cycles.directory_options, conn),
                     guests=await run_in_threadpool(cycles.guest_options, conn, cycle_id) if people else [], pmsg=None)

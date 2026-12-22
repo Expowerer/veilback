@@ -3,6 +3,8 @@
 Pure logic, no I/O. The words follow the thresholds of `core/aggregate` (A1/A3): the self answer and a single
 manager's answer are shown as one answer; every other group needs `MIN_K` answers to the question. Assigned people are
 counted here, so a group of `MIN_K` or more still needs that many of them to answer."""
+import re
+
 from veilback.core.aggregate import GROUPS, MIN_K
 
 GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}
@@ -40,3 +42,90 @@ def build(rows) -> dict:
     approved = [r for r in rows if r["approved"]]
     return {"people": people, "count": len(people), "answering": len({r["reviewer"].lower() for r in approved}),
             "forms": len(approved), "min_k": MIN_K}
+
+
+# Choosing people from the directory copy. `directory` = rows with email (lower case), name, department, manager (lower
+# case or None).
+
+MAX_LIST_CHARS, MAX_LIST_ITEMS = 40_000, 1_000
+
+
+def _reports_of(directory) -> dict:
+    known = {d["email"] for d in directory}
+    below = {}
+    for d in directory:
+        if d["manager"] in known and d["manager"] != d["email"]:
+            below.setdefault(d["manager"], []).append(d["email"])
+    return below
+
+
+def _branch(below: dict, head: str) -> set:
+    """Everyone under `head`, all levels. A loop in the manager data ends: nobody is visited twice."""
+    seen, todo = {head}, [head]
+    while todo:
+        for email in below.get(todo.pop(), ()):
+            if email not in seen:
+                seen.add(email)
+                todo.append(email)
+    return seen - {head}
+
+
+def block(directory, head: str, with_head: bool) -> list[str]:
+    if head not in {d["email"] for d in directory}:
+        return []
+    found = _branch(_reports_of(directory), head) | ({head} if with_head else set())
+    return [d["email"] for d in directory if d["email"] in found]
+
+
+def heads(directory) -> list[dict]:
+    """People with somebody under them, each with the number of people in their branch (without themself)."""
+    below = _reports_of(directory)
+    return [{"email": d["email"], "name": d["name"], "below": len(_branch(below, d["email"]))}
+            for d in directory if d["email"] in below]
+
+
+def normal(text: str) -> str:
+    """For comparing names: case, repeated spaces and the kind of apostrophe do not matter."""
+    return " ".join(text.translate(str.maketrans("\u2019\u02bc\u2018`", "''\''")).split()).casefold()
+
+
+def match_list(directory, text: str):
+    """A pasted list (lines, commas or semicolons) of work addresses or full names -> (found addresses, items that match
+    nobody, items that match more than one person with those people). Only a whole address or a whole name matches."""
+    by_email = {d["email"]: d for d in directory}
+    by_name = {}
+    for d in directory:
+        by_name.setdefault(normal(d["name"]), []).append(d)
+    found, unknown, ambiguous = {}, [], []
+    items = dict.fromkeys(i.strip() for i in re.split(r"[\r\n,;\t]+", text) if i.strip())
+    for item in list(items)[:MAX_LIST_ITEMS]:
+        address = re.search(r"<\s*([^<>\s]+@[^<>\s]+)\s*>", item)
+        if address or "@" in item:
+            hits = [d for d in [by_email.get((address[1] if address else item).lower())] if d]
+        else:
+            hits = by_name.get(normal(item), [])
+        if len(hits) == 1:
+            found[hits[0]["email"]] = None
+        elif hits:
+            ambiguous.append({"line": item, "people": hits})
+        else:
+            unknown.append(item)
+    return list(found), unknown, ambiguous
+
+
+def table(directory, rows) -> dict:
+    """`build` plus what one line of the table of chosen people shows."""
+    info = {d["email"]: d for d in directory}
+    out = build(rows)
+    for person in out["people"]:
+        own = info.get(person["email"].lower())
+        assigned = {g["group"]: g["assigned"] for g in person["groups"]}
+        boss = next((r for r in person["reviewers"] if r["role"] == "manager"), None)
+        manager = boss["email"].lower() if boss else ""
+        usual = own["manager"] if own and own["manager"] in info and own["manager"] != own["email"] else ""
+        person.update(key=person["email"].lower(), department=own["department"] if own else "", manager=manager,
+                      manager_name=boss["name"] if boss else "", changed=bool(own) and manager != usual,
+                      peers=assigned["peer"], reports=assigned["report"], peers_low=assigned["peer"] < MIN_K,
+                      reports_low=0 < assigned["report"] < MIN_K,
+                      pending=sum(1 for r in person["reviewers"] if not r["approved"]))
+    return out
