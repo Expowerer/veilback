@@ -1,18 +1,15 @@
 {% extends "pulse_base.html" %}
 {% block title %}Пульс: результати · {{ brand.title }}{% endblock %}
 {% block pulse %}
-{% set e = d.ENPS %}
-<div class="pagehead"><div><div class="crumb">Пульс ›</div><h1>Результати: {{ d.SETTINGS.name }}</h1><div class="muted">Завершено {{ e.finished }} · відповіло {{ e.answered }} з {{ e.total }} ({{ e.pct }}%)</div></div><div class="right row"><button class="btn" type="button" disabled title="не в POC">Експорт CSV (лише агрегати)</button></div></div>
-<div class="grid3"><div class="card"><h2>eNPS <span class="chip later">демо-дані</span></h2>
-<svg class="chart" viewBox="0 0 260 160" width="260"><path d="M30,130 A100,100 0 0 1 230,130" fill="none" stroke="var(--soft)" stroke-width="22"/>{% for a in gauge.arcs %}<path d="{{ a.d }}" fill="none" stroke="{{ a.colour }}" stroke-width="22" opacity=".85"/>{% endfor %}<line x1="{{ gauge.cx }}" y1="{{ gauge.cy }}" x2="{{ gauge.nx }}" y2="{{ gauge.ny }}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/><circle cx="{{ gauge.cx }}" cy="{{ gauge.cy }}" r="6" fill="var(--ink)"/><text x="20" y="150" font-size="10" class="mut">-100</text><text x="230" y="150" font-size="10" class="mut">+100</text></svg>
-<div class="pulse-center"><b>+{{ e.score }}</b><div class="muted small">промоутерів {{ e.promoters }}% · пасивних {{ e.passive }}% · критиків {{ e.detractors }}%</div></div></div>
-<div class="card pulse-wide"><h2>Тренд за 4 хвилі <span class="chip later">демо-дані</span></h2>
-<svg class="chart" viewBox="0 0 300 160" width="440"><line class="ax" x1="30" y1="130" x2="290" y2="130"/><polyline fill="none" stroke="var(--brand)" stroke-width="3" points="{% for p in trend %}{{ p.x }},{{ p.y }}{{ ' ' if not loop.last }}{% endfor %}"/>{% for p in trend %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="5" fill="var(--brand)"/><text x="{{ p.x }}" y="{{ p.y - 10 }}" font-size="11" text-anchor="middle">+{{ p.v }}</text><text x="{{ p.x }}" y="148" font-size="11" text-anchor="middle" class="mut">{{ p.label }}</text>{% endfor %}</svg></div></div>
-<div class="grid2 pulse-top"><div class="card"><h2>eNPS за сегментами <span class="chip later">демо-дані</span></h2>
-{% for s in segments %}<div class="row pulse-seg"><span>{{ s.name }} <span class="muted small">n={{ s.n }}</span></span>{% if s.score is none %}<div class="hidden-cell grow">недостатньо відповідей для анонімності</div>{% else %}<div class="grow"><svg class="pulse-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect width="{{ s.width }}" height="8"/></svg></div><b>+{{ s.score }}</b>{% endif %}</div>
+<div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> › <a href="/app/pulse/series/{{ wave.series_id }}">{{ series.name }}</a> ›</div><h1>Результати: {{ wave.name }}</h1><div class="muted">Відповіло {{ res.received }} з {{ wave.audience_count }}</div></div>
+<div class="right row"><a class="btn" href="/app/pulse/waves/{{ wave.cycle_id }}/results.csv">Експорт CSV (ті самі клітинки)</a></div></div>
+{% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
+<div class="grid3">{% for c in cards %}{% set q = c.q %}<div class="card"><h2>{{ p.QUESTION_TEXT[c.code].format(org=brand.org_acc) }}</h2>
+{% if not c.shown %}<div class="hidden-cell">недостатньо відповідей для анонімності</div>
+{% elif q.enps %}{% set g = c.gauge %}<svg class="chart" viewBox="0 0 260 160" width="260"><path d="M30,130 A100,100 0 0 1 230,130" fill="none" stroke="var(--soft)" stroke-width="22"/>{% for a in g.arcs %}<path d="{{ a.d }}" fill="none" stroke="{{ a.colour }}" stroke-width="22" opacity=".85"/>{% endfor %}<line x1="{{ g.cx }}" y1="{{ g.cy }}" x2="{{ g.nx }}" y2="{{ g.ny }}" stroke="var(--ink)" stroke-width="3" stroke-linecap="round"/><circle cx="{{ g.cx }}" cy="{{ g.cy }}" r="6" fill="var(--ink)"/></svg>
+<div class="pulse-center"><b>{{ q.enps.score }}</b><div class="muted small">n={{ q.enps.n }} · промоутерів {{ q.enps.promoters }} · пасивних {{ q.enps.passives }} · критиків {{ q.enps.detractors }}</div></div>
+{% else %}<div class="pulse-center"><b>{{ "%.2f"|format(q.agree.mean) }}</b><div class="muted small">n={{ q.agree.n }}</div></div>
+<table>{% for i in (1, 2, 3, 4, 5) %}<tr><td>{{ i }}</td><td>{{ q.agree.distribution.get(i, 0) }}</td></tr>{% endfor %}</table>{% endif %}</div>
 {% endfor %}</div>
-<div class="card"><h2>Теми у вільних відповідях <span class="chip later">демо-дані</span></h2><p class="muted small">Демо-теми, не справжні відповіді; перефразування ШІ не в POC. Тема показується, якщо її згадали щонайменше 4 людини.</p>
-{% for text, n in d.THEMES %}<div class="theme">{{ text }}<div class="who">згадали {{ n }} з {{ e.answered }}</div></div>
-{% endfor %}</div></div>
-<div class="note">Експорт містить лише агрегати (середні, розподіли, теми). Це демо: реальних відповідей тут немає.</div>
+<div class="note">Нижче порогу {{ thresholds[0][1] }} відповідей клітинка не показується взагалі. Сегментів і вільного тексту в цій версії немає. Імен і списку «хто відповів» немає.</div>
 {% endblock %}

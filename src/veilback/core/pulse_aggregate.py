@@ -1,0 +1,181 @@
+"""Pulse / eNPS aggregation (design P2-P5, P7-P9). Pure logic, no I/O.
+
+Slice 1 uses `aggregate_wave` and `trend_total`; `suppress_segments` and `segment_trend_allowed` are written and tested
+now but not called until slice 2. Thresholds are engine constants with a floor: a caller may raise one, never lower it
+(a lower value raises ValueError).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Mapping, Sequence
+
+from veilback.core.rounding import round_half_up
+
+K_TOTAL = 10
+K_SEG = 5
+K_THEME = 5
+K_DELTA = 3
+
+PROMOTER_MIN = 9
+PASSIVE_MIN = 7
+
+
+def _k(value: int, floor: int) -> int:
+    if type(value) is not int or value < floor:
+        raise ValueError(f"threshold must be an int >= {floor}")
+    return value
+
+
+@dataclass(frozen=True)
+class Enps:
+    n: int  # answered (blanks dropped)
+    promoters: int
+    passives: int
+    detractors: int
+    promoters_pct: float
+    passives_pct: float
+    detractors_pct: float
+    score: int  # round_half_up(100 * (P - D) / n), from unrounded counts
+
+
+@dataclass(frozen=True)
+class Agree:
+    n: int
+    mean: float
+    distribution: dict[int, int]  # 1..5 -> count
+
+
+@dataclass(frozen=True)
+class QuestionTotal:
+    code: str
+    scale: str
+    shown: bool  # False when fewer than k_total answered this question: no figures at all
+    enps: Enps | None = None
+    agree: Agree | None = None
+
+
+@dataclass(frozen=True)
+class WaveResult:
+    received: int
+    questions: tuple[QuestionTotal, ...]
+
+
+def _pct(count: int, n: int) -> float:
+    return round_half_up(Decimal(100 * count) / Decimal(n))
+
+
+def enps(scores: Sequence[int | None]) -> Enps | None:
+    """eNPS of one question: promoters 9-10, passives 7-8, detractors 0-6; blanks dropped; None when nobody answered."""
+    valid = [s for s in scores if s is not None]
+    n = len(valid)
+    if n == 0:
+        return None
+    p = sum(1 for s in valid if s >= PROMOTER_MIN)
+    d = sum(1 for s in valid if s < PASSIVE_MIN)
+    a = n - p - d
+    score = int(round_half_up(Decimal(100 * (p - d)) / Decimal(n), 0))  # once, from unrounded counts
+    return Enps(n, p, a, d, _pct(p, n), _pct(a, n), _pct(d, n), score)
+
+
+def agree_summary(scores: Sequence[int | None]) -> Agree | None:
+    valid = [s for s in scores if s is not None]
+    if not valid:
+        return None
+    dist = {i: valid.count(i) for i in range(1, 6)}
+    return Agree(len(valid), round_half_up(Decimal(sum(valid)) / Decimal(len(valid))), dist)
+
+
+def aggregate_wave(
+    submissions: Sequence[Mapping[str, int | None]], questions: Mapping[str, str], *, k_total: int = K_TOTAL
+) -> WaveResult | None:
+    """Total result of one wave. `submissions` = one code->score mapping per received ballot, `questions` the frozen
+    code->scale set in form order. P8: received < k_total returns None (abandoned, no result at all). A question
+    answered by fewer than k_total people is hidden (shown=False, no figures)."""
+    k = _k(k_total, K_TOTAL)
+    received = len(submissions)
+    if received < k:
+        return None
+    out: list[QuestionTotal] = []
+    for code, scale in questions.items():
+        scores = [s[code] for s in submissions if s.get(code) is not None]
+        if len(scores) < k:
+            out.append(QuestionTotal(code, scale, False))
+        elif scale == "nps11":
+            out.append(QuestionTotal(code, scale, True, enps=enps(scores)))
+        elif scale == "agree5":
+            out.append(QuestionTotal(code, scale, True, agree=agree_summary(scores)))
+        else:
+            raise ValueError("unknown scale")
+    return WaveResult(received, tuple(out))
+
+
+@dataclass(frozen=True)
+class TrendPoint:
+    wave_no: int
+    n: int
+    value: float  # eNPS score or agree5 mean
+
+
+def trend_total(waves: Sequence[tuple[int, WaveResult | None]], code: str) -> list[TrendPoint]:
+    """P2: a point only for a wave that has a result with this question shown; ordered by wave number."""
+    pts: list[TrendPoint] = []
+    for wave_no, res in sorted(waves, key=lambda w: w[0]):
+        if res is None:
+            continue
+        for q in res.questions:
+            if q.code == code and q.shown:
+                if q.enps is not None:
+                    pts.append(TrendPoint(wave_no, q.enps.n, float(q.enps.score)))
+                elif q.agree is not None:
+                    pts.append(TrendPoint(wave_no, q.agree.n, q.agree.mean))
+    return pts
+
+
+@dataclass(frozen=True)
+class SegmentCell:
+    label: str
+    shown: bool
+    n: int | None = None  # None when hidden (P5/P7)
+    score: float | None = None  # P9: the score only, no distribution
+
+
+def suppress_segments(
+    scores_by_label: Mapping[str, Sequence[int | None]], scale: str, *, k_seg: int = K_SEG
+) -> dict[str, SegmentCell]:
+    """One dimension. P7: a cell needs n_valid >= k_seg. P5: if the hidden cells together hold fewer than k_seg
+    answers, the smallest shown cell is hidden too (ties: by label), so the hidden total cannot be recovered from
+    total minus shown. Hidden cells carry no n and no score. P9: shown cells carry the score only."""
+    k = _k(k_seg, K_SEG)
+    if scale not in ("nps11", "agree5"):
+        raise ValueError("unknown scale")
+    valid = {lab: [s for s in sc if s is not None] for lab, sc in scores_by_label.items()}
+    sizes = {lab: len(v) for lab, v in valid.items()}
+    shown = {lab for lab, n in sizes.items() if n >= k}
+    hidden = set(sizes) - shown
+    if hidden and shown and sum(sizes[lab] for lab in hidden) < k:
+        shown.remove(min(shown, key=lambda lab: (sizes[lab], lab)))
+    out: dict[str, SegmentCell] = {}
+    for lab in scores_by_label:
+        if lab not in shown:
+            out[lab] = SegmentCell(lab, False)
+        elif scale == "nps11":
+            out[lab] = SegmentCell(lab, True, sizes[lab], float(enps(valid[lab]).score))  # type: ignore[union-attr]
+        else:
+            out[lab] = SegmentCell(lab, True, sizes[lab], agree_summary(valid[lab]).mean)  # type: ignore[union-attr]
+    return out
+
+
+def segment_trend_allowed(
+    prev: SegmentCell | None, cur: SegmentCell | None, *, k_seg: int = K_SEG, k_delta: int = K_DELTA
+) -> bool:
+    """P3: both cells shown with n >= k_seg, and the two n are equal or differ by at least k_delta (a difference of
+    1..k_delta-1 would expose the few people who joined or left)."""
+    k, kd = _k(k_seg, K_SEG), _k(k_delta, K_DELTA)
+    if prev is None or cur is None or not prev.shown or not cur.shown or prev.n is None or cur.n is None:
+        return False
+    if prev.n < k or cur.n < k:
+        return False
+    diff = abs(prev.n - cur.n)
+    return diff == 0 or diff >= kd

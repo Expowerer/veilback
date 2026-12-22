@@ -8,13 +8,18 @@ class NotClosed(Exception):
     """The cycle is not `closed` (or not there): nothing was changed."""
 
 
+class ReasonNeeded(NotClosed):
+    """A released report's item came without a reason (V3): the form was read before another person released the report.
+    A kind of NotClosed, so the screen answers 409 and nothing is saved."""
+
+
 class NotAggregated(Exception):
     """The cycle has no reports or its raw answers are not destroyed yet (V4): nothing was changed."""
 
 
-def _lock_closed(conn, cycle_id):
+def _lock_closed(conn, cycle_id, statuses=("closed",)):
     row = conn.execute("SELECT name, status FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
-    if row is None or row["status"] != "closed":
+    if row is None or row["status"] not in statuses:
         raise NotClosed()
     return row
 
@@ -25,7 +30,7 @@ def _audit(conn, cycle_id, action, actor, detail):
 
 
 def get_cycle(conn, cycle_id):
-    return conn.execute("SELECT id, name, status FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+    return conn.execute("SELECT id, name, status, kind, real_run FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
 
 
 def list_state(conn, cycle_id):
@@ -38,18 +43,26 @@ def list_state(conn, cycle_id):
 def save_calibration(conn, cycle_id, actor, items) -> int:
     """items = [(reviewee, calibrated or None, reason or None)] with the V2 checks already done. An unreleased report is
     updated in place; a RELEASED one is frozen (V3): its old version is archived in `report_version` and
-    the report becomes version + 1, both done by the database trigger (0031; web cannot write either itself). Returns how many reports differ from before."""
+    the report becomes version + 1, both done by the database trigger (0031; web cannot write either itself). Returns how many reports differ from before.
+    A `released` cycle accepts only that correction path (recalibration after publication; the trigger allows it from 0051).
+    Whether a report is released is read again under the cycle lock (a release takes the same lock): an item of a released
+    report without a reason refuses the whole save (ReasonNeeded)."""
     with conn.transaction():
-        _lock_closed(conn, cycle_id)
+        status = _lock_closed(conn, cycle_id, ("closed", "released"))["status"]
+        bare = [reviewee for reviewee, _, reason in items if not (reason or "").strip()]
+        if bare and conn.execute("SELECT 1 FROM report WHERE cycle_id = %s AND reviewee = ANY(%s) AND released_at IS NOT NULL "
+                                 "LIMIT 1", (cycle_id, bare)).fetchone():
+            raise ReasonNeeded()
         changed = corrected = 0
         for reviewee, value, reason in items:
             diff = (value, reason, cycle_id, reviewee, value, reason)
-            cur = conn.execute(
-                "UPDATE report SET calibrated = %s, calibration_reason = %s WHERE cycle_id = %s AND reviewee = %s "
-                "AND released_at IS NULL AND (calibrated, calibration_reason) IS DISTINCT FROM (%s::numeric, %s::text)", diff)
-            changed += cur.rowcount
-            if cur.rowcount:
-                continue
+            if status == "closed":
+                cur = conn.execute(
+                    "UPDATE report SET calibrated = %s, calibration_reason = %s WHERE cycle_id = %s AND reviewee = %s "
+                    "AND released_at IS NULL AND (calibrated, calibration_reason) IS DISTINCT FROM (%s::numeric, %s::text)", diff)
+                changed += cur.rowcount
+                if cur.rowcount:
+                    continue
             # a released report: the database trigger (0031) archives the old version and sets version/corrected_at
             corrected += conn.execute(
                 "UPDATE report SET calibrated = %s, calibration_reason = %s WHERE cycle_id = %s AND reviewee = %s "

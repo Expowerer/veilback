@@ -1,12 +1,10 @@
 """Team screen "Моя команда" (approved mock team.html): the direct reports of the signed-in manager (directory
 `manager_email`), their RELEASED 360 reports as group averages only (R2: the page never shows a comment), and the
 peer nominations waiting for the manager's decision (N4; the buttons post to the nomination screen's routes).
-A person with no direct reports sees an empty state. "Shared work" of a nomination has no table: test-only demo
-text (marked) in test mode, a dash otherwise."""
+A person with no direct reports sees an empty state."""
 from fastapi import Depends, Request
 
 from veilback.web import repo_nominate, repo_team
-from veilback.web.demo import team as demo
 from veilback.web.screens.report import _cell
 from veilback.web.screens import shell
 from veilback.web.screens.shell import templates
@@ -49,9 +47,9 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
         if cycle is not None:
             names = {p["email"]: p["display_name"] for p in people}
             rows = nrepo.list_nominations(conn, cycle["id"], list(names))
-            for i, n in enumerate([n for n in rows if not n["approved"]]):
+            for n in [n for n in rows if not n["approved"]]:
                 pending.append({"who": names[n["reviewee"]], "colleague": n["name"], "reviewee": n["reviewee"],
-                                "reviewer": n["reviewer"], "note": demo.collab_note(i) if test_mode else None})
+                                "reviewer": n["reviewer"]})
         reports = [report_row(p) for p in people]
         reports_cycle = next((p["cycle_name"] for p in people if p["cycle_name"]), None)  # the reports come from their own cycle
         return templates.TemplateResponse(request, "team.html", {

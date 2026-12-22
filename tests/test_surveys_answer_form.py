@@ -2,6 +2,7 @@
 F6 state, L1 wipe) runs under node on the real JS; the SQL on the Postgres tier."""
 import base64
 import contextlib
+import dataclasses
 import hashlib
 import json
 import pathlib
@@ -31,7 +32,7 @@ GOLDEN = json.loads((ROOT / "tests/fixtures/surveys_answer_form_golden.json").re
 def review(manager_report_view="summary", hr_sees_comments=False, reviewee="bob@x.test", role="peer", free_text=True):
     return {"cycle_id": CYCLE, "cycle_name": "Cycle One", "reviewee": reviewee, "role": role, "done": False,
             "reviewee_name": "Bob B", "manager_report_view": manager_report_view, "hr_sees_comments": hr_sees_comments,
-            "free_text": free_text, "cycle_status": "launched", "closes_at": None}
+            "free_text": free_text, "cycle_status": "launched", "closes_at": None, "real_run": False}
 
 
 @pytest.fixture
@@ -142,7 +143,22 @@ def test_form_shows_questions_f3_message_and_fingerprint_area(client):  # rule: 
     # result line + collapsed details; the paste box is only a fallback with one short line
     assert 'id="af-secure"' in html and "✓ Відповідь надсилається зашифрованою" in html and "Ключі циклу збігаються з кодом" in html
     assert re.search(r'<details[^>]*id="af-fp".*id="af-code-done".*Змінити код', html, re.S)
-    assert "Технічні деталі" in html and "Вставте код перевірки з листа або повідомлення про запуск" in html
+    assert "Технічні деталі" in html
+    ask = re.search(r'<div [^>]*id="af-ask".*?</label>', html, re.S).group(0)  # real mode: the key holders publish the code
+    assert 'data-code-link="0"' in html  # a real cycle never takes a code from this page's own address
+    assert "опублікували тримачі ключів в повідомленні для всіх працівників" in ask and "Вставте код перевірки з листа" not in ask
+
+
+def test_missing_code_text_names_the_place_in_real_mode_and_stays_as_it_was_on_dev(setting):  # rule: F2
+    def ask(**settings):
+        app = create_app(dataclasses.replace(SETTINGS, **settings), connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=(msal := FakeMsal()))
+        c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
+        sign_in(c, msal)
+        html = c.get(form_url()).text
+        assert f'data-code-link="{int("dev_test_launch" in settings)}"' in html
+        return re.search(r'<div [^>]*id="af-ask".*?</label>', html, re.S).group(0)
+    assert "тут: канал &lt;Усі&gt;." in ask(announce_place="канал <Усі>")
+    assert "Вставте код перевірки з листа або повідомлення про запуск" in ask(announce_place="канал", dev_test_launch=True)
 
 
 @pytest.mark.parametrize("view,hr,mgr_text,hr_text", [
@@ -154,6 +170,18 @@ def test_r4_text_comes_from_the_cycles_locked_settings(client, setting, view, hr
     note = re.search(r'<div [^>]*id="af-r4".*?</div>', client.get(form_url()).text, re.S).group(0)
     assert mgr_text in note and hr_text in note
     assert "менші за 3" in note and 'href="/app/trust"' in note  # F5: a group below k = 3 stays hidden
+
+
+@pytest.mark.parametrize("level,sentence,hr_text", [
+    ("view", "«Лише перегляд у порталі»", "звіти без коментарів"),
+    ("share", "«Перегляд і передавання»", "звіти разом із коментарями"),
+    ("full", "«Перегляд, передавання й експорт»", "звіти разом із коментарями"),
+])
+def test_form_states_the_report_access_level_and_view_narrows_the_r4_line(client, setting, level, sentence, hr_text):
+    setting["review"] = {**review("full", True), "report_access_level": level}
+    html = client.get(form_url()).text
+    assert sentence in re.search(r'<div [^>]*id="af-level">.*?</div>', html, re.S).group(0)
+    assert hr_text in re.search(r'<div [^>]*id="af-r4".*?</div>', html, re.S).group(0)
 
 
 def test_hpke_key_endpoint_is_for_participants_only(client, monkeypatch):  # rule: F1
@@ -281,6 +309,8 @@ assert.deepEqual(h.calls, [[null, "", "/app/reviews/c1/peer/b?x=1"]]); // and go
 h = hist();
 assert.equal(af.takeFragmentCode({ hash: "", pathname: "/p", search: "" }, h), null); assert.equal(h.calls.length, 0);
 assert.equal(af.takeFragmentCode({ hash: "#k=abc", pathname: "/p", search: "" }, h), ""); // present but not a code
+assert.equal(af.ownLinkCode({ codeLink: "1" }, code), code); // test / dev links
+for (const d of [{ codeLink: "0" }, {}]) assert.equal(af.ownLinkCode(d, code), null); // a real cycle: ignored, the form asks
 w = world();
 af.adoptFragmentCode(cfg, w.io, code, code);
 assert.equal(w.store.get(af.codeKey(cfg)), code); // stored exactly like a pasted code ...
@@ -353,11 +383,14 @@ def test_launched_cycle_fingerprint_passes_the_browser_check(tmp_path):  # rules
     assert json.loads(r.stdout) == [True, True, False]
 
 
-@pytest.mark.parametrize("dev,name,want", [(True, "TEST dev", "1"), (True, "Cycle One", "1"), (False, "TEST dev", "0"), (False, "Cycle One", "0")])
-def test_form_keeps_a_receipt_on_dev_for_every_cycle_name(setting, dev, name, want):  # rule: T7
-    """T7: with the dev flag the form stores a receipt at submit time whatever the cycle is named."""
+@pytest.mark.parametrize("dev,name,real_run,want", [
+    (True, "TEST dev", False, "1"), (True, "Cycle One", False, "1"), (False, "TEST dev", False, "0"), (False, "Cycle One", False, "0"),
+    (False, "Cycle One", True, "1"), (True, "Cycle One", True, "0")])
+def test_form_keeps_a_receipt_on_dev_for_every_cycle_name(setting, dev, name, real_run, want):  # rule: T7
+    """T7: with the dev flag the form stores a receipt at submit time whatever the cycle is named; in real mode only for a
+    cycle launched as real."""
     import dataclasses
-    setting["review"] = {**review(), "cycle_name": name}
+    setting["review"] = {**review(), "cycle_name": name, "real_run": real_run}
     app = create_app(dataclasses.replace(SETTINGS, dev_test_launch=dev), connect=contextlib.nullcontext,
                      repo=FakeRepo(), msal_app=(msal := FakeMsal()))
     c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)

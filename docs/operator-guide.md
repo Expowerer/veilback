@@ -1,0 +1,299 @@
+# Operator guide
+
+For the person who installs, configures and runs Veilback. It names no hosting product. Compose files and
+schedulers belong to your deployment. This guide lists what each process needs and how often it runs.
+
+## Parts
+
+| Part | How it runs | Database role |
+|---|---|---|
+| web app | `uvicorn veilback.web.web:app_factory --factory`, long-running, paths under `/app/` | `surveys_web` |
+| relay (receives answers) | `python -m veilback.web.relay`, long-running, `POST /b/submit` | `surveys_submit` |
+| directory + grants sync | `python -m veilback.jobs.directory_sync`, scheduled | `surveys_sync` |
+| notification sender | `python -m veilback.jobs.notify_sender`, scheduled | `surveys_notify` |
+| reshuffle, unlock worker, aggregation | `python -m veilback.jobs.aggregate_destroy` / `veilback.jobs.unlock_worker`, by hand per cycle | `surveys_aggregate` |
+| abandon a real cycle whose holders are gone | `python -m veilback.jobs.lifecycle`, by hand, rare | `surveys_aggregate` |
+| retention purge | `python -m veilback.jobs.retention_purge`, scheduled | `surveys_retention` |
+| migrations | `python -m veilback.jobs.apply_migrations`, per upgrade | the database owner |
+
+The relay must be reachable by browsers at `/b/submit` on the same site as the web app. The session cookie
+is limited to `/app`, so it never reaches the relay. Both have a `/healthz` that returns `ok` without
+touching the database.
+
+A deployment supplies its own directory source, grants provider and notifier in a Python module named by
+`SURVEYS_ADAPTERS_MODULE` (see `veilback.core.ports`). Without it, the jobs that need one stop with
+"no … configured". The same module may supply branding and the protocol namespace.
+
+## Run modes
+
+One variable, `SURVEYS_RUN_MODE` = `real` | `test` | `dev`. Unset means `real`. Every process reads it at
+start; a cycle name or flag never changes it. The old aliases `SURVEYS_TEST_MODE=1` (test) and
+`SURVEYS_DEV_TEST_LAUNCH=1` (dev) still work. An invalid value, or aliases that contradict each other or the
+explicit value, stop the process from starting. The web log's first line states the mode.
+
+| | real | test | dev |
+|---|---|---|---|
+| Purpose | the only mode for real answers | local demo with made-up data | dev database with real sign-in; all answers are test data |
+| Sign-in | company identity provider | pick a user from a list, no identity provider | company identity provider; only people holding some `surveys_*` grant may sign in |
+| Test cycle | none | name starts with `TEST` | every cycle |
+| Launch | 360 cycles, only with `SURVEYS_REAL_CYCLES=1` | test cycles | every cycle |
+| Ballots, close, unlock window, calibrate, publish, receipts | cycles launched as real | test cycles, never a real one | every cycle except a real one |
+| Pulse launch | refused | test waves | every wave |
+| 2-of-2 holders at launch | no | no | yes |
+| Dev fake fill on «Прогрес» | no | no | yes |
+| Demo data (heatmap with no cycle) | no | yes | no |
+| View-as («Переглянути як…» [View as]) | never | with the allowlist + `SURVEYS_ALLOW_IMPERSONATION=1` | same |
+| Outside-AI paraphrase switch in the cycle builder | disabled | enabled | disabled |
+| Default signing key size | 2048 bits | 2048 | 2048 |
+| Start-up checks | - | refuses if anything looks like prod: an env-name variable says prod, `SURVEYS_BASE_URL` is not localhost, `SURVEYS_ENTRA_CLIENT_SECRET` is set, or the database is not `surveys_dev` | refuses unless the database is `surveys_dev` and no env-name variable says prod |
+
+Test mode adds a red banner «ТЕСТОВИЙ РЕЖИМ…» [TEST MODE] to every page. The env-name variables checked are
+`SURVEYS_ENV`, `APP_ENV`, `ENVIRONMENT` and `DEPLOY_ENV`. The aggregation and unlock jobs apply the same dev
+check to their own database URL.
+
+## Settings
+
+### Web app (`veilback/web/settings.py`)
+
+| Variable | Default | Effect |
+|---|---|---|
+| `SURVEYS_WEB_DATABASE_URL` | required | the surveys database, as `surveys_web`; the app checks the role |
+| `SURVEYS_SESSION_SECRET` | required | signs the session cookie and keys the opaque form links |
+| `SURVEYS_BASE_URL` | required | public base URL; the sign-in callback is `<base>/app/auth/callback` |
+| `SURVEYS_ENTRA_TENANT_ID` | required outside test mode | the tenant id, must be a GUID (no `common`/`organizations`) |
+| `SURVEYS_ENTRA_CLIENT_ID`, `SURVEYS_ENTRA_CLIENT_SECRET` | required outside test mode | the app's own identity-provider registration |
+| `SURVEYS_RUN_MODE` | `real` | see [Run modes](#run-modes) |
+| `SURVEYS_VIEW_AS_ADMINS` | empty | comma-separated addresses allowed to use view-as; refused at start unless test/dev mode and `SURVEYS_ALLOW_IMPERSONATION=1` |
+| `SURVEYS_ALLOW_IMPERSONATION` | off | `1` lets view-as exist (test/dev only) |
+| `SURVEYS_TEST_KEYS` | off | `1` offers [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) on TEST cycles: no anonymity; test/dev only, a real-mode process refuses to start |
+| `SURVEYS_REAL_CYCLES` | off | `1` lets real mode launch real 360 cycles. Gates the launch only. The process refuses to start with it in test or dev mode, without `SURVEYS_MASTER_KEY`, or when the database URL names `surveys_dev` or no database. See [Real cycles](#real-cycles) |
+| `SURVEYS_ANNOUNCE_PLACE` | empty | plain text: where the key holders post the cycle code, for example the name of an all-staff channel. Set the same value for the web app and the notification sender |
+| `SURVEYS_PULSE_REAL_LAUNCH` | off | retired: `1` in real mode refuses to start ([pulse.md](pulse.md#limited-to-test-and-dev)) |
+| `SURVEYS_SYNC_MAX_AGE_SECONDS` | 86400 | a directory or grants copy older than this (or never synced) refuses every privileged action; must be positive |
+| `SURVEYS_MASTER_KEY` | unset | encrypts the cycle signing keys and stamps holder keys; unset means ballot issuance, launch and holder-key verification answer 503 |
+| `SURVEYS_SIGNER_KEY_BITS` | 2048 | signing key size, a multiple of 16 from 2048 to 8192. Launch makes four keys inside the request (see [Real cycles](#real-cycles)). Larger keys take far longer; 4096 bits has not been timed and is not advised |
+| `SURVEYS_EXPECTED_DB` | required (may be unset only with `SURVEYS_TEST_MODE=1`) | every connection checks `current_database()` against it and refuses otherwise |
+| `SURVEYS_ADAPTERS_MODULE` | the neutral defaults | host adapters, see above |
+
+Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in nonce cookie 10 minutes.
+
+### Other processes
+
+| Variable | Used by | Default | Effect |
+|---|---|---|---|
+| `SURVEYS_SUBMIT_DATABASE_URL` | relay | required | as `surveys_submit` |
+| `SURVEYS_RELAY_HOST`, `SURVEYS_RELAY_PORT` | relay | `127.0.0.1`, `8091` | listen address |
+| `SURVEYS_RELAY_URL` | web (dev fake fill only) | an internal default | where fake answers are posted |
+| `SURVEYS_SYNC_DATABASE_URL` | directory sync | required | as `surveys_sync` |
+| `SURVEYS_DIRECTORY_EMAIL_DOMAINS` | directory sync | empty | optional comma-separated allow-list of company mail domains |
+| `SURVEYS_NOTIFY_DATABASE_URL` | notification sender | required unless mode is `off` | as `surveys_notify` |
+| `SURVEYS_NOTIFY_MODE` | notification sender | `off` | `off` queues and sends nothing; other values come from your notifier. `live` is lowered to `allowlist` on any database not named `surveys` |
+| `SURVEYS_NOTIFY_APP_URL` | notification sender | required unless `off` | the link in every mail |
+| `SURVEYS_NOTIFY_WEBHOOK_URL`, `SURVEYS_NOTIFY_WEBHOOK_SECRET`, `SURVEYS_NOTIFY_ALLOWLIST` | notification sender | empty | passed to your notifier |
+| `SURVEYS_ANNOUNCE_PLACE` | notification sender | empty | named in the launch mail of a real cycle |
+| `SURVEYS_AGGREGATE_DATABASE_URL` | reshuffle, unlock worker, aggregation, abandon | required | as `surveys_aggregate` |
+| `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI |
+| `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 300, 150000 | hard cap per run |
+| `DEPLOYED_IMAGE_SHA` | unlock worker | `unknown` | the version string shown to holders on the unlock card |
+| `SURVEYS_RETENTION_DATABASE_URL` | retention purge | required | as `surveys_retention` |
+| `SURVEYS_RETENTION_*_DAYS` | retention purge | see [Retention purge](#retention-purge) | periods |
+| `SURVEYS_OWNER_DATABASE_URL`, `SURVEYS_OWNER_ROLE` | migrations | required, the database owner | who may run DDL |
+
+A real cycle cannot launch with outside AI on, so its comments are shown word for word. On other real data with
+AI on, a comment that the AI did not reword is dropped.
+
+## Real cycles
+
+Off by default. Before you turn `SURVEYS_REAL_CYCLES=1` on, read [SECURITY.md](../SECURITY.md): there has been no
+independent security review.
+
+- **Proxy timeouts.** Launch creates four signing keys while the browser's request waits. At 2048 bits it took 50 to
+  76 seconds on one PC. Every proxy in front of the web app needs a read timeout well above that. If a launch page
+  ends in a timeout, reload it before pressing the button again.
+- **The verification code.** The key holders post it ([key-holder-guide.md](key-holder-guide.md#the-cycle-code)).
+  Agree on the place beforehand and set `SURVEYS_ANNOUNCE_PLACE`. The link has the form
+  `<base>/app/reviews#c=<cycle id>&k=<code>`. Before the first real cycle, check that your mail or chat tool keeps
+  the part after `#` when it rewrites links.
+- **Turning the setting off** blocks new real launches only. Cycles already launched can still be answered, closed,
+  opened and published.
+
+## Database roles and why they are split
+
+Migrations create six roles, all `NOLOGIN`. Giving each a login and password is a one-time step for you.
+
+| Role | Can | Cannot |
+|---|---|---|
+| `surveys_web` | cycles, participants, issuance rows, reports, holder public keys, unlock windows | read answers (`submission`), spent tokens, or write a window's worker key |
+| `surveys_submit` | insert answers and spent tokens; read the public keys of launched cycles | read participants, issuance, the directory or reports |
+| `surveys_aggregate` | read and delete answers, write reports, run reshuffle and abandon | read issuance rows or the re-issue table (counts only, through functions) |
+| `surveys_sync` | replace the directory and grants copies | everything else |
+| `surveys_notify` | the mail outbox and the recipients it needs | answers, issuance, done flags |
+| `surveys_retention` | delete expired rows | everything else |
+
+The split keeps "who got a ballot" (web) and "what was answered" (submit and aggregate) in roles that never
+see both. Every process checks its role at connect and refuses the wrong one. The web role is the only one
+that ever holds a person's identity next to a ballot request.
+
+## Applying migrations
+
+1. Read the release's CHANGELOG entry for anything to do before or after. Each migration file runs in one
+   transaction together with its `schema_migrations` row.
+2. Run as the database owner:
+   `SURVEYS_OWNER_DATABASE_URL=… SURVEYS_EXPECTED_DB=<name> python -m veilback.jobs.apply_migrations`
+   - Files already applied are skipped.
+   - It refuses when the login is not the owner, or when the database was set up with a different protocol
+     namespace.
+3. Upgrade the code (below), then restart web and relay.
+
+## Jobs and how often
+
+| Job | Command | How often | Notes |
+|---|---|---|---|
+| directory sync | `directory_sync --directory` | hourly | replaces the directory copy with the active people; a person who left loses sign-in at the next run; an empty result is refused, the old copy stays |
+| grants sync | `directory_sync --grants` | every 5 minutes or less | copies only `surveys_*` grants; a grant whose address now belongs to another person is withheld |
+| relay close flush | built into the relay | every 15 s while the relay runs | writes a closed cycle's remaining answers and its close marker; the unlock window needs the marker |
+| notification sender | `notify_sender` | every 5 minutes | derives due mails from cycle state and sends them |
+| reshuffle | `aggregate_destroy --cycle <id> --reshuffle` | once per cycle, after close and the close marker, before the unlock window | rewrites the cycle's answer rows in random order with new ids; then run `VACUUM FULL submission` to drop the old row versions |
+| unlock worker | `unlock_worker --window <id>` | once per unlock window | see below |
+| retention purge | `retention_purge` | daily | see below |
+
+No flag on `directory_sync` runs both syncs.
+
+**What a stale copy means:** the web app trusts only its copies. If either copy has not synced successfully
+within `SURVEYS_SYNC_MAX_AGE_SECONDS`, every privileged page and action answers 503 «Дані прав доступу
+застаріли…» until a sync succeeds. This stops a revoked grant from living on because the sync is broken.
+The employee's own flows keep working: forms, ballots, nominations, team, trust, account.
+
+### Unlock worker and reshuffle
+
+1. After an admin closes a cycle, wait until the relay has written the close marker (about 15 s).
+2. Run `python -m veilback.jobs.aggregate_destroy --cycle <cycle id> --reshuffle`. It prints
+   `{"reshuffled": N}`. Then run `VACUUM FULL submission`.
+3. The admin opens the window on «Відкриття результатів». The card shows the command with the window id.
+4. Run `DEPLOYED_IMAGE_SHA=<version> python -m veilback.jobs.unlock_worker --window <window id>`. Options:
+   `--k` (group threshold, default 3), `--poll-seconds` (5), `--third-wait-seconds` (30).
+5. At start, the worker abandons every closed cycle that can never be opened (two leak reports, or two holders
+   gone on a cycle that is not real) and prints that. A real cycle with two holders gone is only reported and stays
+   closed ([below](#a-real-cycle-whose-holders-are-gone)). The worker then prints the window fingerprint. Send it to the holders outside the app,
+   with the version string.
+6. The worker waits for shares. Exit codes:
+   - 0: reports built and raw answers destroyed;
+   - 3: refused (wrong shares or a failed run, nothing changed);
+   - 5: window expired, cancelled or replaced;
+   - 1: other error (type name only);
+   - 2: database URL not set.
+
+`aggregate_destroy --cycle <id> --k 3` with two shares on stdin is the same aggregation without the browser
+ceremony. It needs the raw shares, which the holder pages never reveal. Exit codes: 3 conflicting answers
+(possible tampering), 4 too many answers fail the schema (more than max(2, 5%)), 1 other.
+
+### A real cycle whose holders are gone
+
+When two holders of a closed real cycle are not in the directory copy, the unlock worker prints the cycle id and
+destroys nothing. Check the directory and its sync first: if the people come back, the cycle can be opened as
+usual. To abandon it for good (the answers are destroyed unread):
+
+`python -m veilback.jobs.lifecycle --abandon <cycle id> --operator <your work email>`
+
+It needs `SURVEYS_AGGREGATE_DATABASE_URL` and `SURVEYS_EXPECTED_DB`. Exit codes: 0 done (prints the counts), 1
+refused or failed, 2 database URL not set. It refuses any cycle that is not a real, closed one waiting for this
+confirmation. The e-mail is stored in the audit journal as typed; only its shape is checked.
+
+No command abandons a cycle whose holders are still in the directory but have lost their key files. It stays
+closed.
+
+### Retention purge
+
+`python -m veilback.jobs.retention_purge` (`--dry-run` for counts only). Needs `SURVEYS_EXPECTED_DB`.
+
+| Class | Variable | Default days | Counted from |
+|---|---|---|---|
+| released reports (with versions, shown comments, overrides, 9-box potential) | `SURVEYS_RETENTION_REPORT_DAYS` | 1825 | release |
+| receipt lists | `SURVEYS_RETENTION_RECEIPT_DAYS` | 90 | aggregation |
+| audit journal, reminder records | `SURVEYS_RETENTION_AUDIT_DAYS` | 365 | row time |
+| participation (assignments, issuance) | `SURVEYS_RETENTION_PARTICIPATION_DAYS` | 365 | aggregation |
+| ballot re-issue records | `SURVEYS_RETENTION_REISSUE_DAYS` | 365 | aggregation |
+| sign-in markers of people gone from the directory | `SURVEYS_RETENTION_DIRECTORY_DAYS` | 365 | first run that found them gone |
+| pulse result cells | `SURVEYS_RETENTION_PULSE_RESULTS_DAYS` | 1825 | aggregation |
+
+Each class commits on its own. Last, it checks that no raw answers, spent tokens or key shares exist for an
+aggregated cycle. If any do, it exits 3 without deleting them; this is a violation to investigate. Exit 2
+means refused or failed.
+
+**After restoring a backup**, run it with `--after-restore` before reopening web, relay or any job.
+
+## The System screen
+
+«Система» [System], `/app/system`, for `surveys_admin`. Tiles count cycles (total, active, finished, draft).
+Each row shows «працює» [working] or «потребує уваги» [needs attention]:
+
+| Row | Needs attention when |
+|---|---|
+| «Реальні цикли» [Real cycles] | never; it shows «увімкнено» [on] or «вимкнено» [off] |
+| «База даних» [Database] | never; it shows the response time of `SELECT 1` (if the database is down the page does not load) |
+| «Версія пакета» [Package version] | never; it shows the installed `veilback` version |
+| «Черга сповіщень» [Notification queue] | at least one mail is in status `failed` (gave up after 5 tries, or a reminder past its day) |
+| «Копія довідника» [Directory copy] | never synced, or older than `SURVEYS_SYNC_MAX_AGE_SECONDS` («копія застаріла» [copy is stale]) |
+| «Копія прав доступу» [Grants copy] | same, for grants |
+
+## Sign-in failures
+
+A failed sign-in writes one warning line on the `surveys.web` logger: `sign-in failed: reason=<class>`. It
+never includes the address, token or any claim. The person sees «Sign-in failed.» or a specific message.
+
+| Reason | Meaning |
+|---|---|
+| `unknown_state` | the sign-in state is unknown or older than 10 minutes |
+| `wrong_browser` | the callback came to a browser that did not start the sign-in |
+| `idp_error` | the identity provider returned an error |
+| `wrong_tenant` | the token is from another tenant |
+| `no_email_claim` | the token has no e-mail |
+| `email_mismatch` | e-mail and preferred username differ |
+| `guest_account` | a guest account; only members are allowed |
+| `no_account_id` | no `oid`/`sub` in the token |
+| `not_in_directory` | the person is not in the directory copy («Your account is not in the directory.») |
+| `no_grant_dev` | dev mode: the person holds no `surveys_*` grant |
+| `not_test_user` | test mode: the picked address is not in the directory |
+
+## Running the test suite
+
+From a checkout:
+
+```
+PYTHONPATH=src python -m pytest -q tests
+```
+
+- Tests that need Node.js are skipped when `node` is not installed.
+- Database tests need a scratch PostgreSQL server you can throw away. Set `VEILBACK_TEST_PG_ADMIN_URL` (most
+  database modules) and `VEILBACK_TEST_PG_DSN` (the post-release module) to a superuser DSN of that server.
+  Each module creates a fresh database, applies every migration and drops it afterwards.
+- Without these variables the database modules are skipped.
+- Without the database tier the suite takes about a minute; one measured run took 52 s on a developer laptop
+  (581 passed, 44 skipped).
+- Never point the variables at a server that holds real data.
+
+## Upgrading
+
+### To 0.1.4
+
+1. Back up the database.
+2. If your database does not have migration 0052 yet, check for duplicate released reports. 0052 adds a unique
+   constraint and fails on them:
+   `SELECT cycle_id, reviewee_person, count(*) FROM report WHERE reviewee_person IS NOT NULL GROUP BY 1, 2 HAVING count(*) > 1;`
+   It must return no row.
+3. Remove `SURVEYS_PULSE_REAL_LAUNCH` from real-mode processes; they refuse to start with `1`.
+4. Install the new wheel, then apply the migrations (0049 to 0063) before the new web app and jobs serve anything.
+   The new code reads columns that the migrations add.
+5. Restart web, relay and the scheduled jobs.
+
+Cycles launched before this upgrade are not marked as real. Real mode refuses every later step on them.
+
+## Upgrading by a pinned wheel
+
+1. Take the release's wheel and its published sha256 ([RELEASING.md](../RELEASING.md)). Nothing updates on
+   its own.
+2. Check the hash: `sha256sum veilback-X.Y.Z-py3-none-any.whl` must equal the published value.
+3. Install that exact file in every image or environment that runs a part listed above.
+4. Apply migrations (see above), then restart web, relay and the scheduled jobs.
+5. Open «Система» and check that «Версія пакета» shows the new version.
+6. Record the tag, commit, sha256 and build command next to the vendored wheel.

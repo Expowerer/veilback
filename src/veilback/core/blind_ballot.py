@@ -165,14 +165,15 @@ def _nums(pk: PublicKey) -> tuple[int, int, int]:
     return n.n, n.e, (n.n.bit_length() + 7) // 8
 
 
-ROLES = ("self", "manager", "peer", "report")
+ROLES = ("self", "manager", "peer", "report")  # the 360 roles: iterated for key sets, never extended
+BALLOT_ROLES = ROLES + ("pulse",)  # roles a ballot may name (membership checks only); `pulse` = a pulse wave's one key
 _NONCE_LEN = 32
 _MAX_FIELD = 0xFFFF
 
 
 def ballot_info(cycle_id: str, reviewee_id: str, role: str) -> bytes:
     """B7: the public metadata = len2||cycle_id || len2||reviewee_id || len2||role (canonical, no nonce)."""
-    if role not in ROLES:
+    if role not in BALLOT_ROLES:
         raise BallotError("unknown role")
     out = b""
     for field in (cycle_id, reviewee_id, role):
@@ -216,7 +217,7 @@ def parse_ballot_message(msg: bytes) -> tuple[str, str, str]:
         pos += size
     if len(msg) - pos != _NONCE_LEN:
         raise BallotError("malformed ballot message (nonce or trailing bytes)")
-    if fields[2] not in ROLES:
+    if fields[2] not in BALLOT_ROLES:
         raise BallotError("unknown role in ballot message")
     return fields[0], fields[1], fields[2]
 
@@ -342,6 +343,19 @@ def keyset_code(role_keys_der: dict[str, bytes], hpke_public: bytes) -> str:
     for role in ROLES:
         h.update(hashlib.sha256(role_keys_der[role]).digest())
     h.update(hashlib.sha256(hpke_public).digest())
+    return h.hexdigest()
+
+
+PULSE_KEYSET_LABEL = b"pulse-keyset"
+
+
+def pulse_keyset_code(sign_key_der: bytes, hpke_public: bytes) -> str:
+    """F2 for a pulse wave (one `pulse` signing key, no 360 roles): full SHA-256 (hex) over the SHA-256 digests of the
+    label `pulse-keyset`, the wave's signing key (DER SPKI) and the 32-byte HPKE public key. The label keeps a pulse code
+    apart from a 360 code; `keyset_code` above is unchanged."""
+    h = hashlib.sha256()
+    for part in (PULSE_KEYSET_LABEL, sign_key_der, hpke_public):
+        h.update(hashlib.sha256(part).digest())
     return h.hexdigest()
 
 

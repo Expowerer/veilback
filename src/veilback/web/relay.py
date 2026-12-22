@@ -141,7 +141,7 @@ def _check(store: Store, raw: bytes) -> Accepted:
         cycle_id = str(uuid.UUID(cycle_raw))
     except ValueError:
         raise _Refuse from None
-    if cycle_id != cycle_raw or role not in blind_ballot.ROLES or not 0 < len(reviewee) <= _MAX_REVIEWEE:
+    if cycle_id != cycle_raw or role not in blind_ballot.BALLOT_ROLES or not 0 < len(reviewee) <= _MAX_REVIEWEE:
         raise _Refuse
     message, signature, ciphertext = _b64(data["message"]), _b64(data["signature"]), _b64(data["ciphertext"])
     salt = _b64(data["salt"])

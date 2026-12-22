@@ -72,13 +72,17 @@ def list_my_tasks(conn, email):
     ).fetchall()
 
 
-def create_role_keys(conn, cycle_id, master_key, bits=4096):
-    """B4: one RSA key per role for the cycle, private half encrypted under the master key. For the launch
-    step (not wired to a screen yet); a second call for the same cycle fails on the primary key."""
+def generate_role_keys(master_key, bits) -> dict:
+    """B4: one RSA key per role, private half encrypted under the master key. Slow (a minute or more) and without a
+    connection on purpose: the caller must hold no transaction and no lock meanwhile."""
     from veilback.core import role_keys  # local: keeps the web query module light to import
+    return {role: role_keys.generate_role_key(master_key, bits) for role in role_keys.ROLES}
+
+
+def store_role_keys(conn, cycle_id, keys):
+    """A second call for the same cycle fails on the primary key."""
     with conn.transaction():
-        for role in role_keys.ROLES:
-            k = role_keys.generate_role_key(master_key, bits)
+        for role, k in keys.items():
             conn.execute(
                 """INSERT INTO cycle_role_key (cycle_id, role, sign_public_key, sign_fingerprint, sign_private_key_enc)
                    VALUES (%s, %s, %s, %s, %s)""",

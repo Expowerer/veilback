@@ -23,3 +23,51 @@ def load(conn, cycle_id):
             WHERE r.cycle_id = %s AND c.status = 'released' AND r.released_at IS NOT NULL
               AND NOT r.reviewee_left""", (cycle_id,)).fetchall()
     return questions, reports
+
+
+POTENTIALS = ("low", "mid", "high")
+
+
+class NotReleased(Exception):
+    """The cycle is not `released`, or the report is not a released one of someone still in the company: nothing changed."""
+
+
+def load_nine(conn, cycle_id):
+    """9-box rows: one per released report with a person key: key, shown name, calibrated, payload, potential (or None)."""
+    return conn.execute(
+        """SELECT r.reviewee_person AS person_key, COALESCE(d.display_name, r.reviewee) AS name, r.calibrated, r.payload,
+                  p.potential
+             FROM report r JOIN cycle c ON c.id = r.cycle_id
+             LEFT JOIN directory d ON d.person_key = r.reviewee_person
+             LEFT JOIN report_potential p ON p.cycle_id = r.cycle_id AND p.person_key = r.reviewee_person
+            WHERE r.cycle_id = %s AND c.status = 'released' AND r.released_at IS NOT NULL
+              AND NOT r.reviewee_left AND r.reviewee_person IS NOT NULL
+            ORDER BY name, r.reviewee_person""", (cycle_id,)).fetchall()
+
+
+def set_potential(conn, cycle_id, person_key, potential, actor) -> bool:
+    """Set, change or (potential None) clear one person's potential, audited in the same transaction. The audit detail
+    holds the old and new value only, no person. Returns False when nothing differed. The database trigger (0052) repeats the guard."""
+    with conn.transaction():
+        row = conn.execute("SELECT status FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
+        if row is None or row["status"] != "released":
+            raise NotReleased()
+        old = conn.execute("SELECT potential FROM report_potential WHERE cycle_id = %s AND person_key = %s",
+                           (cycle_id, person_key)).fetchone()
+        old = old["potential"] if old else None
+        if old == potential:
+            return False
+        if potential is None:
+            conn.execute("DELETE FROM report_potential WHERE cycle_id = %s AND person_key = %s", (cycle_id, person_key))
+        else:
+            try:
+                conn.execute("INSERT INTO report_potential (cycle_id, person_key, potential) VALUES (%s, %s, %s) "
+                             "ON CONFLICT (cycle_id, person_key) DO UPDATE SET potential = EXCLUDED.potential",
+                             (cycle_id, person_key, potential))
+            except Exception as exc:  # the trigger (not a released report) or the foreign key (no such report)
+                if getattr(exc, "sqlstate", None) in ("P0001", "23503"):
+                    raise NotReleased() from None
+                raise
+        conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'potential', %s, %s)",
+                     (cycle_id, actor, f"потенціал: {old or '-'} -> {potential or '-'}"))
+    return True

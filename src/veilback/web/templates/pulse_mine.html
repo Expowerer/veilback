@@ -1,0 +1,12 @@
+{% extends "pulse_base.html" %}
+{% block title %}Пульс · {{ brand.title }}{% endblock %}
+{% block pulse %}
+<div class="pagehead"><div><h1>Пульс</h1><div class="muted">Лише ваші власні відкриті опитування.</div></div></div>
+{% for w in waves %}<div class="card"><div class="row pulse-split"><a href="{{ w.href }}"><b>{{ w.name }}</b></a><span class="chip{{ ' ok' if w.issued }}">{{ "Бюлетень отримано" if w.issued else "Бюлетень ще не отримано" }}</span></div>
+<p class="muted small">Відкрито до {{ w.closes_on }}</p>{% if w.test_keys %}<div class="note bad">{{ no_anonymity }}</div>{% endif %}</div>
+{% else %}<div class="card"><p class="muted">Відкритих опитувань для вас немає.</p></div>{% endfor %}
+{# «Як це захищено» is untrue for a wave with system-held keys: left out when every wave is one, limited when some are #}
+{% set flagged = waves|selectattr("test_keys")|list|length %}
+{% if flagged and flagged < waves|length %}<p class="muted">Опис нижче не стосується опитувань із попередженням про тестові ключі.</p>{% endif %}
+{% if not waves or flagged < waves|length %}{% include "pulse_protection.html" %}{% endif %}
+{% endblock %}

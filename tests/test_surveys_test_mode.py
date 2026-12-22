@@ -93,7 +93,7 @@ def test_pick_a_test_user_signs_in_and_unknown_is_refused(monkeypatch):
 
 class Cycles:
     def __init__(self, name):
-        self.cycle = {"id": "c", "name": name, "status": "draft"}
+        self.cycle = {"id": "c", "name": name, "status": "draft", "real_run": False}
 
     def get_cycle(self, conn, cycle_id):
         return self.cycle
@@ -134,8 +134,12 @@ def test_test_cycle_launch_writes_keys_and_flips_status(monkeypatch):
     class KeyRepo:
         calls = []
 
-        def create_role_keys(self, conn, cycle_id, master_key, bits):
+        def generate_role_keys(self, master_key, bits):
             self.calls.append(bits)
+            return {}
+
+        def store_role_keys(self, conn, cycle_id, keys):
+            assert keys == {}
 
     conn = Conn()
     priv = web.launch_test_cycle(conn, "c", "k", repo=KeyRepo(), cycles_repo=Cycles("TEST demo"), bits=2048)

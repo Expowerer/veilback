@@ -2,6 +2,8 @@
 (`veilback.web.db`), reads grants only from the synced copy (W4), imports nothing from the host application (W1)."""
 import base64
 import hashlib
+import importlib
+import importlib.util
 import json
 import os
 import re
@@ -17,10 +19,10 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import logging
 
-from veilback.core import db_guard
-from veilback.core.run_mode import mode_for, run_mode, startup_line
+from veilback.core import cycle_kind, db_guard
+from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
 from veilback.web import auth, db, dev_gate, issuance, repo_cycles, repo_report, repo_web
-from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, receipt, reissue, report, results, signin_ballot, system, team, trust, unlock, view_as
+from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csp_middleware, csrf_token, require_csrf
@@ -90,9 +92,10 @@ def launch_test_cycle(conn, cycle_id, master_key, repo=repo_web, cycles_repo=rep
     sk = X25519PrivateKey.generate()
     pub = sk.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
     priv = sk.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
+    signing_keys = repo.generate_role_keys(master_key, bits)  # a minute or more: no transaction and no lock held
     with conn.transaction():
         db_guard.take_transition_lock(conn)
-        repo.create_role_keys(conn, cycle_id, master_key, bits)
+        repo.store_role_keys(conn, cycle_id, signing_keys)
         conn.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
                      (cycle_id, pub, hashlib.sha256(pub).hexdigest()))
         conn.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cycle_id,))
@@ -108,6 +111,15 @@ def wants_page(request: Request) -> bool:
     return "text/html" in request.headers.get("accept", "") and not request.url.path.startswith("/b/")
 
 
+HOLDER_CODE_SCREEN = "veilback.web.screens.holder_code"
+
+
+def holder_code_screen():
+    """The holder page «Код циклу», or None while the package does not contain it: no module = no route. A module that is
+    there but does not import raises, so a broken screen is never skipped silently."""
+    return importlib.import_module(HOLDER_CODE_SCREEN) if importlib.util.find_spec(HOLDER_CODE_SCREEN) else None
+
+
 def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, master_key=None,
                cycles_repo=repo_cycles) -> FastAPI:
     """`connect()` returns a context manager yielding a connection (default: the real surveys_web connection).
@@ -115,11 +127,18 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     connect = connect or (lambda: db.connect(settings.database_url))
     test_mode = settings.test_mode
     mode = mode_for(test_mode, settings.dev_test_launch)  # both on = refuse to build the app
-    logging.getLogger("surveys.web").info(startup_line(mode))
+    if settings.real_cycles and (mode != REAL or master_key is None):
+        raise RunModeError("real cycles need real mode and the master key")
+    logging.getLogger("surveys.web").info(startup_line(mode, settings.real_cycles))
     if not test_mode:  # test mode has no Entra; building the client would also call out
         msal_app = msal_app or auth.build_msal_app(
             settings.entra_client_id, settings.entra_tenant_id, settings.entra_client_secret)
     stash = auth.FlowStash()
+
+    def log_signin_failure(reason: str) -> None:
+        """A failed sign-in leaves ONE line with a fixed reason class: never the address, token or any claim value."""
+        logging.getLogger("surveys.web").warning("sign-in failed: reason=%s", reason)
+
     redirect_uri = f"{settings.base_url}/app/auth/callback"
 
     # view-as: only on dev (SURVEYS_DEV_TEST_LAUNCH=1, surveys_dev) or in test mode, only for the allowlist
@@ -129,7 +148,10 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
                   dependencies=[Depends(require_csrf), Depends(view_as.refuse_writes)])
     app.state.view_as_admins = view_as_admins
-    app.state.run_mode = mode
+    # What every screen may read at request time (request.app.state), set before any screen registers:
+    app.state.run_mode = mode  # with core/cycle_kind.py: launch_refusal(cycle, run_mode, real_cycles), step_refusal(cycle, run_mode)
+    app.state.real_cycles = settings.real_cycles  # gates LAUNCH only
+    app.state.announce_place = settings.announce_place  # where the holders post the cycle code
     app.add_middleware(  # W2
         SessionMiddleware, secret_key=settings.session_secret, session_cookie=SESSION_COOKIE_NAME,
         path=SESSION_COOKIE_PATH, same_site="lax", https_only=not test_mode,  # test mode: http://localhost tunnel
@@ -261,7 +283,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         def test_login(request: Request, email: str = Form(), conn=Depends(get_conn)):
             try:
                 picked = auth.pick_test_user(email, [u["work_email"] for u in list_test_users(conn)])
-            except auth.SignInError:
+            except auth.SignInError as exc:
+                log_signin_failure(exc.reason)
                 request.session.clear()
                 request.session["error"] = "Sign-in failed."
                 return RedirectResponse("/app/", status_code=303)
@@ -293,7 +316,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
                 who = auth.complete_sign_in(
                     msal_app, stash, request.query_params, request.cookies.get(LOGIN_COOKIE_NAME),
                     settings.entra_tenant_id)
-            except auth.SignInError:
+            except auth.SignInError as exc:
+                log_signin_failure(exc.reason)
                 request.session.clear()
                 return back("Sign-in failed.")
             request.session.clear()  # no session fixation
@@ -301,9 +325,11 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             # and only for a person who has no account yet. Not in the directory / not bindable -> refused.
             person = repo.bind_identity(conn, who.tenant_id, who.account_id, who.email)
             if person is None:
+                log_signin_failure("not_in_directory")
                 return back("Your account is not in the directory.")
             email = person["work_email"]
             if msg := dev_gate.denied_message(settings, repo, conn, email):  # dev only: grant holders
+                log_signin_failure("no_grant_dev")
                 return back(msg)
             repo.record_signin(conn, email)  # W6 (autocommit connection)
             request.session["email"] = email
@@ -351,6 +377,10 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             raise HTTPException(status_code=400, detail="bad request")
         if role not in ROLES:
             raise HTTPException(status_code=403, detail="not allowed")
+        # A cycle this process may not run gets no ballot, whoever launched it (e.g. real_run=false in real mode).
+        cycle = await run_in_threadpool(cycles_repo.get_cycle, conn, cycle_id)
+        if cycle is None or cycle_kind.step_refusal(cycle, mode):
+            raise HTTPException(status_code=403, detail="not allowed")
         body = body.strip()
         try:
             sig = await run_in_threadpool(
@@ -370,19 +400,24 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
     trust.register(app, get_conn, signed_in_email)  # anonymity-page
     nominate.register(app, repo, get_conn, signed_in_email)  # N1-N7
-    system.register(app, repo, get_conn, signed_in_email, test_mode)  # Система (surveys_admin)
+    system.register(app, repo, get_conn, signed_in_email, test_mode, settings.sync_max_age_seconds,
+                    mode, settings.real_cycles)  # Система (surveys_admin)
     account.register(app, repo, get_conn, signed_in_email)  # Меню акаунта
     if view_as_admins:
         view_as.register(app, repo, get_conn, test_mode, settings)  # «Переглянути як…» (dev / test mode only)
-    unlock.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # U1-U9 unlock window (TEST cycles)
+    unlock.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch,
+                    test_keys=settings.test_keys, master_key=master_key)  # U1-U9 unlock window (TEST cycles)
     progress.register(app, repo, get_conn, signed_in_email, master_key, settings.dev_test_launch, connect)  # Q10 fake fill: dev only; mock «Прогрес»
     reissue.register(app, repo, get_conn, signed_in_email)  # L4 mark done + L5 re-issue (surveys_hr)
     team.register(app, get_conn, signed_in_email, test_mode)  # team screen (R2, N4)
     heatmap.register(app, repo, get_conn, signed_in_email, test_mode)  # M: exec heatmap + 9-box
     results.register(app, repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)  # results: heatmap, 9-box, calibration, release
     holder_keys.register(app, repo, get_conn, signed_in_email, master_key=master_key)  # K2, K3, K8: holder key page
-    launch.register(app, repo, get_conn, signed_in_email, test_mode, master_key, cycles_repo, dev_launch=settings.dev_test_launch)  # K4, K7 launch + K9 reminders
-    receipt.register(app, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # T: receipt list (test mode only)
+    if (code := holder_code_screen()) is not None:  # «Код циклу»: the seated holder's code page, once it exists
+        code.register(app, repo, get_conn, signed_in_email, cycles_repo=cycles_repo, base_url=settings.base_url)
+    launch.register(app, repo, get_conn, signed_in_email, test_mode, master_key, cycles_repo, dev_launch=settings.dev_test_launch,
+                    test_keys=settings.test_keys)  # K4, K7 launch + K9 reminders
+    receipt.register(app, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # T: receipt list
 
     @app.get("/app/screen/{area}")
     def screen(area: str, request: Request, conn=Depends(get_conn)):
@@ -393,7 +428,9 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             raise HTTPException(status_code=403, detail="not allowed")
         return {"screen": area}
 
-    pulse.register(app, repo, get_conn, signed_in_email, test_mode)  # pulse demo screens (test mode only)
+    pulse.register(app, repo, get_conn, signed_in_email, test_mode, master_key=master_key,
+                   dev_launch=settings.dev_test_launch)  # pulse respondent screens: form, keys, ballot issuance
+    pulse_admin.register(app, repo, get_conn, signed_in_email, test_mode, master_key, settings.dev_test_launch)  # pulse builder, launch, close, results, CSV
     answer_form.register(app, get_conn, signed_in_email, templates, test_mode, settings.session_secret,
                          dev_launch=settings.dev_test_launch)  # F1-F5
     signin_ballot.register(app, get_conn, signed_in_email, templates, test_mode, dev_launch=settings.dev_test_launch)  # sign-in + ballot state

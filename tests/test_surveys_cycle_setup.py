@@ -25,9 +25,9 @@ class FakeCycles:
 
     def add(self, name, status="draft", view="summary", hr=False):
         cid = uuid.uuid4()
-        self.cycles[cid] = {"id": cid, "name": name, "status": status, "manager_report_view": view,
+        self.cycles[cid] = {"id": cid, "name": name, "status": status, "real_run": False, "manager_report_view": view,
                             "hr_sees_comments": hr, "ai_paraphrase": False, "free_text": False,
-                            "closes_at": None}
+                            "closes_at": None, "reviewer_mode": "employee", "report_access_level": "share"}
         self.questions[cid] = []
         return cid
 
@@ -43,11 +43,13 @@ class FakeCycles:
     def list_questions(self, conn, cid):
         return [{"position": i, "text": t, "has_comment": c} for i, (t, c) in enumerate(self.questions[cid], 1)]
 
-    def save_draft(self, conn, cid, name, view, hr, closes_at, questions, ai_paraphrase=False, free_text=False):
+    def save_draft(self, conn, cid, name, view, hr, closes_at, questions, ai_paraphrase=False, free_text=False,
+                   reviewer_mode="employee", report_access_level="share"):
         if self.cycles[cid]["status"] != "draft":
             return False
         self.cycles[cid].update(name=name, manager_report_view=view, hr_sees_comments=hr, closes_at=closes_at,
-                                  ai_paraphrase=ai_paraphrase, free_text=free_text)
+                                  ai_paraphrase=ai_paraphrase, free_text=free_text, reviewer_mode=reviewer_mode,
+                                  report_access_level=report_access_level)
         self.questions[cid] = list(questions)
         return True
 
@@ -65,6 +67,13 @@ class FakeCycles:
     def generate_participants(self, conn, cid, actor):
         self.calls += (("generate", cid, actor),)
         return None if self.cycles[cid]["status"] != "draft" else {"self": 1, "manager": 1, "report": 1}
+
+    def guest_options(self, conn, cid):
+        return [{"work_email": "g@x.test", "display_name": "Guest G"}]
+
+    def add_extra_reviewer(self, conn, cid, reviewee, reviewer, actor, max_peers):
+        self.calls += (("guest", reviewee, reviewer, actor, max_peers),)
+        return "not_draft" if self.cycles[cid]["status"] != "draft" else ("ok" if reviewer == "g@x.test" else "bad_reviewer")
 
     def set_manager(self, conn, cid, reviewee, manager, actor):
         self.calls += (("set_manager", reviewee, manager, actor),)
@@ -232,7 +241,7 @@ def test_c6_c8_c9_participants_routes_draft_only_admin_only_and_step_is_enabled(
     assert client.post(f"/app/admin/cycles/{cid}/participants", data={"csrf": token}).status_code == 403
     token = sign_in(client, msal)
     page = client.get(f"/app/admin/cycles/{cid}").text
-    assert 'data-tab="p"' in page and "Згенерувати з довідника" in page and "Додати гостя" in page
+    assert 'data-tab="p"' in page and "Згенерувати з довідника" in page and "Додати гостя" not in page  # 0.1.4: the placeholder is gone
     r = client.post(f"/app/admin/cycles/{cid}/participants", data={"csrf": token, "action": "generate"})
     assert r.status_code == 303 and cycles.calls[-1] == ("generate", cid, "ann@x.test")
     data = {"csrf": token, "action": "set_manager", "reviewee": "Eve@x.test", "manager": " M@x.test "}
@@ -268,8 +277,8 @@ def test_c11_close_only_a_launched_test_cycle_in_test_mode(client, msal, cycles,
     test = cycles.add("TEST H2", status="launched")
     draft = cycles.add("TEST draft")
     token = sign_in(client, msal)
-    assert client.post(f"/app/admin/cycles/{test}/close", data={"csrf": token}).status_code == 409  # test mode off
-    client.app.state.pulse_demo = True  # what pulse.register sets from settings.test_mode
+    assert client.post(f"/app/admin/cycles/{test}/close", data={"csrf": token}).status_code == 409  # real mode: a name admits nothing
+    client, token = client_in_test_mode(monkeypatch, cycles, "ann@x.test")
     assert "Закрити цикл" in client.get(f"/app/admin/cycles/{test}").text
     assert "Закрити цикл" not in client.get(f"/app/admin/cycles/{draft}").text
     assert client.post(f"/app/admin/cycles/{real}/close", data={"csrf": token}).status_code == 409  # not TEST
@@ -278,8 +287,17 @@ def test_c11_close_only_a_launched_test_cycle_in_test_mode(client, msal, cycles,
     assert closed == []
     r = client.post(f"/app/admin/cycles/{test}/close", data={"csrf": token})
     assert r.status_code == 303 and closed == [str(test)]
-    sign_in(client, msal, "bob@x.test")  # surveys_hr only
+    client, token = client_in_test_mode(monkeypatch, cycles, "bob@x.test")  # surveys_hr only
     assert client.post(f"/app/admin/cycles/{test}/close", data={"csrf": token}).status_code == 403
+
+
+def client_in_test_mode(monkeypatch, cycles, email):
+    monkeypatch.setattr("veilback.web.web.list_test_users", lambda conn: [{"work_email": email, "display_name": email}])
+    app = create_app(dataclasses.replace(SETTINGS, test_mode=True), connect=contextlib.nullcontext, repo=FakeRepo(), cycles_repo=cycles)
+    c = TestClient(app, base_url="http://localhost", follow_redirects=False)
+    csrf = lambda path: re.search(r'name="csrf" value="([^"]+)"', c.get(path).text).group(1)  # noqa: E731
+    c.post("/app/test-login", data={"csrf": csrf("/app/login"), "email": email})
+    return c, csrf("/app/")
 
 
 def test_c11_dev_flag_closes_a_launched_test_cycle_with_real_sign_in(cycles, msal, monkeypatch):  # rule: C11 (K10.1)
@@ -306,3 +324,46 @@ def test_free_text_and_ai_default_off_and_off_means_no_comment_fields_saved(clie
     assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
     assert cycles.questions[cid] == [("A?", False), ("B?", False)]  # free text off: the comment flags are dropped
     assert cycles.cycles[cid]["free_text"] is False and cycles.cycles[cid]["ai_paraphrase"] is False  # AI needs free text
+
+
+def test_mode_and_access_level_save_unknown_falls_back_and_launched_is_refused(client, msal, cycles):  # lane S
+    cid = cycles.add("c1")
+    token = sign_in(client, msal)
+    data = {"csrf": token, "name": "n", "q_text": ["A?"], "reviewer_mode": "admin", "report_access_level": "full",
+            "action": "save"}
+    assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
+    assert (cycles.cycles[cid]["reviewer_mode"], cycles.cycles[cid]["report_access_level"]) == ("admin", "full")
+    client.post(f"/app/admin/cycles/{cid}", data={**data, "reviewer_mode": "x", "report_access_level": "all"})
+    assert (cycles.cycles[cid]["reviewer_mode"], cycles.cycles[cid]["report_access_level"]) == ("employee", "share")
+    cycles.cycles[cid]["status"] = "launched"
+    assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 409
+    assert "disabled" in client.get(f"/app/admin/cycles/{cid}").text
+
+
+def test_guest_reviewer_route_is_draft_only_admin_only_directory_only(client, msal, cycles):  # lane S
+    cid = cycles.add("c1")
+    token = sign_in(client, msal)
+    url = f"/app/admin/cycles/{cid}/guest"
+    cycles.people = [{"work_email": "bob@x.test", "display_name": "Bob", "department": "Dev", "manager": None,
+                      "manager_name": None, "directory_manager": None, "reports": 0}]
+    form = client.get(f"/app/admin/cycles/{cid}").text
+    assert "Додати рецензента" in form and "Guest G" in form and "не в POC" not in form
+    data = {"csrf": token, "reviewee": "Bob@x.test", "reviewer": "g@x.test"}
+    assert client.post(url, data=data).headers["location"].endswith("?p=guest")
+    assert cycles.calls[-1] == ("guest", "bob@x.test", "g@x.test", "ann@x.test", 6)
+    assert client.post(url, data={**data, "reviewer": "out@side.test"}).headers["location"].endswith("?p=guestbad")
+    cycles.cycles[cid]["status"] = "launched"
+    assert client.post(url, data=data).status_code == 409
+    other = sign_in(client, msal, "bob@x.test")
+    assert client.post(url, data={**data, "csrf": other}).status_code == 403
+
+
+def test_a_pulse_wave_id_is_not_opened_by_the_360_setup_screens(client, msal, cycles):
+    cid = cycles.add("TEST wave", status="draft")
+    listed = cycles.list_cycles
+    cycles.list_cycles = lambda conn: [c for c in listed(conn) if c["id"] != cid]  # the real one filters kind = '360'
+    token = sign_in(client, msal)
+    assert client.get(f"/app/admin/cycles/{cid}").status_code == 404
+    for tail in ("", "/participants", "/guest", "/close", "/notify-closed"):
+        assert client.post(f"/app/admin/cycles/{cid}{tail}", data={"csrf": token}).status_code == 404, tail
+    assert not cycles.calls

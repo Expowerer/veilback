@@ -13,7 +13,7 @@ def is_participant(conn, email, cycle_id) -> bool:
 
 def list_receipts(conn, cycle_id) -> list[str]:
     """The whole list, sorted, as hex (T5)."""
-    return [bytes(r[0]).hex() for r in conn.execute(
+    return [bytes(r["receipt_hash"]).hex() for r in conn.execute(
         "SELECT receipt_hash FROM receipt WHERE cycle_id = %s ORDER BY receipt_hash", (cycle_id,)).fetchall()]
 
 

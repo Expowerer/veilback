@@ -32,7 +32,7 @@ REPORTS = [report(f"a{i}@x.test", "Backend", m) for i, m in enumerate((3.0, 4.0,
 
 @pytest.fixture
 def real_cycle(monkeypatch):
-    monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "TEST H2"})
+    monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "TEST H2", "real_run": False})
     monkeypatch.setattr(results, "load", lambda conn, cid: ([{"question_id": "q1", "text": "Комунікація"}], REPORTS))
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [{"reviewee": "z@x.test", "name": "Zed"}])
 
@@ -62,7 +62,7 @@ def test_calibration_and_release_are_real_rows_with_disabled_controls(client, ms
     assert not re.search(r"<button(?![^>]*disabled)[^>]*>(Випустити|Відкликати)", rel)
 
 
-def test_demo_data_only_in_test_mode(monkeypatch, msal, repo):
+def test_no_cycle_shows_no_demo_state_even_in_test_mode(monkeypatch, msal, repo):
     monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: None)
     monkeypatch.setattr(web, "list_test_users", lambda conn: [{"work_email": "ann@x.test", "display_name": "Ann"}])
     repo.scopes["ann@x.test"] = {"surveys_hr"}
@@ -75,7 +75,20 @@ def test_demo_data_only_in_test_mode(monkeypatch, msal, repo):
                       base_url="http://localhost", follow_redirects=False)
     csrf = re.search(r'name="csrf" value="([^"]+)"', test.get("/app/login").text).group(1)
     test.post("/app/test-login", data={"email": "ann@x.test", "csrf": csrf})
-    assert "демо-дані" in test.get("/app/results?tab=rel").text
+    for tab in ("cal", "rel"):
+        text = test.get(f"/app/results?tab={tab}").text
+        assert "Агрегованих циклів ще немає" in text and "демо-дані" not in text and "не в POC" not in text
+
+
+def test_access_level_is_a_read_only_card_not_radios(client, msal, repo, monkeypatch):
+    monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {
+        "id": CID, "name": "TEST H2", "status": "closed", "real_run": False, "report_access_level": "view", "manager_report_view": "full",
+        "hr_sees_comments": True})
+    monkeypatch.setattr(results, "load", lambda conn, cid: ([], REPORTS))
+    monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [])
+    rel = page(client, msal, repo, {"surveys_hr"}, "/app/results?tab=rel").text
+    assert 'type="radio"' not in rel and "не в POC" not in rel
+    assert "<b>Лише перегляд у порталі</b>" in rel and "не бачить" not in rel and "HR бачить коментарі" in rel and "керівник бачить повний звіт" in rel
 
 
 def test_nav_entries_are_links():

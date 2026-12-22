@@ -1,5 +1,5 @@
 """Unlock (RULES U1-U9): the routes' gates, the U5 binding, the browser code under node. The SQL and the worker run on
-the Postgres tier (tests/integration/test_surveys_unlock_db.py). The old demo screen stays at ?state= in test mode."""
+the Postgres tier (tests/integration/test_surveys_unlock_db.py)."""
 import base64
 import contextlib
 import datetime
@@ -18,7 +18,6 @@ from fastapi.testclient import TestClient
 
 from test_surveys_web_shell import IdentityFake
 from veilback.web import holders, repo_unlock
-from veilback.web.demo import unlock as demo
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
 from veilback.core import hpke, launch_plan, protocol, shamir
@@ -53,7 +52,7 @@ class Repo(IdentityFake):
 
 class Cycles:
     def __init__(self):
-        self.cycle = {"id": uuid.uuid4(), "name": "TEST x", "status": "closed", "closes_at": None}
+        self.cycle = {"id": uuid.uuid4(), "name": "TEST x", "status": "closed", "closes_at": None, "real_run": False}
 
     def get_cycle(self, conn, cid):
         return self.cycle
@@ -66,8 +65,8 @@ def env(monkeypatch):
     monkeypatch.setattr("veilback.web.web.list_test_users",
                         lambda conn: [{"work_email": e, "display_name": e} for e in Repo.scopes])
     monkeypatch.setattr(repo_unlock, "expire_due", lambda conn: 0)
-    monkeypatch.setattr(repo_unlock, "closed_test_cycles", lambda conn, dev=False: [{"id": cycles.cycle["id"], "name": "TEST x", "reshuffled": True}])
-    monkeypatch.setattr(repo_unlock, "my_holder_cycles", lambda conn, email, dev=False:[{"id": cycles.cycle["id"], "name": "TEST x", "idx": 1}])
+    monkeypatch.setattr(repo_unlock, "closed_cycles", lambda conn, mode: [{"id": cycles.cycle["id"], "name": "TEST x", "reshuffled": True}])
+    monkeypatch.setattr(repo_unlock, "my_holder_cycles", lambda conn, email, mode: [{"id": cycles.cycle["id"], "name": "TEST x", "idx": 1}])
     monkeypatch.setattr(repo_unlock, "last_window", lambda conn, cid: None)
     monkeypatch.setattr(holders, "leak_warnings", lambda conn, email, all_open: [])  # K14 (SQL: integration tier)
     monkeypatch.setattr(holders, "list_cycle_holders", lambda conn, cid: [])  # U3-L warning (SQL: integration tier)
@@ -123,7 +122,7 @@ def test_u3_u5_the_share_post_is_ciphertext_only_for_a_named_holder_never_an_adm
 
 
 # rule: U1 / U2 (the page: scopes, TEST banner, CSP carries the import map hash, no inline script but the map)
-def test_u_page_scopes_label_and_csp_and_the_old_demo_stays_behind_state(env):
+def test_u_page_scopes_label_and_csp_and_the_old_demo_state_is_gone(env):
     client, cycles, _, sign_in = env
     sign_in("emp@x.test")
     assert client.get("/app/unlock").status_code == 403
@@ -138,9 +137,8 @@ def test_u_page_scopes_label_and_csp_and_the_old_demo_stays_behind_state(env):
     assert "/app/static/js/unlock.js" in json.loads(imap)["integrity"]
     sign_in("hold@x.test")
     assert "Відбиток вікна" not in client.get("/app/unlock").text  # no open window: nothing to confirm
-    demo_page = client.get("/app/unlock?state=threshold")
-    assert demo_page.status_code == 200 and "демо-дані" in demo_page.text and "2 з 3" in demo_page.text
-    assert demo.build("nope")["state"] == demo.DEFAULT_STATE
+    gone = client.get("/app/unlock?state=threshold")  # the old demo switcher is deleted: ?state= is ignored
+    assert gone.text == client.get("/app/unlock").text and "демо-дані" not in gone.text and "2 з 3" not in gone.text
 
 
 # rule: U5 (Python side of the binding; the JS twin is checked under node below)
@@ -205,7 +203,7 @@ def test_u1a_an_unshuffled_cycle_shows_the_waiting_state_and_a_done_one_is_read_
     client, cycles, calls, sign_in = env
     cid = cycles.cycle["id"]
     sign_in("admin@x.test")
-    monkeypatch.setattr(repo_unlock, "closed_test_cycles", lambda conn, dev=False: [{"id": cid, "name": "TEST x", "reshuffled": False}])
+    monkeypatch.setattr(repo_unlock, "closed_cycles", lambda conn, mode: [{"id": cid, "name": "TEST x", "reshuffled": False}])
     page = client.get("/app/unlock").text
     assert "Очікує службового кроку перед відкриттям результатів" in page and "/open" not in page
     done = {"id": uuid.uuid4(), "status": "done", "has_key": True, "expires_at": datetime.datetime(2026, 12, 20),

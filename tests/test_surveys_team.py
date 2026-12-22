@@ -73,9 +73,10 @@ def test_n4_pending_nominations_only_with_decide_buttons(monkeypatch):  # rule: 
     assert "демо-дані" not in r.text  # outside test mode no demo text at all
 
 
-def test_demo_note_only_in_test_mode(monkeypatch):
+def test_no_fake_shared_work_column_even_in_test_mode(monkeypatch):
     r = client(monkeypatch, "mgr@x.test", TEAM, test_mode=True).get("/app/team")
-    assert r.status_code == 200 and "демо-дані" in r.text and "ТЕСТОВИЙ РЕЖИМ" in r.text
+    assert r.status_code == 200 and "ТЕСТОВИЙ РЕЖИМ" in r.text
+    assert "демо-дані" not in r.text and "Спільна робота" not in r.text and "Олена Ткачук" in r.text
 
 
 def test_a_person_without_reports_gets_an_empty_state_and_the_anonymous_a_401(monkeypatch):

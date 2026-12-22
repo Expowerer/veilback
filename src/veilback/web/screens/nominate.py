@@ -51,6 +51,14 @@ PEER_CONFLICT = ("Ця людина вже є керівником або під
 REMOVE_FIXED = "Після запуску циклу список рецензентів зафіксовано: затвердженого колегу вилучити не можна."
 
 
+ADMIN_ONLY = "У цьому циклі колег для оцінки призначає адміністратор: пропонувати й затверджувати їх тут не можна."
+
+
+def admin_picks(cycle: dict) -> bool:
+    """Admin-picks mode (0049): only a surveys_admin writes peer rows; proposals and manager approval are off."""
+    return cycle.get("reviewer_mode") == "admin"
+
+
 def status_of(row: dict) -> tuple[str, str]:
     """(chip class, label) of one nomination, N3."""
     if not row["approved"]:
@@ -80,15 +88,17 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         me = email.lower()
         everyone = nrepo.reviewees(conn, cycle["id"], None)
         in_cycle = any(r["work_email"] == me for r in everyone)  # N1: only a person with a self row nominates
-        team = everyone if is_admin else nrepo.reviewees(conn, cycle["id"], me)  # N4 reports / N5 all
+        if admin_picks(cycle) and not is_admin:  # the assignment is not shown to the people concerned
+            everyone, in_cycle = [], False
+        team = everyone if is_admin else ([] if admin_picks(cycle) else nrepo.reviewees(conn, cycle["id"], me))  # N4 / N5
         team = [t for t in team if t["work_email"] != me]
-        rows = nrepo.list_nominations(conn, cycle["id"], [me] + [t["work_email"] for t in team])
+        rows = nrepo.list_nominations(conn, cycle["id"], [me] + [t["work_email"] for t in team])             if not (admin_picks(cycle) and not is_admin) else []
         mine_rows = [dict(r, chip=status_of(r), initials=initials(r["name"])) for r in rows if r["reviewee"] == me]
         groups = [{"person": t, "rows": [dict(r, chip=status_of(r), initials=initials(r["name"]))
                                          for r in rows if r["reviewee"] == t["work_email"]]} for t in team]
         return templates.TemplateResponse(request, "nominate.html", {
             "csrf": csrf_token(request), "cycle": cycle, "person": nrepo.get_person(conn, me), "in_cycle": in_cycle,
-            "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin,
+            "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": ADMIN_ONLY,
             "closes": closes_label(cycle["closes_at"]), "min_peers": MIN_PEERS, "max_peers": MAX_PEERS, "error": error, "me": me, "initials": initials, "saved": request.query_params.get("saved")}, status_code=status_code)
 
     @app.get("/app/nominate")
@@ -110,6 +120,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             raise HTTPException(status_code=404) from None
         cycle, is_admin = await run_in_threadpool(ctx, request, conn, email, cycle_id)
         me = email.lower()
+        if admin_picks(cycle) and not is_admin:
+            raise HTTPException(status_code=403, detail="not allowed")
         reviewee = (form.get("reviewee") or me).strip().lower()
         by_manager = reviewee != me
         if by_manager:  # N4: a manager adds for a direct report, an admin for anyone
@@ -125,7 +137,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         if error is None and await run_in_threadpool(nrepo.holds_fixed_role, conn, cycle["id"], reviewee, colleague):
             error = PEER_CONFLICT  # W4
         if error is None:
-            ok = await run_in_threadpool(nrepo.add_peer, conn, cycle["id"], reviewee, colleague, me, by_manager,
+            ok = await run_in_threadpool(nrepo.add_peer, conn, cycle["id"], reviewee, colleague, me,
+                                         by_manager or admin_picks(cycle),
                                          MAX_PEERS)
             if not ok:
                 raise HTTPException(status_code=409, detail="cannot add")  # N6: closed, not in the cycle, or raced
@@ -143,6 +156,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         if action not in ("approve", "remove"):
             raise HTTPException(status_code=400)
         cycle, is_admin = await run_in_threadpool(ctx, request, conn, email, cycle_id)
+        if admin_picks(cycle) and not is_admin:
+            raise HTTPException(status_code=403, detail="not allowed")
         reviewee_in, reviewer_in = form.get("reviewee") or "", form.get("reviewer") or ""
         if action == "approve" and await run_in_threadpool(nrepo.holds_fixed_role, conn, cycle["id"], reviewee_in,
                                                            reviewer_in):

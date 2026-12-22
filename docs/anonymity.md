@@ -1,0 +1,59 @@
+# Anonymity in plain words
+
+The binding text is [SECURITY.md](../SECURITY.md) and, inside the app, the page «Як захищена анонімність»
+[How anonymity is protected] (`/app/trust`). This page only explains them. Where the wording here and there
+differs, those two win.
+
+## What the design protects, and how
+
+| Protection | How it works |
+|---|---|
+| **Blind-signed ballot** | Before answering, the browser asks for a one-time permission. The server signs it "blind": it sees only a disguised version, so it cannot link the permission to the person who asked. The permission works once, for one person, role and cycle. The scheme is partially blind RSA with public cycle data, after the draft `draft-irtf-cfrg-partially-blind-rsa-02` (not yet an RFC). |
+| **Encryption in the browser** | The answer is encrypted (HPKE) before it leaves the browser and is sent to a separate relay without the session cookie. The relay checks the permission and stores the ciphertext. It never logs a request or an address. |
+| **Key check** | The form checks the cycle's keys against a code. In a real cycle the key holders compute it in their own browsers and post one link for all staff; the app and its mail do not give it. So swapping one person's keys, to recognise their answer, makes their form refuse to send. It does not protect against a changed form script. |
+| **Split key, 2 of 3** | The key that opens answers is split into three parts at launch (Shamir), each encrypted to one key holder. Any two open the results. Holders are never cycle administrators. |
+| **Role-split database** | The web role knows who got a permission but cannot read answers. The relay role can add answers but cannot read who is who. Only the aggregation role reads answers. See [operator-guide.md](operator-guide.md#database-roles-and-why-they-are-split). |
+| **Aggregation, then destruction** | When two holders confirm, one transaction builds the reports, then deletes every raw answer, spent permission, signing key and key share. |
+| **Minimum group size** | Peers and direct reports are shown only in groups of at least 3. The threshold rises by one for each re-issued permission. A hidden group shows no number. The heatmap and the 9-box apply the same floor of 3 to departments and cells. |
+| **Locked settings** | Form, participants and visibility settings are locked at launch, and the database enforces it. Free text and outside AI are off by default and shown in the form when on. |
+| **Published counts** | Issued permissions, received, rejected and destroyed answers are published on the trust page for every cycle. |
+
+## Honest limits
+
+From [SECURITY.md](../SECURITY.md) (known limitations):
+
+1. Key-holder keys are bound to an e-mail address; a changed address means re-registering.
+2. Participant rows and report-access overrides are matched by e-mail; a reused address can match the
+   previous holder's rows until HR removes them.
+3. **No independent cryptographic review.** Treat the release as unaudited.
+4. The web process holds the whole result key for a moment during launch, and the aggregation job during
+   aggregation. Whoever controls those processes then can read answers.
+5. The browser keeps local traces (receipt, stored attempt, history, cache) that show a person took part,
+   not what they answered.
+
+From the trust page:
+
+- The self review and the answer of a single assigned manager are shown on their own, with the comment if
+  free text is on.
+- One comment can identify its author by content or style.
+- Aggregates can reveal: if everyone in a group of three gave the same score, each of them is known to anyone
+  who knows the group.
+- After a re-issued permission one extra answer may be counted. "One person, one answer" cannot be proven,
+  because nothing links a person to an answer.
+- The server delivers the form's program, so an operator with full control of what is served could change it. The
+  key check catches swapped keys, not a swapped form. The in-browser fingerprint button is not an independent check.
+- Two key holders with database access could in theory collude before the data is destroyed.
+- The coarse participation band moves at its edges: someone watching it can see when one more person changed it.
+- The name an operator types when abandoning a real cycle is not verified.
+- The last answers are written in a batch that may be smaller than 10. On a crash, answers waiting to be
+  written are lost (counted in the published figures).
+- Database backups can hold raw answers until they expire. The trust page states the period the deployment
+  promises.
+
+## Where the run modes differ
+
+In real mode a 360 cycle can be launched only if the operator has set `SURVEYS_REAL_CYCLES=1`, and later steps work
+only on cycles launched that way. In test and dev mode those steps run only on test cycles (names starting with
+`TEST` in test mode, every cycle in dev mode) and never on a real one. Pulse runs only in test and dev mode. The
+outside AI paraphrase switch works only in test mode. View-as exists only in test or dev mode. See
+[test-mode.md](test-mode.md).

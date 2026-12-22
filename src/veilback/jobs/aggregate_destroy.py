@@ -25,7 +25,6 @@ import psycopg  # noqa: E402
 
 from veilback.web.repo_reissue import reissue_counts  # noqa: E402
 from veilback.core import db_guard, protocol  # noqa: E402
-from veilback.core.cycle_kind import is_test_cycle  # noqa: E402
 from veilback.core.run_mode import run_mode  # noqa: E402
 from veilback.core.hpke import HpkeError, decrypt_answer  # noqa: E402
 from veilback.core.report_build import ConflictingAnswers, build_reports  # noqa: E402
@@ -67,21 +66,22 @@ class SchemaCutoffError(AggregateError):
 
 
 def real_data_for(conn: psycopg.Connection, cycle_id: str, env: Any) -> bool:
-    """P4: True = real data, a comment without a paraphrase is dropped (never quoted). False only for test data:
+    """P4: True = real data, a comment without a paraphrase is dropped (never quoted). A cycle launched as real
+    (`cycle.real_run`) is real data whatever mode the job runs in, and so is a cycle that is not there. False only for test data:
     SURVEYS_TEST_MODE=1, or SURVEYS_DEV_TEST_LAUNCH=1 on the `surveys_dev` database (this job's own DSN), where every
     cycle is test data. Every other environment stays real. A set flag on any other database refuses
     the job."""
     mode = run_mode(env)  # invalid or contradictory value raises RunModeError (the job fails closed)
-    if mode == "test":
-        return False
-    if mode != "dev":
+    if mode == "real":
         return True
-    from veilback.web.settings import dev_test_launch_reasons
-    reasons = dev_test_launch_reasons(env, ENV_DSN)
-    if reasons:
-        raise AggregateError(f"{ENV_DEV_TEST_LAUNCH}=1 refused: " + "; ".join(reasons))
-    row = conn.execute("SELECT name FROM cycle WHERE id = %s", (str(uuid.UUID(cycle_id)),)).fetchone()
-    return row is None or not is_test_cycle(row[0], True)  # the flag was validated above: every cycle on surveys_dev
+    if mode == "dev":
+        from veilback.web.settings import dev_test_launch_reasons
+        reasons = dev_test_launch_reasons(env, ENV_DSN)
+        if reasons:
+            raise AggregateError(f"{ENV_DEV_TEST_LAUNCH}=1 refused: " + "; ".join(reasons))
+    # Only the flag is read: this role has no grant on cycle.name, and in test / dev the name decides nothing here.
+    row = conn.execute("SELECT real_run FROM cycle WHERE id = %s", (str(uuid.UUID(cycle_id)),)).fetchone()
+    return row is None or bool(row[0])
 
 
 def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: int, rng: Any = None,

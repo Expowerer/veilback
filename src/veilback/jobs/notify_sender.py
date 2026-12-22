@@ -42,11 +42,15 @@ def _all_participants(conn, cycle_id) -> list[str]:
 def queue_events(conn, now) -> dict[str, int]:
     """Derive every due event from the cycle / report state and the manual requests. Returns {kind: rows queued}."""
     out = dict.fromkeys(n.KINDS, 0)
-    for c in conn.execute("SELECT id, status, closes_at, launched_at FROM cycle WHERE status <> 'draft'").fetchall():
+    for c in conn.execute("SELECT c.id, c.status, c.closes_at, c.launched_at, c.real_run, a.announced_at FROM cycle c "
+                          "LEFT JOIN cycle_code_announced a ON a.cycle_id = c.id WHERE c.status <> 'draft'").fetchall():
         cid, closes = c["id"], c["closes_at"]
-        if c["status"] == "launched" and c["launched_at"] and now - c["launched_at"] <= EVENT_WINDOW:
+        # A real cycle's launch mail waits for «Код оголошено»: before it nobody can answer. Its window starts there.
+        started = c["announced_at"] if c["real_run"] else c["launched_at"]
+        waiting = c["real_run"] and c["announced_at"] is None  # the deadline reminders wait for it too
+        if c["status"] == "launched" and started and now - started <= EVENT_WINDOW:
             out[n.LAUNCHED] += _queue(conn, n.LAUNCHED, cid, _all_participants(conn, cid), n.ONE_SHOT_SLOT)
-        if c["status"] == "launched" and closes and now < closes:
+        if c["status"] == "launched" and closes and now < closes and not waiting:
             for slot in n.reminder_slots(closes):
                 if n.slot_is_due(slot, now):
                     out[n.DEADLINE_NEAR] += _queue(conn, n.DEADLINE_NEAR, cid, _all_participants(conn, cid), slot)
@@ -65,11 +69,12 @@ def queue_events(conn, now) -> dict[str, int]:
         out[n.REPORT_RELEASED] += _queue(conn, n.REPORT_RELEASED, row["cycle_id"], row["people"],
                                          row["released_at"].astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S"))
     for req in conn.execute("SELECT cycle_id, slot FROM notify_request WHERE processed_at IS NULL").fetchall():
-        status = conn.execute("SELECT status FROM cycle WHERE id = %s", (req["cycle_id"],)).fetchone()["status"]
-        if n.slot_expired(req["slot"], now) or status != "launched":
+        c = conn.execute("SELECT c.status, c.real_run, a.announced_at FROM cycle c LEFT JOIN cycle_code_announced a "
+                         "ON a.cycle_id = c.id WHERE c.id = %s", (req["cycle_id"],)).fetchone()
+        if n.slot_expired(req["slot"], now) or c["status"] != "launched":
             conn.execute("UPDATE notify_request SET processed_at = now() WHERE cycle_id = %s AND slot = %s",
                          (req["cycle_id"], req["slot"]))
-        elif n.slot_is_due(req["slot"], now):
+        elif n.slot_is_due(req["slot"], now) and not (c["real_run"] and c["announced_at"] is None):  # else: stays queued
             out[n.REMINDER_MANUAL] += _queue(conn, n.REMINDER_MANUAL, req["cycle_id"],
                                              _all_participants(conn, req["cycle_id"]), req["slot"])
             conn.execute("UPDATE notify_request SET processed_at = now() WHERE cycle_id = %s AND slot = %s",
@@ -91,10 +96,10 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
     send = send or notifier.send
     counts = {"sent": 0, "dropped_dev": 0, "failed": 0, "retry": 0, "blocked": 0}
     rows = conn.execute(
-        "SELECT o.id, o.kind, o.recipient, o.slot, o.attempts, c.name FROM notify_outbox o JOIN cycle c ON c.id = o.cycle_id "
+        "SELECT o.id, o.kind, o.recipient, o.slot, o.attempts, c.name, c.real_run FROM notify_outbox o JOIN cycle c ON c.id = o.cycle_id "
         "WHERE o.status = 'pending' ORDER BY o.id LIMIT %s", (BATCH,)).fetchall()
     for r in rows:
-        subject, text = n.render(r["kind"], r["name"], cfg["link"])
+        subject, text = n.render(r["kind"], r["name"], cfg["link"], r["real_run"], cfg.get("announce_place", ""))
         payload = {"kind": r["kind"], "template": r["kind"], "recipient_email": r["recipient"], "subject": subject,
                    "text": text, "cycle_name": r["name"], "link": cfg["link"]}
         try:
@@ -125,6 +130,7 @@ def config_from_env(env=os.environ) -> dict:
     cfg = {"mode": mode, "webhook_url": env.get("SURVEYS_NOTIFY_WEBHOOK_URL") or None,
            "secret": env.get("SURVEYS_NOTIFY_WEBHOOK_SECRET") or None, "link": (env.get("SURVEYS_NOTIFY_APP_URL") or "").strip(),
            "allowlist": n.parse_allowlist(env.get("SURVEYS_NOTIFY_ALLOWLIST")),
+           "announce_place": (env.get("SURVEYS_ANNOUNCE_PLACE") or "").strip(),  # the web app's setting, read here too
            "dev_env": notifier.dev_env()}  # X9: a dev process forces live down to allowlist
     if mode != "off" and not cfg["link"]:
         raise RuntimeError("SURVEYS_NOTIFY_APP_URL (the surveys home link in the mail) is required unless mode is off")

@@ -103,9 +103,19 @@ _TEXTS = {
 }
 
 
-def render(kind: str, cycle_name: str, link: str) -> tuple[str, str]:
-    """(subject, plain text) in Ukrainian. Only the cycle name and the link; whitespace in the name is collapsed, so it
-    cannot add a line break."""
+# A real cycle's launch mail: where the holders posted the cycle code. Never the code itself: the server that sends this
+# mail is the one the code is there to check.
+_CODE_AT = ("\n\nПерш ніж відповідати, відкрийте посилання з кодом циклу, яке опублікували тримачі ключів {where}. "
+            "Код підтверджує, що ключі шифрування не підмінено. У цьому листі коду немає навмисно.")
+_ANYWHERE = "в повідомленні для всіх працівників"
+
+
+def render(kind: str, cycle_name: str, link: str, real_run: bool = False, announce_place: str = "") -> tuple[str, str]:
+    """(subject, plain text) in Ukrainian. Only the cycle name, the link and, in a real cycle's launch mail, the place of the
+    code; whitespace in the name and the place is collapsed, so neither can add a line break."""
     subject, body = _TEXTS[kind]
-    name = " ".join((cycle_name or "").split())
-    return subject.format(cycle=name), body.format(cycle=name, link=link)
+    name, place = (" ".join((s or "").split()) for s in (cycle_name, announce_place))
+    text = body.format(cycle=name, link=link)
+    if kind == LAUNCHED and real_run:
+        text += _CODE_AT.format(where=f"тут: {place}" if place else _ANYWHERE)
+    return subject.format(cycle=name), text

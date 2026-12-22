@@ -1,0 +1,111 @@
+# Pulse / eNPS
+
+A pulse wave is a short, repeated anonymous survey: eNPS (0-10) and agreement (1-5) questions, answered by the
+whole active directory. Slice 1 is built: back end and screens.
+
+## What is built
+
+| Part | Where | What it does |
+|---|---|---|
+| Schema | migrations 0053-0055 | a wave is a `cycle` row with `kind = 'pulse'`, so it reuses keys, holders, relay, reshuffle, unlock and destruction; `pulse_series` (the recurring survey), `pulse_wave` (one run), `pulse_wave_question` (frozen at launch); `pulse_audience` (who is asked, frozen at launch), `pulse_issuance` (who got a ballot: one per person per wave, no time column, no address); `pulse_result` |
+| Database guards | 0053, 0054 | the kind is fixed once the cycle leaves draft; a pulse wave holds only the `pulse` signing key and has no 360 participant or issuance rows; a wave launches only with its questions and an audience count equal to the frozen audience; wave and questions cannot change after launch |
+| Ballot binding | `veilback/core/blind_ballot.py`, `pulse_schema.py` | `pulse` is a ballot role. Every pulse ballot names the fixed target `pulse`, so the cycle id tells waves apart. The relay stores the usual commitment for that target. The answer schema is strict (version 1, kind `pulse`, salt, attempt, answers by question code) |
+| Core rules | `veilback/core/pulse_aggregate.py` | eNPS (promoters 9-10, passives 7-8, detractors 0-6; blanks dropped; score rounded half-up from unrounded counts); agreement mean and distribution; trend points; segment suppression (written, not yet used) |
+| Aggregation job | `veilback/jobs/pulse_aggregate_destroy.py` | called by the unlock worker for a pulse cycle; no command of its own; same preconditions as 360 (closed, relay flushed, reshuffled, not yet aggregated, shares that rebuild the key) |
+| Retention | `retention_purge` class `pulse_results` | result cells kept 1825 days from aggregation |
+
+## Thresholds and suppression
+
+Thresholds are engine constants. A caller may raise one, never lower it.
+
+| Constant | Value | Rule |
+|---|---|---|
+| `K_TOTAL` | 10 | fewer than 10 answers in a wave: the wave is abandoned. Answers are destroyed unread, only the counts are published. A question answered by fewer than 10 people is hidden. |
+| `K_SEG` | 5 | (slice 2) a segment cell needs 5 answers. If the hidden cells together hold fewer than 5, the smallest shown cell is hidden too, so the hidden total cannot be worked out as "total minus shown". |
+| `K_DELTA` | 3 | (slice 2) a segment trend is shown only if both waves have 5 or more and the two counts are equal or differ by at least 3. A difference of 1-2 would expose the few people who joined or left. |
+| `K_THEME` | 5 | reserved for themes (not built) |
+
+Aggregation also rejects:
+
+- answers whose commitment does not match the wave;
+- a second answer with the same salt (a replay).
+
+It refuses to run when:
+
+- more answers are valid than ballots were issued (possible tampering);
+- more than max(2, 5%) of the answers fail the schema.
+
+## Ballot issuance and retry
+
+One person gets one signature per wave. The response that carries it can be lost on the network, so the request can be
+repeated (migration 0058):
+
+| Request | Answer |
+|---|---|
+| first one | the signature; the row in `pulse_issuance` keeps the SHA-256 of the blinded message |
+| again, same blinded message | the same signature (RSA signing is deterministic); no second row |
+| again, another blinded message | refused (409), so nobody gets signatures on two messages |
+| row issued before 0058 (no hash) | refused (409) |
+| wave no longer launched | refused (403) |
+
+Two requests of one person at the same moment are put in order by the primary key: one claims the row, the other waits
+and is then treated as a repeat.
+
+**The stored hash does not link a person to a ballot.** The blinded message is `m * r^e mod n`, where `m` is the encoded
+ballot and `r` a random factor that never leaves the browser. For every ballot in the wave some `r` gives exactly this
+blinded message, so the message, and its hash, fit all ballots equally well, even for someone who holds the signing key.
+The server saw the blinded message at issuance anyway. This would break if:
+
+- the blinding factor (or its inverse), the prepared message, its nonce or the unblinded signature were stored or logged
+  next to the person;
+- the browser's random numbers were predictable, or the signing key malformed on purpose;
+- a time or order were stored with the row and compared with arrivals at the relay.
+
+**Deletion.** A database trigger clears the hash in the transaction that takes the wave out of `launched`. The issuance
+rows follow at aggregation. As with any deleted value, database backups and logs keep it until they expire.
+
+**In the browser.** The blinded message and the blinding inverse, and later the signature, the prepared message and the salt,
+are kept in the tab's sessionStorage, never in localStorage. They are written before the request that needs them. After a
+network failure the person presses «Надіслати» [Send] again and the same message is sent. This also works after a reload of
+the same tab, but the answers must be marked again: **the answer itself is never stored.** The secrets are removed as soon as
+the answer is stored or refused, when the server says that another ballot was issued, and when the page is opened for another
+person or after the wave has closed.
+
+**A closed tab loses them.** If a ballot was already issued and the answer not yet stored, that person cannot answer this wave
+any more: nobody can recover the ballot, and a new one is refused. If the answer had reached the relay and only its
+confirmation was lost, it still counts. The page tells people not to close the tab until it says the answer was sent.
+
+Until they are removed, the secrets can be read on that device: by a script of this site in the same tab, or by someone
+who uses the open tab. A browser may also write sessionStorage to disk to restore tabs after a crash. The blinding inverse
+never leaves the browser. localStorage keeps only "sent" or "failed", the checked key code and, in test waves, the receipt hash.
+
+## Limited to test and dev
+
+Pulse has not had an independent security review ([SECURITY.md](../SECURITY.md), item 3). It runs only in test and
+dev mode. In real run mode:
+
+- the launch of a wave is refused («У реальному режимі пульс вимкнено…»);
+- a process started with the old setting `SURVEYS_PULSE_REAL_LAUNCH=1` refuses to start;
+- a wave is never marked as a real cycle (the database refuses it), so the unlock window refuses it too.
+
+In test mode a wave's name must start with `TEST`.
+
+## Screens
+
+| Screen | Who | What |
+|---|---|---|
+| «Пульс-форма», `/app/pulse` | every signed-in person | only their own open waves, and whether their ballot was taken |
+| wave form, `/app/pulse/answer/<id>` | people in the wave's frozen audience | the questions (each may be left «Без відповіді»), sent encrypted from the browser |
+| «Пульс: конструктор», `/app/pulse/new` | `surveys_admin` | the list of series; a new series from the catalogue: «eNPS» or «Пульс місяця» (eNPS + 3 agreement questions) |
+| «Пульс: результати», `/app/pulse/results` | `surveys_admin`, `surveys_hr` | the same list; open a series |
+| series page | `surveys_admin`, `surveys_hr` | its waves and the trend; the admin drafts a wave (name, closing date at least 3 workdays ahead). One open wave per series |
+| wave page | `surveys_admin`, `surveys_hr` | the questions, counts, key-set code and holder fingerprints; the admin launches and closes |
+| wave results and CSV | `surveys_admin`, `surveys_hr` | only after close and aggregation; hidden cells stay hidden in both; each export is audited |
+
+- A launch freezes the audience (the whole directory at that moment) and needs key holders as a 360 cycle does, or
+  [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders).
+- A wave is closed by hand with «Закрити хвилю». The closing date does not close it.
+- Results are opened on «Відкриття результатів» like a 360 cycle
+  ([operator-guide.md](operator-guide.md#unlock-worker-and-reshuffle)).
+- No notification mail is sent for a wave. The wave page shows the key-set code for your own announcement.
+- Segments and free text are not built.

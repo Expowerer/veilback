@@ -1,5 +1,105 @@
 # Changelog
 
+## v0.1.4 (2026-12-22)
+
+Real 360 cycles with a verification code posted by the key holders, pulse / eNPS waves, test keys for test cycles,
+and several 360 additions. Migrations 0049 to 0063: run them in order, as the database owner, after a backup (see
+"Upgrading" in docs/operator-guide.md). The protocol that blinds, signs and encrypts 360 answers is unchanged; the
+default signing key size in real mode changed (below). None of this has had an independent review (see SECURITY.md).
+
+Real 360 cycles
+
+- A 360 cycle can run for real: launch, close, unlock, calibration, publication and the receipt check. Launch needs
+  real run mode and `SURVEYS_REAL_CYCLES=1` (default off). Every later step follows the stored `cycle.real_run`, so
+  switching the setting off afterwards strands nothing.
+- Launch refuses unless there are three different people as holders, each in the directory, with the key-holder
+  right, an active verified key and no admin right; at least one question and one approved participant; outside AI
+  off. The app checks this and the database checks it again at commit (the key's integrity code is checked by the app
+  only).
+- Verification code: each seated holder gets it on «Код циклу», computed in their browser. One holder posts one link
+  for all staff, the others confirm, one presses «Код оголошено». The respondent's browser keeps the code from the
+  link and the form checks it against the served keys. The app and its mail never give a real cycle's code. The
+  launch mail and the reminders of a real cycle wait for «Код оголошено».
+- `SURVEYS_ANNOUNCE_PLACE` (optional) says where the link is posted. Set it for the web app and the mail job.
+- A real cycle whose holders appear gone is not destroyed automatically. An operator confirms it:
+  `python -m veilback.jobs.lifecycle --abandon <cycle id> --operator <work email>`. Two leak reports still abandon a
+  cycle automatically.
+
+Behaviour changes
+
+- A 360 launch in any mode offers only people who hold the key-holder right now.
+- The default signing key size is 2048 bits in every mode (real mode was 4096). `SURVEYS_SIGNER_KEY_BITS` still
+  overrides it.
+- Launch generates the signing keys before it takes the cycle lock, so other cycle actions are not held up. The
+  request still takes about a minute at 2048 bits (50 to 76 seconds measured on one PC): proxies need a longer read
+  timeout.
+- Pulse never runs in real mode. `SURVEYS_PULSE_REAL_LAUNCH=1` in real mode now refuses to start.
+- A test or dev process refuses every action on a real cycle.
+
+Migrations
+
+- 0058: a lost pulse ballot response can be requested again with the same blinded message.
+- 0059: `cycle.real_run`, the database check at launch, the «Код оголошено» record; a holder counts as gone by
+  person, not by address.
+- 0060: rows of a frozen list cannot move between cycles, a cycle is created as a draft, a 360 draft with rows
+  cannot become a pulse wave.
+- 0061: the view-as copy of the cycle table has every column again.
+- 0062: an admin grant is also held back when the seated holder's address has changed.
+- 0063: a holder key records the person who registered it, so a new person at a reused address is not offered it.
+
+Security fixes
+
+- 0060 and 0062 close guards that only the Python code covered, or that matched by address only.
+- 9-box: a hidden cell can no longer be worked out from band totals or the total.
+- Pulse: a wave on test keys says it has no anonymity; a launched wave shows a coarse issuance band, not an exact
+  count; nominations ignore pulse waves; the ballot secrets survive a reload of the tab.
+- A released report needs its reason inside the locked transaction.
+
+Fixes
+
+- The receipt list no longer fails on the web app's database connection.
+
+After upgrading: if your deployment has facts to state on the trust page (who the key holders are, how key
+fingerprints are announced, how long backups are kept), put them in the branding override
+`templates/branding/trust_extra.html`; the engine no longer states them.
+
+360 cycles
+
+- Reviewer selection mode per cycle (0049): the employee proposes and the manager approves (default), or a cycle admin
+  assigns the peers.
+- Report access level per cycle (0050): «Лише перегляд у порталі», «Перегляд і передавання» (default) or «Перегляд,
+  передавання й експорт». It only narrows what the manager and HR see. The answer form states it before the person
+  answers. No share or export function exists yet.
+- A cycle admin can add a directory person outside the generated set as a reviewer of one person.
+- Recalibration after publication (0051): a released report can be corrected; it becomes a new version with a reason.
+- 9-box (0052): HR sets each person's potential for a fully released cycle; the executive scope sees counts only.
+- Results screens show no demo data. The old unlock demo screen is removed.
+
+Pulse / eNPS (0053 to 0055; see docs/pulse.md)
+
+- Series from a fixed catalogue, waves, anonymous answering, launch, close, unlock, results with trend and CSV export.
+- Thresholds: a wave with fewer than 10 answers is destroyed unread.
+- Real run mode never launches a wave.
+- Retention class `pulse_results` (`SURVEYS_RETENTION_PULSE_RESULTS_DAYS`, default 1825).
+
+Test keys (0057)
+
+- With `SURVEYS_TEST_KEYS=1` (default off; test or dev run mode only) a TEST cycle or wave can be launched without
+  key holders and unlocked by an admin. Such a cycle has **no anonymity**; its pages say so. See docs/test-mode.md.
+
+Screens and operations
+
+- Menu: the pulse screens are real entries; the heatmap entry also shows for HR. The greyed "coming soon" group and
+  the unbuilt account, team and scope items are gone.
+- «Система» shows only rows with a real source: database, package version, notification queue (0056) and the age of
+  the directory and grants copies.
+- A failed sign-in logs one line with a fixed reason class, never the address or a claim.
+- Trust page: it can show the SHA-256 of the form scripts as your browser received them (not an independent check);
+  statements about a particular deployment are removed.
+- A pulse wave cannot be opened on the 360 setup and progress screens (404).
+- Wording: the ballot is described as the partially blind RSA draft (not RFC 9474) on the ballot-state screen and in
+  the README; the unlock page shows the real worker command `python -m veilback.jobs.unlock_worker`.
+
 ## v0.1.3 (2026-12-21)
 
 Directory sync fix; no protocol or schema change.

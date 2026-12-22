@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from veilback.core.run_mode import run_mode
+from veilback.core.run_mode import ENV_REAL_CYCLES, real_cycles_enabled, run_mode
 
 # Mirrors the host application's surveys scopes (RULES R1).
 SURVEYS_SCOPES = frozenset({
@@ -32,6 +32,9 @@ class Settings:
     view_as_admins: frozenset = frozenset()  # who may use «Переглянути як…» (dev / test mode only)
     impersonation: bool = False  # real-cycle mode (False): view-as is off whatever the allowlist says; dev / test opt in
     sync_max_age_seconds: int = 24 * 3600  # older directory / grant copies refuse privileged actions
+    test_keys: bool = False  # SURVEYS_TEST_KEYS=1: a TEST cycle may be launched with system-held keys (test/dev mode only)
+    real_cycles: bool = False  # SURVEYS_REAL_CYCLES=1: a real 360 cycle may be LAUNCHED (real mode only); later steps follow cycle.real_run
+    announce_place: str = ""  # SURVEYS_ANNOUNCE_PLACE: where the holders post the cycle code (plain text shown to staff)
 
 
 TEST_DB_NAME = "surveys_dev"
@@ -62,6 +65,10 @@ ENV_DEV_TEST_LAUNCH = "SURVEYS_DEV_TEST_LAUNCH"
 ENV_VIEW_AS_ADMINS = "SURVEYS_VIEW_AS_ADMINS"  # comma-separated emails: the only people who may view as someone else
 ENV_IMPERSONATION = "SURVEYS_ALLOW_IMPERSONATION"  # "1" = view-as may exist (dev / test); default = real-cycle mode, off
 ENV_SYNC_MAX_AGE = "SURVEYS_SYNC_MAX_AGE_SECONDS"  # default 86400
+ENV_PULSE_REAL_LAUNCH = "SURVEYS_PULSE_REAL_LAUNCH"  # retired: "1" refuses to start in real mode (a pulse wave is test / dev only)
+ENV_TEST_KEYS = "SURVEYS_TEST_KEYS"  # "1" = system-held test keys may be chosen at launch; test / dev run mode only
+ENV_MASTER_KEY = "SURVEYS_MASTER_KEY"
+ENV_ANNOUNCE_PLACE = "SURVEYS_ANNOUNCE_PLACE"
 
 
 def dev_test_launch_reasons(env, dsn_var="SURVEYS_WEB_DATABASE_URL") -> list:
@@ -75,6 +82,24 @@ def dev_test_launch_reasons(env, dsn_var="SURVEYS_WEB_DATABASE_URL") -> list:
     dbname = urlsplit(env.get(dsn_var, "")).path.lstrip("/")
     if dbname != TEST_DB_NAME:
         reasons.append(f"database is {dbname!r}, the flag only runs on {TEST_DB_NAME!r}")
+    return reasons
+
+
+def real_cycles_reasons(env) -> list:
+    """Why SURVEYS_REAL_CYCLES=1 must be refused in a real-mode process: a launch encrypts the signing keys under the master
+    key, and `surveys_dev` holds test data only. An unreadable database name refuses too. No DSN in the text."""
+    from psycopg import Error, conninfo
+    reasons = []
+    if not env.get(ENV_MASTER_KEY):
+        reasons.append(f"{ENV_MASTER_KEY} is not set")
+    try:
+        dbname = conninfo.conninfo_to_dict(env.get("SURVEYS_WEB_DATABASE_URL", "")).get("dbname")
+    except Error:
+        dbname = None
+    if not dbname:
+        reasons.append("SURVEYS_WEB_DATABASE_URL does not name its database")
+    elif dbname == TEST_DB_NAME:
+        reasons.append(f"database is {TEST_DB_NAME!r}")
     return reasons
 
 
@@ -95,6 +120,15 @@ def load_settings(env=None) -> Settings:
             raise RuntimeError(f"{ENV_DEV_TEST_LAUNCH}=1 refused: " + "; ".join(reasons))
     view_as = frozenset(e.strip().lower() for e in env.get(ENV_VIEW_AS_ADMINS, "").split(",") if e.strip())
     test_mode = mode == "test"
+    test_keys = env.get(ENV_TEST_KEYS) == "1"
+    if test_keys and mode == "real":  # real mode refuses to start with it (launch and unlock re-check in Python too)
+        raise RuntimeError(f"{ENV_TEST_KEYS}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
+    if env.get(ENV_PULSE_REAL_LAUNCH) == "1" and mode == "real":
+        raise RuntimeError(f"{ENV_PULSE_REAL_LAUNCH}=1 refused: a pulse wave runs only in test or dev mode")
+    real_cycles = real_cycles_enabled(env)  # on in test / dev: refuses to start
+    if real_cycles and (reasons := real_cycles_reasons(env)):
+        raise RuntimeError(f"{ENV_REAL_CYCLES}=1 refused: " + "; ".join(reasons))
+    announce_place = (env.get(ENV_ANNOUNCE_PLACE) or "").strip()
     impersonation = env.get(ENV_IMPERSONATION) == "1"
     if view_as and not impersonation:
         raise RuntimeError(f"{ENV_VIEW_AS_ADMINS} refused: real-cycle mode; set {ENV_IMPERSONATION}=1 on dev / test only")
@@ -114,7 +148,8 @@ def load_settings(env=None) -> Settings:
             database_url=need("SURVEYS_WEB_DATABASE_URL"), entra_client_id="", entra_tenant_id="",
             entra_client_secret="", session_secret=need("SURVEYS_SESSION_SECRET"),
             base_url=need("SURVEYS_BASE_URL").rstrip("/"), test_mode=True, view_as_admins=view_as,
-            impersonation=impersonation, sync_max_age_seconds=max_age,
+            impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
+            announce_place=announce_place,
         )
     tenant = need("SURVEYS_ENTRA_TENANT_ID")
     try:  # a concrete tenant GUID, never common/organizations/consumers
@@ -128,5 +163,6 @@ def load_settings(env=None) -> Settings:
         entra_client_secret=need("SURVEYS_ENTRA_CLIENT_SECRET"),
         session_secret=need("SURVEYS_SESSION_SECRET"),
         base_url=need("SURVEYS_BASE_URL").rstrip("/"), dev_test_launch=dev_launch, view_as_admins=view_as,
-        impersonation=impersonation, sync_max_age_seconds=max_age,
+        impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
+        real_cycles=real_cycles, announce_place=announce_place,
     )

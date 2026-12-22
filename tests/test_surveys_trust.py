@@ -20,7 +20,9 @@ def test_trust_page_for_a_person_with_no_scopes_and_counts_are_the_published_one
     assert "<b>412</b>" in r.text and "<b>389</b>" in r.text and "<b>388</b>" in r.text and "H2 2026" in r.text
     assert "<b>1</b>відхилено" in r.text  # HOW_IT_WORKS lists rejected
     assert "жодна окрема людина" not in r.text and "лише агрегати" not in r.text  # no absolute promise
-    assert "14 днів" in r.text and "5 років" in r.text and "90 днів" in r.text  # retention stated
+    assert "5 років" in r.text and "90 днів" in r.text  # engine retention defaults stated
+    for fact in ("14 днів", "Head of HR", "CEO", "Teams"):  # deployment facts belong to branding/trust_extra.html
+        assert fact not in r.text
     assert 'href="/app/trust"' in r.text  # the shell nav entry, current page
 
 
@@ -35,7 +37,22 @@ def test_trust_page_does_not_claim_unbuilt_features(client, msal, monkeypatch):
     sign_in(client, msal)
     text = client.get("/app/trust").text
     assert "k ≥ 4" not in text and "9f2c" not in text  # mock's segment threshold and invented code hash
-    assert text.count("не в POC") >= 2 and "disabled" in text  # core page: two unbuilt items; a host overlay may add the third (code publication)
+    assert text.count("не в POC") >= 1  # independent verification of the form code stays marked unbuilt
+    assert "disabled" not in text and "data-fp-run" in text  # the fingerprint button is real, not a disabled stub
+
+
+def test_fingerprint_display_lists_form_scripts_with_the_published_hash_and_states_the_limit(client, msal, monkeypatch):
+    import hashlib
+    monkeypatch.setattr(trust, "latest_counts", lambda conn: None)
+    sign_in(client, msal)
+    text = client.get("/app/trust").text
+    for name in trust.FORM_JS:
+        digest = hashlib.sha256((trust.JS_DIR / name).read_bytes()).hexdigest()
+        assert f'data-fp-file="{name}" data-fp-expected="{digest}"' in text
+    assert "Це не незалежна перевірка" in text
+    assert f'integrity="{trust.FINGERPRINT_JS_SRI}"' in text and "<script>" not in text
+    js = client.get("/app/static/js/trust_fingerprint.js")  # the one script file CSP script-src 'self' needs: no CSP change
+    assert js.status_code == 200 and "crypto.subtle.digest" in js.text
 
 
 @pytest.mark.parametrize("scopes", [set(), {"surveys_admin", "surveys_hr", "surveys_key_holder"}])

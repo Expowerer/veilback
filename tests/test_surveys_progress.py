@@ -154,3 +154,9 @@ def test_closed_cycle_shows_finished_not_days_left():  # click-fix 8
     assert deadline_line(closes, now) == "Дедлайн 20.01.2027 · 10 дн. до завершення"
     assert deadline_line(closes, now, status="closed") == "Завершено"
     assert deadline_line(closes, now, status="released") == "Завершено"  # a released cycle is finished too
+
+
+def test_a_pulse_wave_id_has_no_360_progress_page(client, monkeypatch):
+    monkeypatch.setattr(progress.repo_progress, "list_cycles", lambda conn: [])  # the real one filters kind = '360'
+    sign_in(client, "ann@x.test")
+    assert client.get(f"/app/admin/progress/{CID}").status_code == 404

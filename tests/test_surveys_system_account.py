@@ -14,7 +14,8 @@ from test_surveys_web_shell import SETTINGS, FakeRepo, msal, sign_in  # noqa: F4
 
 class FakeConn:
     def execute(self, sql, *a):
-        row = ({"total": 5, "active": 2, "finished": 2, "draft": 1} if "FROM cycle" in sql else {"?column?": 1})
+        row = ({"total": 5, "active": 2, "finished": 2, "draft": 1} if "FROM cycle" in sql
+               else {"pending": 3, "failed": 0} if "notify_outbox" in sql else {"?column?": 1})
         return type("R", (), {"fetchone": lambda self: row})()
 
 
@@ -53,14 +54,22 @@ def test_system_for_admin_shows_real_counts_and_no_demo_outside_test_mode(msal):
     sign_in(c, msal, "adm@x.test")
     r = c.get("/app/system")
     assert r.status_code == 200 and "<b>5</b>" in r.text and "Циклів усього" in r.text
-    assert "демо-дані" not in r.text and "21 день" not in r.text and "немає даних" in r.text
-    assert "час відповіді" in r.text
+    assert "демо-дані" not in r.text and "21 день" not in r.text and "немає даних" not in r.text
+    assert "час відповіді" in r.text and "3 у черзі, 0 із помилкою" in r.text and system.package_version() in r.text
+    assert "остання синхронізація 1 хв тому" in r.text  # FakeRepo: both copies synced 60 s ago
 
 
-def test_system_demo_rows_only_in_test_mode(msal):
-    assert [r["name"] for r in system.health_rows(FakeConn(), False) if r["demo"]] == []
-    demo = [r for r in system.health_rows(FakeConn(), True) if r["demo"]]
-    assert len(demo) == 4
+def test_system_rows_are_real_and_a_stale_or_missing_grants_copy_is_visible():
+    repo = Repo()
+    rows = {r["name"]: r for r in system.health_rows(FakeConn(), repo, 3600)}
+    assert list(rows) == ["База даних", "Версія пакета", "Черга сповіщень", "Копія довідника", "Копія прав доступу"]
+    assert all(r["ok"] for r in rows.values()) and "demo" not in rows["База даних"]
+    repo.ages = {"directory": 60.0, "grants": 7200.0}
+    stale = {r["name"]: r for r in system.health_rows(FakeConn(), repo, 3600)}
+    assert stale["Копія прав доступу"]["ok"] is False and "застаріла" in stale["Копія прав доступу"]["detail"]
+    assert stale["Копія довідника"]["ok"] is True
+    repo.ages = {"directory": 60.0}  # grants never synced
+    assert {r["name"]: r for r in system.health_rows(FakeConn(), repo, 3600)}["Копія прав доступу"]["detail"] == "ще не синхронізовано"
 
 
 def test_account_for_everyone_signed_in_with_logout_form(msal):
@@ -69,7 +78,8 @@ def test_account_for_everyone_signed_in_with_logout_form(msal):
     sign_in(c, msal, "ann@x.test")
     r = c.get("/app/account")
     assert r.status_code == 200 and "Ann Test" in r.text and "ann@x.test" in r.text and "Звіти HR" in r.text
-    assert 'action="/app/logout"' in r.text and "disabled" in r.text
+    assert 'action="/app/logout"' in r.text
+    assert "disabled" not in r.text and "Мова й часовий пояс" not in r.text and "не в POC" not in r.text
 
 
 @pytest.mark.parametrize("scopes,has_system", [(set(), False), ({"surveys_admin"}, True)])

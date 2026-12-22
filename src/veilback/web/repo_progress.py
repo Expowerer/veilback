@@ -6,7 +6,7 @@ def list_cycles(conn):
     """Cycles that have started (a draft has no participation yet), newest launch first."""
     return conn.execute(
         """SELECT id, name, status, launched_at, closes_at FROM cycle
-            WHERE status <> 'draft' ORDER BY launched_at DESC NULLS LAST, name"""
+            WHERE status <> 'draft' AND kind = '360' ORDER BY launched_at DESC NULLS LAST, name"""
     ).fetchall()
 
 

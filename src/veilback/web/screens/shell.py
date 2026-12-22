@@ -1,6 +1,5 @@
 """The app shell every built screen shares (approved mock: sidebar + top bar + page + footer). One Jinja2 environment
-with a context processor, so a template gets `nav` without each route passing it. Items for screens that are not
-built in this POC are rendered as non-link "not in this POC" entries, never as dead links."""
+with a context processor, so a template gets `nav` without each route passing it."""
 import base64
 import hashlib
 import pathlib
@@ -14,27 +13,31 @@ APP_DIR = pathlib.Path(__file__).resolve().parents[1]
 SHELL_JS = APP_DIR / "static" / "js" / "shell.js"
 SHELL_JS_SRI = "sha384-" + base64.b64encode(hashlib.sha384(SHELL_JS.read_bytes()).digest()).decode()
 
-# (label, href or None = screen not built in this POC, path prefixes that mark the item as current)
+# (label, href, path prefixes that mark the item as current; the prefixes in EXACT match only themselves)
+EXACT = ("/app/", "/app/pulse")
+PULSE_RESULTS = ("Пульс: результати", "/app/pulse/results",
+                 ("/app/pulse/results", "/app/pulse/series", "/app/pulse/waves"), "chart")
+HEATMAP = ("Теплова карта й 9-box", "/app/heatmap", ("/app/heatmap",), "chart")
 EMPLOYEE = (
     ("Головна", "/app/", ("/app/",), "home"),
     ("Вхід і участь", "/app/signin", ("/app/signin",), "key"),
     ("Мої оцінювання", "/app/reviews", ("/app/reviews",), "form"),
     ("Обрати колег для оцінки", "/app/nominate", ("/app/nominate",), "people"),
     ("Мій звіт", "/app/reports", ("/app/reports",), "chart"),
+    ("Пульс-форма", "/app/pulse", ("/app/pulse", "/app/pulse/answer"), "form"),
 )
-SOON_TITLE = "Незабаром"
-SOON = (("Пульс-форма", None, (), "form"), ("Пульс: конструктор", None, (), "plus"),
-        ("Пульс: результати", None, (), "chart"))
 MANAGER = (("Моя команда", "/app/team", ("/app/team",), "people"),)  # no scope: the page itself shows an empty state
 HR_ADMIN = (
     ("Цикли", "/app/admin/cycles", ("/app/admin/cycles",), "cal"),
     ("Прогрес", "/app/admin/progress", ("/app/admin/progress",), "list"),
     ("Результати циклу", "/app/results", ("/app/results",), "chart"),
     ("Відкриття результатів", "/app/unlock", ("/app/unlock",), "key"),  # U1: the admin opens the window
+    ("Пульс: конструктор", "/app/pulse/new", ("/app/pulse/new",), "plus"),
+    PULSE_RESULTS,
 )
 KEY_HOLDER = (("Ключ тримача", "/app/holder/key", ("/app/holder",), "key"),
               ("Відкриття результатів", "/app/unlock", ("/app/unlock",), "key"))
-EXEC = (("Теплова карта й 9-box", "/app/heatmap", ("/app/heatmap",), "chart"),)
+EXEC = (HEATMAP,)
 PORTAL_ADMIN = (("Система", "/app/system", ("/app/system",), "list"),)
 EVERYONE = (("Як захищена анонімність", "/app/trust", ("/app/trust",), "shield"),
             ("Акаунт", "/app/account", ("/app/account",), "people"))
@@ -46,32 +49,29 @@ GROUPS = (
     ("Керування циклами", "surveys_admin", HR_ADMIN),
     ("Звіти й підтримка HR", "surveys_hr", (("Звіти 360°", "/app/reports", ("/app/reports",), "chart"),
                                 ("Прогрес", "/app/admin/progress", ("/app/admin/progress",), "list"),
-                                ("Допомога учасникам", "/app/admin/support", ("/app/admin/support",), "people"))),
+                                ("Допомога учасникам", "/app/admin/support", ("/app/admin/support",), "people"),
+                                PULSE_RESULTS, HEATMAP)),  # the same scopes as those pages: surveys_hr may read them
     ("Тримач ключа", "surveys_key_holder", KEY_HOLDER),
     ("Керівництво", "surveys_exec", EXEC),  # R6: the one executive scope
     ("Система", "surveys_admin", PORTAL_ADMIN),
-    (SOON_TITLE, None, SOON),  # the pulse / eNPS demo screens: greyed, not links (shown in test mode only)
     ("Довідка", None, EVERYONE),
 )
 
 
-def nav_groups(scopes, path, pulse_demo=True):
+def nav_groups(scopes, path):
     """Groups visible to a person with these scopes; each item gets `on` when `path` is under one of its prefixes
-    (the home item matches only exactly, otherwise it would be current everywhere). The pulse demo entries exist
-    only in test mode (`pulse_demo`)."""
+    (a prefix in EXACT matches only exactly, otherwise it would be current on its sub-pages)."""
     out = []
     seen = set()  # W3: a person with several scopes sees each (label, link) once, in the first group that has it
     for title, scope, items in GROUPS:
         if scope is not None and scope not in scopes:
-            continue
-        if title == SOON_TITLE and not pulse_demo:
             continue
         rows = []
         for label, href, prefixes, icon in items:
             if (label, href) in seen:
                 continue
             seen.add((label, href))
-            on = any(path == p if p == "/app/" else path.startswith(p) for p in prefixes)
+            on = any(path == p if p in EXACT else path.startswith(p) for p in prefixes)
             rows.append({"label": label, "href": href, "icon": icon, "on": on})
         out.append({"title": title, "items": rows})
     return out
@@ -91,9 +91,8 @@ def initials(email: str) -> str:
 def shell_context(request):
     email = (getattr(request.state, "view_as", None) or {}).get("email") or request.scope.get("session", {}).get("email")
     scopes = getattr(request.state, "scopes", frozenset())
-    pulse_demo = getattr(request.app.state, "pulse_demo", False)
     return {"csrf": request.scope.get("session", {}).get("csrf", ""),  # the session's own token: forms in any shell page
-            "nav_groups": nav_groups(scopes, request.url.path, pulse_demo) if email else [], "nav_email": email,
+            "nav_groups": nav_groups(scopes, request.url.path) if email else [], "nav_email": email,
             "nav_initials": initials(email) if email else "", "shell_js_sri": SHELL_JS_SRI,
             "protocol_namespace": protocol.namespace()}  # handed to the crypto JS as data-ns (veilback/core/protocol.py)
 

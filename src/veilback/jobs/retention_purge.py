@@ -20,6 +20,7 @@ Classes (days are counted from the anchor; a row is removed once its anchor is M
   directory      sign-in markers of people no longer in the directory: from the
                  first run that found them missing (the directory keeps no
                  history, so a first run starts that clock)                      SURVEYS_RETENTION_DIRECTORY_DAYS      365
+  pulse_results  a pulse wave's result cells: from the wave's aggregation         SURVEYS_RETENTION_PULSE_RESULTS_DAYS  1825
   raw_answers    not a purge: raw answers, spent tokens and key shares must not exist for an aggregated cycle. Any
                  that do are a violation: it is recorded and reported, exit code 3, and the raw rows are NOT deleted.
                  This check runs last. Every other class has already been purged and committed by then.
@@ -57,7 +58,8 @@ ENV_EXPECTED_DB = "SURVEYS_EXPECTED_DB"
 EXIT_REFUSED = 2
 EXIT_VIOLATION = 3
 
-DEFAULT_DAYS = {"reports": 1825, "receipts": 90, "audit": 365, "participation": 365, "reissue": 365, "directory": 365}
+DEFAULT_DAYS = {"reports": 1825, "receipts": 90, "audit": 365, "participation": 365, "reissue": 365, "directory": 365,
+                "pulse_results": 1825}
 ENV_DAYS = {c: f"SURVEYS_RETENTION_{c.upper()}_DAYS".replace("REPORTS_", "REPORT_").replace("RECEIPTS_", "RECEIPT_")
             for c in DEFAULT_DAYS}
 
@@ -104,6 +106,7 @@ STEPS: dict[str, list[tuple[str, str, str]]] = {
         ("report", "released_at < %(cut)s", "cycle_id"),
     ],
     "receipts": [("receipt", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],
+    "pulse_results": [("pulse_result", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],
     "audit": [("cycle_audit", "at < %(cut)s", "cycle_id"), ("reminder_record", "created_at < %(cut)s", "cycle_id")],
     "reissue": [("ballot_reissue", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],
     "participation": [
@@ -114,7 +117,7 @@ STEPS: dict[str, list[tuple[str, str, str]]] = {
                         "b.reviewer = participant.reviewer AND b.role = participant.role)", "cycle_id"),
     ],
 }
-CLASS_ORDER = ["reports", "receipts", "audit", "reissue", "participation", "directory"]
+CLASS_ORDER = ["reports", "receipts", "audit", "reissue", "participation", "directory", "pulse_results"]
 
 
 def _directory_clock(conn: psycopg.Connection, now: dt.datetime) -> None:

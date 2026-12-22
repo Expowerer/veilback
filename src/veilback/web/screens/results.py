@@ -1,6 +1,8 @@
 """'Результати циклу' (calibration, release; mock results.html). The heatmap and 9-box moved to screens/heatmap.py. Figures
 come only from `report.payload` (A1-A8, already aggregated; the raw answers are gone, R5). Tabs are plain links (?tab=), no
-script. Calibration/release writes are not built: demo data (test mode only) or disabled."""
+script. Calibration/release writes follow `cycle_kind.step_refusal` (V6):
+a real cycle in real mode, a test cycle in test / dev. After release only a recalibration is possible:
+a new report version with a mandatory reason (V3, Q5); there is no un-publish. No cycle = an empty page, no demo data."""
 import uuid
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
@@ -10,25 +12,26 @@ from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from veilback.web import repo_calibrate, repo_report
-from veilback.web.demo import results as demo
 from veilback.web.screens.heatmap import HEAT_SCOPES
-from veilback.web.screens.report import _cell
+from veilback.web.screens.report import ACCESS_LEVELS, _cell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
-from veilback.core.cycle_kind import is_test_cycle
+from veilback.core.cycle_kind import step_refusal
 from veilback.core.rounding import fmt1
+from veilback.core.run_mode import mode_for
 
 HR_SCOPES = {"surveys_admin", "surveys_hr"}  # the mock's "hr-only" tabs
 WRITE_SCOPE = "surveys_hr"  # V1: only HR calibrates and releases
-TEST_ONLY = "Лише для тестових циклів у POC"
 MAX_REASON = 200
+REASON_NEEDED = ("Поки ви редагували, звіт уже опублікували: зміна опублікованої оцінки потребує причини. Нічого не "
+                 "збережено. Додайте причину й збережіть ще раз.")
 TABS = (("cal", "Калібрування", {WRITE_SCOPE}),("rel", "Публікація й доступ", HR_SCOPES))  # heatmap + 9-box: screens/heatmap.py
 
 
 def latest_cycle(conn, cycle_id=None):
     """The chosen (or most recent) closed/released cycle that has aggregated reports, or None."""
     return conn.execute(
-        """SELECT c.id, c.name, c.status FROM cycle c
+        """SELECT c.id, c.name, c.status, c.real_run, c.report_access_level, c.manager_report_view, c.hr_sees_comments FROM cycle c
             WHERE c.status IN ('closed', 'released') AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
               AND (%s::uuid IS NULL OR c.id = %s::uuid)
             ORDER BY c.launched_at DESC NULLS LAST, c.id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
@@ -88,22 +91,23 @@ def calibration(reports):
 
 def parse_calibration(form, state):
     """V2: the form's `c:<email>` (value) and `w:<email>` (reason) -> [(reviewee, value|None, reason|None)] for the
-    reports of `state` (email -> {calc_value}); a released one becomes a new version in the repo (V3). Raises ValueError."""
+    reports of `state` (email -> {calc_value, calibrated}); a released one becomes a new version in the repo (V3). Raises ValueError.
+    A released (`locked`) row is only ever CHANGED with a reason (Q5): blank = untouched, the same value = untouched, the
+    calculated value = back to calculated (value None, reason kept)."""
     items = []
     for row in state:
         raw = (form.get(f"c:{row['reviewee']}") or "").strip().replace(",", ".")
         reason = (form.get(f"w:{row['reviewee']}") or "").strip()
         if f"c:{row['reviewee']}" not in form:
             continue
+        if row.get("locked"):
+            if raw:
+                items.extend(_locked_item(row, raw, reason))
+            continue
         if not raw:
             items.append((row["reviewee"], None, None))
             continue
-        try:
-            value = Decimal(raw).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-        except InvalidOperation:
-            raise ValueError(f"{row['name']}: оцінка має бути числом від 1 до 5")
-        if not Decimal(1) <= value <= Decimal(5):
-            raise ValueError(f"{row['name']}: оцінка має бути від 1 до 5")
+        value = _value(row, raw)
         if row["calc_value"] is not None and f"{value:.1f}" == row["calc_value"]:
             items.append((row["reviewee"], None, None))  # equal to the calculated one = no calibration
         elif not reason or len(reason) > MAX_REASON:
@@ -113,14 +117,25 @@ def parse_calibration(form, state):
     return items
 
 
-def _d(v):
-    return {"shown": True, "text": f"{v:.1f}", "cls": f"s{min(5, max(1, round(v)))}"}
+def _value(row, raw):
+    try:
+        value = Decimal(raw).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    except InvalidOperation:
+        raise ValueError(f"{row['name']}: оцінка має бути числом від 1 до 5")
+    if not Decimal(1) <= value <= Decimal(5):
+        raise ValueError(f"{row['name']}: оцінка має бути від 1 до 5")
+    return value
 
 
-def demo_view():
-    cal = [{"name": n, "self": _d(s), "manager": _d(m), "peer": _d(p), "calc": _d(c), "calibrated": f"{cb:.1f}", "reason": why}
-           for n, s, m, p, c, cb, why in demo.CALIBRATION]
-    return cal, [{"name": n, "released": ok} for n, ok in demo.RELEASE]
+def _locked_item(row, raw, reason):
+    """Recalibration of a released report (Q5): [] when nothing changes, else one item that always carries a reason."""
+    value = _value(row, raw)
+    if f"{value:.1f}" == (row.get("calibrated") or row["calc_value"]):
+        return []
+    if not reason or len(reason) > MAX_REASON:
+        raise ValueError(f"{row['name']}: потрібна причина зміни після публікації (до {MAX_REASON} символів)")
+    back_to_calc = row["calc_value"] is not None and f"{value:.1f}" == row["calc_value"]
+    return [(row["reviewee"], None if back_to_calc else value, reason)]
 
 
 def _cycle_id(form):
@@ -136,20 +151,39 @@ def _calc_value(payload):
     return fmt1(cell["mean"]) if cell["shown"] else None
 
 
-def write_off(scopes, cycle, test_mode, dev_launch=False):
-    """V1/V6: why the calibrate/release controls are off (None = on). Test mode: a TEST name; dev flag: any cycle (K10.1)."""
+def write_off(scopes, cycle, mode):
+    """V1/V6: why the calibrate/release controls are off (None = on). V6 is the same `step_refusal` the POST routes use."""
     if WRITE_SCOPE not in scopes:
         return "лише HR (surveys_hr)"
-    if not ((test_mode or dev_launch) and is_test_cycle(cycle["name"], dev_launch)):
-        return TEST_ONLY
+    if refusal := step_refusal(cycle, mode):
+        return refusal
     if cycle.get("status") != "closed":
-        return "цикл уже опубліковано: зміни після публікації не в POC"
+        return "цикл уже опубліковано, повторна публікація і відкликання не передбачені"
     return None
+
+
+def access_card(cycle):
+    """The read-only card of the results tab: the cycle's access level (set in the draft, locked at launch) and the two
+    older settings it narrows. A value outside the known three is shown as the narrowest one, as `report.access` treats it."""
+    level = cycle.get("report_access_level", "share")
+    title, text = ACCESS_LEVELS.get(level) or ACCESS_LEVELS["view"]
+    return {"title": title, "text": text,
+            "manager": "повний" if cycle.get("manager_report_view") == "full" else "стислий",
+            "hr_comments": cycle.get("hr_sees_comments") is True}
+
+
+def cal_write_off(scopes, cycle, mode):
+    """Why saving a calibration is off. Same gates as `write_off`, except that a `released` cycle stays open: there it is a
+    recalibration (a new report version with a reason), never an un-publish."""
+    if cycle.get("status") == "released":
+        cycle = {**cycle, "status": "closed"}
+    return write_off(scopes, cycle, mode)
 
 
 def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=False):
     """`dev_launch` (K10.1 dev flag) opens the V writes for every cycle with real sign-in; demo data stays on
-    `test_mode` alone."""
+    `test_mode` alone. In real mode the writes work on a cycle launched as real."""
+    mode = mode_for(test_mode, dev_launch)
 
     def render_results(request, conn, email, tab, cycle, error=None, entered=None, status=200):
         scopes = repo.get_scopes(conn, email)
@@ -172,11 +206,13 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             real = {"cal": cal_rows,
                     "rel": [{"reviewee": r["reviewee"], "name": r["name"], "released": r["released_at"] is not None,
                              "acked": r.get("acknowledged_at") is not None} for r in reports]}
-        dcal, drel = demo_view() if test_mode else (None, None)
-        ctx = {"tabs": tabs, "tab": tab, "cycle_name": found["name"] if found else (demo.CYCLE_NAME if test_mode else None),
-               "cal": real["cal"] if real else dcal, "rel": real["rel"] if real else drel,
-               "demo": real is None and test_mode, "csrf": csrf_token(request), "cycle_id": found["id"] if found else None,
-               "write_off": None if not real else write_off(scopes, found, test_mode, dev_launch),
+        ctx = {"tabs": tabs, "tab": tab, "cycle_name": found["name"] if found else None,
+               "cal": real["cal"] if real else [], "rel": real["rel"] if real else [],
+               "csrf": csrf_token(request), "cycle_id": found["id"] if found else None,
+               "write_off": None if not real else write_off(scopes, found, mode),
+               "cal_off": None if not real else cal_write_off(scopes, found, mode),
+               "recalibrating": bool(found and found.get("status") == "released"),
+               "access": access_card(found) if found else None,
                "saved": request.query_params.get("saved"), "heat_link": bool(scopes & HEAT_SCOPES),
                "error": error}
         return templates.TemplateResponse(request, "results.html", ctx, status_code=status)
@@ -186,16 +222,17 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                      email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         return render_results(request, conn, email, tab, cycle)
 
-    def hr_cycle(cycle_id, email, conn):
-        """The cycle a V write targets, after the scope (V1), TEST (V6) and closed (V3) checks; else 403/404/409."""
+    def hr_cycle(cycle_id, email, conn, recalibration=False):
+        """The cycle a V write targets, after the scope (V1), admission (V6) and closed (V3) checks; else 403/404/409.
+        `recalibration`: a `released` cycle also passes (a new report version, never a release)."""
         if WRITE_SCOPE not in repo.get_scopes(conn, email):
             raise HTTPException(status_code=403, detail="not allowed")
         cycle = repo_calibrate.get_cycle(conn, cycle_id)
         if cycle is None:
             raise HTTPException(status_code=404)
-        if not ((test_mode or dev_launch) and is_test_cycle(cycle["name"], dev_launch)):
-            raise HTTPException(status_code=409, detail=TEST_ONLY)
-        if cycle["status"] != "closed":
+        if refusal := step_refusal(cycle, mode):
+            raise HTTPException(status_code=409, detail=refusal)
+        if cycle["status"] != "closed" and not (recalibration and cycle["status"] == "released"):
             raise HTTPException(status_code=409, detail="the cycle is not closed")
         return cycle
 
@@ -206,16 +243,19 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
     async def calibrate(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         form = await request.form()
         cycle_id = _cycle_id(form)
-        hr_cycle(cycle_id, email, conn)
+        hr_cycle(cycle_id, email, conn, recalibration=True)
         state = await run_in_threadpool(repo_calibrate.list_state, conn, cycle_id)
         rows = [{"reviewee": k, "name": k, "locked": v["released_at"] is not None,
-                 "calc_value": _calc_value(v["payload"])} for k, v in state.items()]
+                 "calc_value": _calc_value(v["payload"]),
+                 "calibrated": fmt1(v["calibrated"]) if v.get("calibrated") is not None else None} for k, v in state.items()]
         try:
             items = parse_calibration(form, rows)
         except ValueError as e:  # shown on the page with the entered values, not raw JSON
             return await run_in_threadpool(render_results, request, conn, email, "cal", cycle_id, str(e), form, 400)
         try:
             await run_in_threadpool(repo_calibrate.save_calibration, conn, cycle_id, email, items)
+        except repo_calibrate.ReasonNeeded:  # before NotClosed, its base class: the cycle IS closed here
+            return await run_in_threadpool(render_results, request, conn, email, "cal", cycle_id, REASON_NEEDED, form, 409)
         except repo_calibrate.NotClosed:
             raise HTTPException(status_code=409, detail="the cycle is not closed")
         return back(cycle_id, "cal")

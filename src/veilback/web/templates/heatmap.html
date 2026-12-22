@@ -7,15 +7,23 @@
 <div class="muted">Лише цикл, опублікований повністю; дані агреговано, сирі відповіді знищено</div></div><div class="right row"></div></div>
 <div class="tabs">{% for key, title in tabs %}<a href="/app/heatmap?tab={{ key }}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
 {% if tab == "nb" %}
-<div class="card"><h2>9-box: результат і потенціал {{ demochip() }}</h2>
-<p class="muted">Розподіл за каліброваними оцінками. Бачать HR-директор (Full) і Керівництво (лише ця вкладка й теплова карта).</p>
+<div class="card"><h2>9-box: результат і потенціал</h2>
+<p class="muted">Результат бере каліброване значення, а якщо його немає, розраховану загальну оцінку; потенціал задає HR. Лише цикл, опублікований повністю. Імена бачить лише HR; Керівництво бачить кількості, а клітинку, де менше ніж k={{ k }} осіб, приховано («замало даних»); якщо таку клітинку можна було б вирахувати з підсумків, приховано й сусідні в рядку. Людина без заданого потенціалу в сітці не враховується.</p>
 {% if nine %}<div class="nine">
-{% for row in nine %}<div class="lab vert">{{ ("Результат: високий", "середній", "низький")[loop.index0] }}</div>
-{% for title, n, tone in row %}<div class="cell {{ tone }}"><b>{{ title }}</b>{{ n }} {{ "особа" if n == 1 else "особи" if n in (2, 3, 4) else "осіб" }}</div>{% endfor %}{% endfor %}
+{% for row in nine %}<div class="lab vert">{{ result_titles[loop.index0] }}</div>
+{% for c in row %}<div class="cell {{ c.tone }}"><b>{{ c.title }}</b>{% if c.hidden %}<span class="muted" title="замало даних">замало даних</span>{% else %}{{ c.n }} {{ "особа" if c.n == 1 else "особи" if c.n in (2, 3, 4) else "осіб" }}{% for name in c.names %}<br><span class="small">{{ name }}</span>{% endfor %}{% endif %}</div>{% endfor %}{% endfor %}
 <div></div><div class="lab">Потенціал: низький</div><div class="lab">середній</div><div class="lab">високий</div></div>
-{% else %}<p class="muted">Позиції 9-box у цьому POC не зберігаються.</p>{% endif %}</div>
+{% elif not real_cycle %}<p class="muted">Опублікованого циклу ще немає: сітки немає.</p>{% endif %}</div>
+{% if is_hr and real_cycle %}<div class="card" id="potential"><h2>Потенціал: задає HR</h2>
+<p class="muted">Кожну зміну записано в журнал. Бачить лише HR.</p>
+<table><tr><th>Особа</th><th>Потенціал</th></tr>
+{% for p in people %}<tr><td>{{ p.name }}</td><td><form method="post" action="/app/heatmap/potential" class="row">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="person" value="{{ p.person_key }}">
+<select name="potential" aria-label="Потенціал: {{ p.name }}"><option value="">не задано</option>{% for key, title in potentials %}<option value="{{ key }}"{% if p.potential == key %} selected{% endif %}>{{ title }}</option>{% endfor %}</select>
+<button class="btn" type="submit">Зберегти</button></form></td></tr>
+{% else %}<tr><td class="muted" colspan="2">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>{% endif %}
 {% if real_cycle %}<div class="card" id="perf-list"><h2>Результат за реальними оцінками</h2>
-<p class="muted">Вісь результату береться з каліброваної оцінки, а якщо її немає, із розрахункової загальної. Потенціалу в системі ще немає, тому сітка вище (демо-дані, лише тестовий режим) не з реальних звітів; реальні дані тут списком.</p>
+<p class="muted">Вісь результату береться з каліброваної оцінки, а якщо її немає, із розрахункової загальної; тут розподіл лише за результатом. Групу, меншу за k={{ k }}, приховано, а за потреби й сусідню, щоб меншу не можна було вирахувати.</p>
 {% if perf %}<ul>{% for b in perf %}<li>{{ b.title }}: {% if b.n is none %}замало даних{% else %}{{ b.n }}{% endif %}</li>{% endfor %}</ul>
 {% else %}<p class="muted">замало даних</p>{% endif %}</div>{% endif %}
 {% elif not cycle_name %}

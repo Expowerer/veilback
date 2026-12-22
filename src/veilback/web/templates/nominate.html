@@ -25,11 +25,12 @@
 </form>
 {% endmacro %}
 {% block body %}
-<div class="pagehead"><div><h1>Обрати колег для оцінки</h1><div class="muted">{{ cycle.name }} · режим «працівник пропонує, керівник затверджує»</div></div><div class="right row"></div></div>
+<div class="pagehead"><div><h1>Обрати колег для оцінки</h1><div class="muted">{{ cycle.name }} · режим «{{ "колег призначає адміністратор" if admin_picks else "працівник пропонує, керівник затверджує" }}»</div></div><div class="right row"></div></div>
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
+{% if admin_picks and not is_admin %}<div class="note">{{ admin_only }}</div>{% endif %}
 <datalist id="nom-people">{% for p in people %}{% if p.work_email != me %}<option value="{{ p.work_email }}" label="{{ p.display_name }}">{% endif %}{% endfor %}</datalist>
-<div class="grid2">
+{% if not (admin_picks and not is_admin) %}<div class="grid2">
 <div class="card"><h2>Оберіть колег, які вас оцінять</h2>
 {% if in_cycle %}
 <p class="muted">Оберіть {{ min_peers }}-{{ max_peers }} людей, з якими ви працювали за останні 6 місяців. Не більше {{ max_peers }}.</p>
@@ -50,11 +51,11 @@
 <div class="card"><h2>Мій список</h2>
 {{ row_table(mine, me, False) }}
 {% if mine|length < min_peers and in_cycle %}<p class="muted small nom-mt">У списку менше {{ min_peers }} колег.</p>{% endif %}
-</div>
+</div>{% endif %}
 {% if groups %}
 <div class="card"><h2>{{ "Усі списки циклу" if is_admin else "Списки вашої команди" }}</h2>
 {% for g in groups %}
-<h3 class="nom-h3">{{ g.person.display_name }}</h3>
+<h3 class="nom-h3">{{ g.person.display_name }}{% if admin_picks and g.rows|length < min_peers %} <span class="chip warn">менше {{ min_peers }} колег</span>{% endif %}</h3>
 {{ row_table(g.rows, g.person.work_email, True) }}
 {{ add_form(g.person.work_email, "Додати колегу для " ~ g.person.display_name, loop.index) }}
 {% endfor %}
