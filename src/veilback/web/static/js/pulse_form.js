@@ -46,14 +46,18 @@ export async function verifyPulseKeys(cfg, io) {
 export const pulseKey = (cfg) => `sv-pulse:${cfg.rh}:${cfg.cycleId}`;
 export const pulseCodeKey = (cfg) => `sv-pcode:${cfg.rh}:${cfg.cycleId}`;
 const load = (st, key) => { const v = st.getItem(key); return v ? JSON.parse(v) : {}; };
-const wipe = (st) => { for (const f of Object.keys(st)) delete st[f]; };
+/** The ballot in progress (prepared and blinded message, blinding inverse, signature, salt), by `pulseKey`. In this page's
+ *  memory only, never in storage: a reload or a closed tab loses it, and the server issues no second ballot (P21). */
+const ballots = new Map();
 
-/** Drops this person's pulse entries of waves that are no longer open for them (`openCycles` = launched wave ids). */
+/** Drops this person's pulse entries of waves that are no longer open for them (`openCycles` = launched wave ids), and
+ *  any entry in which an older build of this page kept ballot secrets. */
 export function wipeStalePulse(storage, rh, openCycles) {
-  const open = new Set(openCycles);
+  const open = new Set(openCycles), own = `sv-pulse:${rh}:`;
   for (let i = storage.length - 1; i >= 0; i--) {
     const k = storage.key(i);
     for (const p of [`sv-pulse:${rh}:`, `sv-pcode:${rh}:`]) if (k.startsWith(p) && !open.has(k.slice(p.length))) storage.removeItem(k);
+    if (k.startsWith(own)) { const st = load(storage, k); if (!st.sent && !st.failed) storage.removeItem(k); }
   }
 }
 
@@ -63,37 +67,34 @@ export function requirePulseCode(cfg, io, code) {
   if (normCode(want) !== code) throw new FlowError("keys-mismatch");
 }
 
-/** F4 for a wave. The blinded message, the signature and the salt are stored before the call that needs them, so a retry
- *  of the SUBMIT sends the same ballot and commitment; the answer itself is never stored and is encrypted afresh each
- *  try. P21: the issuance has no retry (one claim per person, nothing to match a repeat against), so a lost issuance
- *  answer ends in "already-issued". L1: after "stored" only `sent` is kept. */
+/** F4 for a wave. The blinded message, the signature and the salt are kept in memory before the call that needs them, so a
+ *  retry on this page sends the same blinded message (the server answers it with the same signature, 0058), the same
+ *  ballot and the same commitment; the answer is encrypted afresh each try. L1: storage only ever holds `sent` or
+ *  `failed`; the ballot leaves memory with either. */
 export function runPulseSubmit(cfg, items, io) {
   return io.withLock(pulseKey(cfg), () => submitLocked(cfg, items, io));
 }
 async function submitLocked(cfg, items, io) {
   const key = pulseKey(cfg);
-  const st = load(io.storage, key);
-  const save = () => io.storage.setItem(key, JSON.stringify(st));
-  if (st.sent) return;
-  if (st.failed) throw new FlowError("not-accepted");
+  const finish = (state) => { io.storage.setItem(key, JSON.stringify(state)); ballots.delete(key); };
+  const past = load(io.storage, key);
+  if (past.sent) return;
+  if (past.failed) throw new FlowError("not-accepted");
   const k = await verifyPulseKeys(cfg, io); // F1: before anything is blinded or encrypted
   requirePulseCode(cfg, io, k.code);
   const info = ballotInfo(cfg.cycleId, PULSE_TARGET, PULSE_ROLE); // B7: the metadata the server signs for
+  const st = ballots.get(key) || {};
+  ballots.set(key, st);
   if (!st.sig) {
     if (!st.blinded) {
       const msg = ballotMessage(cfg.cycleId, PULSE_TARGET, PULSE_ROLE, crypto.getRandomValues(new Uint8Array(32)));
       const { prepared, blindedMsg, inv } = await blindBallot(k.sign, msg, info);
       Object.assign(st, { prepared: b64(prepared), blinded: b64(blindedMsg), inv: b64(inv) });
-      save();
     }
     const blindSig = await io.postIssue(cfg.issueUrl, { blinded: st.blinded });
     st.sig = b64(await finalizeBallot(k.sign, unb64(st.prepared), info, unb64(blindSig), unb64(st.inv)));
-    save();
   }
-  if (!st.salt) {
-    st.salt = b64(crypto.getRandomValues(new Uint8Array(32)));
-    save();
-  }
+  if (!st.salt) st.salt = b64(crypto.getRandomValues(new Uint8Array(32)));
   const ciphertext = await encryptAnswer(k.hpke, cfg.ns, cfg.cycleId, buildPulseAnswer(items, st.salt, 0));
   const receipt = cfg.receipt ? await receiptHash(unb64(st.prepared), cfg.ns) : null; // T2, TEST waves only (T7)
   try {
@@ -102,21 +103,21 @@ async function submitLocked(cfg, items, io) {
       prepared: unb64(st.prepared), sig: unb64(st.sig), ciphertext,
     }));
   } catch (e) {
-    if (e.code === "not-accepted") { wipe(st); st.failed = true; save(); }
+    if (e.code === "not-accepted") finish({ failed: true });
     throw e;
   }
   if (receipt) addReceipt(io.storage, cfg.rh, cfg.cycleId, receipt); // the hash only (T4)
-  wipe(st); st.sent = true; save(); // L1
+  finish({ sent: true }); // L1
 }
 
 // --- browser wiring (not run under node)
 const MESSAGES = {
   "keys-mismatch": "Не вдалося перевірити захист опитування — нічого не надіслано. Повідомте HR.",
   "need-code": "Спершу вставте код ключів із повідомлення про запуск.",
-  "network": "Немає звʼязку із сервером. Нічого не втрачено: натисніть «Надіслати» ще раз.",
-  "server": "Сервер тимчасово недоступний. Натисніть «Надіслати» ще раз за хвилину.",
+  "network": "Немає звʼязку із сервером. Натисніть «Надіслати» ще раз. Не оновлюйте й не закривайте цю сторінку: бюлетень є лише на ній.",
+  "server": "Сервер тимчасово недоступний. Натисніть «Надіслати» ще раз за хвилину. Не оновлюйте й не закривайте цю сторінку: бюлетень є лише на ній.",
   "not-allowed": "Для цього опитування немає дозволу, або його вже закрито. Оновіть сторінку.",
-  "already-issued": "Бюлетень для цього опитування вже видано, повторно його не видають.",
+  "already-issued": "Бюлетень для цього опитування вже видано, повторно його не видають. Якщо ви починали в іншій вкладці, завершіть там.",
   "bad-signature": "Не вдалося підтвердити бюлетень. Нічого не надіслано. Повідомте HR.",
   "not-accepted": "Відповідь не прийнято. Повторно бюлетень для пульсу не видають.",
   "busy": "Ця відповідь уже надсилається в іншій вкладці.",
@@ -124,9 +125,8 @@ const MESSAGES = {
 };
 
 function browserIo(cfg) {
-  const call = async (url, init) => {
-    try { return await fetch(url, init); } catch { throw new FlowError("network"); }
-  };
+  const net = async (p) => { try { return await p; } catch { throw new FlowError("network"); } };
+  const call = (url, init) => net(fetch(url, init));
   return {
     storage: window.localStorage,
     withLock(name, fn) {
@@ -147,13 +147,13 @@ function browserIo(cfg) {
       if (r.status === 409) throw new FlowError("already-issued");
       if (r.status === 403) throw new FlowError("not-allowed");
       if (!r.ok) throw new FlowError("server");
-      return (await r.text()).trim();
+      return (await net(r.text())).trim(); // the connection can also drop inside the body
     },
     async postSubmit(body) { // G1: no cookies to the relay
       const r = await call("/b/submit", { method: "POST", credentials: "omit", headers: { "content-type": "application/json" }, body });
       if (r.status === 400) throw new FlowError("not-accepted");
       if (!r.ok) throw new FlowError("server");
-      const j = await r.json();
+      const j = await net(r.json());
       if (j.status !== "stored" && j.status !== "already_stored") throw new FlowError("server");
     },
   };

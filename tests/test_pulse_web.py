@@ -14,7 +14,6 @@ import pytest
 from cryptography.fernet import Fernet
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
-from psycopg import errors
 from psycopg.rows import dict_row
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -129,10 +128,11 @@ def test_one_issuance_per_person_and_nobody_outside_the_audience(web, admin):  #
     admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES ('late@x.test', 'Late Joiner', 'pk-late')")
     with connect() as conn:
         key = repo_pulse.person_key(conn, "p05@x.test")
-        assert repo_pulse.claim_issuance(conn, cid, key) is True
-        with pytest.raises(errors.UniqueViolation):  # P21: no re-issue
-            repo_pulse.claim_issuance(conn, cid, key)
-        assert repo_pulse.claim_issuance(conn, cid, "pk-late") is False  # joined after the audience froze
+        assert repo_pulse.claim_issuance(conn, cid, key, b"\x01" * 32) is True
+        assert repo_pulse.claim_issuance(conn, cid, key, b"\x02" * 32) is False  # P21: no re-issue, the first row stands
+        row = admin.execute("SELECT blinded_hash FROM pulse_issuance WHERE cycle_id = %s AND person_key = %s", (cid, key))
+        assert [bytes(r[0]) for r in row] == [b"\x01" * 32]
+        assert repo_pulse.claim_issuance(conn, cid, "pk-late", b"\x01" * 32) is False  # joined after the audience froze
         mine = [w for w in repo_pulse.my_waves(conn, "p05@x.test") if w["cycle_id"] == cid]
         assert [w["issued"] for w in mine] == [True] and repo_pulse.my_waves(conn, "late@x.test") == []
 
