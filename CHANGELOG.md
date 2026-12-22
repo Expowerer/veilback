@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.7 (2026-12-22)
+
+- An answer form whose script did not load could be submitted by the browser itself: nothing was sent, and the answers went
+  into the page address, so into the server's request log. The send button now stays off until the script is ready.
+- Library files are cached by the browser. Before, every visit to a form asked for about 40 files, enough to hit a proxy's
+  request limit.
+- A page whose scripts did not load says so and loads again by itself, up to 3 times, never over typed values.
+
 ## v0.1.6 (2026-12-22)
 
 A whole test cycle runs from setup to published reports with no operator step. Participants and questions are chosen in
