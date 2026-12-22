@@ -1,6 +1,7 @@
 """SQL of the cycle-setup screen (RULES C1-C3). Runs as `surveys_web`. Every write is guarded by the cycle's
 status: only a draft changes (C1), and the database refuses question changes on any other status too."""
 from veilback.core import db_guard
+from veilback.web import repo_nominate
 
 
 def list_cycles(conn):
@@ -18,7 +19,8 @@ def create_draft(conn, name) -> str:
 
 def get_cycle(conn, cycle_id):
     return conn.execute(
-        "SELECT id, name, status, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at FROM cycle WHERE id = %s",
+        "SELECT id, name, status, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at, "
+        "reviewer_mode, report_access_level FROM cycle WHERE id = %s",
         (cycle_id,)
     ).fetchone()
 
@@ -126,8 +128,39 @@ def set_manager(conn, cycle_id, reviewee, manager, actor) -> str:
     return "ok"
 
 
+def guest_options(conn, cycle_id):
+    """Directory people WITHOUT a `self` row in the cycle: the only candidates for "add a reviewer" (no outside address)."""
+    return conn.execute(
+        "SELECT lower(d.work_email) AS work_email, d.display_name FROM directory d WHERE NOT EXISTS "
+        "(SELECT 1 FROM participant s WHERE s.cycle_id = %s AND s.role = 'self' AND lower(s.reviewee) = lower(d.work_email)) "
+        "ORDER BY d.display_name, d.work_email", (cycle_id,)).fetchall()
+
+
+def add_extra_reviewer(conn, cycle_id, reviewee, reviewer, actor, max_peers) -> str:
+    """Draft only: a directory person who is not in the generated set (no `self` row) becomes an approved peer
+    reviewer of one person of the cycle. Same peer rules as a nomination (cap, W4 no manager/report overlap).
+    'ok' | 'not_draft' | 'no_person' (reviewee has no self row) | 'bad_reviewer' (not in the directory, or already
+    in the generated set) | 'refused' (cap reached, duplicate, or W4)."""
+    with conn.transaction():
+        if not _is_draft(conn, cycle_id):
+            return "not_draft"
+        if conn.execute("SELECT 1 FROM participant WHERE cycle_id = %s AND role = 'self' AND lower(reviewee) = %s",
+                        (cycle_id, reviewee)).fetchone() is None:
+            return "no_person"
+        if conn.execute(
+                "SELECT 1 FROM directory d WHERE lower(d.work_email) = %(rr)s AND NOT EXISTS (SELECT 1 FROM participant s "
+                "WHERE s.cycle_id = %(cid)s AND s.role = 'self' AND lower(s.reviewee) = %(rr)s)",
+                {"rr": reviewer, "cid": cycle_id}).fetchone() is None:
+            return "bad_reviewer"
+        if not repo_nominate.add_peer(conn, cycle_id, reviewee, reviewer, actor, True, max_peers):
+            return "refused"
+        _audit(conn, cycle_id, actor, "extra reviewer added")
+    return "ok"
+
+
 def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, closes_at, questions,
-               ai_paraphrase=False, free_text=False) -> bool:
+               ai_paraphrase=False, free_text=False, reviewer_mode="employee",
+               report_access_level="share") -> bool:
     """Replace name, settings, the closing time (None = not set) and the whole ordered question list of a DRAFT
     cycle in one transaction.
     `questions` = [(text, has_comment), ...] in display order. False = no such cycle or not a draft."""
@@ -139,8 +172,9 @@ def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, clos
             return False
         conn.execute(
             "UPDATE cycle SET name = %s, manager_report_view = %s, hr_sees_comments = %s, closes_at = %s, "
-            "ai_paraphrase = %s, free_text = %s WHERE id = %s",
-            (name, manager_report_view, hr_sees_comments, closes_at, ai_paraphrase, free_text, cycle_id),
+            "ai_paraphrase = %s, free_text = %s, reviewer_mode = %s, report_access_level = %s WHERE id = %s",
+            (name, manager_report_view, hr_sees_comments, closes_at, ai_paraphrase, free_text, reviewer_mode,
+             report_access_level, cycle_id),
         )
         conn.execute("DELETE FROM cycle_question WHERE cycle_id = %s", (cycle_id,))
         for pos, (text, has_comment) in enumerate(questions, start=1):
