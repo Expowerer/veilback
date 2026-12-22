@@ -3,18 +3,31 @@
 close_cycle runs as surveys_web (launched -> closed, signing private keys deleted in the same step).
 abandon_cycle runs as surveys_aggregate (closed -> abandoned, final): the J5 deletes with no report, the
 counts published, and an audit row. No UI yet.
+
+    python -m veilback.jobs.lifecycle --abandon <cycle uuid> --operator <work email>
+
+is the operator's confirmation for a REAL cycle that can never be opened because two of its holders are gone from the
+directory: the unlock worker only reports such a cycle and leaves it closed. The answers are destroyed unread, for good.
 """
 
 from __future__ import annotations
 
+import argparse
+import json
+import os
 import re
+import sys
 import uuid
+from typing import Sequence
+
+if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`): repo root on sys.path first
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import psycopg
 
-from veilback.core import db_guard
+from veilback.core import db_guard, protocol
 from veilback.jobs import pulse_aggregate_destroy as pulse_job
-from veilback.jobs.aggregate_destroy import destroy_cycle_data, set_published_counts
+from veilback.jobs.aggregate_destroy import ENV_DSN, destroy_cycle_data, set_published_counts
 
 WEB_ROLE = "surveys_web"
 ABANDON_ROLE = "surveys_aggregate"
@@ -87,13 +100,68 @@ def _abandon(conn: psycopg.Connection, cycle_id: str, actor: str, holder: str, r
 
 
 SYSTEM_ACTOR = "system:holders"  # the audit actor of an abandon nobody confirmed
+LEFT = "holders_left"  # the `unopenable_cycles()` reason that is a guess from the directory copy, not a holder's own report
 
 
 def abandon_unopenable(conn: psycopg.Connection) -> dict[str, dict[str, int]]:
     """C4, K14, U3-L: abandon every closed, not yet aggregated cycle that can never be opened: two holders reported a leak
-    (the answers are destroyed unread) or two named holders are gone from the directory. The list comes from the definer
-    function `unopenable_cycles()` (migration 0029). Runs as surveys_aggregate; one transaction per cycle. Returns
+    (the answers are destroyed unread) or two named holders are gone from the directory. The second ground never touches a
+    REAL cycle (`awaiting_operator`): a wrong directory copy would destroy real answers. The list comes from the definer
+    function `unopenable_cycles()` (migrations 0029, 0059). Runs as surveys_aggregate; one transaction per cycle. Returns
     {cycle id: published counts}. Called by `unlock_worker.main` at start."""
     with conn.transaction():
-        found = conn.execute("SELECT cycle_id, reason, holder FROM unopenable_cycles()").fetchall()
-    return {str(c): _abandon(conn, str(c), SYSTEM_ACTOR, holder, reason) for c, reason, holder in found}
+        found = _unopenable(conn)
+    return {c: _abandon(conn, c, SYSTEM_ACTOR, holder, reason) for c, reason, holder, held in found if not held}
+
+
+def _unopenable(conn: psycopg.Connection) -> list[tuple[str, str, str, bool]]:
+    """(cycle id, reason, holder, held): `held` = a real cycle whose holders appear gone, which only an operator abandons."""
+    return [(str(c), reason, holder, real and reason == LEFT) for c, reason, holder, real in conn.execute(
+        "SELECT u.cycle_id, u.reason, u.holder, c.real_run FROM unopenable_cycles() u JOIN cycle c ON c.id = u.cycle_id").fetchall()]
+
+
+def awaiting_operator(conn: psycopg.Connection) -> list[str]:
+    """The real cycles that stay closed until a named operator confirms their abandon. Reads only."""
+    with conn.transaction():
+        return [c for c, _, _, held in _unopenable(conn) if held]
+
+
+def abandon_confirmed(conn: psycopg.Connection, cycle_id: str, *, operator: str) -> dict[str, int]:
+    """The operator's confirmation for ONE real cycle whose holders are gone. The state is read again under the transition lock,
+    so a cycle whose holders are back in the directory is refused. `operator` becomes the audit actor; this function checks
+    only its shape (whoever holds the job's database credential states the name)."""
+    cycle_id = str(uuid.UUID(cycle_id))
+    operator = validate_identity(operator, "operator")
+    with conn.transaction():
+        db_guard.take_transition_lock(conn)
+        holder = next((h for c, _, h, held in _unopenable(conn) if held and c == cycle_id), None)
+        if holder is None:
+            raise LifecycleError("this cycle is not a real one waiting for an operator's confirmation, nothing changed")
+        return _abandon(conn, cycle_id, operator, holder, LEFT)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Abandon one real cycle whose key holders are gone (final, answers destroyed unread).")
+    ap.add_argument("--abandon", required=True, type=uuid.UUID, metavar="CYCLE", help="the cycle's id, as the unlock worker printed it")
+    ap.add_argument("--operator", required=True, help="your work email, stored in the audit log")
+    args = ap.parse_args(argv)
+    dsn = os.environ.get(ENV_DSN)
+    if not dsn:
+        print("the surveys_aggregate connection env var is not set", file=sys.stderr)
+        return 2
+    try:
+        with db_guard.connect(dsn, autocommit=True) as conn:
+            protocol.check_db(conn)  # refuses to run when the database namespace differs from the configured one
+            counts = abandon_confirmed(conn, str(args.abandon), operator=args.operator)
+    except LifecycleError as exc:  # our own fixed texts
+        print(f"refused: {exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:  # never print the cause chain
+        print(f"lifecycle failed: {type(exc).__name__}", file=sys.stderr)
+        return 1
+    print(json.dumps(counts))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

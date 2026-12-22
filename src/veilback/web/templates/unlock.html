@@ -5,8 +5,9 @@
 {% block head %}{% if importmap %}<script type="importmap">{{ importmap|safe }}</script>
 <script type="module" src="/app/static/js/unlock.js" integrity="{{ unlock_js_sri }}"></script>{% endif %}{% endblock %}
 {% block body %}
-<div class="pagehead"><div><h1>Відкриття результатів після закриття</h1><div class="muted">Вікно відкриття результатів на 48 годин для закритого тестового циклу.</div></div></div>
-<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> {% if dev_launch %}На dev відповіді тестові, назва циклу не важлива.{% else %}Лише тестові цикли (назва починається з TEST): у POC і на dev.{% endif %} Код цієї сторінки є точкою довіри: скрипт лише з власних файлів.</div>
+<div class="pagehead"><div><h1>Відкриття результатів після закриття</h1><div class="muted">Вікно відкриття результатів на 48 годин для закритого {% if not real_mode %}тестового {% endif %}циклу.</div></div></div>
+{% if real_mode %}<div class="note warn">Код цієї сторінки є точкою довіри: скрипт лише з власних файлів.</div>
+{% else %}<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> {% if dev_launch %}На dev відповіді тестові, назва циклу не важлива.{% else %}Лише тестові цикли (назва починається з TEST): у POC і на dev.{% endif %} Код цієї сторінки є точкою довіри: скрипт лише з власних файлів.</div>{% endif %}
 {% if refused %}<div class="note bad" id="refused">{{ refused }}</div>{% endif %}
 {% for l in leaks %}<div class="note bad leak-warning">Витік ключа: у циклі «{{ l.name }}» повідомлено про витік файлу ключа ({{ l.reports }} з 3 тримачів). Другий звіт іншого тримача залишить цикл без розкриття: відповіді буде знищено нечитаними.</div>{% endfor %}
 <div id="unlock-root" data-ns="{{ protocol_namespace }}" data-csrf="{{ csrf }}">
@@ -16,7 +17,7 @@
 {% elif w %}<span class="chip later">{{ {'expired': 'вікно минуло', 'cancelled': 'вікно скасовано', 'done': 'результати відкрито', 'refused': 'відмовлено'}[w.status] }}</span>
 {% else %}<span class="chip warn">вікна немає</span>{% endif %}</h2>
 {% if it.system_keys %}<div class="note bad system-keys-note">{{ no_anonymity }}</div>{% endif %}
-{% set gone = it.gone %}{% if gone %}<div class="note warn left-warning">Тримачів, яких уже немає в довіднику: {{ gone }}. Вони не мають доступу.{% if gone >= 2 or it.n == 2 %} Двох тримачів втрачено: результати цього циклу не можна відкрити, його буде залишено.{% else %} Результати відкриваються двома, що лишилися.{% endif %}</div>{% endif %}
+{% set gone = it.gone %}{% if gone %}<div class="note warn left-warning">Тримачів, яких уже немає в довіднику: {{ gone }}. Вони не мають доступу.{% if gone >= 2 or it.n == 2 %} Двох тримачів втрачено: результати цього циклу не можна відкрити{% if it.cycle.real_run %}. Самі відповіді не знищуються: цикл лишається закритим, доки оператор не підтвердить скасування окремою командою.{% else %}, його буде залишено.{% endif %}{% else %} Результати відкриваються двома, що лишилися.{% endif %}</div>{% endif %}
 {% if w %}{% if it.system_keys %}<p class="muted system-holder">{{ system_holder }}: тримачів-людей немає, частини підтверджує система: ключ перевірено в <b>{{ it.holders | selectattr('received_at') | list | length }}</b> з {{ it.n }}.</p>
 {% else %}<p class="muted">Потрібно {{ 2 }} з {{ it.n }} тримачів ключа{% if it.n == 2 %} (тест на dev: потрібні обидва){% endif %}: ключ перевірено в <b>{{ it.holders | selectattr('received_at') | list | length }}</b> з {{ it.n }}.</p>{% endif %}
 <ul class="timeline">{% for h in it.holders %}
@@ -48,7 +49,7 @@
 {% elif it.confirmed %}<div class="note ok">Ви підтвердили в цьому вікні. Замінити частину ключа не можна; якщо вона хибна, адміністратор скасовує вікно.</div>
 {% elif w and w.status == 'open' and not w.has_key %}<div class="note warn">Службова програма ще не опублікувала ключ вікна: зачекайте.</div>
 {% endif %}</div>
-{% else %}<div class="card"><p class="muted">Немає закритих тестових циклів{% if not is_admin %}, де вас призначено тримачем ключа{% endif %}.</p></div>
+{% else %}<div class="card"><p class="muted">Немає закритих {% if not real_mode %}тестових {% endif %}циклів{% if not is_admin %}, де вас призначено тримачем ключа{% endif %}.</p></div>
 {% endfor %}
 </div>
 {% endblock %}

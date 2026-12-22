@@ -1,6 +1,7 @@
 """'Результати циклу' (calibration, release; mock results.html). The heatmap and 9-box moved to screens/heatmap.py. Figures
 come only from `report.payload` (A1-A8, already aggregated; the raw answers are gone, R5). Tabs are plain links (?tab=), no
-script. Calibration/release writes are real but only for TEST cycles (V6). After release only a recalibration is possible:
+script. Calibration/release writes follow `cycle_kind.step_refusal` (V6):
+a real cycle in real mode, a test cycle in test / dev. After release only a recalibration is possible:
 a new report version with a mandatory reason (V3, Q5); there is no un-publish. No cycle = an empty page, no demo data."""
 import uuid
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -15,12 +16,12 @@ from veilback.web.screens.heatmap import HEAT_SCOPES
 from veilback.web.screens.report import ACCESS_LEVELS, _cell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
-from veilback.core.cycle_kind import is_test_cycle
+from veilback.core.cycle_kind import step_refusal
 from veilback.core.rounding import fmt1
+from veilback.core.run_mode import mode_for
 
 HR_SCOPES = {"surveys_admin", "surveys_hr"}  # the mock's "hr-only" tabs
 WRITE_SCOPE = "surveys_hr"  # V1: only HR calibrates and releases
-TEST_ONLY = "Лише для тестових циклів у POC"
 MAX_REASON = 200
 TABS = (("cal", "Калібрування", {WRITE_SCOPE}),("rel", "Публікація й доступ", HR_SCOPES))  # heatmap + 9-box: screens/heatmap.py
 
@@ -28,7 +29,7 @@ TABS = (("cal", "Калібрування", {WRITE_SCOPE}),("rel", "Публік
 def latest_cycle(conn, cycle_id=None):
     """The chosen (or most recent) closed/released cycle that has aggregated reports, or None."""
     return conn.execute(
-        """SELECT c.id, c.name, c.status, c.report_access_level, c.manager_report_view, c.hr_sees_comments FROM cycle c
+        """SELECT c.id, c.name, c.status, c.real_run, c.report_access_level, c.manager_report_view, c.hr_sees_comments FROM cycle c
             WHERE c.status IN ('closed', 'released') AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
               AND (%s::uuid IS NULL OR c.id = %s::uuid)
             ORDER BY c.launched_at DESC NULLS LAST, c.id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
@@ -148,12 +149,12 @@ def _calc_value(payload):
     return fmt1(cell["mean"]) if cell["shown"] else None
 
 
-def write_off(scopes, cycle, test_mode, dev_launch=False):
-    """V1/V6: why the calibrate/release controls are off (None = on). Test mode: a TEST name; dev flag: any cycle (K10.1)."""
+def write_off(scopes, cycle, mode):
+    """V1/V6: why the calibrate/release controls are off (None = on). V6 is the same `step_refusal` the POST routes use."""
     if WRITE_SCOPE not in scopes:
         return "лише HR (surveys_hr)"
-    if not ((test_mode or dev_launch) and is_test_cycle(cycle["name"], dev_launch)):
-        return TEST_ONLY
+    if refusal := step_refusal(cycle, mode):
+        return refusal
     if cycle.get("status") != "closed":
         return "цикл уже опубліковано, повторна публікація і відкликання не передбачені"
     return None
@@ -169,17 +170,18 @@ def access_card(cycle):
             "hr_comments": cycle.get("hr_sees_comments") is True}
 
 
-def cal_write_off(scopes, cycle, test_mode, dev_launch=False):
+def cal_write_off(scopes, cycle, mode):
     """Why saving a calibration is off. Same gates as `write_off`, except that a `released` cycle stays open: there it is a
     recalibration (a new report version with a reason), never an un-publish."""
     if cycle.get("status") == "released":
         cycle = {**cycle, "status": "closed"}
-    return write_off(scopes, cycle, test_mode, dev_launch)
+    return write_off(scopes, cycle, mode)
 
 
 def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=False):
     """`dev_launch` (K10.1 dev flag) opens the V writes for every cycle with real sign-in; demo data stays on
-    `test_mode` alone."""
+    `test_mode` alone. In real mode the writes work on a cycle launched as real."""
+    mode = mode_for(test_mode, dev_launch)
 
     def render_results(request, conn, email, tab, cycle, error=None, entered=None, status=200):
         scopes = repo.get_scopes(conn, email)
@@ -205,8 +207,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         ctx = {"tabs": tabs, "tab": tab, "cycle_name": found["name"] if found else None,
                "cal": real["cal"] if real else [], "rel": real["rel"] if real else [],
                "csrf": csrf_token(request), "cycle_id": found["id"] if found else None,
-               "write_off": None if not real else write_off(scopes, found, test_mode, dev_launch),
-               "cal_off": None if not real else cal_write_off(scopes, found, test_mode, dev_launch),
+               "write_off": None if not real else write_off(scopes, found, mode),
+               "cal_off": None if not real else cal_write_off(scopes, found, mode),
                "recalibrating": bool(found and found.get("status") == "released"),
                "access": access_card(found) if found else None,
                "saved": request.query_params.get("saved"), "heat_link": bool(scopes & HEAT_SCOPES),
@@ -219,15 +221,15 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         return render_results(request, conn, email, tab, cycle)
 
     def hr_cycle(cycle_id, email, conn, recalibration=False):
-        """The cycle a V write targets, after the scope (V1), TEST (V6) and closed (V3) checks; else 403/404/409.
+        """The cycle a V write targets, after the scope (V1), admission (V6) and closed (V3) checks; else 403/404/409.
         `recalibration`: a `released` cycle also passes (a new report version, never a release)."""
         if WRITE_SCOPE not in repo.get_scopes(conn, email):
             raise HTTPException(status_code=403, detail="not allowed")
         cycle = repo_calibrate.get_cycle(conn, cycle_id)
         if cycle is None:
             raise HTTPException(status_code=404)
-        if not ((test_mode or dev_launch) and is_test_cycle(cycle["name"], dev_launch)):
-            raise HTTPException(status_code=409, detail=TEST_ONLY)
+        if refusal := step_refusal(cycle, mode):
+            raise HTTPException(status_code=409, detail=refusal)
         if cycle["status"] != "closed" and not (recalibration and cycle["status"] == "released"):
             raise HTTPException(status_code=409, detail="the cycle is not closed")
         return cycle

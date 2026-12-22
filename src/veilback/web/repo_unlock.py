@@ -3,6 +3,7 @@ worker's PUBLIC key for the holder page, and stores each holder's already-encryp
 key (the DB grant allows only the worker) and never reads a share's ciphertext back. Audit details are fixed text."""
 import psycopg
 
+from veilback.core.cycle_kind import step_refusal
 from veilback.web.holders import IN_DIRECTORY, Refused, audit
 
 
@@ -10,26 +11,30 @@ ME = "(SELECT d.person_key FROM directory d WHERE lower(d.work_email) = lower(%s
 DONE = "EXISTS (SELECT 1 FROM unlock_window uw WHERE uw.cycle_id = c.id AND uw.status = 'done')"
 
 
-def closed_test_cycles(conn, dev_flag=False):
-    """Closed cycles with the G7 close marker, named TEST or any name with the dev flag (K10.1; the caller still applies
-    the hard test-mode rule), with the U1a marker as `reshuffled`; plus cycles whose last unlock finished (shown read-only
-    as «результати відкрито»)."""
-    return conn.execute(
-        """SELECT c.id, c.name, EXISTS (SELECT 1 FROM cycle_reshuffled s WHERE s.cycle_id = c.id) AS reshuffled, c.test_keys
+def _admitted(rows, mode) -> list:
+    """The rows this process may act on, by the same rule as every unlock step. Real mode lists 360 cycles only: a pulse wave
+    is test / dev only (the 0059 CHECK already keeps it from being real)."""
+    return [r for r in rows if step_refusal(r, mode) is None and (mode != "real" or r["kind"] == "360")]
+
+
+def closed_cycles(conn, mode):
+    """Closed cycles with the G7 close marker that run mode `mode` may act on, with the U1a marker as `reshuffled`; plus
+    cycles whose last unlock finished (shown read-only as «результати відкрито»)."""
+    return _admitted(conn.execute(
+        """SELECT c.id, c.name, c.kind, c.real_run, EXISTS (SELECT 1 FROM cycle_reshuffled s WHERE s.cycle_id = c.id) AS reshuffled, c.test_keys
              FROM cycle c
-            WHERE (%s OR c.name LIKE 'TEST%%')
-              AND ((c.status = 'closed' AND EXISTS (SELECT 1 FROM cycle_flushed f WHERE f.cycle_id = c.id)
-                    AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
-                    AND NOT EXISTS (SELECT 1 FROM published_counts p WHERE p.cycle_id = c.id AND p.destroyed > 0))
-                   OR """ + DONE + """)
-            ORDER BY c.name""", (bool(dev_flag),)).fetchall()  # an already aggregated cycle gets no window (U1; the 0023 trigger agrees)
+            WHERE (c.status = 'closed' AND EXISTS (SELECT 1 FROM cycle_flushed f WHERE f.cycle_id = c.id)
+                   AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
+                   AND NOT EXISTS (SELECT 1 FROM published_counts p WHERE p.cycle_id = c.id AND p.destroyed > 0))
+                  OR """ + DONE + """
+            ORDER BY c.name""").fetchall(), mode)  # an already aggregated cycle gets no window (U1; the 0023 trigger agrees)
 
 
-def my_holder_cycles(conn, email, dev_flag=False):
-    return conn.execute(
-        """SELECT c.id, c.name, h.idx FROM cycle_holder h JOIN cycle c ON c.id = h.cycle_id
-            WHERE h.person_key = """ + ME + """ AND (c.status = 'closed' OR """ + DONE + """) AND (%s OR c.name LIKE 'TEST%%') AND """ + IN_DIRECTORY + " ORDER BY c.name",
-        (email, bool(dev_flag))).fetchall()  # U3-L: a holder who has left (not in the directory copy) keeps no screen
+def my_holder_cycles(conn, email, mode):
+    return _admitted(conn.execute(
+        """SELECT c.id, c.name, c.kind, c.real_run, h.idx FROM cycle_holder h JOIN cycle c ON c.id = h.cycle_id
+            WHERE h.person_key = """ + ME + """ AND (c.status = 'closed' OR """ + DONE + """) AND """ + IN_DIRECTORY + " ORDER BY c.name",
+        (email,)).fetchall(), mode)  # U3-L: a holder who has left (not in the directory copy) keeps no screen
 
 
 def expire_due(conn) -> int:
@@ -103,7 +108,7 @@ def holder_window_data(conn, cycle_id, email):
 
 def add_share(conn, cycle_id, window_id, email, ciphertext: bytes, test_seat=None) -> None:
     """U5, U6: store the ciphertext once. The DB trigger checks the holder, the open window and the published key; the
-    window must belong to the cycle of the URL, so the TEST gate, the slot and the audit row all name one cycle.
+    window must belong to the cycle of the URL, so the admission check, the slot and the audit row all name one cycle.
     `test_seat` (only veilback.web.testkeys.unlock, after its admission checks) names the seat of a synthetic holder, who
     is no directory person: the seat comes from the caller and the 0057 trigger still checks it against a test_keys cycle."""
     if conn.execute("SELECT 1 FROM unlock_window WHERE id = %s AND cycle_id = %s", (window_id, cycle_id)).fetchone() is None:

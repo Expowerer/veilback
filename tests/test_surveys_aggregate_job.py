@@ -82,6 +82,16 @@ def test_j2_shares_come_from_stdin_text_and_cli_has_no_share_argument(monkeypatc
     assert job.main(["--cycle", str(uuid.uuid4()), "--k", "3"]) == 2
 
 
+class _CycleRow:
+    """A connection that answers the one query of `real_data_for` (real_run)."""
+
+    def __init__(self, real_run):
+        self.real_run = real_run
+
+    def execute(self, sql, params=None):
+        return type("R", (), {"fetchone": lambda s: (self.real_run,)})()
+
+
 # rule: J7
 def test_j7_cutoff_is_more_than_max_2_or_5_percent():
     assert not job.too_many_rejected(10, 2) and job.too_many_rejected(10, 3)  # floor of 2 dominates
@@ -96,7 +106,7 @@ def test_j7_cutoff_exits_with_its_own_code_and_a_fixed_message(monkeypatch, caps
 
     monkeypatch.setenv("SURVEYS_TEST_MODE", "1")  # the fake connection cannot answer current_database()
     monkeypatch.setenv(job.ENV_DSN, "unused")
-    monkeypatch.setattr(job.psycopg, "connect", lambda dsn: contextlib.nullcontext())
+    monkeypatch.setattr(job.psycopg, "connect", lambda dsn: contextlib.nullcontext(_CycleRow(False)))
     monkeypatch.setattr(job.protocol, "check_db", lambda conn: None)  # the fake connection has no protocol_config
     monkeypatch.setattr(job, "run", boom)
     monkeypatch.setattr(job.sys, "stdin", io.StringIO(""))
@@ -111,7 +121,7 @@ def test_j6_conflict_exits_with_its_own_code_and_a_fixed_message(monkeypatch, ca
 
     monkeypatch.setenv("SURVEYS_TEST_MODE", "1")  # the fake connection cannot answer current_database()
     monkeypatch.setenv(job.ENV_DSN, "unused")
-    monkeypatch.setattr(job.psycopg, "connect", lambda dsn: contextlib.nullcontext())
+    monkeypatch.setattr(job.psycopg, "connect", lambda dsn: contextlib.nullcontext(_CycleRow(False)))
     monkeypatch.setattr(job.protocol, "check_db", lambda conn: None)  # the fake connection has no protocol_config
     monkeypatch.setattr(job, "run", boom)
     monkeypatch.setattr(job.sys, "stdin", io.StringIO(""))
@@ -188,8 +198,9 @@ def test_the_cycle_free_text_setting_reaches_the_report_build(monkeypatch, free_
 def test_real_data_follows_the_one_run_mode():
     cycle = str(uuid.uuid4())
     assert job.real_data_for(None, cycle, {}) is True
-    assert job.real_data_for(None, cycle, {"SURVEYS_RUN_MODE": "test"}) is False
-    assert job.real_data_for(None, cycle, {"SURVEYS_TEST_MODE": "1"}) is False  # legacy alias
+    for env in ({"SURVEYS_RUN_MODE": "test"}, {"SURVEYS_TEST_MODE": "1"}):  # the second is the legacy alias
+        assert job.real_data_for(_CycleRow(False), cycle, env) is False
+        assert job.real_data_for(_CycleRow(True), cycle, env) is True  # a real cycle stays real data in a test job
     with pytest.raises(RunModeError):
         job.real_data_for(None, cycle, {"SURVEYS_RUN_MODE": "bogus"})
 

@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from veilback.web import repo_calibrate, web
+from veilback.core import cycle_kind
 from veilback.web.screens import results
 from veilback.web.web import create_app
 from test_surveys_web_shell import SETTINGS, client, csrf_of, repo, msal, sign_in  # noqa: F401  (fixtures)
@@ -38,32 +39,36 @@ def test_surveys_calibrate_V2_value_and_reason_rules():  # rule: V2
 
 
 def test_surveys_calibrate_V1_V6_write_gates():  # rule: V1, V6
-    closed = {"status": "closed"}
-    assert results.write_off({"surveys_hr"}, {"name": "TEST a", **closed}, True) is None
-    assert "HR" in results.write_off({"surveys_admin"}, {"name": "TEST a", **closed}, True)
-    assert results.write_off({"surveys_hr"}, {"name": "Pulse 2025", **closed}, True) == results.TEST_ONLY  # real history
-    assert results.write_off({"surveys_hr"}, {"name": "TEST a", **closed}, False) == results.TEST_ONLY  # not test mode
-    assert results.write_off({"surveys_hr"}, {"name": "Pulse 2025", **closed}, False, True) is None  # V6: dev flag = every name
-    assert "опубліковано" in results.write_off({"surveys_hr"}, {"name": "TEST a", "status": "released"}, True)
+    closed = {"status": "closed", "real_run": False}
+    real = {"status": "closed", "real_run": True, "name": "Annual"}
+    assert results.write_off({"surveys_hr"}, {"name": "TEST a", **closed}, "test") is None
+    assert "HR" in results.write_off({"surveys_admin"}, {"name": "TEST a", **closed}, "test")
+    assert results.write_off({"surveys_hr"}, {"name": "Pulse 2025", **closed}, "test") == cycle_kind.TEST_ONLY  # real history
+    assert results.write_off({"surveys_hr"}, {"name": "TEST a", **closed}, "real") == cycle_kind.NOT_A_REAL_CYCLE  # not test mode
+    assert results.write_off({"surveys_hr"}, {"name": "Pulse 2025", **closed}, "dev") is None  # V6: dev flag = every name
+    assert results.write_off({"surveys_hr"}, real, "real") is None  # launched as real: the setting plays no part
+    assert results.write_off({"surveys_hr"}, real, "test") == results.write_off({"surveys_hr"}, real, "dev") == cycle_kind.REAL_CYCLE_HERE
+    assert "опубліковано" in results.write_off({"surveys_hr"}, {**closed, "name": "TEST a", "status": "released"}, "test")
 
 
 @pytest.mark.parametrize("flag", (True, False))
 @pytest.mark.parametrize("path", ("calibrate", "release", "access"))
 def test_surveys_calibrate_V6_dev_flag_opens_every_cycle_name(repo, msal, monkeypatch, path, flag):  # rule: V6 (K10.1)
-    """Dev: real sign-in, no test mode. The dev flag lets any cycle past the V6 gate; without it the TEST name is needed."""
+    """Dev: real sign-in, no test mode. The dev flag lets any cycle past the V6 gate; without it (real mode) a cycle
+    not launched as real is refused."""
     app = create_app(dataclasses.replace(SETTINGS, dev_test_launch=flag), connect=contextlib.nullcontext, repo=repo, msal_app=msal)
     c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
     sign_in(c, msal)
     repo.scopes["ann@x.test"] = {"surveys_hr"}
-    cycle = {"id": CID, "name": "TEST x", "status": "open"}  # not closed: V3 answers 409 AFTER the V6 check (`released` now passes calibrate)
+    cycle = {"id": CID, "name": "TEST x", "status": "open", "real_run": False}  # not closed: V3 answers 409 AFTER the V6 check (`released` now passes calibrate)
     monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: cycle)
     data = {"csrf": csrf_of(c), "cycle": str(CID), "all": "1", "reviewee": "a@x.test"}
     r = c.post(f"/app/results/{path}", data=data)
-    assert r.status_code == 409 and (results.TEST_ONLY in r.text) is (not flag)  # flag: got past V6 to V3; no flag: V6 refused
+    assert r.status_code == 409 and (cycle_kind.NOT_A_REAL_CYCLE in r.text) is (not flag)  # flag: got past V6 to V3; no flag: V6 refused
     monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: {**cycle, "name": "Pulse 2025"})
     r = c.post(f"/app/results/{path}", data=data)
     # a non-TEST name passes V6 with the dev flag (then V3 refuses: released) and stays refused without it
-    assert r.status_code == 409 and (results.TEST_ONLY in r.text) is (not flag)
+    assert r.status_code == 409 and (cycle_kind.NOT_A_REAL_CYCLE in r.text) is (not flag)
 
 
 @pytest.fixture
@@ -78,7 +83,7 @@ def test_client(repo, monkeypatch):
 
 @pytest.mark.parametrize("path", ("calibrate", "release", "access"))  # no revoke route any more (V3); access = R2 override
 def test_surveys_calibrate_V1_V3_V6_routes_refuse(test_client, repo, monkeypatch, path):  # rule: V1, V3, V6, R2
-    cycle = {"id": CID, "name": "TEST x", "status": "closed"}
+    cycle = {"id": CID, "name": "TEST x", "status": "closed", "real_run": False}
     monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: cycle)
     data = lambda: {"csrf": _csrf(test_client), "cycle": str(CID), "all": "1", "reviewee": "a@x.test"}  # noqa: E731
     url = f"/app/results/{path}"
@@ -87,7 +92,7 @@ def test_surveys_calibrate_V1_V3_V6_routes_refuse(test_client, repo, monkeypatch
     repo.scopes["ann@x.test"] = {"surveys_hr"}
     monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: {**cycle, "name": "Pulse 2025"})
     r = test_client.post(url, data=data())
-    assert r.status_code == 409 and results.TEST_ONLY in r.text  # V6
+    assert r.status_code == 409 and cycle_kind.TEST_ONLY in r.text  # V6
     monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: {**cycle, "status": "open"})
     assert test_client.post(url, data=data()).status_code == 409  # V3 (a `released` cycle: see test_surveys_post_release)
     assert test_client.post(url, data={**data(), "csrf": "bad"}).status_code == 403
@@ -98,7 +103,7 @@ def _csrf(c):
 
 
 def test_surveys_calibrate_a_refused_save_shows_a_note_and_keeps_what_was_typed(test_client, repo, monkeypatch):  # rule: V2
-    cycle = {"id": CID, "name": "TEST x", "status": "closed"}
+    cycle = {"id": CID, "name": "TEST x", "status": "closed", "real_run": False}
     monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: cycle)
     monkeypatch.setattr(repo_calibrate, "list_state", lambda conn, cid: {"a@x.test": {"released_at": None, "payload": {}}})
     monkeypatch.setattr(results, "latest_cycle", lambda conn, cid=None: dict(cycle))

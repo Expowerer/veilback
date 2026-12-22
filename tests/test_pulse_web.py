@@ -41,7 +41,7 @@ def seeded(admin):  # noqa: F811
                       (e, pub, fp, holders.key_mac(MASTER, e, fp, pub), hashlib.sha256(holders.retire_proof(MASTER, e, fp)).digest()))
 
 
-def make_client(dbname, mode="test", real_launch=False):
+def make_client(dbname, mode="test"):
     url = psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=dbname)
 
     @contextlib.contextmanager
@@ -62,7 +62,7 @@ def make_client(dbname, mode="test", real_launch=False):
     app = FastAPI()
     app.add_middleware(SessionMiddleware, secret_key="s" * 32)
     pulse.register(app, repo_web, get_conn, signed_in_email, mode == "test")
-    pulse_admin.register(app, repo_web, get_conn, signed_in_email, mode == "test", MASTER, mode == "dev", real_launch, bits=512)
+    pulse_admin.register(app, repo_web, get_conn, signed_in_email, mode == "test", MASTER, mode == "dev", bits=512)
     return TestClient(app, follow_redirects=False), connect
 
 
@@ -111,15 +111,13 @@ def test_launch_is_one_transaction_with_the_guard_and_the_360_holder_rules(web, 
     assert admin.execute("SELECT count(*) FROM wrapped_share WHERE cycle_id = %s", (cid,)).fetchone()[0] == 3
 
 
-def test_real_mode_refuses_the_launch_unless_the_setting_is_on(dbname, seeded, admin):  # noqa: F811
+def test_real_mode_refuses_the_launch_whatever_the_wave_is_called(dbname, seeded, admin):  # noqa: F811
     off, _ = make_client(dbname, "real")
-    cid = wave_id(draft(off, "any name")[1])
-    r = off.post(f"/app/pulse/waves/{cid}/launch", data=HOLDERS, headers=ADM)
-    assert r.status_code == 409 and pulse_admin.REAL_OFF in r.text
-    assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "draft"
-    on, _ = make_client(dbname, "real", real_launch=True)
-    assert on.post(f"/app/pulse/waves/{cid}/launch", data=HOLDERS, headers=ADM).status_code == 303
-    assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "launched"
+    for name in ("any name", "TEST named"):
+        cid = wave_id(draft(off, name)[1])
+        r = off.post(f"/app/pulse/waves/{cid}/launch", data=HOLDERS, headers=ADM)
+        assert r.status_code == 409 and pulse_admin.REAL_OFF in r.text
+        assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "draft"
 
 
 def test_one_issuance_per_person_and_nobody_outside_the_audience(web, admin):  # noqa: F811

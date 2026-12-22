@@ -93,7 +93,7 @@ def test_pick_a_test_user_signs_in_and_unknown_is_refused(monkeypatch):
 
 class Cycles:
     def __init__(self, name):
-        self.cycle = {"id": "c", "name": name, "status": "draft"}
+        self.cycle = {"id": "c", "name": name, "status": "draft", "real_run": False}
 
     def get_cycle(self, conn, cycle_id):
         return self.cycle

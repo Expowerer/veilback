@@ -11,7 +11,8 @@ from fastapi.responses import RedirectResponse
 from veilback.web import testkeys
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
-from veilback.core.cycle_kind import is_test_cycle
+from veilback.core.cycle_kind import step_refusal
+from veilback.core.run_mode import mode_for
 from veilback.web.screens.nominate import MAX_PEERS
 
 SCOPE = "surveys_admin"
@@ -99,6 +100,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     def ai_allowed() -> bool:
         return bool(test_mode) or bool(getattr(app.state, "pulse_demo", False))  # both = settings.test_mode
 
+    mode = mode_for(test_mode, dev_launch)
+
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         """C1: every route here needs the surveys_admin scope (re-read from the synced copy each request)."""
         if SCOPE not in repo.get_scopes(conn, email):
@@ -180,11 +183,11 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
 
     @app.post("/app/admin/cycles/{cycle_id}/close")
     async def close(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
-        """C11: a launched TEST cycle in test mode -> closed (C5: signing keys deleted in the same step); the relay's
+        """C11: a launched cycle this process may act on (a real one in real mode, a test one in test / dev) -> closed (C5: signing keys deleted in the same step); the relay's
         tick then writes its close marker (G3, G7). Anything else: 409, nothing written."""
         cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
-        if not (test_mode or dev_launch or getattr(app.state, "pulse_demo", False)) or not is_test_cycle(cycle["name"], dev_launch):
-            raise HTTPException(status_code=409, detail="Лише для тестових циклів у POC")
+        if refusal := step_refusal(cycle, mode):
+            raise HTTPException(status_code=409, detail=refusal)
         if cycle["status"] != "launched":
             raise HTTPException(status_code=409, detail="the cycle is not launched")
         if not await run_in_threadpool(cycles.close_cycle, conn, cycle_id):

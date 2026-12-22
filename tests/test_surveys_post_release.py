@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from veilback.web import repo_calibrate, web
+from veilback.core import cycle_kind
 from veilback.web.screens import results
 from veilback.web.screens.report import access
 from veilback.web.web import create_app
@@ -40,11 +41,11 @@ def test_recalibration_always_needs_a_reason_and_blank_or_same_is_untouched():  
 
 
 def test_gates_released_cycle_allows_recalibration_but_not_release():  # rule: V1, V6, V3
-    cycle = {"name": "TEST a", "status": "released"}
-    assert results.cal_write_off({"surveys_hr"}, cycle, True) is None
-    assert results.write_off({"surveys_hr"}, cycle, True) is not None  # no second release, no un-publish
-    assert results.cal_write_off({"surveys_hr"}, cycle, False) == results.TEST_ONLY  # the TEST gate is unchanged
-    assert results.cal_write_off({"surveys_hr"}, {"name": "TEST a", "status": "open"}, True) is not None
+    cycle = {"name": "TEST a", "status": "released", "real_run": False}
+    assert results.cal_write_off({"surveys_hr"}, cycle, "test") is None
+    assert results.write_off({"surveys_hr"}, cycle, "test") is not None  # no second release, no un-publish
+    assert results.cal_write_off({"surveys_hr"}, cycle, "real") == cycle_kind.NOT_A_REAL_CYCLE  # a TEST name admits nothing
+    assert results.cal_write_off({"surveys_hr"}, {**cycle, "status": "open"}, "test") is not None
 
 
 @pytest.fixture
@@ -62,11 +63,11 @@ def _csrf(c):
 
 
 def test_calibrate_route_on_a_released_cycle_saves_a_new_version_but_release_stays_refused(test_client, monkeypatch):
-    monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: {"id": CID, "name": "TEST x", "status": "released"})
+    monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: {"id": CID, "name": "TEST x", "status": "released", "real_run": False})
     state = {"a@x.test": {"released_at": 1, "payload": {"total": {"average": {"shown": True, "mean": 4.0}}},
                           "calibrated": None}}
     monkeypatch.setattr(repo_calibrate, "list_state", lambda conn, cid: state)
-    monkeypatch.setattr(results, "latest_cycle", lambda conn, cid=None: {"id": CID, "name": "TEST x", "status": "released"})
+    monkeypatch.setattr(results, "latest_cycle", lambda conn, cid=None: {"id": CID, "name": "TEST x", "status": "released", "real_run": False})
     monkeypatch.setattr(results, "load", lambda conn, cid: ([], []))
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [])
     saved = []

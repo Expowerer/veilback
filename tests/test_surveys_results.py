@@ -32,7 +32,7 @@ REPORTS = [report(f"a{i}@x.test", "Backend", m) for i, m in enumerate((3.0, 4.0,
 
 @pytest.fixture
 def real_cycle(monkeypatch):
-    monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "TEST H2"})
+    monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "TEST H2", "real_run": False})
     monkeypatch.setattr(results, "load", lambda conn, cid: ([{"question_id": "q1", "text": "Комунікація"}], REPORTS))
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [{"reviewee": "z@x.test", "name": "Zed"}])
 
@@ -82,7 +82,7 @@ def test_no_cycle_shows_no_demo_state_even_in_test_mode(monkeypatch, msal, repo)
 
 def test_access_level_is_a_read_only_card_not_radios(client, msal, repo, monkeypatch):
     monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {
-        "id": CID, "name": "TEST H2", "status": "closed", "report_access_level": "view", "manager_report_view": "full",
+        "id": CID, "name": "TEST H2", "status": "closed", "real_run": False, "report_access_level": "view", "manager_report_view": "full",
         "hr_sees_comments": True})
     monkeypatch.setattr(results, "load", lambda conn, cid: ([], REPORTS))
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [])

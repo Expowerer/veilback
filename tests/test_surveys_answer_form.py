@@ -31,7 +31,7 @@ GOLDEN = json.loads((ROOT / "tests/fixtures/surveys_answer_form_golden.json").re
 def review(manager_report_view="summary", hr_sees_comments=False, reviewee="bob@x.test", role="peer", free_text=True):
     return {"cycle_id": CYCLE, "cycle_name": "Cycle One", "reviewee": reviewee, "role": role, "done": False,
             "reviewee_name": "Bob B", "manager_report_view": manager_report_view, "hr_sees_comments": hr_sees_comments,
-            "free_text": free_text, "cycle_status": "launched", "closes_at": None}
+            "free_text": free_text, "cycle_status": "launched", "closes_at": None, "real_run": False}
 
 
 @pytest.fixture
@@ -365,11 +365,14 @@ def test_launched_cycle_fingerprint_passes_the_browser_check(tmp_path):  # rules
     assert json.loads(r.stdout) == [True, True, False]
 
 
-@pytest.mark.parametrize("dev,name,want", [(True, "TEST dev", "1"), (True, "Cycle One", "1"), (False, "TEST dev", "0"), (False, "Cycle One", "0")])
-def test_form_keeps_a_receipt_on_dev_for_every_cycle_name(setting, dev, name, want):  # rule: T7
-    """T7: with the dev flag the form stores a receipt at submit time whatever the cycle is named."""
+@pytest.mark.parametrize("dev,name,real_run,want", [
+    (True, "TEST dev", False, "1"), (True, "Cycle One", False, "1"), (False, "TEST dev", False, "0"), (False, "Cycle One", False, "0"),
+    (False, "Cycle One", True, "1"), (True, "Cycle One", True, "0")])
+def test_form_keeps_a_receipt_on_dev_for_every_cycle_name(setting, dev, name, real_run, want):  # rule: T7
+    """T7: with the dev flag the form stores a receipt at submit time whatever the cycle is named; in real mode only for a
+    cycle launched as real."""
     import dataclasses
-    setting["review"] = {**review(), "cycle_name": name}
+    setting["review"] = {**review(), "cycle_name": name, "real_run": real_run}
     app = create_app(dataclasses.replace(SETTINGS, dev_test_launch=dev), connect=contextlib.nullcontext,
                      repo=FakeRepo(), msal_app=(msal := FakeMsal()))
     c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)

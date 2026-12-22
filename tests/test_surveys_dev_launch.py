@@ -72,11 +72,11 @@ def test_entra_mode_launch_needs_the_flag_or_a_test_cycle_name_in_test_mode(monk
     assert launch_page_status(monkeypatch, SETTINGS, "Annual 2027")[0] == 409
 
 class Conn:
-    def __init__(self, name):
-        self.name = name
+    def __init__(self, name, real_run=False):
+        self.name, self.real_run = name, real_run
 
     def execute(self, sql, params=None):
-        return type("R", (), {"fetchone": lambda s: (self.name,)})()
+        return type("R", (), {"fetchone": lambda s: (self.real_run,)})()
 
 
 DEV_JOB_ENV = {"SURVEYS_DEV_TEST_LAUNCH": "1", job.ENV_DSN: "postgresql://surveys_aggregate@db:5432/surveys_dev"}
@@ -93,6 +93,7 @@ CID = str(uuid.uuid4())
 def test_comment_fallback_is_kept_only_for_test_cycles_with_the_dev_flag(env, name, real):
     assert job.real_data_for(Conn(name), CID, env) is real
     assert unlock_worker.paraphraser_from_env(env, real).drop_on_fallback is real
+    assert job.real_data_for(Conn(name, real_run=True), CID, env) is True  # a real cycle, whatever the job's mode
 
 
 @pytest.mark.parametrize("extra", [
