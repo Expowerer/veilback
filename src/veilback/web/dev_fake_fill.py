@@ -101,7 +101,7 @@ def _b64(raw: bytes) -> str:
 def load_context(conn, cycle_id) -> dict:
     hpke = conn.execute("SELECT hpke_public_key FROM cycle_key WHERE cycle_id = %s", (cycle_id,)).fetchone()
     keys = conn.execute("SELECT role, sign_public_key FROM cycle_role_key WHERE cycle_id = %s", (cycle_id,)).fetchall()
-    questions = conn.execute("SELECT question_id, has_comment FROM cycle_question WHERE cycle_id = %s ORDER BY position",
+    questions = conn.execute("SELECT question_id, has_comment, roles FROM cycle_question WHERE cycle_id = %s ORDER BY position",
                              (cycle_id,)).fetchall()
     if hpke is None or not questions or {r["role"] for r in keys} != set(blind_ballot.ROLES):
         raise RuntimeError("the cycle has no keys or questions")
@@ -119,7 +119,8 @@ def fill_one(conn, ctx, master_key, cycle_id, a, bias, rng, post=post_relay, rep
     sig = blind_ballot.finalize(pk, ballot, base64.b64decode(sig_b64))
     salt = rng.randbytes(SALT_BYTES)
     plain = json.dumps({"v": SCHEMA_VERSION, "reviewee": reviewee, "role": role, "salt": _b64(salt), "attempt": 0,
-                        "answers": make_answers(rng, ctx["questions"], bias)}).encode()
+                        "answers": make_answers(rng, [q for q in ctx["questions"] if role in q["roles"]], bias)},
+                       separators=(",", ":")).encode()  # as the browser writes it: the same padding bucket
     body = json.dumps({"cycle_id": cid, "reviewee": reviewee, "role": role, "salt": _b64(salt),
                        "message": _b64(ballot.message), "signature": _b64(sig),
                        "ciphertext": _b64(encrypt_answer(ctx["hpke"], cid, pad_plaintext(plain)))}).encode()

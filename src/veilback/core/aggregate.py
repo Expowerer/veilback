@@ -10,7 +10,7 @@ import secrets
 import statistics
 import unicodedata
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Collection, Iterable, Mapping, Sequence
 
 from veilback.core.rounding import round_half_up
 
@@ -36,9 +36,11 @@ class Cell:
     mean: float | None = None
     n: int | None = None
     band: str | None = None  # A4: "agree" | "mixed" | "split", only for groups with n >= 5
+    asked: bool = True  # False: the question was not put to this group (always hidden)
 
 
 HIDDEN = Cell(shown=False)
+NOT_ASKED = Cell(shown=False, asked=False)
 
 
 @dataclass(frozen=True)
@@ -98,11 +100,15 @@ def aggregate_report(
     rng: Any = None,
     reissues: Mapping[str, int] | None = None,
     allow_comments: bool = True,
+    question_roles: Mapping[str, Collection[str]] | None = None,
 ) -> Report:
     """Aggregate one reviewee's answers. `questions` gives the form order (A7).
 
     `reissues` maps a role to r, the L5 re-issues for this reviewee (absent = 0): A1 shows a group from k + r answers,
     and the manager input-error bound is manager_count + r.
+
+    `question_roles` maps a question id to the roles it is asked to (absent id or None = all roles). A cell of a
+    group that was not asked is NOT_ASKED; an answer from such a group is an input error.
 
     `allow_comments` False (a cycle with free text off) refuses any answer that carries comment text.
 
@@ -119,6 +125,7 @@ def aggregate_report(
     if len(qset) != len(questions):
         raise ValueError("duplicate question ids")
     rng = rng if rng is not None else secrets.SystemRandom()
+    asked = {q: GROUPS if question_roles is None else question_roles.get(q, GROUPS) for q in questions}
 
     scores: dict[tuple[str, str], list[int]] = {}
     comments: dict[tuple[str, str], list[str]] = {}
@@ -129,6 +136,8 @@ def aggregate_report(
             raise ValueError(f"unknown role {a.role!r}")
         if a.question_id not in qset:
             raise ValueError(f"unknown question {a.question_id!r}")
+        if a.role not in asked[a.question_id]:
+            raise ValueError(f"question {a.question_id!r} was not asked to role {a.role!r}")
         key = (a.question_id, a.role)
         if a.role == "self":  # A3: at most one self answer per question
             if key in self_seen:
@@ -157,6 +166,9 @@ def aggregate_report(
         pooled: list[int] = []
         shown_comments: dict[str, tuple[str, ...]] = {}
         for g in GROUPS:
+            if g not in asked[qid]:
+                cells[g] = NOT_ASKED
+                continue
             s = scores.get((qid, g), [])
             shown = _group_shown(g, len(s), k + r.get(g, 0), manager_count)  # A1: k + r
             cells[g] = _cell(s, shown)
@@ -173,7 +185,8 @@ def aggregate_report(
                 shown_comments[g] = tuple(cs)
         if pooled:
             raw_avg.append(sum(pooled) / len(pooled))
-        avg = Cell(True, _round1(sum(pooled) / len(pooled))) if pooled else HIDDEN  # A4: mean only
+        others = any(g != "self" for g in asked[qid])  # a self-only question has no average to hide
+        avg = Cell(True, _round1(sum(pooled) / len(pooled))) if pooled else (HIDDEN if others else NOT_ASKED)  # A4: mean only
         results.append(QuestionResult(qid, cells, avg, shown_comments))
 
     total_cells: dict[str, Cell] = {}

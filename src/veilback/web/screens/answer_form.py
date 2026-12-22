@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, HTTPException, Request
 
-from veilback.web import repo_web
+from veilback.web import repo_cycles, repo_web
 from veilback.web.testkeys import NO_ANONYMITY
 from veilback.web.security import CSP, csrf_token
 from veilback.core.blind_ballot import ROLES, keyset_code
@@ -72,10 +72,9 @@ def get_review(conn, email, cycle_id, reviewee, role):
         (cycle_id, email, reviewee, role)).fetchone()
 
 
-def get_questions(conn, cycle_id):
-    return conn.execute(
-        "SELECT question_id, text, has_comment FROM cycle_question WHERE cycle_id = %s ORDER BY position",
-        (cycle_id,)).fetchall()
+def get_questions(conn, cycle_id, role):
+    """Only the questions put to this role: filtered on the server, the others never reach the page."""
+    return repo_cycles.get_questions(conn, cycle_id, role)
 
 
 def get_hpke_key(conn, cycle_id, email):
@@ -257,7 +256,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
                       closed=review["cycle_status"] != "launched", closes=closes_label(review["closes_at"]),
                       rhash=reviewer_hash(email), open_rows=open_rows,
                       receipt=step_refusal({"name": review["cycle_name"], "real_run": review["real_run"]}, mode) is None,  # T7
-                      questions=get_questions(conn, cycle_id), scale=SCALE, k_min=K_MIN, importmap=importmap,
+                      questions=get_questions(conn, cycle_id, role), scale=SCALE, k_min=K_MIN, importmap=importmap,
                       form_js_sri=form_js_sri, r4=r4_texts(review["manager_report_view"], review["hr_sees_comments"], level),
                       level_text=LEVEL_TEXTS.get(level, LEVEL_TEXTS["view"]),
                       no_anonymity=NO_ANONYMITY if review.get("test_keys") else None)  # test keys (migration 0057)

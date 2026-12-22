@@ -52,7 +52,7 @@ def _cell(raw, group):
     raw = raw if isinstance(raw, dict) else {}
     mean = raw.get("mean")
     if raw.get("shown") is not True or isinstance(mean, bool) or not isinstance(mean, (int, float)):
-        return {"shown": False}
+        return {"shown": False, "asked": False} if raw.get("asked") is False else {"shown": False}
     n = raw.get("n")
     band = raw.get("band")
     return {"shown": True, "mean": mean, "text": f"{mean:.1f}", "cls": f"s{min(5, max(1, round(mean)))}",
@@ -121,7 +121,7 @@ def build_view(payload, questions, include_comments, assigned=None):
             marks = marks if isinstance(marks, list) and len(marks) == len(items) else []  # P3: "ai" | "quote"
             kinds = [marks[i] if marks and marks[i] in ("ai", "quote") else None for i in range(len(items))]
             cell = row["cells"][g]
-            if items or (not cell["shown"] and g != "self" and not cell.get("none")):  # a hidden group says only "hidden" (A1/A6)
+            if items or (not cell["shown"] and g != "self" and not cell.get("none") and cell.get("asked", True)):  # a hidden group says only "hidden" (A1/A6)
                 # A3: a lone assigned manager's comment can exist while the score is blank (cell hidden)
                 single = cell["single"] if cell["shown"] else (g in ("self", "manager") and bool(items))
                 blocks.append({"group": g, "title": GROUP_TITLES[g], "texts": items, "hidden": not items,
@@ -130,11 +130,13 @@ def build_view(payload, questions, include_comments, assigned=None):
         if include_comments and any(b["texts"] for b in blocks):
             comments.append({"n": i, "text": row["text"], "blocks": blocks})
     total = payload.get("total") if isinstance(payload.get("total"), dict) else {}
+    # a payload has a not-asked cell exactly when the groups' question sets differ (every role has a question)
+    mixed_roles = any(c.get("asked") is False for r in rows for c in r["cells"].values())
     group_n = {}  # the mock puts n in the column header: the largest published n of the group (None = hidden)
     for g in GROUPS:
         ns = [r["cells"][g]["n"] for r in rows if r["cells"][g]["shown"] and r["cells"][g]["n"] is not None]
         group_n[g] = max(ns) if ns else None
-    return {"group_n": group_n, "rows": rows, "total": {"cells": _cells(total.get("groups"), assigned), "average": _cell(total.get("average"), "avg")},
+    return {"group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": {"cells": _cells(total.get("groups"), assigned), "average": _cell(total.get("average"), "avg")},
             "radar": radar(rows), "comments": comments, "group_titles": GROUP_TITLES}
 
 

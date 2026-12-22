@@ -150,3 +150,43 @@ def test_w3_a_reused_address_cannot_open_the_previous_persons_report_but_a_renam
     # the report's person now sits at ann.new@x.test; ann@x.test belongs to someone else since
     assert open_report(monkeypatch, "ann@x.test", owner="ann.new@x.test").status_code == 403
     assert open_report(monkeypatch, "ann.new@x.test", owner="ann.new@x.test").status_code == 200  # old URL, same person
+
+
+def _split_payload():
+    pl = payload()
+    off = {"shown": False, "asked": False}
+    pl["questions"][0]["groups"]["report"] = dict(off)
+    pl["questions"][0]["groups"]["peer"] = dict(off)
+    pl["questions"][0]["comments"] = {}
+    return pl
+
+
+def test_a_question_not_asked_to_a_group_shows_a_dash_and_the_total_is_labelled(monkeypatch):  # rule: A1
+    view = build_view(_split_payload(), QUESTIONS, include_comments=True)
+    assert view["mixed_roles"] and view["rows"][0]["cells"]["peer"] == {"shown": False, "asked": False}
+    assert not build_view(payload(), QUESTIONS, include_comments=True)["mixed_roles"]
+    original = FakeReports.__init__
+    monkeypatch.setattr(FakeReports, "__init__", _with_payload(payload(), original))
+    plain = open_report(monkeypatch, "ann@x.test").text
+    assert 'id="mixed-roles"' not in plain and "not-asked" not in plain
+    monkeypatch.setattr(FakeReports, "__init__", _with_payload(_split_payload(), original))
+    html = open_report(monkeypatch, "ann@x.test").text
+    assert 'id="mixed-roles"' in html and html.count("not-asked") == 2  # the two unasked cells, never "too few"
+    # "report" reads "too few" on q1, q2, q3, Total and in q1's comment block; unasked on q1 removes the cell and the block
+    assert (plain.count("Недостатньо відповідей"), html.count("Недостатньо відповідей")) == (5, 3)
+
+
+def _with_payload(pl, init):  # raters assigned in every group, so a hidden cell reads "too few answers"
+    def build(self, **kw):
+        init(self, **kw)
+        self.row["payload"] = pl
+        self.assigned = {"self": 1, "manager": 1, "peer": 5, "report": 3}
+    return build
+
+
+def test_an_unasked_group_gets_no_too_few_answers_comment_block():  # rule: A6
+    pl = _split_payload()
+    pl["questions"][0]["comments"] = {"self": ["моє"]}
+    blocks = build_view(pl, QUESTIONS, include_comments=True)["comments"][0]["blocks"]
+    assert [b["group"] for b in blocks] == ["self", "manager"] or [b["group"] for b in blocks] == ["self"]
+    assert not {"peer", "report"} & {b["group"] for b in blocks}

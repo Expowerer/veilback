@@ -16,7 +16,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from veilback.web.relay import _FIELDS
+from veilback.web import repo_cycles
 from veilback.web.screens import answer_form
+from veilback.web.screens.cycle_setup import MAX_QUESTIONS
 from veilback.web.web import create_app
 from veilback.core.answer_schema import PAD_BUCKETS, parse_answer, target_commit
 from veilback.core.blind_ballot import keyset_code
@@ -38,7 +40,7 @@ def review(manager_report_view="summary", hr_sees_comments=False, reviewee="bob@
 @pytest.fixture
 def setting(monkeypatch):
     """The cycle's locked settings; the fake queries answer only for ann's own assignment."""
-    state = {"review": review(), "asked": []}
+    state = {"review": review(), "asked": [], "asked_roles": []}
 
     def get_review(conn, email, cycle_id, reviewee, role):
         state["asked"].append(email)
@@ -50,7 +52,7 @@ def setting(monkeypatch):
         {**review(), "reviewee_name": "Bob B"}] if email == "ann@x.test" else [])
     monkeypatch.setattr(answer_form, "list_assignments", lambda conn, email: [
         {"cycle_id": CYCLE, "reviewee": "bob@x.test", "role": "peer"}] if email == "ann@x.test" else [])
-    monkeypatch.setattr(answer_form, "get_questions", lambda conn, cid: [
+    monkeypatch.setattr(answer_form, "get_questions", lambda conn, cid, role: state["asked_roles"].append(role) or [
         {"question_id": "q1", "text": "Ясна комунікація", "has_comment": True},
         {"question_id": "q2", "text": "Якість роботи", "has_comment": False}])
     monkeypatch.setattr(answer_form, "get_hpke_key", lambda conn, cid, email: {
@@ -403,3 +405,54 @@ def test_comment_fields_only_when_the_cycle_has_free_text(client, setting, free_
     setting["review"] = review(free_text=free_text)
     html = client.get(form_url()).text
     assert ('id="c-q1"' in html) is free_text and 'id="c-q2"' not in html  # q2 has no comment flag either way
+
+
+def test_the_form_asks_for_the_questions_of_the_assignments_role(client, setting, monkeypatch):  # rule: C2
+    assert client.get(form_url()).status_code == 200
+    assert setting["asked_roles"] == ["peer"]
+
+
+def test_get_questions_passes_the_role_to_the_repo(monkeypatch):  # rule: C2
+    seen = []
+    monkeypatch.setattr(repo_cycles, "get_questions", lambda *a: seen.append(a) or ["rows"], raising=False)
+    assert answer_form.get_questions("conn", "cid", "report") == ["rows"] and seen == [("conn", "cid", "report")]
+
+
+SIZE_NODE = r"""
+import { readFileSync } from "node:fs";
+import { register } from "node:module";
+import { pathToFileURL } from "node:url";
+const i = JSON.parse(readFileSync(0, "utf8"));
+const at = (p) => pathToFileURL(i.root + "/src/veilback/web/static/" + p).href;
+register("data:text/javascript," + encodeURIComponent(`export async function resolve(s, c, n) { return s === "@hpke/common" ? { url: ${JSON.stringify(at("vendor/hpke-common-1.13.0/esm/mod.js"))}, shortCircuit: true } : n(s, c); }`));
+const af = await import(at("js/answer_form.js"));
+const enc = new TextEncoder(), salt = af.b64(new Uint8Array(32));
+const padded = new Set();
+let longest = 0;
+for (const role of ["self", "manager", "peer", "report"]) {
+  // a subset's length depends only on which ids it holds: every prefix and every suffix covers the shortest and longest
+  for (let n = 0; n <= i.max; n++) {
+    for (const from of [1, i.max - n + 1]) {
+      const items = Array.from({ length: n }, (_, k) => ({ q: "q" + (from + k), score: null, comment: "" }));
+      const raw = enc.encode(af.buildAnswer(i.reviewee, role, items, salt, 9));
+      longest = Math.max(longest, raw.length);
+      padded.add(af.padBytes(raw).length);
+    }
+  }
+}
+console.log(JSON.stringify({ padded: [...padded], longest }));
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_padded_length_does_not_reveal_the_role_at_the_maximum_form(tmp_path):  # rule: H5 (role question sets)
+    """The browser's own builder: any question subset, comment boxes left empty, a 320-character address -> one bucket.
+    Typed comments still move the bucket (accepted residual: a role with more comment questions can be longer)."""
+    script = tmp_path / "size.mjs"
+    script.write_text(SIZE_NODE, encoding="utf-8")
+    reviewee = "a" * 313 + "@x.test"
+    r = subprocess.run(["node", str(script)], text=True, capture_output=True, timeout=120,
+                       input=json.dumps({"root": ROOT.as_posix(), "max": MAX_QUESTIONS, "reviewee": reviewee}))
+    assert r.returncode == 0, r.stderr[-800:]
+    out = json.loads(r.stdout.strip().splitlines()[-1])
+    assert len(reviewee) == 320 and out["padded"] == [2048], out

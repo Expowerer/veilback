@@ -16,7 +16,7 @@ import hashlib
 import hmac
 import json
 from dataclasses import dataclass
-from typing import Any, Collection
+from typing import Any, Collection, Mapping
 
 from veilback.core import protocol
 from veilback.core.aggregate import GROUPS, Answer
@@ -76,24 +76,28 @@ def _refuse_constant(_name: str) -> Any:
 
 
 def parse_answer(
-    plaintext: bytes, *, questions: Collection[str], cycle_id: str, commit: bytes, allow_comments: bool = True
+    plaintext: bytes, *, questions: Collection[str], cycle_id: str, commit: bytes, allow_comments: bool = True,
+    question_roles: Mapping[str, Collection[str]] | None = None,
 ) -> ParsedAnswer:
     """Validate one decrypted submission against the commitment stored with it; return its target and answers.
-    `allow_comments` False (a cycle with free text off): a payload carrying any comment text is refused."""
+    `allow_comments` False (a cycle with free text off): a payload carrying any comment text is refused.
+    `question_roles` maps a question id to the roles it is asked to (absent id or None = all roles): an answer to a
+    question not asked to the proven role refuses the whole submission. A question left out is accepted."""
     try:
         if len(plaintext) > MAX_PLAINTEXT_BYTES:
             raise AnswerSchemaError()
         doc = json.loads(
             plaintext.decode("utf-8"), object_pairs_hook=_no_dupes, parse_constant=_refuse_constant
         )
-        return _check(doc, questions, cycle_id, commit, allow_comments)
+        return _check(doc, questions, cycle_id, commit, allow_comments, question_roles)
     except AnswerSchemaError:
         raise AnswerSchemaError() from None
     except Exception:  # bad UTF-8, bad JSON, recursion: all the same fixed error
         raise AnswerSchemaError() from None
 
 
-def _check(doc: Any, questions: Collection[str], cycle_id: str, commit: bytes, allow_comments: bool = True) -> ParsedAnswer:
+def _check(doc: Any, questions: Collection[str], cycle_id: str, commit: bytes, allow_comments: bool = True,
+           question_roles: Mapping[str, Collection[str]] | None = None) -> ParsedAnswer:
     if type(doc) is not dict or set(doc) != {"v", "reviewee", "role", "salt", "attempt", "answers"}:
         raise AnswerSchemaError()
     if type(doc["v"]) is not int or doc["v"] != SCHEMA_VERSION:
@@ -113,6 +117,8 @@ def _check(doc: Any, questions: Collection[str], cycle_id: str, commit: bytes, a
     if type(answers) is not list:
         raise AnswerSchemaError()
     qset = set(questions)
+    if question_roles is not None:  # only the questions asked to the role the commitment has just proven
+        qset = {q for q in qset if role in question_roles.get(q, GROUPS)}
     seen: set[str] = set()
     out: list[Answer] = []
     for a in answers:
