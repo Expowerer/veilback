@@ -1,7 +1,7 @@
 {% extends "pulse_base.html" %}
 {% block title %}Пульс: {{ series.name }} · {{ brand.title }}{% endblock %}
 {% block pulse %}
-<div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> ›</div><h1>{{ series.name }}</h1><div class="muted">{{ p.CATALOGUE[series.template_code].name }}</div></div></div>
+<div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> ›</div><h1>{{ series.name }}</h1><div class="muted">{{ p.CATALOGUE[series.template_code].name }}</div></div>{% if can_edit %}<div class="right row"><a class="btn" href="/app/admin/manage/series/{{ series.id }}">Видалити серію</a></div>{% endif %}</div>
 <div class="card"><h2>Хвилі</h2>
 {% for w in waves %}<div class="row pulse-split"><a href="/app/pulse/waves/{{ w.cycle_id }}">{{ w.wave_no }}. {{ w.name }}</a><span class="muted small">до {{ w.closes_on }} · {{ w.status }}</span></div>
 {% else %}<p class="muted">Хвиль ще немає.</p>{% endfor %}</div>

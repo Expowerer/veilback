@@ -23,7 +23,8 @@
     {% if no_anonymity %}<div class="note bad" id="af-test-keys">{{ no_anonymity }}</div>{% endif %}
     <p class="muted">Ви оцінюєте: {{ review.reviewee_name }}{% if review.role == "report" %} (ваш керівник){% elif review.role == "manager" %} (ваш підлеглий){% elif review.role == "peer" %} (колега){% endif %}.</p>
     {% if closed %}<div class="banner" id="af-closed"><div><b>Цикл закрито.</b> Відповідь більше не можна надіслати.</div></div>
-    {% elif closes %}<div class="note" id="af-closes">Відповіді приймаються до {{ closes }}. Після цього надіслати відповідь буде неможливо.</div>{% endif %}
+    {% elif closes and auto_close %}<div class="note" id="af-closes">Відповіді приймаються до {{ closes }}. Після цього надіслати відповідь буде неможливо.</div>
+    {% elif closes %}<div class="note" id="af-closes">Дедлайн {{ closes }}. Приймання відповідей припиняється, коли адміністратор закриває цикл.</div>{% endif %}
     <div class="small af-secure" id="af-secure" hidden title="Ключі циклу збігаються з кодом {{ "від тримачів ключів" if by_holders else "із повідомлення про запуск" }}, тому ніхто не міг підмінити їх, щоб вас впізнати.">✓ Відповідь надсилається зашифрованою</div>
     <div class="note" id="af-ask" hidden>
       {% if by_holders %}<label for="af-code"><b>Потрібен код циклу.</b> Його опублікували тримачі ключів {% if place %}тут: {{ place }}{% else %}в повідомленні для всіх працівників{% endif %}. Відкрийте посилання з того повідомлення в цьому браузері або вставте код сюди. Це потрібно один раз для циклу: код підтверджує, що ключі від сервера не підмінено. Портал і листи цього коду не надсилають.</label>

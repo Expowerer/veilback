@@ -1,0 +1,157 @@
+"""«Змінити або скасувати»: delete a draft, rename, move the deadline, cancel (360 cycles and pulse waves), delete a
+series. surveys_admin only, test and dev run modes only, never a real cycle. The SQL (migration 0076) refuses on its own;
+this screen adds the run mode, which the database does not know."""
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import RedirectResponse
+
+from veilback.core import cycle_kind, notify
+from veilback.web import repo_manage, repo_pulse
+from veilback.web.screens.cycle_setup import closes_input, parse_closes_at
+from veilback.web.screens.shell import templates
+from veilback.web.security import csrf_token
+
+PREFIX = "/app/admin/manage"
+REAL_REFUSED = "Для справжнього циклу та в реальному режимі ця дія з порталу недоступна."
+REFUSALS = {
+    "not_found": "Цього вже немає: можливо, його щойно видалили.",
+    "real": REAL_REFUSED,
+    "status": "Стан уже змінився, і ця дія тепер неможлива. Нічого не змінено.",
+    "name": "Назва не збігається. Введіть її точно так, як показано. Нічого не змінено.",
+    "bad_name": "Назва обовʼязкова, до 200 символів.",
+    "past": "Дедлайн має бути в майбутньому.",
+    "already": "Скасування вже замовлено.",
+    "opened": "Результати вже відкрито, цикл не скасовується.",
+    "opening": "Зараз відкриті вікно відкриття результатів: спершу скасуйте його. Нічого не змінено.",
+    "reason": "Вкажіть причину (до 500 символів).",
+}
+DONE = {"renamed": "Назву змінено.", "deadline": "Дедлайн змінено: учасники бачать нову дату.",
+        "cancel": "Скасування замовлено. Службова задача знищить відповіді непрочитаними."}
+NAME_KEEPS_TEST = "У тестовому режимі назва запущеного циклу має починатися з TEST."
+
+
+def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage, today=None):
+    today = today or (lambda: notify.today_kyiv(datetime.now(timezone.utc)))
+
+    def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        if "surveys_admin" not in repo.get_scopes(conn, email):
+            raise HTTPException(status_code=403, detail="not allowed")
+        return conn
+
+    def cycle_or_404(conn, cycle_id):
+        cycle = store.get_cycle(conn, cycle_id)
+        if cycle is None:
+            raise HTTPException(status_code=404)
+        return cycle
+
+    def series_or_404(conn, series_id):
+        series = store.get_series(conn, series_id)
+        if series is None:
+            raise HTTPException(status_code=404)
+        return series
+
+    def page(request, template, status_code=200, error=None, **ctx):
+        return templates.TemplateResponse(request, template, {
+            "csrf": csrf_token(request), "error": error, "done": DONE.get(request.query_params.get("done")), **ctx},
+            status_code=status_code)
+
+    def cycle_page(request, conn, cycle_id, status_code=200, error=None):
+        cycle = cycle_or_404(conn, cycle_id)
+        return page(request, "manage.html", status_code, error, cycle=cycle,
+                    allowed=mode != "real" and not cycle["real_run"], closes_value=closes_input(cycle["closes_at"]),
+                    min_close=repo_pulse.min_close_date(today()))
+
+    def series_page(request, conn, series_id, status_code=200, error=None):
+        return page(request, "manage_series.html", status_code, error, series=series_or_404(conn, series_id),
+                    allowed=mode != "real")
+
+    def refuse(code: str) -> int:
+        return {"not_found": 404, "name": 400, "bad_name": 400, "past": 400, "reason": 400}.get(code, 409)
+
+    async def act(request: Request, conn, cycle_id, step):
+        """Common part of every cycle action: mode and real-run gate, then `step(cycle, form) -> code or message`."""
+        cycle = await run_in_threadpool(cycle_or_404, conn, cycle_id)
+        if mode == "real" or cycle["real_run"]:
+            return await run_in_threadpool(cycle_page, request, conn, cycle_id, 409, REAL_REFUSED)
+        return cycle, await request.form()
+
+    async def result(request, conn, cycle_id, code, done):
+        if code != "ok":
+            return await run_in_threadpool(cycle_page, request, conn, cycle_id, refuse(code), REFUSALS[code])
+        return RedirectResponse(f"{PREFIX}/{cycle_id}?done={done}", status_code=303)
+
+    @app.get(PREFIX + "/{cycle_id}")
+    def manage_page(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        return cycle_page(request, conn, cycle_id)
+
+    @app.post(PREFIX + "/{cycle_id}/rename")
+    async def rename(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        got = await act(request, conn, cycle_id, "rename")
+        if not isinstance(got, tuple):
+            return got
+        cycle, form = got
+        name = (form.get("name") or "").strip()
+        # a test-mode cycle must keep a test name after launch, or close and results would be refused for it
+        if mode == "test" and cycle["status"] != "draft" and not cycle_kind.is_test_cycle(name):
+            return await run_in_threadpool(cycle_page, request, conn, cycle_id, 400, NAME_KEEPS_TEST)
+        code = await run_in_threadpool(store.rename, conn, cycle_id, request.session["email"], name)
+        return await result(request, conn, cycle_id, code, "renamed")
+
+    @app.post(PREFIX + "/{cycle_id}/deadline")
+    async def deadline(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        got = await act(request, conn, cycle_id, "deadline")
+        if not isinstance(got, tuple):
+            return got
+        cycle, form = got
+        if cycle["kind"] == "pulse":  # a date; the wave keeps its rule of at least 3 working days ahead
+            try:
+                day = repo_pulse.parse_close_date(form.get("closes_on"), today())
+            except repo_pulse.Refused as e:
+                return await run_in_threadpool(cycle_page, request, conn, cycle_id, e.status, e.message)
+            closes = parse_closes_at(f"{day.isoformat()}T23:59")
+        else:
+            closes = parse_closes_at((form.get("closes_at") or "").strip())
+        code = await run_in_threadpool(store.move_deadline, conn, cycle_id, request.session["email"], closes)
+        return await result(request, conn, cycle_id, code, "deadline")
+
+    @app.post(PREFIX + "/{cycle_id}/cancel")
+    async def cancel(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        got = await act(request, conn, cycle_id, "cancel")
+        if not isinstance(got, tuple):
+            return got
+        _, form = got
+        code = await run_in_threadpool(store.request_cancel, conn, cycle_id, request.session["email"],
+                                       (form.get("confirm_name") or "").strip(), (form.get("reason") or "").strip())
+        return await result(request, conn, cycle_id, code, "cancel")
+
+    @app.post(PREFIX + "/{cycle_id}/delete")
+    async def delete(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        got = await act(request, conn, cycle_id, "delete")
+        if not isinstance(got, tuple):
+            return got
+        cycle, form = got
+        code = await run_in_threadpool(store.delete_draft, conn, cycle_id, request.session["email"],
+                                       (form.get("confirm_name") or "").strip())
+        if code != "ok":
+            return await result(request, conn, cycle_id, code, "")
+        back = f"/app/pulse/series/{cycle['series_id']}" if cycle["kind"] == "pulse" else "/app/admin/cycles"
+        return RedirectResponse(back, status_code=303)
+
+    @app.get(PREFIX + "/series/{series_id}")
+    def manage_series(series_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        return series_page(request, conn, series_id)
+
+    @app.post(PREFIX + "/series/{series_id}/delete")
+    async def delete_series(series_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        await run_in_threadpool(series_or_404, conn, series_id)
+        if mode == "real":
+            return await run_in_threadpool(series_page, request, conn, series_id, 409, REAL_REFUSED)
+        form = await request.form()
+        code = await run_in_threadpool(store.delete_series, conn, series_id, request.session["email"],
+                                       (form.get("confirm_name") or "").strip())
+        if code != "ok":
+            return await run_in_threadpool(series_page, request, conn, series_id, refuse(code), REFUSALS[code])
+        return RedirectResponse("/app/pulse/results", status_code=303)

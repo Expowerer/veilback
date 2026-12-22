@@ -3,7 +3,7 @@
 {% block body %}{% set dis = "" if editable else "disabled" %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> ›</div>
 <h1>{{ cycle.name }}</h1>
-<div class="muted">Конструктор у 4 кроки. Після запуску налаштування заблоковано.</div></div><div class="right row"><a class="btn" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/copy">Копіювати цикл</a></div></div>
+<div class="muted">Конструктор у 4 кроки. Після запуску налаштування заблоковано.</div></div><div class="right row"><a class="btn" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/copy">Копіювати цикл</a> <a class="btn" data-needs-saved href="/app/admin/manage/{{ cycle.id }}">Змінити або скасувати</a></div></div>
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
 {% if not editable %}<div class="note warn">Цикл уже не чернетка: змінювати його не можна.</div>{% endif %}
@@ -50,7 +50,7 @@
 <fieldset class="plain" {{ dis }}>
 <div class="field"><label for="closes_at">Дедлайн (за Києвом, необовʼязково)</label>
 <input id="closes_at" type="datetime-local" name="closes_at" value="{{ closes_value }}">
-<span class="muted small">Респонденти бачать його у формі відповіді. Лише підказка: цикл закриває адміністратор.</span></div>
+<span class="muted small">Респонденти бачать його у формі відповіді. {% if request.app.state.run_mode != 'real' and not cycle.real_run %}Невдовзі після дедлайну приймання відповідей закриється саме; без дедлайну цикл закриває лише адміністратор.{% else %}Лише підказка: цикл закриває адміністратор.{% endif %}</span></div>
 <div class="field"><label for="view">Що менеджер бачить у звіті підлеглого</label>
 <select id="view" name="manager_report_view">
 <option value="summary" {{ "selected" if cycle.manager_report_view == "summary" }}>Стислий звіт (за замовчуванням)</option>

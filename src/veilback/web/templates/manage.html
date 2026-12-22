@@ -1,0 +1,40 @@
+{% extends "cycle_setup/base.html" %}
+{% block body %}{% set pulse = cycle.kind == "pulse" %}
+{% set what = "хвилю" if pulse else "цикл" %}
+<div class="pagehead"><div><div class="crumb"><a href="{{ '/app/pulse/waves/' ~ cycle.id if pulse else '/app/admin/cycles/' ~ cycle.id }}">← До {{ "хвилі" if pulse else "циклу" }}</a></div>
+<h1>{{ cycle.name }}</h1></div></div>
+{% if error %}<div class="note bad" id="manage-error">{{ error }}</div>{% endif %}
+{% if done %}<div class="note ok" id="manage-done">{{ done }}</div>{% endif %}
+
+{% if cycle.status == "abandoned" %}<div class="note warn">{{ "Хвилю" if pulse else "Цикл" }} скасовано, відповіді знищено непрочитаними.{% if cycle.cancel_reason %} Причина: {{ cycle.cancel_reason }}{% endif %}</div>
+{% elif cycle.cancel_reason %}<div class="note warn" id="cancel-pending">Скасування замовлено: відповіді буде знищено непрочитаними. Причина: {{ cycle.cancel_reason }}</div>{% endif %}
+
+{% if cycle.status in ("closed", "released", "abandoned") %}<div class="note" id="no-reopen">Відкрити приймання відповідей знову неможливо: ключі підпису знищено під час закриття.
+{% if pulse %}Створіть нову хвилю в серії.{% else %}<a href="/app/admin/cycles/{{ cycle.id }}/copy">Копіювати цикл</a>{% endif %}</div>{% endif %}
+
+{% if not allowed %}<div class="card" id="real-path"><h2>Справжній цикл</h2>
+<p>Видалення, перейменування, зміна дедлайну та скасування з порталу для справжнього циклу і в реальному режимі недоступні.</p>
+{% if cycle.status in ("launched", "closed") %}<p>Відповіді справжнього циклу знищуються без відкриття лише так: двоє тримачів ключа повідомляють про витік свого ключа (тоді службова задача залишає цикл і знищує відповіді), або, коли двоє тримачів вибули з довідника, оператор на сервері виконує для закритого циклу <code>python -m veilback.jobs.lifecycle --abandon {{ cycle.id }} --operator &lt;своя робоча пошта&gt;</code>.</p>{% endif %}</div>
+{% else %}
+{% if cycle.status in ("draft", "launched", "closed") %}<form method="post" action="/app/admin/manage/{{ cycle.id }}/rename" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Назва</h2>
+<div class="field"><label for="m-name">Нова назва</label><input id="m-name" class="maxw520" type="text" name="name" maxlength="200" value="{{ cycle.name }}" required></div>
+<button class="btn" type="submit">Перейменувати</button></form>{% endif %}
+
+{% if cycle.status == "launched" %}<form method="post" action="/app/admin/manage/{{ cycle.id }}/deadline" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Дедлайн</h2>
+{% if pulse %}<div class="field"><label for="m-closes">Закрити (не раніше {{ min_close }})</label><input id="m-closes" type="date" name="closes_on" min="{{ min_close }}" required></div>
+{% else %}<div class="field"><label for="m-closes">Новий дедлайн (за Києвом)</label><input id="m-closes" type="datetime-local" name="closes_at" value="{{ closes_value }}" required></div>{% endif %}
+<p class="muted small">Невдовзі після дедлайну приймання відповідей закриється саме. Закрити раніше можна кнопкою.</p>
+<button class="btn" type="submit">Змінити дедлайн</button></form>{% endif %}
+
+{% if cycle.status in ("launched", "closed") and not cycle.cancel_reason and not cycle.opened %}<form method="post" action="/app/admin/manage/{{ cycle.id }}/cancel" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Скасувати {{ what }}</h2>
+<div class="note bad">Незворотно. Усі відповіді буде знищено непрочитаними, звітів не буде. Залишаться лише загальні лічильники.</div>
+<div class="field"><label for="m-confirm">Введіть назву, щоб підтвердити: {{ cycle.name }}</label><input id="m-confirm" class="maxw520" type="text" name="confirm_name" maxlength="200" required autocomplete="off"></div>
+<div class="field"><label for="m-reason">Причина</label><input id="m-reason" class="maxw520" type="text" name="reason" maxlength="500" required></div>
+<button class="btn" type="submit">{{ "Скасувати хвилю" if pulse else "Скасувати цикл" }}</button></form>{% endif %}
+
+{% if cycle.status == "draft" %}<form method="post" action="/app/admin/manage/{{ cycle.id }}/delete" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Видалити чернетку</h2>
+<div class="note warn">Чернетку з питаннями та учасниками буде видалено назавжди.</div>
+<div class="field"><label for="m-delete">Введіть назву, щоб підтвердити: {{ cycle.name }}</label><input id="m-delete" class="maxw520" type="text" name="confirm_name" maxlength="200" required autocomplete="off"></div>
+<button class="btn" type="submit">Видалити чернетку</button></form>{% endif %}
+{% endif %}
+{% endblock %}
