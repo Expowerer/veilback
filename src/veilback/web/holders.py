@@ -8,11 +8,37 @@ import hmac
 
 import psycopg
 
-from veilback.core import db_guard, launch_plan, shamir, wiring
+from veilback.core import cycle_kind, db_guard, launch_plan, shamir, wiring
 from veilback.core.cycle_kind import is_test_cycle
+from veilback.core.run_mode import REAL
 
 
 NOT_DRAFT = "Цикл уже не чернетка."
+NO_QUESTIONS = "У циклі немає жодного питання: додайте питання в налаштуваннях циклу."
+NOT_A_HOLDER = ("Серед обраних є людина, яку не можна призначити тримачем: потрібні запис у довіднику, право тримача ключа й "
+                "активний перевірений ключ. Оновіть сторінку й оберіть тримачів зі списку.")
+SAME_KEY = "Двоє тримачів мають однаковий ключ. Кожен тримач має створити власний ключ."
+CHANGED = "Налаштування циклу змінилися під час запуску. Перевірте їх і запустіть цикл ще раз."
+BUSY = "Зараз виконується інша дія з циклами. Цикл не запущено, спробуйте ще раз за хвилину."
+
+# The launch check of migration 0059 answers with SQLSTATE SV301 and one of these codes in DETAIL. Fixed texts, nobody is named.
+LAUNCH_CHECK_SQLSTATE = "SV301"
+LAUNCH_CHECK_FAILED = "Цикл не пройшов перевірку перед запуском. Нічого не запущено, зверніться до адміністратора сервера."
+LAUNCH_CHECK = {
+    "status": "Стан циклу змінився під час запуску. Нічого не запущено, відкрийте цикл ще раз.",
+    "outside_ai": "У циклі ввімкнено обробку коментарів зовнішнім ШІ: для реального циклу її треба вимкнути в налаштуваннях циклу.",
+    "questions": NO_QUESTIONS,
+    "participants": "У циклі немає жодного затвердженого учасника: додайте учасників у налаштуваннях циклу.",
+    "holder_count": "Потрібно три різні тримачі ключа.",
+    "holder_directory": "Одного з тримачів уже немає в довіднику. Оберіть іншу людину.",
+    "holder_distinct": "Три частини ключа мають тримати три різні людини з трьома різними ключами.",
+    "holder_admin": "Адміністратор опитувань не може бути тримачем ключа. Оберіть іншу людину.",
+    "holder_scope": "Один із тримачів уже не має права тримача ключа. Оберіть іншу людину.",
+    "holder_key": "Ключ одного з тримачів змінився або вже не діє. Оновіть сторінку й оберіть тримачів ще раз.",
+    "shares": "Не вдалося створити всі частини ключа. Нічого не запущено, спробуйте ще раз.",
+    "role_keys": "Не вдалося створити всі ключі підпису. Нічого не запущено, спробуйте ще раз.",
+    "answer_key": "Не вдалося створити ключ відповідей. Нічого не запущено, спробуйте ще раз.",
+}
 
 
 class Refused(Exception):
@@ -58,13 +84,28 @@ def require_test_cycle(cycle, test_mode, dev_flag=False) -> None:
         raise Refused("Лише для тестових циклів у POC")
 
 
-def check_launch(cycle, test_mode, holder_emails, active, admins=frozenset(), allow_two=False) -> list[dict]:
+def admission_refusal(cycle, mode, real_cycles) -> str | None:
+    """The refusal text of the launch page, or None. A draft follows the launch rule (deployment setting included); a launched
+    cycle follows the stored fact, so its page still opens after the setting is switched off."""
+    if cycle["status"] == "draft":
+        return cycle_kind.launch_refusal(cycle, mode, real_cycles)
+    return cycle_kind.step_refusal(cycle, mode)
+
+
+def check_launch(cycle, test_mode, holder_emails, active, admins=frozenset(), allow_two=False, *, mode=None,
+                 real_cycles=False) -> list[dict]:
     """K1/K3/K7 + hard rule: the launch runs only for a TEST cycle in test mode (409 «Лише для тестових циклів у POC»),
     only from draft, and only with 3 distinct holders that each have an active (verified, not revoked) key.
+    A 360 launch passes `mode` (and `real_cycles`): then `admission_refusal` decides, which is also what admits a real cycle.
+    Without `mode` (the pulse launch) only the test-cycle rule applies.
     `active` = {email: row}. U3: a `surveys_admin` (`admins`, from the synced grant copy) is refused as a
     holder. `allow_two` (only the dev TEST launch, SURVEYS_DEV_TEST_LAUNCH) lets the third pick stay empty:
     2 holders, both needed at unlock (2-of-2). Returns the holder rows in index order."""
-    require_test_cycle(cycle, test_mode, allow_two)  # allow_two IS the dev flag (K10.2)
+    if mode is None:
+        require_test_cycle(cycle, test_mode, allow_two)  # allow_two IS the dev flag (K10.2)
+    elif refusal := admission_refusal(cycle, mode, real_cycles):
+        raise Refused(refusal)
+    allow_two = allow_two and mode != REAL
     if cycle["status"] != "draft":
         raise Refused(NOT_DRAFT)
     emails = [e.strip().lower() for e in holder_emails]
@@ -76,9 +117,8 @@ def check_launch(cycle, test_mode, holder_emails, active, admins=frozenset(), al
     bad = [e for e in emails if e in admins]
     if bad:
         raise Refused("Адміністратор опитувань не може бути тримачем ключа: " + ", ".join(bad) + ".", 400)
-    missing = [e for e in emails if e not in active]
-    if missing:
-        raise Refused("Немає активного ключа в: " + ", ".join(missing) + ".", 400)
+    if any(e not in active for e in emails):  # no usable key, no holder right, or no longer in the directory
+        raise Refused(NOT_A_HOLDER, 400)
     return [active[e] for e in emails]
 
 
@@ -122,6 +162,8 @@ def check_keys_intact(holder_rows, master_key) -> None:
 
 
 def build_keys(cycle_id, holder_rows):
+    if len({bytes(h["public_key"]) for h in holder_rows}) != len(holder_rows):
+        raise Refused(SAME_KEY, 400)
     return launch_plan.build_launch_keys(str(cycle_id), [bytes(h["public_key"]) for h in holder_rows])
 
 
@@ -209,19 +251,24 @@ def leak_warnings(conn, email, all_open: bool) -> list:
 
 
 def list_candidates(conn):
-    """People with an active key (K3), for the three launch pickers. `left` = no longer in the directory (U3-L warning)."""
+    """People with an active key (K3) who are in the directory now and are no admin, for the three launch pickers.
+    `holds_scope` = this PERSON has the key-holder right (as repo_web.get_scopes reads it); a 360 launch needs it."""
     return conn.execute(
-        """SELECT k.email, coalesce(d.display_name, k.email) AS name, k.public_key, k.fingerprint, k.mac, d.work_email IS NULL AS "left"
-             FROM holder_key k LEFT JOIN directory d ON lower(d.work_email) = k.email
+        """SELECT k.email, coalesce(d.display_name, k.email) AS name, k.public_key, k.fingerprint, k.mac,
+                  EXISTS (SELECT 1 FROM directory_grant g WHERE g.person_key = d.person_key AND g.scope = 'surveys_key_holder') AS holds_scope
+             FROM holder_key k JOIN directory d ON lower(d.work_email) = k.email
             WHERE k.verified_at IS NOT NULL AND k.revoked_at IS NULL AND k.superseded_at IS NULL
-              AND NOT EXISTS (SELECT 1 FROM directory_grant g WHERE lower(g.email) = k.email AND g.scope = 'surveys_admin')
+              AND NOT EXISTS (SELECT 1 FROM directory_grant g WHERE g.scope = 'surveys_admin'
+                                 AND (lower(g.email) = k.email OR g.person_key = d.person_key))
             ORDER BY name""").fetchall()
 
 
 def admin_emails(conn) -> set:
-    """U3: every `surveys_admin` in the synced grant copy (W4), lower-cased."""
+    """U3: every `surveys_admin` in the synced grant copy (W4), lower-cased: the granted address and that person's current one."""
     return {r["email"] for r in conn.execute(
-        "SELECT lower(email) AS email FROM directory_grant WHERE scope = 'surveys_admin'").fetchall()}
+        """SELECT lower(email) AS email FROM directory_grant WHERE scope = 'surveys_admin'
+           UNION SELECT lower(d.work_email) FROM directory d JOIN directory_grant g ON g.person_key = d.person_key
+                  WHERE g.scope = 'surveys_admin'""").fetchall()}
 
 
 def needed_keys(conn, email) -> list:
@@ -248,37 +295,67 @@ def question_count(conn, cycle_id) -> int:
     return conn.execute("SELECT count(*) AS n FROM cycle_question WHERE cycle_id = %s", (cycle_id,)).fetchone()["n"]
 
 
+def check_real_cycle(conn, cycle) -> None:
+    """What a real cycle needs beyond the holder rules. Checked before the slow key generation; migration 0059 checks it again
+    at commit."""
+    if cycle["ai_paraphrase"]:
+        raise Refused(LAUNCH_CHECK["outside_ai"])
+    if not conn.execute("SELECT EXISTS (SELECT 1 FROM participant WHERE cycle_id = %s AND approved) AS yes",
+                        (cycle["id"],)).fetchone()["yes"]:
+        raise Refused(LAUNCH_CHECK["participants"], 400)
+
+
 def audit(conn, cycle_id, action, actor, detail=None):
     conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, %s, %s, %s)",
                  (cycle_id, action, actor, detail))
 
 
-def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, test_keys=False) -> None:
-    """One transaction: role signing keys, the answer key's public half, the frozen holders (K7), the 3 wrapped shares
+def _launch_row(conn, cycle_id, lock=""):
+    return conn.execute("SELECT status, name, kind, real_run, test_keys FROM cycle WHERE id = %s" + lock, (cycle_id,)).fetchone()
+
+
+def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, test_keys=False, real_run=False) -> None:
+    """The role signing keys take a minute or more, so they are made first, with no transaction and no lock held; they live only
+    in this call, so a refused launch drops them. Then one transaction: the role keys, the answer key's public half, the frozen
+    holders (K7), the 3 wrapped shares
     (K4), the status flip and an audit row. The draft -> launched flip is guarded in SQL, so a double click writes nothing twice.
-    `test_keys` (only veilback.web.testkeys.launch, after its admission checks) also flags the cycle (migration 0057)."""
+    `test_keys` (only veilback.web.testkeys.launch, after its admission checks) also flags the cycle (migration 0057).
+    `real_run` (only the launch screen in real mode) stores the fact every later step follows; the database then checks the whole
+    launch at commit (migration 0059)."""
     from veilback.web import repo_web
+    seen = _launch_row(conn, cycle_id)
+    if seen is None or seen["status"] != "draft":
+        raise Refused(NOT_DRAFT)
+    signing_keys = repo_web.generate_role_keys(master_key, bits)
     try:
-        _launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, repo_web, test_keys)
+        _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, seen, test_keys, real_run)
     except psycopg.errors.CheckViolation as e:  # the cycle_holder trigger (migration 0024): a surveys_admin was named (U3)
         if "rule U3" not in str(e):
             raise
         raise Refused("Адміністратор опитувань не може бути тримачем ключа.", 400) from None
+    except psycopg.errors.LockNotAvailable:  # another cycle transition held the lock too long
+        raise Refused(BUSY, 503) from None
+    except psycopg.Error as e:
+        if e.sqlstate != LAUNCH_CHECK_SQLSTATE:
+            raise
+        raise Refused(LAUNCH_CHECK.get(e.diag.message_detail, LAUNCH_CHECK_FAILED)) from None
 
 
-def _launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, repo_web, test_keys=False) -> None:
+def _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, seen, test_keys, real_run) -> None:
     with conn.transaction():
         db_guard.take_transition_lock(conn)
-        row = conn.execute("SELECT status FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
+        row = _launch_row(conn, cycle_id, " FOR UPDATE")
         if row is None or row["status"] != "draft":  # the row lock makes a double click wait, then refuse here
             raise Refused(NOT_DRAFT)
+        if row != seen:  # what the admission read (name, kind, flags) changed while the keys were made
+            raise Refused(CHANGED)
         if test_keys:  # fixed from here on (the 0057 trigger); the audit row is the visible record of the choice
             conn.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cycle_id,))
             audit(conn, cycle_id, "launch_test_keys", actor, "test keys: the system holds this cycle's keys, no anonymity, testing only")
-        repo_web.create_role_keys(conn, cycle_id, master_key, bits)
+        repo_web.store_role_keys(conn, cycle_id, signing_keys)
         conn.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
                      (cycle_id, keys.hpke_public_key, keys.hpke_fingerprint))
-        conn.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cycle_id,))
+        conn.execute("UPDATE cycle SET status = 'launched', launched_at = now(), real_run = %s WHERE id = %s", (real_run, cycle_id))
         for idx, h in enumerate(holder_rows, 1):
             conn.execute("INSERT INTO cycle_holder (cycle_id, idx, email, public_key, fingerprint) "
                          "VALUES (%s, %s, %s, %s, %s)", (cycle_id, idx, h["email"], h["public_key"], h["fingerprint"]))
@@ -287,7 +364,7 @@ def _launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, repo_web
                          (cycle_id, idx, ciphertext))
         # J5/V4: the aggregate job updates this row; web may insert the cycle id only (0027), counts start at 0
         conn.execute("INSERT INTO published_counts (cycle_id) VALUES (%s) ON CONFLICT (cycle_id) DO NOTHING", (cycle_id,))
-        audit(conn, cycle_id, "launch", actor, f"test launch, {len(holder_rows)} holders")
+        audit(conn, cycle_id, "launch", actor, f"{'real' if real_run else 'test'} launch, {len(holder_rows)} holders")
 
 
 # --- reminders (record-only)

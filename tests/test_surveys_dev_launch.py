@@ -45,7 +45,8 @@ def test_flag_refused_off_surveys_dev_or_with_prod_env_words(extra):
 
 class Cycles:
     def __init__(self, name):
-        self.cycle = {"id": uuid.uuid4(), "name": name, "status": "draft", "closes_at": None}
+        self.cycle = {"id": uuid.uuid4(), "name": name, "status": "draft", "closes_at": None,
+                      "kind": "360", "real_run": False, "test_keys": False}
 
     def get_cycle(self, conn, cid):
         return self.cycle

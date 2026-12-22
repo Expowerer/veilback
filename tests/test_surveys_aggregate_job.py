@@ -207,8 +207,8 @@ def test_real_data_follows_the_one_run_mode():
 
 def test_signer_key_size_follows_the_run_mode_and_the_env_override():
     from veilback.web.screens.launch import signer_key_bits
-    assert signer_key_bits("real", {}) == 4096
-    assert signer_key_bits("test", {}) == signer_key_bits("dev", {}) == 2048
+    assert signer_key_bits("real", {}) == signer_key_bits("test", {}) == signer_key_bits("dev", {}) == 2048
+    assert signer_key_bits("real", {"SURVEYS_SIGNER_KEY_BITS": "4096"}) == 4096  # a deployment may ask for more
     assert signer_key_bits("real", {"SURVEYS_SIGNER_KEY_BITS": "3072"}) == 3072
     for bad in ("abc", "1024", "3000", "16384"):
         with pytest.raises(RuntimeError):
