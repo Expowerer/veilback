@@ -1,6 +1,7 @@
 """SQL of the nomination screen (RULES N1-N7). Runs as `surveys_web`. A nomination is a `participant` row with
 role 'peer' (reviewee = the nominating person, reviewer = the colleague). Every write is guarded by the cycle
-status (draft or launched only); who may decide is part of the statement, not only of the route."""
+status: the list is fixed at launch (rows are added and approved in a draft only, the trigger of 0085 refuses it too);
+who may decide is part of the statement, not only of the route."""
 
 OPEN = ("draft", "launched")
 
@@ -24,8 +25,8 @@ def open_cycles(conn, me):
                            AND lower(p.reviewee) = %(me)s) AS takes_part,
                   (SELECT count(*) FROM participant p WHERE p.cycle_id = c.id AND p.role = 'peer'
                     AND lower(p.reviewee) = %(me)s) AS own_peers,
-                  EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = c.id AND p.role = 'peer' AND NOT p.approved
-                           AND lower(p.reviewee) <> %(me)s
+                  c.status = 'draft' AND EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = c.id AND p.role = 'peer'
+                           AND NOT p.approved AND lower(p.reviewee) <> %(me)s
                            AND CASE c.reviewer_mode
                                WHEN 'approver' THEN lower(c.peer_approver) = %(me)s
                                WHEN 'admin' THEN false
@@ -106,14 +107,13 @@ def holds_fixed_role(conn, cycle_id, reviewee, reviewer) -> bool:
 
 
 def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_peers, mode=None) -> bool:
-    """One statement: only into an open cycle, only for a person who has a `self` row, never past `max_peers`,
+    """One statement: only into a draft (the list is fixed at launch), only for a person who has a `self` row, never past `max_peers`,
     never a duplicate, never someone who holds a manager/report row for the reviewee (W4). With `mode`, only while the
-    cycle still has that reviewer_mode (the caller decided `approved` by it). A proposal (not `approved`) enters a draft
-    only: after the launch the manager or an admin adds. False = nothing inserted."""
+    cycle still has that reviewer_mode (the caller decided `approved` by it). False = nothing inserted."""
     row = conn.execute(
         """INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, nominated_by)
            SELECT c.id, %(rv)s, %(rr)s, 'peer', %(ap)s, %(by)s FROM cycle c
-            WHERE c.id = %(cid)s AND (c.status = 'draft' OR (c.status = 'launched' AND %(ap)s))
+            WHERE c.id = %(cid)s AND c.status = 'draft'
               AND (%(mode)s::text IS NULL OR c.reviewer_mode = %(mode)s)
               AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = c.id AND s.role = 'self'
                            AND lower(s.reviewee) = %(rv)s)
@@ -138,11 +138,12 @@ _MAY_DECIDE = """p.role = 'peer' AND EXISTS (SELECT 1 FROM cycle c
 
 def approve(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
     """N4: only the reviewee's manager (directory) or an admin. In approver mode the named approver replaces the
-    manager, never for their own list."""
+    manager, never for their own list. In a draft only: an approval adds a reviewer."""
     return conn.execute(
         f"""UPDATE participant p SET approved = true
              WHERE p.cycle_id = %(cid)s AND lower(p.reviewee) = %(rv)s AND lower(p.reviewer) = %(rr)s
                AND {_MAY_DECIDE}
+               AND EXISTS (SELECT 1 FROM cycle d WHERE d.id = p.cycle_id AND d.status = 'draft')
                AND NOT EXISTS (SELECT 1 FROM cycle a WHERE a.id = p.cycle_id AND a.reviewer_mode = 'approver'
                                 AND lower(a.peer_approver) = %(actor)s AND lower(p.reviewee) = %(actor)s)
                AND NOT EXISTS (SELECT 1 FROM participant f WHERE f.cycle_id = p.cycle_id

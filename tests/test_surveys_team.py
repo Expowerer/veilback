@@ -37,7 +37,7 @@ def client(monkeypatch, email, team, test_mode=False):
     monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: {"id": CID, "name": "TEST H2 2026"})
     monkeypatch.setattr(repo_nominate, "list_nominations", lambda conn, cid, emails: NOMS)
     monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [
-        {"status": "launched", "leads": True, **repo_nominate.pick_cycle(conn)}])
+        {"status": "draft", "peers_open": True, "leads": True, **repo_nominate.pick_cycle(conn)}])
     repo = FakeRepo()
     repo.scopes = {"mgr@x.test": set(), "eve@x.test": set()}
     if test_mode:
@@ -73,6 +73,15 @@ def test_n4_pending_nominations_only_with_decide_buttons(monkeypatch):  # rule: 
     assert "Олена Ткачук" in r.text and "Максим Лисенко" not in r.text  # approved ones are not waiting
     assert r.text.count('action="/app/nominate/decide"') == 2
     assert "демо-дані" not in r.text  # outside test mode no demo text at all
+
+
+def test_a_launched_cycle_has_no_decide_buttons_and_says_why(monkeypatch):
+    c = client(monkeypatch, "mgr@x.test", TEAM)
+    monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: {
+        "id": CID, "name": "TEST H2 2026", "status": "launched"})
+    text = c.get("/app/team").text
+    assert 'action="/app/nominate/decide"' not in text and "Олена Ткачук" not in text
+    assert 'id="list-frozen"' in text and "список колег зафіксовано" in text
 
 
 def test_no_fake_shared_work_column_even_in_test_mode(monkeypatch):

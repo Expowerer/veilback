@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.13
+
+- The list of reviewers is fixed at launch. Before, the manager or an admin could still add a peer to a running
+  cycle, which could open a group the report was to keep hidden. Now nobody can add or approve one, outside
+  reviewers included, and the database refuses it too; an approved row cannot be removed, and an outside
+  reviewer's invitation cannot get a new link or name after the draft (it can still be withdrawn). The screens
+  say why and what to do instead: add everybody before launch.
+- New migration 0085: apply it before the new app starts. Proposals still pending in a running cycle can no
+  longer be approved.
+
 ## v0.1.12
 
 - Export of a 360 report (CSV and print view): the audit row now says whose report was exported, by a random id of the

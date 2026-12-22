@@ -15,6 +15,7 @@ differs, those two win.
 | **Role-split database** | The web role knows who got a permission but cannot read answers. The relay role can add answers but cannot read who is who. Only the aggregation role reads answers. See [operator-guide.md](operator-guide.md#database-roles-and-why-they-are-split). |
 | **Aggregation, then destruction** | When two holders confirm, one transaction builds the reports, then deletes every raw answer, spent permission, signing key and key share. |
 | **Minimum group size** | Peers and direct reports are shown only in groups of at least 3. The threshold rises by one for each re-issued permission. A hidden group shows no number. The heatmap and the 9-box apply the same floor of 3 to departments and cells. |
+| **Fixed reviewer list** | From the launch on, nobody can add or approve a reviewer (not a peer, not an outside reviewer, not a replacement), and the database refuses it too. So a group that was to stay hidden cannot be opened later, when only one or two of its people are unknown. |
 | **Locked settings** | Form, participants and visibility settings are locked at launch, and the database enforces it. Free text and outside AI are off by default and shown in the form when on. |
 | **Published counts** | Issued permissions, received, rejected and destroyed answers are published on the trust page for every cycle. |
 

@@ -94,8 +94,10 @@ def seed(admin, cls, days, old):
     if cls == "receipts":
         admin.execute("INSERT INTO receipt (cycle_id, receipt_hash) VALUES (%s, decode(repeat('ab', 32), 'hex'))", (c,))
         return "SELECT count(*) FROM receipt"
+    admin.execute("SET session_replication_role = replica")  # rows of a finished cycle: 0085 refuses to add them now
     admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, done) "
                   "VALUES (%s, 'p@example.test', 'q@example.test', 'peer', true, true)", (c,))
+    admin.execute("RESET session_replication_role")
     if cls == "reissue":
         admin.execute("INSERT INTO ballot_reissue VALUES (%s, 'q@example.test', 'p@example.test', 'peer')", (c,))
         return "SELECT count(*) FROM ballot_reissue"

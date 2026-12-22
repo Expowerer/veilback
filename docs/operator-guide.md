@@ -294,6 +294,13 @@ executions for these mails. The link's token is after `#` and never reaches a se
 
 ## Upgrading
 
+### To 0.1.13
+
+`0085_reviewer_list_frozen.sql`: apply it, install the wheel and restart the web app. The list of reviewers of a
+launched cycle is now fixed, in the database too. A proposal that was still pending in a running cycle can no
+longer be approved, so look at the running cycles before you upgrade. A hand-made or restored `participant` row
+for a cycle that is not a draft is refused as well.
+
 ### To 0.1.12
 
 `0084_report_audit_ref.sql`: apply it before the new app starts. From 0084 the audit row of a report export reads

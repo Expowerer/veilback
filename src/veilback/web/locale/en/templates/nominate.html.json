@@ -38,16 +38,15 @@
  "менше": "fewer than",
  "колег": "peers",
  "Додати колегу для": "Add a peer for",
- "Цикл ще не запущено. Колег обирають до запуску: після запуску затвердженого колегу прибрати не можна.": "The cycle has not been launched yet. Peers are chosen before launch: after launch an approved peer cannot be removed.",
  "Вибір колег відкрито: учасники й керівники бачать цей цикл. Лист їм не надсилається.": "Peer choice is open: participants and managers see this cycle. No mail is sent to them.",
  "Закрити вибір колег": "Close peer choice",
  "Цю чернетку бачать лише адміністратори. Коли люди й налаштування готові, відкрийте вибір колег. Лист людям не надсилається.": "Only administrators see this draft. When the people and the settings are ready, open peer choice. No mail is sent to people.",
  "Відкрити вибір колег": "Open peer choice",
  "Цю чернетку бачать лише адміністратори. Люди побачать цикл після запуску.": "Only administrators see this draft. People will see the cycle after launch.",
  "Зараз немає циклу 360°, для якого можна обирати колег. Список зʼявиться тут, коли адміністратор відкриє вибір колег.": "There is no 360° cycle to choose peers for right now. The list will appear here when an administrator opens peer choice.",
- "Цикл уже запущено, тому список більше не поповнюється вашими пропозиціями.": "The cycle is already launched, so you can no longer propose peers.",
- "Додати колегу може адміністратор.": "An administrator can add a peer.",
- "Додати колегу може ваш керівник або адміністратор.": "Your manager or an administrator can add a peer.",
  "Обирайте до запуску циклу. Відповіді приймаються до": "Choose before the cycle is launched. Answers are accepted until",
- "Додати": "Add"
+ "Додати": "Add",
+ "Цикл ще не запущено. Колег обирають до запуску: після запуску нікого додати чи затвердити не можна, а затвердженого колегу не можна прибрати.": "The cycle has not been launched yet. Peers are chosen before launch: after launch nobody can be added or approved, and an approved peer cannot be removed.",
+ "Цикл уже запущено: список колег зафіксовано. Нікого не можна додати чи затвердити, навіть адміністратору: інакше прихована в звіті група могла б пізніше відкритися, коли відомо, хто в ній був спочатку. Колег додають до запуску; кого бракує, додайте в наступному циклі. Незатверджені пропозиції участі не беруть.": "The cycle is launched: the list of peers is fixed. Nobody can be added or approved, not even by an administrator: otherwise a group the report keeps hidden could open later, when it is known who was in it at first. Peers are added before launch; add anyone missing in the next cycle. Proposals that were not approved take no part.",
+ "Ваш список нижче: він уже не змінюється.": "Your list is below: it no longer changes."
 }

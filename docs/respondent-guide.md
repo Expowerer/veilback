@@ -14,7 +14,8 @@ HR.
 ## 2. Choose colleagues (if your cycle asks you to)
 
 On «Обрати колег для оцінки» [Choose peers to review], pick 3 to 6 people you worked with over the last 6
-months. Your manager approves, removes or adds names. In some cycles the administrator picks colleagues
+months. Your manager approves, removes or adds names. All of this happens before the cycle is launched: from
+the launch on, the list is fixed and nobody can add to it. In some cycles the administrator picks colleagues
 instead, and this page tells you so.
 
 ## 3. Real cycle: open the link with the code first

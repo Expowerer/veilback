@@ -10,7 +10,7 @@ grant overrides are all in [scopes-and-grants.md](scopes-and-grants.md).
 | Role | Screens | Can do |
 |---|---|---|
 | Employee (anyone in the directory) | «Головна» [Home], «Вхід і участь» [Sign-in and participation], «Мої оцінювання» [My reviews], «Обрати колег для оцінки», «Мій звіт» [My report], «Як захищена анонімність» [How anonymity is protected], «Акаунт» [Account] | answer own forms; propose 3-6 peers (not in admin-picks mode); read and acknowledge own released report; check own receipt |
-| Manager (directory `manager_email` of someone) | «Моя команда» [My team], plus the employee screens | approve, remove or add peers for direct reports; see direct reports' released reports |
+| Manager (directory `manager_email` of someone) | «Моя команда» [My team], plus the employee screens | approve, remove or add peers for direct reports (until the cycle is launched); see direct reports' released reports |
 | Admin (`surveys_admin`) | «Цикли», «Прогрес», «Результати циклу» (publication tab only), «Відкриття результатів», «Система» [System] | create and set up cycles; launch and close; assign peers in admin-picks mode; open and cancel unlock windows; queue reminders and the "cycle closed" mail |
 | HR (`surveys_hr`) | «Звіти 360°» [360 reports], «Прогрес», «Допомога учасникам», «Результати циклу», «Теплова карта й 9-box», «Відкриття результатів» (leak warnings only) | calibrate, recalibrate, publish; name the manager who gets report access; set potential in the 9-box; queue reminders; mark a form done or re-issue a lost ballot |
 | Executive (`surveys_exec`) | «Теплова карта й 9-box» | read the department heatmap and the 9-box counts |
