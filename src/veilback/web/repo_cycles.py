@@ -27,7 +27,7 @@ def get_cycle(conn, cycle_id):
 
 def list_questions(conn, cycle_id):
     return conn.execute(
-        "SELECT position, text, has_comment FROM cycle_question WHERE cycle_id = %s ORDER BY position", (cycle_id,)
+        "SELECT position, text, has_comment, roles FROM cycle_question WHERE cycle_id = %s ORDER BY position", (cycle_id,)
     ).fetchall()
 
 
@@ -160,10 +160,11 @@ def add_extra_reviewer(conn, cycle_id, reviewee, reviewer, actor, max_peers) -> 
 
 def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, closes_at, questions,
                ai_paraphrase=False, free_text=False, reviewer_mode="employee",
-               report_access_level="share", cycle_type=None, peer_approver=None) -> bool:
+               report_access_level="share", cycle_type=None, peer_approver=None, question_roles=None) -> bool:
     """Replace name, settings, the closing time (None = not set) and the whole ordered question list of a DRAFT
     cycle in one transaction.
-    `questions` = [(text, has_comment), ...] in display order. False = no such cycle or not a draft."""
+    `questions` = [(text, has_comment), ...] in display order; `question_roles` = the role list of each, in the same
+    order (None = every role answers every question). False = no such cycle or not a draft."""
     if any(not text.strip() for text, _ in questions):
         raise ValueError("a question needs text")
     with conn.transaction():
@@ -184,6 +185,9 @@ def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, clos
                 "VALUES (%s, %s, %s, %s, %s)",
                 (cycle_id, pos, f"q{pos}", text, has_comment),
             )
+            if question_roles is not None:  # else the column default: all four
+                conn.execute("UPDATE cycle_question SET roles = %s WHERE cycle_id = %s AND position = %s",
+                             (list(question_roles[pos - 1]), cycle_id, pos))
     return True
 
 

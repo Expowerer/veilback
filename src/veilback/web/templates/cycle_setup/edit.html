@@ -26,11 +26,14 @@
 <button class="btn primary" type="button" data-go="f">Далі: форми</button></div>
 
 <div data-pane="f" data-group="bw"><div class="card"><div class="row"><h2 class="m0">Форми</h2></div>
-<div class="note">Одна й та сама шкала 1-5 для всіх ролей (самооцінка, керівник, колеги, підлеглі). Окремі форми за ролями не в цьому POC.</div>
+<div class="note">Одна шкала 1-5 для всіх. Для кожного питання позначте, хто на нього відповідає. Кожна роль повинна мати хоча б одне питання.</div>
+<input type="hidden" name="roles_form" value="1">
 <fieldset class="plain" {{ dis }}><div class="tablewrap"><table><tr><th>#</th><th>Питання</th><th>Тип</th><th></th></tr>
 {% for r in rows %}
 <tr><td>{{ loop.index }}</td>
-<td><input type="text" name="q_text" maxlength="500" value="{{ r.text }}"></td>
+<td><input type="text" name="q_text" maxlength="500" value="{{ r.text }}">
+<div class="small" role="group" aria-label="Хто відповідає на питання {{ loop.index }}"><span class="muted">Хто відповідає:</span>
+{% set i = loop.index0 %}{% for role, label in roles.items() %}<label><input type="checkbox" name="role_{{ role }}" value="{{ i }}" {{ "checked" if role in r.roles }}> {{ label }}</label> {% endfor %}</div></td>
 <td><span class="chip brand">Шкала 1-5</span> <label class="small"><input type="checkbox" name="comment" value="{{ loop.index0 }}" {{ "checked" if r.has_comment }}> + відкрите питання</label></td>
 <td class="acts">{% if editable %}
 <button class="btn sm" type="submit" name="action" value="up:{{ loop.index0 }}" {{ "disabled" if loop.first }}>↑</button>

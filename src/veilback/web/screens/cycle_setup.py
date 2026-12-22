@@ -21,6 +21,7 @@ MODES = ("employee", "manager", "approver", "admin")  # reviewer selection mode,
 CYCLE_TYPES = {"annual": "Річний", "half_year": "Піврічний", "quarterly": "Квартальний",
                "probation": "Випробувальний термін"}  # NULL = not set (0064)
 ACCESS_LEVELS = ("share", "view", "full")  # report access level, default first; locked at launch (0050)
+ROLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}  # who is asked (0065)
 MAX_QUESTIONS, MAX_TEXT, MAX_NAME = 60, 500, 200
 PMSG = {"ok": ("ok", "Учасників оновлено."),
         "peer": ("warn", "Частину пар не додано: одна людина вже затверджена колегою іншої (анонімність). "
@@ -38,7 +39,7 @@ def apply_action(rows: list[dict], action: str) -> list[dict]:
     i = int(arg) if arg.isdigit() else -1
     rows = [dict(r) for r in rows]
     if verb == "add" and len(rows) < MAX_QUESTIONS:
-        rows.append({"text": "", "has_comment": False})
+        rows.append({"text": "", "has_comment": False, "roles": list(ROLES)})
     elif verb == "remove" and 0 <= i < len(rows):
         del rows[i]
     elif verb == "up" and 0 < i < len(rows):
@@ -69,6 +70,9 @@ def parse_form(form) -> dict:
     closes_raw = (form.get("closes_at") or "").strip()
     comment_idx = {v for v in form.getlist("comment") if v.isdigit()}
     rows = [{"text": t.strip(), "has_comment": str(i) in comment_idx} for i, t in enumerate(form.getlist("q_text"))]
+    ticked = {role: set(form.getlist(f"role_{role}")) for role in ROLES}
+    for i, row in enumerate(rows):  # without the marker the form had no role boxes: every role
+        row["roles"] = [role for role in ROLES if str(i) in ticked[role]] if form.get("roles_form") else list(ROLES)
     return {
         "name": (form.get("name") or "").strip(),
         "manager_report_view": view if view in VIEWS else VIEWS[0],
@@ -94,6 +98,11 @@ def validate(values: dict) -> str | None:
         return f"Назва обовʼязкова, до {MAX_NAME} символів."
     if any(len(r["text"]) > MAX_TEXT for r in values["rows"]):
         return f"Питання: до {MAX_TEXT} символів."
+    if any(not r["roles"] for r in values["rows"] if r["text"]):
+        return "Для кожного питання позначте хоча б одну роль, яка на нього відповідає."
+    asked = {role for r in values["rows"] if r["text"] for role in r["roles"]}
+    if asked and (missing := [label for role, label in ROLES.items() if role not in asked]):
+        return f"Кожна роль повинна мати хоча б одне питання. Без питань: {', '.join(missing)}."
     if values["closes_raw"] and (values["closes_at"] is None or values["closes_at"] <= datetime.now(timezone.utc)):
         return "Дата закриття: вкажіть майбутній момент (час за Києвом) або залиште порожнім."
     return None
@@ -133,7 +142,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     def page(request, name, status_code=200, **ctx):
         return templates.TemplateResponse(request, f"cycle_setup/{name}", {"csrf": csrf_token(request), "dev_launch": dev_launch,
                                           "test_keys_on": testkeys.enabled_on(app), "no_anonymity": testkeys.NO_ANONYMITY,
-                                          "cycle_types": CYCLE_TYPES, **ctx},
+                                          "cycle_types": CYCLE_TYPES, "roles": ROLES, **ctx},
                                           status_code=status_code)
 
     @app.get("/app/admin/cycles")
@@ -239,7 +248,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     cycles.save_draft, conn, cycle_id, values["name"], values["manager_report_view"],
                     values["hr_sees_comments"], values["closes_at"], [(r["text"], r["has_comment"]) for r in rows],
                     values["ai_paraphrase"], values["free_text"], values["reviewer_mode"], values["report_access_level"], values["cycle_type"],
-                    values["peer_approver"])
+                    values["peer_approver"], [r["roles"] for r in rows])
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
                 return RedirectResponse(f"/app/admin/cycles/{cycle_id}?saved=1", status_code=303)

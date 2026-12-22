@@ -1,4 +1,4 @@
-"""Migration 0064 (cycle type, reviewer modes) on a real database, and the setup SQL over it. The database tests need
+"""Migrations 0064 (cycle type, reviewer modes) and 0065 (question roles) on a real database, and the setup SQL over it. The database tests need
 VEILBACK_TEST_PG_ADMIN_URL (as in test_surveys_testkeys.py)."""
 import uuid
 
@@ -46,6 +46,18 @@ def test_setup_sql_round_trip_of_type_and_approver_as_the_web_role(conns):  # no
     assert [c["cycle_type"] for c in repo_cycles.list_cycles(web) if c["id"] == cid] == ["probation"]
 
 
+@db
+def test_question_roles_are_saved_as_the_web_role_and_only_known_non_empty_sets_fit(conns):  # noqa: F811
+    admin, web, _ = conns
+    cid = draft(admin)
+    assert repo_cycles.save_draft(web, cid, "TEST r", "summary", False, None, [("A?", False), ("B?", False)],
+                                  question_roles=[["self"], ["manager", "peer", "report"]])
+    assert [q["roles"] for q in repo_cycles.list_questions(web, cid)] == [["self"], ["manager", "peer", "report"]]
+    for bad in ("{}", "{self,boss}", "{NULL}"):
+        with pytest.raises(psycopg.errors.CheckViolation):
+            admin.execute("UPDATE cycle_question SET roles = %s::text[] WHERE cycle_id = %s", (bad, cid))
+
+
 def _apply(conn, files):
     for f in files:
         with conn.transaction():
@@ -71,7 +83,7 @@ def test_the_upgrade_leaves_a_released_cycle_as_it_was():
             old_cycle, old_question = admin.execute(snapshot).fetchone()[0], admin.execute(question).fetchone()[0]
             _apply(admin, [f for f in files if f.name >= "0064"])
             assert admin.execute(snapshot).fetchone()[0] == {**old_cycle, "cycle_type": None, "peer_approver": None}
-            assert admin.execute(question).fetchone()[0] == old_question
+            assert admin.execute(question).fetchone()[0] == {**old_question, "roles": ["self", "manager", "peer", "report"]}
     finally:
         with psycopg.connect(ADMIN_URL, autocommit=True) as c:
             c.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
