@@ -6,6 +6,7 @@ import contextlib
 import dataclasses
 import json
 import random
+import re
 import threading
 import time
 import types
@@ -156,17 +157,10 @@ def post(client, url, **data):
     return client.post(url, data={"csrf": client.token, **data})
 
 
-@db
-def test_real_mode_refuses_the_new_screen(clean, dbname):  # noqa: F811
-    admin = clean[0]
-    cid = draft(admin, "Q3")
-    y = signed(app_on(dbname), Y)
-    url = f"/app/admin/cycles/{cid}/people"
-    assert y.get(url).status_code == 403
-    assert post(y, url, action="named", person=O).status_code == 403
-    assert post(y, url, action="remove_person", reviewee=O, confirm="1").status_code == 403
-    assert not parts(admin, cid)
-    assert url not in y.get(f"/app/admin/cycles/{cid}").text and url not in y.get(f"/app/admin/cycles/{cid}/launch").text
+def selected(page) -> str:
+    """What is chosen but not yet added, as the next form of this page sends it."""
+    assert page.status_code == 200, page.text
+    return page.text.split('name="sel" value="', 1)[1].split('"', 1)[0]
 
 
 @contextlib.contextmanager
@@ -231,12 +225,13 @@ def test_three_people_run_a_whole_cycle_on_dev(clean, dbname, monkeypatch):  # n
     assert post(y, f"/app/admin/cycles/{cid}", name="Пробний цикл", q_text="Як працюється разом?",
                 action="save").status_code == 303
     setup = y.get(f"/app/admin/cycles/{cid}").text
-    assert "Обрати, кого оцінюватимуть" in setup
+    assert "Кого оцінюємо?" in setup
     url = f"/app/admin/cycles/{cid}/people"
     found = post(y, url, action="search", q="Приклад").text
-    assert all(f'value="{e}"' in found for e in (Y, O, N)) and f'value="{C[0]}"' not in found
-    assert post(y, url, action="named", person=[O, N]).headers["location"].endswith("m=added&n=2")
-    assert post(y, url, action="departments", department="Дизайн").headers["location"].endswith("m=added&n=2")
+    assert all(f'name="person" value="{e}"' in found for e in (Y, O, N)) and f'name="person" value="{C[0]}"' not in found
+    sel = selected(post(y, url, action="named", person=[O, N]))
+    sel = selected(post(y, url, action="departments", department="Дизайн", sel=sel))
+    assert post(y, url, action="commit", sel=sel).headers["location"].endswith("m=added&n=4")
     ask = post(y, url, action="remove_person", reviewee=C[1])
     assert 'id="confirm-remove"' in ask.text and (C[1], C[1], "self") in parts(admin, cid)  # nothing on the first press
     for email in (C[1], C[2]):
@@ -309,3 +304,122 @@ def test_three_people_run_a_whole_cycle_on_dev(clean, dbname, monkeypatch):  # n
     assert admin.execute("SELECT count(*) FROM report WHERE cycle_id = %s", (cid,)).fetchone()[0] == 2
     actions = [r[0] for r in admin.execute("SELECT detail FROM cycle_audit WHERE cycle_id = %s", (cid,)).fetchall()]
     assert any("reviewed person removed" in d for d in actions) and any("reviewer removed (peer)" in d for d in actions)
+
+
+# ---- the step as one flow (0.1.6 «people-2») ----
+
+def person(email, name, manager=None, department=""):
+    return {"email": email, "name": name, "manager": manager, "department": department}
+
+
+def test_a_block_is_a_whole_manager_branch_and_a_loop_ends():
+    d = [person("a", "A", "c"), person("b", "B", "a"), person("c", "C", "b"), person("d", "D", "b"),
+         person("e", "E", "e"), person("f", "F", "nobody")]  # a, b, c form a loop
+    assert people.block(d, "a", False) == ["b", "c", "d"]
+    assert people.block(d, "a", True) == ["a", "b", "c", "d"]
+    assert people.block(d, "e", False) == [] and people.block(d, "nobody", True) == []
+    assert {h["email"]: h["below"] for h in people.heads(d)} == {"a": 3, "b": 3, "c": 3}
+
+
+def test_a_pasted_list_matches_whole_names_and_addresses_and_never_guesses():
+    d = [person("a@x.test", "Марʼяна Приклад"), person("b@x.test", "Іван Двійник"), person("c@x.test", "Іван Двійник"),
+         person("d@x.test", "Петро Приклад")]
+    found, unknown, ambiguous = people.match_list(
+        d, "A@X.test\n  мар'яна   приклад , Петро\nІван Двійник; Petro <d@x.test>\nzz@x.test\n\n")
+    assert found == ["a@x.test", "d@x.test"]
+    assert unknown == ["Петро", "zz@x.test"]  # a first name alone is not a match
+    assert [(a["line"], [p["email"] for p in a["people"]]) for a in ambiguous] == [("Іван Двійник", ["b@x.test", "c@x.test"])]
+
+
+def test_the_table_marks_groups_below_the_threshold():
+    row = lambda reviewee, reviewer, role: {"reviewee": reviewee, "reviewee_name": reviewee, "reviewer": reviewer,  # noqa: E731
+                                            "reviewer_name": reviewer, "role": role, "approved": True}
+    d = [person("a", "a", "m"), person("m", "m"), person("z", "z")]
+    rows = [row("a", "a", "self"), row("a", "m", "manager"), row("a", "p", "report"), row("z", "z", "self"),
+            row("z", "m", "manager"), *[row("z", r, "peer") for r in "pqr"]]
+    a, z = people.table(d, rows)["people"]
+    assert (a["reports"], a["reports_low"], a["peers"], a["peers_low"], a["changed"]) == (1, True, 0, True, False)
+    assert (z["reports_low"], z["peers"], z["peers_low"], z["changed"]) == (False, 3, False, True)
+
+
+def reviewees(admin, cid):
+    return {e for e, _, role in parts(admin, cid) if role == "self"}
+
+
+@db
+def test_blocks_departments_and_a_list_add_up_and_only_the_button_adds(clean, dbname):  # noqa: F811
+    admin = clean[0]
+    cid = draft(admin)
+    y = signed(app_on(dbname), Y)  # settings of a server in real mode: choosing people touches no answer
+    url = f"/app/admin/cycles/{cid}/people"
+    page = y.get(url)
+    assert page.status_code == 200 and "Кого оцінюємо?" in page.text
+    assert f'<option value="{O}">{NAMES[O]} · 1 під керівництвом</option>' in page.text  # the count before adding
+    assert re.search(r'value="Дизайн"[^>]*> <span>Дизайн</span> <span class="muted">2<', page.text)
+
+    sel = selected(post(y, url, action="block", head=Y, with_head="1", op="add"))  # Y, O, N and c000 under O
+    assert set(sel.split()) == {Y, O, N, C[0]}
+    sel = selected(post(y, url, action="departments", department="Дизайн", sel=sel))
+    sel = selected(post(y, url, action="list", text=f"{C[5]}, Колега 006\nНемає Такого", sel=sel, op="add"))
+    last = post(y, url, action="block", head=O, op="del", sel=sel)  # without the head: only c000 goes
+    assert set(selected(last).split()) == {Y, O, N, C[1], C[2], C[5], C[6]}
+    assert 'Буде додано: <span id="to-add">7</span> людей' in last.text
+    sel = selected(post(y, url, unpick=C[6], sel=selected(last)))
+    missed = post(y, url, action="list", text="Немає Такого", sel=sel, op="add")
+    assert "<li>Немає Такого</li>" in missed.text
+    assert not parts(admin, cid)  # nothing is written until «Додати до циклу»
+
+    r = post(y, url, action="commit", sel=sel)
+    assert r.headers["location"].endswith("m=added&n=6")
+    assert reviewees(admin, cid) == {Y, O, N, C[1], C[2], C[5]}
+    assert "Додано людей на оцінювання: 6." in y.get(r.headers["location"]).text
+
+    # the whole company on top of chosen people asks first, with the numbers
+    sel = selected(post(y, url, action="everyone", op="add"))
+    ask = post(y, url, action="commit", sel=sel, everyone="1")
+    assert 'id="confirm-remove"' in ask.text and "вже обрано людей: 6" in ask.text and "разом 200" in ask.text
+    assert len(reviewees(admin, cid)) == 6
+    assert post(y, url, action="commit", sel=sel, everyone="1", confirm="1").headers["location"].endswith("n=194")
+
+    # the table: a filter, one reviewer, one manager, the ticked rows, all of them
+    shown = post(y, url, action="table", tq="приклад", tdep="*").text
+    assert shown.count('name="tick"') == 3 and "Показано 3 з 200" in shown
+    assert post(y, url, action="table", tdep="Дизайн").text.count('name="tick"') == 2
+    assert f'name="save_manager" value="{O}"' in post(y, url, edit=O).text
+    assert post(y, url, save_manager=O, manager=N).headers["location"].endswith("?p=ok")
+    assert (O, N, "manager") in parts(admin, cid)
+    ask = post(y, url, drop=f"manager {O} {N}")
+    assert 'id="confirm-remove"' in ask.text and (O, N, "manager") in parts(admin, cid)
+    post(y, url, action="remove_reviewer", role="manager", reviewee=O, reviewer=N, confirm="1")
+    assert (O, N, "manager") not in parts(admin, cid)
+
+    ask = post(y, url, action="remove_selected", tick=[C[1], C[2]])
+    assert "Людей: 2" in ask.text and len(reviewees(admin, cid)) == 200
+    done = post(y, url, action="remove_selected", ticks=f"{C[1]} {C[2]}", confirm="1")
+    assert done.headers["location"].endswith("m=removed_many&n=2") and len(reviewees(admin, cid)) == 198
+    assert "Нікого не позначено." in post(y, url, action="remove_selected").text
+    ask = post(y, url, action="remove_all")
+    assert "Людей: 198" in ask.text and len(reviewees(admin, cid)) == 198
+    assert post(y, url, action="remove_all", confirm="1").headers["location"].endswith("n=198")
+    assert not parts(admin, cid)
+
+
+@db
+def test_only_the_admin_of_a_draft_changes_who_takes_part(clean, dbname):  # noqa: F811
+    admin, web, _ = clean
+    cid = draft(admin)
+    repo_cycles.generate_participants(web, cid, Y, [O, N])
+    before = parts(admin, cid)
+    app = app_on(dbname, dev_test_launch=True)
+    y, o = signed(app, Y), signed(app, O)
+    url = f"/app/admin/cycles/{cid}/people"
+    changes = ({"action": "commit", "sel": C[3]}, {"action": "remove_all", "confirm": "1"},
+               {"action": "remove_selected", "ticks": O, "confirm": "1"}, {"save_manager": O, "manager": N},
+               {"action": "remove_person", "reviewee": O, "confirm": "1"}, {"action": "search", "q": "Приклад"})
+    assert o.get(url).status_code == 403
+    assert all(post(o, url, **data).status_code == 403 for data in changes)
+    admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
+    assert all(post(y, url, **data).status_code == 409 for data in changes)
+    shown = y.get(url).text
+    assert "Кого оцінюють" in shown and "Додати до циклу" not in shown and 'name="tick"' not in shown
+    assert parts(admin, cid) == before

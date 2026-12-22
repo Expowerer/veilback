@@ -69,8 +69,9 @@ def test_setup_page_marks_every_action_that_would_drop_typed_text(client, msal, 
     cycles.people = (PERSON,)
     token = sign_in(client, msal)
     page = client.get(f"/app/admin/cycles/{cid}").text
-    other = [a for a in re.findall(r"<form[^>]*>", page) if re.search(r'/(guest|participants)"', a)]
-    assert len(other) == 3 and all("data-needs-saved" in f for f in other)
+    other = [a for a in re.findall(r"<form[^>]*>", page) if re.search(r'/(guest|participants|people[#?][a-z-]*)"', a)]
+    assert any("/guest" in f for f in other) and sum("/people#" in f for f in other) >= 5  # step «Учасники»
+    assert all("data-needs-saved" in f for f in other)
     assert re.search(r'<a[^>]*data-needs-saved[^>]*/launch"', page)
     assert "data-setup-form>" in page and 'id="unsaved-warn" role="alert" hidden' in page
     assert re.search(r'form="setup-form" name="action" value="save"', page)

@@ -11,13 +11,13 @@
 <form id="setup-form" method="post" action="/app/admin/cycles/{{ cycle.id }}"{% if editable %} data-setup-form{% if unsaved %} data-unsaved{% endif %}{% endif %}>
 <input type="hidden" name="csrf" value="{{ csrf }}">
 {% if editable %}<button type="submit" name="action" value="save" hidden tabindex="-1" aria-hidden="true"></button>{% endif %}
-<div class="steps" data-tabs="bw">
-<button type="button" class="on" data-tab="t">1 · Тип</button>
-<button type="button" data-tab="f">2 · Форми</button>
-<button type="button" data-tab="p">3 · Учасники</button>
+<div class="steps" data-tabs="{{ tabs }}">
+<button type="button" {% if step in (none, "t") %}class="on"{% endif %} data-tab="t">1 · Тип</button>
+<button type="button" {% if step == "f" %}class="on"{% endif %} data-tab="f">2 · Форми</button>
+<button type="button" {% if step == "p" %}class="on"{% endif %} data-tab="p">3 · Учасники</button>
 <button type="button" data-tab="s">4 · Налаштування</button></div>
 
-<div data-pane="t" data-group="bw" class="on"><div class="card"><h2>Тип циклу</h2>
+<div data-pane="t" data-group="{{ tabs }}" {% if step in (none, "t") %}class="on"{% endif %}><div class="card"><h2>Тип циклу</h2>
 <fieldset class="plain" {{ dis }}><div class="field"><label for="name">Назва циклу</label>
 <input id="name" type="text" name="name" maxlength="200" value="{{ cycle.name }}" required></div>
 <div class="field"><label for="cycle_type">Тип циклу (необовʼязково)</label>
@@ -26,7 +26,7 @@
 {% for value, label in cycle_types.items() %}<option value="{{ value }}" {{ "selected" if cycle.cycle_type == value }}>{{ label }}</option>{% endfor %}</select></div></fieldset></div>
 <button class="btn primary" type="button" data-go="f">Далі: форми</button></div>
 
-<div data-pane="f" data-group="bw"><div class="card"><div class="row"><h2 class="m0">Форми</h2></div>
+<div data-pane="f" data-group="{{ tabs }}" {% if step == "f" %}class="on"{% endif %}><div class="card"><div class="row"><h2 class="m0">Форми</h2></div>
 <div class="note">Одна шкала 1-5 для всіх. Для кожного питання позначте, хто на нього відповідає. Кожна роль повинна мати хоча б одне питання.</div>
 <div class="row">{% if editable %}<a class="btn sm" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/questions">Завантажити питання</a>{% endif %}<a class="btn sm" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/questions.json">Експортувати питання</a></div>
 <input type="hidden" name="roles_form" value="1">
@@ -48,7 +48,7 @@
 {% if not cycle.free_text and rows|selectattr("scored", "defined")|rejectattr("scored")|list %}<div class="note warn" id="open-needs-text">У циклі є відкриті питання. Щоб зберегти й запустити цикл, увімкніть «Вільний текст (коментарі)» у кроці «Налаштування».</div>{% endif %}</div>
 <div class="row"><button class="btn" type="button" data-go="t">Назад</button><button class="btn primary" type="button" data-go="p">Далі: учасники</button></div></div>
 
-<div data-pane="s" data-group="bw"><div class="card"><h2>Налаштування</h2>
+<div data-pane="s" data-group="{{ tabs }}"><div class="card"><h2>Налаштування</h2>
 <fieldset class="plain" {{ dis }}>
 <div class="field"><label for="closes_at">Дедлайн (за Києвом, необовʼязково)</label>
 <input id="closes_at" type="datetime-local" name="closes_at" value="{{ closes_value }}">
@@ -96,37 +96,20 @@
 {% if closenotice == "queued" %}<div class="note ok" id="closenotice">Повідомлення про завершення поставлено в чергу: його буде надіслано всім учасникам циклу.</div>{% elif closenotice == "already" %}<div class="note ok" id="closenotice">Повідомлення про завершення для цього циклу вже в черзі або надіслане: повторно його не надсилають.</div>{% endif %}{% endif %}
 
 {# step 3 sits after the main form: it has its own forms (HTML has no nested forms); panes switch document-wide #}
-<div data-pane="p" data-group="bw"><div class="card"><h2>Учасники</h2>
-{% if pmsg %}<div class="note {{ pmsg[0] }}">{{ pmsg[1] }}</div>{% endif %}
-<div class="row"><span class="chip {{ 'ok' if people else '' }}">{{ people|length }} працівників у циклі</span>
-<span class="chip">керівник береться з довідника</span><span class="chip">Оцінка керівника: прямі підлеглі</span>
-</div>
-<h3 class="mt12">Як обираються колеги для оцінки</h3>
-<div class="note">{% if cycle.reviewer_mode == "admin" %}Колег призначає адміністратор на екрані «Обрати колег для оцінки»; пропозиції працівників і затвердження керівником вимкнено.{% elif cycle.reviewer_mode == "manager" %}Колег обирає керівник (екран «Обрати колег для оцінки»); працівники себе не пропонують.{% elif cycle.reviewer_mode == "approver" %}Працівник пропонує колег, затверджує призначена людина (екран «Обрати колег для оцінки»).{% else %}Працівник пропонує колег, керівник затверджує (екран «Обрати колег для оцінки»).{% endif %} Режим обирається в кроці «Налаштування» і після запуску не змінюється.</div>
-{% if kept_peers %}<div class="note warn">Уже є затверджені колеги. Зміна режиму їх не скидає: перегляньте списки на екрані «Обрати колег для оцінки».</div>{% endif %}
-{% if editable and people %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/guest" class="row mt12" data-needs-saved>
+<div data-pane="p" data-group="{{ tabs }}" {% if step == "p" %}class="on"{% endif %}><div class="card" id="people-flow">
+{% include "cycle_setup/people_block.html" %}
+{% include "cycle_setup/people.html" %}
+{% if editable and people %}<details class="sec mt16"><summary>Додати рецензента</summary><div class="body">
+<p class="muted small">Крок «Кого оцінюємо?» визначає, про кого будуть звіти. Рецензент лише відповідає про когось (як колега) і власного звіту не отримує.</p>
+<form method="post" action="/app/admin/cycles/{{ cycle.id }}/guest" class="row" data-needs-saved>
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <select name="reviewee" aria-label="Кого оцінюватимуть">{% for p in people %}<option value="{{ p.work_email }}">{{ p.display_name }}</option>{% endfor %}</select>
 <select name="reviewer" aria-label="Додатковий рецензент">{% for g in guests %}<option value="{{ g.work_email }}">{{ g.display_name }}</option>{% endfor %}</select>
 <button class="btn sm" type="submit" {{ "disabled" if not guests }}>Додати рецензента</button>
-<span class="muted small">{% if guests %}Лише людина з довідника, якої немає в згенерованому списку; людину з-поза компанії запросіть нижче.{% else %}Усі з довідника вже в циклі, тому додаткового рецензента обрати ні з кого. Колегу з учасників циклу додайте на екрані <a data-needs-saved href="/app/nominate?cycle={{ cycle.id }}">«Обрати колег для оцінки»</a>.{% endif %}</span></form>{% endif %}
-{% include "cycle_setup/people_block.html" %}
+<span class="muted small">{% if guests %}Лише людина з довідника, якої немає в згенерованому списку; людину з-поза компанії запросіть нижче.{% else %}Усі з довідника вже в циклі, тому додаткового рецензента обрати ні з кого. Колегу з учасників циклу додайте на екрані <a data-needs-saved href="/app/nominate?cycle={{ cycle.id }}">«Обрати колег для оцінки»</a>.{% endif %}</span></form></div></details>{% endif %}
 {% include "cycle_setup/_guests.html" %}
-{% if editable %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/participants" class="row mt12" data-needs-saved>
-<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="generate">
-<button class="btn primary" type="submit">{{ "Додати відсутніх із довідника" if people else "Згенерувати з довідника" }}</button>
-<span class="muted small">Для кожного: самооцінка, керівник і підлеглі. Уже заданих керівників не змінює.</span></form>{% endif %}
-{% if people %}<div class="tablewrap"><table><tr><th>Працівник</th><th>Відділ</th><th>Керівник у циклі</th><th>Підлеглих</th><th></th></tr>
-{% for p in people %}<tr><td>{{ p.display_name }}</td><td>{{ p.department or "—" }}</td>
-<td>{{ p.manager_name or p.manager or "—" }}{% if (p.manager or "") != (p.directory_manager or "") %} <span class="chip warn">змінено для цього циклу</span>{% endif %}</td>
-<td>{{ p.reports }}</td>
-<td class="acts">{% if editable %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/participants" class="row" data-needs-saved>
-<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="set_manager">
-<input type="hidden" name="reviewee" value="{{ p.work_email }}">
-<select name="manager" aria-label="Керівник для {{ p.display_name }}"><option value="">— без керівника —</option>
-{% for m in managers if m.work_email != p.work_email %}<option value="{{ m.work_email }}" {{ "selected" if m.work_email == p.manager }}>{{ m.display_name }}</option>{% endfor %}</select>
-<button class="btn sm" type="submit">Змінити</button></form>{% endif %}</td></tr>{% endfor %}</table></div>
-{% elif editable %}<div class="note">Учасників ще немає: натисніть «Згенерувати з довідника».</div>
-{% else %}<div class="note warn">Цикл уже не чернетка: список учасників змінювати не можна.</div>{% endif %}</div>
+<div class="note">{% if cycle.reviewer_mode == "admin" %}Колег призначає адміністратор на екрані «Обрати колег для оцінки»; пропозиції працівників і затвердження керівником вимкнено.{% elif cycle.reviewer_mode == "manager" %}Колег обирає керівник (екран «Обрати колег для оцінки»); працівники себе не пропонують.{% elif cycle.reviewer_mode == "approver" %}Працівник пропонує колег, затверджує призначена людина (екран «Обрати колег для оцінки»).{% else %}Працівник пропонує колег, керівник затверджує (екран «Обрати колег для оцінки»).{% endif %} Режим обирається в кроці «Налаштування» і після запуску не змінюється.</div>
+{% if kept_peers %}<div class="note warn">Уже є затверджені колеги. Зміна режиму їх не скидає: перегляньте списки на екрані «Обрати колег для оцінки».</div>{% endif %}
+</div>
 <div class="row"><button class="btn" type="button" data-go="f">Назад</button><button class="btn primary" type="button" data-go="s">Далі: налаштування</button></div></div>
 {% endblock %}

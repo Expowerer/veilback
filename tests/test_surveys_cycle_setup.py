@@ -3,6 +3,7 @@ import contextlib
 import dataclasses
 from datetime import datetime, timezone
 import re
+import types
 import uuid
 
 import pytest
@@ -62,6 +63,7 @@ class FakeCycles:
 
 
     # step 3 (C6-C9): the SQL is tested in tests/integration/test_surveys_cycle_setup_db.py
+    people_repo = types.SimpleNamespace(directory=lambda conn: [], rows=lambda conn, cid: [])  # step «Учасники»
     people = ()
     calls = ()
 
@@ -256,7 +258,8 @@ def test_c6_c8_c9_participants_routes_draft_only_admin_only_and_step_is_enabled(
     assert client.post(f"/app/admin/cycles/{cid}/participants", data={"csrf": token}).status_code == 403
     token = sign_in(client, msal)
     page = client.get(f"/app/admin/cycles/{cid}").text
-    assert 'data-tab="p"' in page and "Згенерувати з довідника" in page and "Додати гостя" not in page  # 0.1.4: the placeholder is gone
+    assert 'data-tab="p"' in page and "Кого оцінюємо?" in page and "Додати гостя" not in page  # 0.1.4: the placeholder is gone
+    assert "Згенерувати з довідника" not in page  # 0.1.6: «Уся компанія» on the same step does it
     r = client.post(f"/app/admin/cycles/{cid}/participants", data={"csrf": token, "action": "generate"})
     assert r.status_code == 303 and cycles.calls[-1] == ("generate", cid, "ann@x.test")
     data = {"csrf": token, "action": "set_manager", "reviewee": "Eve@x.test", "manager": " M@x.test "}
@@ -269,20 +272,24 @@ def test_c6_c8_c9_participants_routes_draft_only_admin_only_and_step_is_enabled(
         assert client.post(f"/app/admin/cycles/{locked}/participants",
                            data={**data, "action": action}).status_code == 409
     assert len(cycles.calls) == n
-    assert "Згенерувати" not in client.get(f"/app/admin/cycles/{locked}").text
+    assert "Додати до циклу" not in client.get(f"/app/admin/cycles/{locked}").text
 
 
-def test_c8_c10_list_marks_a_manager_changed_for_this_cycle(client, msal, cycles):  # rule: C8, C10
+def test_c8_c10_list_marks_a_manager_changed_for_this_cycle(client, msal, cycles, monkeypatch):  # rule: C8, C10
     cid = cycles.add("c1")
-    cycles.people = [
-        {"work_email": "a@x.test", "display_name": "Ann A", "department": "Dev", "directory_manager": "m@x.test",
-         "manager": "m@x.test", "manager_name": "Mia", "reports": 0},
-        {"work_email": "b@x.test", "display_name": "Bob B", "department": None, "directory_manager": "m@x.test",
-         "manager": "z@x.test", "manager_name": "Zed", "reports": 2}]
+    person = lambda email, name, manager: {"email": email, "name": name, "department": "Dev", "manager": manager}  # noqa: E731
+    row = lambda reviewee, reviewer, role: {"reviewee": reviewee, "reviewee_name": reviewee, "reviewer": reviewer,  # noqa: E731
+                                            "reviewer_name": reviewer, "role": role, "approved": True}
+    monkeypatch.setattr(cycles, "people_repo", types.SimpleNamespace(
+        directory=lambda conn: [person("a@x.test", "Ann A", "m@x.test"), person("b@x.test", "Bob B", "m@x.test"),
+                                person("m@x.test", "Mia", None), person("z@x.test", "Zed", None)],
+        rows=lambda conn, cid: [row("a@x.test", "a@x.test", "self"), row("a@x.test", "m@x.test", "manager"),
+                                row("b@x.test", "b@x.test", "self"), row("b@x.test", "z@x.test", "manager")]))
     sign_in(client, msal)
     page = client.get(f"/app/admin/cycles/{cid}").text
-    assert page.count("змінено для цього циклу") == 1 and page.index("Bob B") < page.index("змінено для цього циклу")
-    assert "2 працівників у циклі" in page
+    assert page.count("змінено для цього циклу") == 1
+    assert page.index("<b>b@x.test</b>") < page.index("змінено для цього циклу")
+    assert "У циклі: 2" in page
 
 
 def test_c11_close_only_a_launched_test_cycle_in_test_mode(client, msal, cycles, monkeypatch):  # rule: C11

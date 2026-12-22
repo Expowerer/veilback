@@ -3,30 +3,14 @@
 the status check (the trigger of 0015 lets the web role delete a pending colleague of a launched cycle: not here)."""
 from veilback.web.repo_cycles import _audit, _is_draft
 
-SEARCH_LIMIT = 50
 _DRAFT = "EXISTS (SELECT 1 FROM cycle c WHERE c.id = p.cycle_id AND c.status = 'draft')"
 
 
-def departments(conn):
+def directory(conn):
+    """The whole directory copy, for `core/people` (a few hundred rows)."""
     return conn.execute(
-        "SELECT department, count(*)::integer AS n FROM directory WHERE department <> '' GROUP BY department "
-        "ORDER BY department").fetchall()
-
-
-def in_departments(conn, names) -> list[str]:
-    return [r["work_email"] for r in conn.execute(
-        "SELECT work_email FROM directory WHERE department = ANY(%s)", (list(names),)).fetchall()]
-
-
-def search(conn, cycle_id, text):
-    """Directory people whose name contains `text` (no wildcards), each with whether they are reviewed already."""
-    like = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-    return conn.execute(
-        """SELECT lower(d.work_email) AS work_email, d.display_name, d.department,
-                  EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = %s AND s.role = 'self'
-                           AND s.reviewee = d.work_email) AS chosen
-             FROM directory d WHERE d.display_name ILIKE %s ORDER BY d.display_name, d.work_email LIMIT %s""",
-        (cycle_id, like, SEARCH_LIMIT)).fetchall()
+        "SELECT lower(work_email) AS email, display_name AS name, coalesce(department, '') AS department, "
+        "lower(manager_email) AS manager FROM directory ORDER BY display_name, work_email").fetchall()
 
 
 def rows(conn, cycle_id):
@@ -40,21 +24,27 @@ def rows(conn, cycle_id):
             WHERE p.cycle_id = %s""", (cycle_id,)).fetchall()
 
 
-def remove_person(conn, cycle_id, reviewee, actor) -> str:
-    """Draft only: a reviewed person and every row ABOUT them. Rows where they review somebody else stay. 'ok' |
-    'not_draft' | 'no_person'."""
+def remove_people(conn, cycle_id, reviewees, actor):
+    """Draft only: reviewed people and every row ABOUT them, in one step. Rows where they review somebody else stay.
+    -> the number of people removed, or 'not_draft'."""
     with conn.transaction():
         if not _is_draft(conn, cycle_id):
             return "not_draft"
-        n = conn.execute(
-            f"""DELETE FROM participant p WHERE p.cycle_id = %(cid)s AND lower(p.reviewee) = %(rv)s AND {_DRAFT}
+        gone = conn.execute(
+            f"""DELETE FROM participant p WHERE p.cycle_id = %(cid)s AND lower(p.reviewee) = ANY(%(rv)s) AND {_DRAFT}
                   AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = p.cycle_id AND s.role = 'self'
-                               AND lower(s.reviewee) = %(rv)s)""",
-            {"cid": cycle_id, "rv": reviewee.lower()}).rowcount
-        if not n:
-            return "no_person"
-        _audit(conn, cycle_id, actor, f"reviewed person removed ({n} rows)")
-    return "ok"
+                               AND lower(s.reviewee) = lower(p.reviewee))
+             RETURNING p.role""", {"cid": cycle_id, "rv": [r.lower() for r in reviewees]}).fetchall()
+        people = sum(1 for r in gone if r["role"] == "self")
+        if gone:
+            _audit(conn, cycle_id, actor, f"reviewed person removed ({people} people, {len(gone)} rows)")
+    return people
+
+
+def remove_person(conn, cycle_id, reviewee, actor) -> str:
+    """'ok' | 'not_draft' | 'no_person'."""
+    result = remove_people(conn, cycle_id, [reviewee], actor)
+    return result if result == "not_draft" else ("ok" if result else "no_person")
 
 
 def remove_reviewer(conn, cycle_id, reviewee, reviewer, role, actor) -> str:
