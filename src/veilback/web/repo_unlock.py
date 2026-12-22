@@ -19,15 +19,17 @@ def _admitted(rows, mode) -> list:
 
 def closed_cycles(conn, mode):
     """Closed cycles with the G7 close marker that run mode `mode` may act on, with the U1a marker as `reshuffled`; plus
-    cycles whose last unlock finished (shown read-only as «результати відкрито»)."""
+    cycles whose last unlock finished (shown read-only as «результати відкрито»). Test / dev also lists a closed cycle whose
+    marker is not written yet (`flushed` false), so the page can say the relay is still passing answers on."""
     return _admitted(conn.execute(
-        """SELECT c.id, c.name, c.kind, c.real_run, EXISTS (SELECT 1 FROM cycle_reshuffled s WHERE s.cycle_id = c.id) AS reshuffled, c.test_keys
+        """SELECT c.id, c.name, c.kind, c.real_run, EXISTS (SELECT 1 FROM cycle_reshuffled s WHERE s.cycle_id = c.id) AS reshuffled, c.test_keys,
+                  EXISTS (SELECT 1 FROM cycle_flushed f WHERE f.cycle_id = c.id) AS flushed
              FROM cycle c
-            WHERE (c.status = 'closed' AND EXISTS (SELECT 1 FROM cycle_flushed f WHERE f.cycle_id = c.id)
+            WHERE (c.status = 'closed' AND (%s OR EXISTS (SELECT 1 FROM cycle_flushed f WHERE f.cycle_id = c.id))
                    AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
                    AND NOT EXISTS (SELECT 1 FROM published_counts p WHERE p.cycle_id = c.id AND p.destroyed > 0))
                   OR """ + DONE + """
-            ORDER BY c.name""").fetchall(), mode)  # an already aggregated cycle gets no window (U1; the 0023 trigger agrees)
+            ORDER BY c.name""", (mode != "real",)).fetchall(), mode)  # an already aggregated cycle gets no window (U1; the 0023 trigger agrees)
 
 
 def my_holder_cycles(conn, email, mode):
@@ -51,7 +53,7 @@ def expire_due(conn) -> int:
 def last_window(conn, cycle_id):
     return conn.execute(
         """SELECT id, status, opened_by, opened_at, expires_at, result_message, worker_public_key IS NOT NULL AS has_key,
-                  worker_image
+                  worker_image, worker_fingerprint
              FROM unlock_window WHERE cycle_id = %s ORDER BY opened_at DESC LIMIT 1""", (cycle_id,)).fetchone()
 
 
@@ -62,6 +64,16 @@ def window_holders(conn, cycle_id, window_id):
              FROM cycle_holder h LEFT JOIN directory d ON lower(d.work_email) = h.email
              LEFT JOIN unlock_share s ON s.window_id = %s AND s.idx = h.idx
             WHERE h.cycle_id = %s ORDER BY h.idx""", (window_id, cycle_id)).fetchall()
+
+
+def unlock_progress(conn, cycle_id):
+    """What the one-button unlock waits for: the cycle's status, the U1a marker and how many seats the open window holds."""
+    return conn.execute(
+        """SELECT c.status, EXISTS (SELECT 1 FROM cycle_reshuffled s WHERE s.cycle_id = c.id) AS reshuffled,
+                  (SELECT count(*) FROM unlock_share u JOIN unlock_window w ON w.id = u.window_id
+                    WHERE w.cycle_id = c.id AND w.status = 'open') AS shares,
+                  (SELECT count(*) FROM wrapped_share ws WHERE ws.cycle_id = c.id) AS seats
+             FROM cycle c WHERE c.id = %s""", (cycle_id,)).fetchone()
 
 
 def open_window(conn, cycle_id, actor):

@@ -205,7 +205,7 @@ def test_u1a_an_unshuffled_cycle_shows_the_waiting_state_and_a_done_one_is_read_
     sign_in("admin@x.test")
     monkeypatch.setattr(repo_unlock, "closed_cycles", lambda conn, mode: [{"id": cid, "name": "TEST x", "reshuffled": False}])
     page = client.get("/app/unlock").text
-    assert "Очікує службового кроку перед відкриттям результатів" in page and "/open" not in page
+    assert "Відповіді готуються до відкриття" in page and "/open" not in page  # test mode: the service does the step
     done = {"id": uuid.uuid4(), "status": "done", "has_key": True, "expires_at": datetime.datetime(2026, 12, 20),
             "result_message": None, "worker_image": None}
     monkeypatch.setattr(repo_unlock, "last_window", lambda conn, c: done)
