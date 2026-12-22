@@ -8,7 +8,7 @@ def list_cycles(conn):
     return conn.execute(
         """SELECT c.id, c.name, c.status, c.manager_report_view, c.hr_sees_comments,
                   (SELECT count(*) FROM cycle_question q WHERE q.cycle_id = c.id)::integer AS question_count
-             FROM cycle c ORDER BY c.name, c.id"""
+             FROM cycle c WHERE c.kind = '360' ORDER BY c.name, c.id"""  # pulse waves live on the pulse pages only
     ).fetchall()
 
 

@@ -1,15 +1,23 @@
 """SQL and pure helpers of the pulse screens (slice 1). Runs as `surveys_web`: it sees the roster (person keys only, no
 address, no time) and the result rows; it never reads a submission. Nothing here names a person in an output, and no
 function returns a list of people (design P13, P14)."""
+import base64
+import binascii
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from psycopg import errors
+
 from veilback.core import db_guard, notify, role_keys
+from veilback.core.blind_ballot import BallotError, ballot_info, pulse_keyset_code
 from veilback.core.pulse_aggregate import K_TOTAL, Agree, Enps, QuestionTotal, WaveResult
+from veilback.core.pulse_schema import PULSE_TARGET
+from veilback.web import issuance
 from veilback.web.holders import audit
 
 MIN_OPEN_WORKDAYS = 3  # P19
 TOTAL = "total"
+PULSE_ROLE = "pulse"  # the one signing-key role of a wave (core BALLOT_ROLES); its target is core PULSE_TARGET
 # The fixed catalogue (slice 1, decision D8): code -> scale is what a wave freezes; the texts live here, in code.
 QUESTION_TEXT = {
     "enps": "Наскільки ймовірно, що ви порекомендуєте {org} як місце роботи другу чи колезі?",
@@ -181,7 +189,7 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys) -> N
         audit(conn, cycle_id, "pulse_launch", actor, f"{len(holder_rows)} holders, audience {n}")
 
 
-# --- respondent side (what exists without the ballot binding: roster membership and the one issuance row)
+# --- respondent side: roster membership, the one issuance row and the blind signature (P13, P21)
 def my_waves(conn, email):
     """Launched waves whose frozen audience holds this person: name, close date and whether a ballot was taken (P21)."""
     return conn.execute(
@@ -201,6 +209,62 @@ def claim_issuance(conn, cycle_id, pkey) -> bool:
            SELECT a.cycle_id, a.person_key FROM pulse_audience a JOIN cycle c ON c.id = a.cycle_id
             WHERE a.cycle_id = %s AND a.person_key = %s AND c.status = 'launched' AND c.kind = 'pulse'""",
         (cycle_id, pkey)).rowcount == 1
+
+
+def wave_keys(conn, cycle_id, email):
+    """F1 for a pulse wave: the one `pulse` signing key and the answer key with their fingerprints, only while the wave is
+    launched and only for a person in its frozen audience; else None."""
+    return conn.execute(
+        """SELECT k.sign_public_key, k.sign_fingerprint, h.hpke_public_key, h.hpke_fingerprint
+             FROM cycle_role_key k JOIN cycle c ON c.id = k.cycle_id AND c.kind = 'pulse' AND c.status = 'launched'
+             JOIN cycle_key h ON h.cycle_id = k.cycle_id
+            WHERE k.cycle_id = %s AND k.role = %s
+              AND EXISTS (SELECT 1 FROM pulse_audience a JOIN directory d ON d.person_key = a.person_key
+                           WHERE a.cycle_id = k.cycle_id AND lower(d.work_email) = lower(%s))""",
+        (cycle_id, PULSE_ROLE, email)).fetchone()
+
+
+def wave_code(row) -> str:
+    """The F2 code of a `wave_keys` row (test and dev links carry it in the fragment, like 360)."""
+    return pulse_keyset_code(bytes(row["sign_public_key"]), bytes(row["hpke_public_key"]))
+
+
+def launched_code(conn, cycle_id) -> str | None:
+    """The F2 code of a launched wave for its admin page (to put into the launch announcement), else None."""
+    row = conn.execute(
+        """SELECT k.sign_public_key, h.hpke_public_key FROM cycle_role_key k
+             JOIN cycle c ON c.id = k.cycle_id AND c.kind = 'pulse' AND c.status = 'launched'
+             JOIN cycle_key h ON h.cycle_id = k.cycle_id WHERE k.cycle_id = %s AND k.role = %s""",
+        (cycle_id, PULSE_ROLE)).fetchone()
+    return wave_code(row) if row else None
+
+
+def issue_ballot(conn, master_key, cycle_id, email, blinded_b64) -> str:
+    """B2/B7/P21: one blind signature per person and wave. The issuance row and the signature are ONE transaction (a
+    malformed message leaves no row). The signature is made under the key derived for cycle | `pulse` | `pulse`, so it is
+    good for this wave only. No re-issue and no retry: the roster has no column for the blinded message (P13), so a second
+    request is refused even with the same message. Returns the base64 blind signature; never logs the blinded value."""
+    if len(blinded_b64) > issuance.MAX_BODY_CHARS:
+        raise issuance.BadMessage()
+    try:
+        blinded = base64.b64decode(blinded_b64, validate=True)
+    except (binascii.Error, ValueError):
+        raise issuance.BadMessage() from None
+    try:
+        with conn.transaction():
+            key = conn.execute("SELECT sign_private_key_enc FROM cycle_role_key WHERE cycle_id = %s AND role = %s",
+                               (cycle_id, PULSE_ROLE)).fetchone()
+            pkey = person_key(conn, email)
+            if key is None or key["sign_private_key_enc"] is None or pkey is None or not claim_issuance(conn, cycle_id, pkey):
+                raise issuance.NotAllowed()
+            try:
+                sig = role_keys.sign_blinded(key["sign_private_key_enc"], master_key, blinded,
+                                             ballot_info(str(cycle_id), PULSE_TARGET, PULSE_ROLE))
+            except BallotError:
+                raise issuance.BadMessage() from None
+    except errors.UniqueViolation:  # P21: rolled back, nothing signed
+        raise issuance.AlreadyIssued() from None
+    return base64.b64encode(sig).decode("ascii")
 
 
 # --- results

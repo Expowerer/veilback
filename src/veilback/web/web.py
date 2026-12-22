@@ -402,7 +402,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             raise HTTPException(status_code=403, detail="not allowed")
         return {"screen": area}
 
-    pulse.register(app, repo, get_conn, signed_in_email, test_mode)  # pulse respondent screen
+    pulse.register(app, repo, get_conn, signed_in_email, test_mode, master_key=master_key,
+                   dev_launch=settings.dev_test_launch)  # pulse respondent screens: form, keys, ballot issuance
     pulse_admin.register(app, repo, get_conn, signed_in_email, test_mode, master_key, settings.dev_test_launch,
                          settings.pulse_real_launch)  # pulse builder, launch, close, results, CSV
     answer_form.register(app, get_conn, signed_in_email, templates, test_mode, settings.session_secret,
