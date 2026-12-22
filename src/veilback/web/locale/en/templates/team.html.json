@@ -26,5 +26,7 @@
  "Цикли": "Cycles",
  "Колеги для оцінки ·": "Peers for the review ·",
  "У цьому циклі колег для ваших підлеглих додаєте ви.": "In this cycle you add the peers for your direct reports.",
- "Додати колег": "Add peers"
+ "Додати колег": "Add peers",
+ "Цикл уже запущено: список колег зафіксовано. Колег додають і затверджують до запуску.": "The cycle is launched: the list of peers is fixed. Peers are added and approved before launch.",
+ "Переглянути списки": "See the lists"
 }

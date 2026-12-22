@@ -116,8 +116,13 @@ lists before launch.
   - a peer group below the anonymity threshold of 3 is hidden in the report;
   - a peer may not be that person's manager or direct report in the cycle.
 
-In both modes, peers can be added while the cycle is a draft or launched. After launch an approved peer
-cannot be removed; only a pending proposal can.
+In every mode the list of reviewers is fixed at launch. Peers are added and approved while the cycle is a
+draft; after launch nobody can add or approve one, not the manager and not an admin, and the database refuses it
+too. The reason: the report decides which groups are large enough to show from the list as it is at
+aggregation, so a late addition could open a group that was to stay hidden while only one or two of its people
+are unknown. An approved peer cannot be removed either; a pending proposal can, and it takes no part. So before
+launch: check the «Учасники» screen and get every proposal decided. A colleague missed at launch is added in
+the next cycle.
 
 ## 5. Key holders and launch
 

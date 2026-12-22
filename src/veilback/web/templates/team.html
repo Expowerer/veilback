@@ -17,7 +17,9 @@
 </table></div></div>
 {% endif %}
 {% if switcher %}<nav class="row wrap" id="cycle-switch" aria-label="Цикли">{% for c in switcher %}<a class="btn sm{{ ' primary' if c.id|string == cycle_id }}" href="/app/team?cycle={{ c.id }}">{{ c.name }} · {{ cycle_chip(c)[1] }}</a>{% endfor %}</nav>{% endif %}
-{% if cycle and cycle.reviewer_mode == "manager" and count %}
+{% if cycle and cycle.status != "draft" %}
+<div class="card" id="list-frozen"><h2>Колеги для оцінки · {{ nominations_cycle }}</h2><p class="muted">Цикл уже запущено: список колег зафіксовано. Колег додають і затверджують до запуску.</p><a class="btn" href="/app/nominate?cycle={{ cycle.id }}">Переглянути списки</a></div>
+{% elif cycle and cycle.reviewer_mode == "manager" and count %}
 <div class="card" id="manager-adds"><h2>Колеги для оцінки · {{ nominations_cycle }}</h2><p class="muted">У цьому циклі колег для ваших підлеглих додаєте ви.</p><a class="btn primary" href="/app/nominate?cycle={{ cycle.id }}">Додати колег</a></div>
 {% elif approver_mode and not approver and count %}
 <div class="card"><h2>Колеги на затвердження · {{ nominations_cycle }}</h2><p class="muted">Списки колег у цьому циклі затверджує призначена людина, а не керівник.</p></div>

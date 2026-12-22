@@ -52,7 +52,7 @@
  "Далі: прогрес циклу": "Next: cycle progress",
  "Вибір колег зараз не відкрито. Якщо люди ще не пропонували колег, спершу": "Peer choice is not open now. If people have not proposed peers yet, first",
  "відкрийте вибір колег": "open peer choice",
- ": після запуску список змінюють лише адміністратор і керівник.": ": after the launch only an administrator and the manager change the list.",
  "Цикл уже запускали": "The cycle was launched earlier",
- ": після запуску людей у список додає лише адміністратор.": ": after the launch only an administrator adds people to the list."
+ ": після запуску список колег фіксується, і нікого додати вже не можна.": ": at launch the list of peers is fixed, and nobody can be added afterwards.",
+ "Після запуску нікого додати чи затвердити не можна: незатверджені пропозиції участі не візьмуть.": "After launch nobody can be added or approved: proposals that are not approved will take no part."
 }

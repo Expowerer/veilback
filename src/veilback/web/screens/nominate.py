@@ -62,15 +62,18 @@ def admin_picks(cycle: dict) -> bool:
     return cycle.get("reviewer_mode") == "admin"
 
 
-LAUNCHED_FIXED = "Цикл уже запущено: пропонувати колег більше не можна."
+LAUNCHED_FIXED = ("Цикл уже запущено: список колег зафіксовано, нікого додати чи затвердити не можна. "
+                  "Колег додають до запуску.")
 
 
 def may_propose_own(cycle: dict, is_admin: bool) -> bool:
-    """An own proposal exists only before the launch; later only the manager or an admin adds (the same rule is in the
-    SQL of `add_peer`). An admin who assigns the peers adds to any list, their own included."""
+    """Nothing enters a list after the launch (the same rule is in the SQL of `add_peer` and in the database). In a draft
+    an admin who assigns the peers adds to any list, their own included."""
+    if cycle["status"] != "draft":
+        return False
     if is_admin and cycle.get("reviewer_mode") in ("admin", "manager"):
         return True
-    return cycle["status"] == "draft" and cycle.get("reviewer_mode") not in ("admin", "manager")
+    return cycle.get("reviewer_mode") not in ("admin", "manager")
 
 
 def preparing(cycle: dict) -> bool:
@@ -169,7 +172,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
             "status": labels.cycle_chip(cycle), "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,
             "approver_name": (approver_row or {}).get("display_name"),
-            "can_add_own": may_propose_own(cycle, is_admin), "can_add_others": mode != "approver" or is_admin,
+            "can_add_own": may_propose_own(cycle, is_admin), "can_add_others": cycle["status"] == "draft" and (mode != "approver" or is_admin),
             "closes": closes_label(cycle["closes_at"]), "min_peers": MIN_PEERS, "max_peers": MAX_PEERS, "error": error, "me": me, "initials": initials, "saved": request.query_params.get("saved")}, status_code=status_code)
 
     @app.get("/app/nominate")
@@ -229,6 +232,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
                 for r in await run_in_threadpool(nrepo.reviewees, conn, cycle["id"], me)))
             if not allowed:
                 raise HTTPException(status_code=403, detail="not allowed")
+        if cycle["status"] != "draft":  # the list is fixed at launch, for every role
+            return await run_in_threadpool(build, request, conn, email, cycle, is_admin, tr(LAUNCHED_FIXED), 400)
         people = await run_in_threadpool(nrepo.directory_people, conn)
         colleague, error = resolve_colleague(form.get("colleague"), people, reviewee)
         if error is None:
@@ -261,6 +266,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         reviewee_in, reviewer_in = form.get("reviewee") or "", form.get("reviewer") or ""
         if not may_decide(cycle, email.lower(), reviewee_in.lower(), action, is_admin):
             raise HTTPException(status_code=403, detail="not allowed")
+        if action == "approve" and cycle["status"] != "draft":
+            return await run_in_threadpool(build, request, conn, email, cycle, is_admin, tr(LAUNCHED_FIXED), 400)
         if action == "approve" and await run_in_threadpool(nrepo.holds_fixed_role, conn, cycle["id"], reviewee_in,
                                                            reviewer_in):
             return await run_in_threadpool(build, request, conn, email, cycle, is_admin, tr(PEER_CONFLICT), 400)  # W4
