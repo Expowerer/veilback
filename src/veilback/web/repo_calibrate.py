@@ -25,7 +25,7 @@ def _audit(conn, cycle_id, action, actor, detail):
 
 
 def get_cycle(conn, cycle_id):
-    return conn.execute("SELECT id, name, status FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+    return conn.execute("SELECT id, name, status, kind, real_run FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
 
 
 def list_state(conn, cycle_id):

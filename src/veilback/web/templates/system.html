@@ -10,6 +10,6 @@
 <div class="tile"><b>{{ counts.draft }}</b><span>Чернетка</span></div>
 </div>
 <div class="card"><h2>Стан</h2><div class="tablewrap"><table><tr><th>Компонент</th><th>Стан</th><th>Деталі</th></tr>
-{% for r in health %}<tr><td>{{ r.name }}</td><td>{% if r.ok %}<span class="chip ok">працює</span>{% else %}<span class="chip warn">потребує уваги</span>{% endif %}</td><td class="muted">{{ r.detail }}</td></tr>
+{% for r in health %}<tr><td>{{ r.name }}</td><td>{% if r.chip %}<span class="chip">{{ r.chip }}</span>{% elif r.ok %}<span class="chip ok">працює</span>{% else %}<span class="chip warn">потребує уваги</span>{% endif %}</td><td class="muted">{{ r.detail }}</td></tr>
 {% endfor %}</table></div></div>
 {% endblock %}
