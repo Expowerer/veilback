@@ -4,6 +4,7 @@
 <div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> › <a href="/app/pulse/series/{{ wave.series_id }}">серія</a> ›</div><h1>{{ wave.wave_no }}. {{ wave.name }} <span class="chip {{ status_chip(wave.status)[0] }}">{{ status_chip(wave.status)[1] }}</span></h1><div class="muted">Закриття: {{ wave.closes_on|ua_date }}</div></div>{% if can_edit %}<div class="right row"><a class="btn" href="/app/admin/manage/{{ wave.cycle_id }}">Змінити або скасувати</a></div>{% endif %}</div>
 <div class="card"><h2>Питання (зафіксовані при запуску)</h2><ol>{% for q in questions %}<li>{{ p.QUESTION_TEXT[q.code].format(org=brand.org_acc) }} <span class="muted small">({{ "відкрита відповідь, необовʼязково" if q.scale == "text" else scale_labels.get(q.scale, q.scale) }})</span></li>{% endfor %}</ol>
 <p class="muted small" id="wave-dimension">Розбивка результатів: {{ p.DIMENSIONS.get(wave.seg_dim, "Без розбивки") if segments_on or wave.status != "draft" else "вимкнена на цьому сервері" }}.</p></div>
+<p class="muted" id="wave-audience">Кого опитати: {{ asked }}.</p>
 {% if wave.status == "draft" %}
 {% if real_off %}<div class="note bad" id="refused">У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому та dev режимах.</div>{% endif %}
 {% if can_edit %}
@@ -11,7 +12,7 @@
 {% if test_keys_option %}<form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/launch" class="card pulse-top" id="test-keys-card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="test_keys" value="1"><h2>Запуск із тестовими ключами</h2><div class="note bad" id="test-keys-note">{{ no_anonymity }}</div><p class="muted">Три частини ключа створює і зберігає система; тримачів обирати не потрібно. Лише для тестових хвиль. Запуск незворотний.</p><div class="row"><button class="btn primary" type="submit"{% if real_off %} disabled{% endif %}>Запустити хвилю з ключами системи</button></div></form>
 <details class="card pulse-top" id="real-holders"><summary>Запуск зі справжніми тримачами ключа (троє людей)</summary>{% endif %}
 <form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/launch" class="card pulse-top"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Запуск</h2>
-<p class="muted">Аудиторія: уся компанія за довідником на момент запуску, фіксується й після цього не змінюється. Ключ відповідей ділиться між тримачами так само, як у 360°. Запуск незворотний.</p>
+<p class="muted">Аудиторія («{{ asked }}») береться з довідника на момент запуску, фіксується й після цього не змінюється. Ключ відповідей ділиться між тримачами так само, як у 360°. Запуск незворотний.</p>
 {% set need = 2 if dev_launch else 3 %}{% if candidates|length < need %}<div class="note warn">Активних ключів: {{ candidates|length }}. Потрібно щонайменше {{ need }}.</div>{% endif %}
 {% for i in (1, 2, 3) %}<div class="pickrow"><label for="holder{{ i }}">Частина ключа {{ i }}</label>
 <select id="holder{{ i }}" name="holder{{ i }}"{% if not (dev_launch and i == 3) %} required{% endif %}><option value="">{{ 'Без третього тримача (2 з 2)' if dev_launch and i == 3 else 'Оберіть тримача' }}</option>
@@ -26,8 +27,16 @@
 {% else %}<p class="muted" id="abandoned">Хвилю скасовано: відповідей менше за поріг, тож їх знищено непрочитаними й нічого не показано.</p>{% endif %}
 {% else %}<p>Запрошено: {{ wave.audience_count }} · видано бюлетенів: {{ issued }}</p>
 <p class="muted small">{% if wave.status == "launched" %}Поки хвиля відкрита, частку виданих бюлетенів показано лише приблизно; точне число буде після закриття. {% endif %}Скільки відповідей прийнято, стане відомо після закриття й підсумку. Результат не показується до підсумку; імен і списку «хто відповів» немає.</p>{% if wave.status == "closed" %}<a class="btn primary next-step" href="/app/unlock">Далі: відкрити результати</a>{% endif %}{% endif %}</div>
+{% if wave.status == "launched" %}
+{% if reminded == "queued" %}<div class="note ok" id="reminded">Нагадування поставлено в чергу: воно піде всім запрошеним о 10:00 (Київ) найближчого робочого дня.</div>{% elif reminded == "already" %}<div class="note ok" id="reminded">Нагадування на сьогодні вже в черзі: повторно його надсилати не можна, лише раз на добу.</div>{% endif %}
+<form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/remind"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit" title="Усім запрошеним, не частіше ніж раз на добу. Лист піде, лише якщо надсилання листів увімкнено">Нагадати</button></form>{% endif %}
 {% if wave.status == "launched" and can_edit %}
 <form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/close"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Закрити хвилю</button></form>{% endif %}
+{% if fill and can_edit %}<div class="card pulse-top" id="pulse-fill"><h2>Тестове заповнення</h2>
+{% if fill_state == "started" %}<div class="note ok">Заповнення почалося. Оновіть сторінку за хвилину.</div>{% elif fill_state == "running" %}<div class="note warn">Заповнення ще триває.</div>{% endif %}
+{% if fill_result %}<p id="fill-result">Заповнено за тих, хто не відповідав: {{ fill_result.filled }}{% if fill_result.skipped %} (пропущено: {{ fill_result.skipped }}){% endif %}.</p>{% endif %}
+<p class="muted small">Створює тестові відповіді лише за тих, хто ще не брав бюлетень; справжні відповіді не змінюються. Після цього ці люди вже не зможуть відповісти самі, тож спершу хай відповість тестова група.</p>
+<form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/fake-fill"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Заповнити за тих, хто не відповідав</button></form></div>{% endif %}
 {% if code %}<div class="card pulse-top" id="keyset-code"><h2>Код ключів для оголошення</h2><p class="muted small">Додайте його до повідомлення про запуск: форма звіряє з ним ключі, які видає сервер.</p><code>{{ code }}</code></div>{% endif %}
 {% if system_keys %}<div class="card pulse-top" id="system-holder"><h2>Ключі</h2><div class="note bad" id="test-keys-note">{{ no_anonymity }}</div><p class="muted">{{ system_holder }}: тримачів-людей у цієї хвилі немає; після закриття адміністратор відкриває результати кнопкою «Відкрити результати».</p></div>
 {% else %}<div class="card pulse-top"><h2>Тримачі ключа</h2><ul>{% for h in frozen %}<li>Частина {{ h.idx }} <span class="muted small">відбиток <code>{{ h.fp }}</code></span></li>{% endfor %}</ul></div>{% endif %}

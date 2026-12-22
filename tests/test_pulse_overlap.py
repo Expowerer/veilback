@@ -167,3 +167,23 @@ def test_two_launches_at_once_one_passes_and_the_screen_warns_the_next(env, admi
     refused = web.post(f"/app/pulse/waves/{lost}/launch", data={"test_keys": "1"})
     assert refused.status_code == 409 and 'id="error"' in refused.text and "іншою розбивкою" in refused.text
     assert admin.execute("SELECT status, test_keys FROM cycle WHERE id = %s", (lost,)).fetchone() == ("draft", False)
+
+
+@needs_db
+def test_the_warning_of_a_draft_looks_only_at_the_people_it_asks(admin):  # noqa: F811
+    """Before launch the audience is still the choice made with the draft (0078), not the whole directory."""
+    for key, dep in (("w1", "A"), ("w2", None)):
+        admin.execute("INSERT INTO directory (work_email, person_key, display_name, department) VALUES (%s, %s, %s, %s)",
+                      (f"{key}@example.test", key, key, dep))
+    assert launches(admin, draft(admin, "location", ["w1"], "open"))
+    mine = draft(admin, None, [], "mine")
+
+    def warned(kind, *picks):
+        admin.execute("UPDATE pulse_wave SET seg_dim = 'department', audience_kind = %s WHERE cycle_id = %s", (kind, mine))
+        admin.execute("DELETE FROM pulse_audience_pick WHERE cycle_id = %s", (mine,))
+        for v in picks:
+            admin.execute("INSERT INTO pulse_audience_pick VALUES (%s, %s)", (mine, v))
+        return bool(admin.execute("SELECT 1 FROM pulse_breakdown_conflicts(%s)", (mine,)).fetchall())
+
+    assert warned("all") and warned("departments", "A") and warned("people", "w1")
+    assert not warned("departments", "Без підрозділу") and not warned("people", "w2")

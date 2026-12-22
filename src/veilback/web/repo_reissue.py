@@ -22,7 +22,7 @@ class Refused(Exception):
 
 def list_launched(conn):
     return conn.execute(
-        "SELECT id, name FROM cycle WHERE status = 'launched' ORDER BY launched_at DESC NULLS LAST, name").fetchall()
+        "SELECT id, name, kind FROM cycle WHERE status = 'launched' ORDER BY launched_at DESC NULLS LAST, name").fetchall()
 
 
 def find_rows(conn, cycle_id, email: str, actor: str):
@@ -47,12 +47,37 @@ def find_rows(conn, cycle_id, email: str, actor: str):
                 LIMIT %s""", (cycle_id, q, MAX_ROWS)).fetchall()
 
 
+def find_wave_person(conn, cycle_id, email: str, actor: str):
+    """The same lookup for a launched pulse wave: the person of this exact address when the wave asks them. Audited like
+    `find_rows`; nothing about a ballot is returned."""
+    q = email.strip()
+    if not q:
+        return []
+    with conn.transaction():
+        conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'support_lookup', %s, %s)",
+                     (cycle_id, actor, f"пошук за адресою: {q}"[:200]))
+        return conn.execute(
+            """SELECT lower(d.work_email) AS email, d.display_name AS name FROM pulse_audience a
+                 JOIN directory d ON d.person_key = a.person_key JOIN cycle c ON c.id = a.cycle_id
+                WHERE c.status = 'launched' AND c.kind = 'pulse' AND a.cycle_id = %s AND lower(d.work_email) = lower(%s)
+                LIMIT 1""", (cycle_id, q)).fetchall()
+
+
+def reissue_wave(conn, cycle_id, email, actor) -> None:
+    """L5 for a pulse wave, one step in the DB (reissue_pulse_ballot); a refusal raises `Refused` and changes nothing."""
+    _call(conn, "SELECT reissue_pulse_ballot(%s, %s, %s)", (cycle_id, email, actor))
+
+
 def reissue(conn, cycle_id, reviewer, reviewee, role, actor) -> None:
     """L5. All checks, the issuance delete, the marker and the audit row are one step in the DB (reissue_ballot);
     a refusal raises `Refused` and changes nothing."""
+    _call(conn, "SELECT reissue_ballot(%s, %s, %s, %s, %s)", (cycle_id, reviewer, reviewee, role, actor))
+
+
+def _call(conn, sql, args) -> None:
     try:
         with conn.transaction():
-            conn.execute("SELECT reissue_ballot(%s, %s, %s, %s, %s)", (cycle_id, reviewer, reviewee, role, actor))
+            conn.execute(sql, args)
     except psycopg.Error as e:  # custom SV1xx SQLSTATEs have no psycopg subclass
         refusal = REFUSALS.get(e.sqlstate)
         if refusal is None:

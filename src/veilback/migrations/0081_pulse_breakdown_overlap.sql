@@ -8,7 +8,7 @@
 
 -- The waves that stand in the way of p_cycle: series name, their dimension, the first day p_cycle may launch, and whether
 -- they are still open. No person is returned. For a draft with no frame yet (the warning on its page) the wave is what a
--- launch would make it: its chosen dimension and the whole directory.
+-- launch would make it: its chosen dimension and the people it is set to ask (0078).
 CREATE FUNCTION pulse_breakdown_conflicts(p_cycle uuid)
 RETURNS TABLE (series text, dim text, free_on date, is_open boolean)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
@@ -20,8 +20,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     ), people AS (
         SELECT a.person_key FROM pulse_audience a WHERE a.cycle_id = p_cycle
         UNION ALL
-        SELECT d.person_key FROM directory d WHERE d.person_key IS NOT NULL
-           AND NOT EXISTS (SELECT 1 FROM pulse_audience a WHERE a.cycle_id = p_cycle)
+        SELECT d.person_key FROM directory d JOIN pulse_wave w ON w.cycle_id = p_cycle
+         WHERE d.person_key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pulse_audience a WHERE a.cycle_id = p_cycle)
+           AND (w.audience_kind = 'all'
+                OR EXISTS (SELECT 1 FROM pulse_audience_pick k WHERE k.cycle_id = p_cycle
+                            AND k.value = CASE w.audience_kind WHEN 'people' THEN d.person_key
+                                          ELSE coalesce(nullif(btrim(left(btrim(d.department), 200)), ''), 'Без підрозділу') END))
     )
     SELECT s.name, o.dim,
            greatest(((coalesce(c.launched_at, now()) + interval '30 days') AT TIME ZONE 'Europe/Kyiv')::date,

@@ -6,14 +6,21 @@
 <div class="pagehead"><div><div class="crumb"><a href="/app/admin/progress">Прогрес</a> ›</div><h1>Допомога учасникам</h1></div></div>
 <div class="banner">{{ icon("lock") }}<div><b>Лише дії за проханням людини.</b> Знайдіть людину за повною адресою, потім позначте форму виконаною (людина каже, що бачила «Надіслано ✓») або один раз дайте повторний доступ до форми (людина не змогла надіслати). Поки цикл іде, тут не видно, хто вже виконав форму, і результат дії завжди однаковий. Відповідей ви не бачите; кожен пошук і кожна дія записується в журнал.</div></div>
 {% if not cycle %}
-<div class="card"><p class="muted">Немає запущеного циклу.</p></div>
+<div class="card"><p class="muted">Немає запущеного циклу чи хвилі пульсу.</p></div>
 {% else %}
 {% if flash %}<div class="note {{ flash[0] }}" id="flash">{{ flash[1] }}</div>{% endif %}
 <form method="get" action="/app/admin/support" class="card row wrap">
-{% if cycles|length > 1 %}<select name="cycle">{% for c in cycles %}<option value="{{ c.id }}"{{ ' selected' if c.id == cycle.id else '' }}>{{ c.name }}</option>{% endfor %}</select>{% else %}<input type="hidden" name="cycle" value="{{ cycle.id }}"><b>{{ cycle.name }}</b>{% endif %}
+{% if cycles|length > 1 %}<select name="cycle">{% for c in cycles %}<option value="{{ c.id }}"{{ ' selected' if c.id == cycle.id else '' }}>{{ c.name }}{{ ' (пульс)' if c.kind == 'pulse' else '' }}</option>{% endfor %}</select>{% else %}<input type="hidden" name="cycle" value="{{ cycle.id }}"><b>{{ cycle.name }}</b>{% endif %}
 <input type="text" name="q" value="{{ q }}" placeholder="повна email-адреса працівника" size="34">
 <button class="btn" type="submit">Знайти</button></form>
+{% if blank %}<div class="note warn" id="blank">Впишіть повну адресу працівника й натисніть «Знайти».</div>{% endif %}
 {% if searched %}
+{% if wave %}
+<div class="card mt16" id="wave-person">{% for r in rows %}<div class="row"><div><b>{{ r.name }}</b><div class="muted small">{{ r.email }}</div></div>
+<form method="post" action="/app/admin/support/reissue-wave"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="person" value="{{ r.email }}"><button class="btn" type="submit" title="Один раз на людину й хвилю">Дати повторний доступ до опитування</button></form></div>
+{% else %}<p class="muted">За цією адресою в хвилі «{{ cycle.name }}» нікого не знайдено. Перевірте адресу або оберіть інший цикл чи хвилю.</p>{% endfor %}
+<p class="muted small mt8">Лише якщо людина взяла бюлетень, а відповідь не надіслалася (наприклад, закрила вкладку). Один раз на людину; результат на екрані завжди однаковий. Якщо перша відповідь усе ж дійшла, людина порахується двічі, тож пороги цієї хвилі зростають на кількість повторних видач.</p></div>
+{% else %}
 <div class="card mt16"><div class="tablewrap"><table>
 <tr><th>Працівник</th><th>Оцінює</th><th>Роль</th><th></th></tr>
 {% for r in rows %}
@@ -22,9 +29,9 @@
 <form method="post" action="/app/admin/support/done"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="reviewee" value="{{ r.reviewee }}"><input type="hidden" name="role" value="{{ r.role }}"><button class="btn" type="submit">Позначити виконаним</button></form>
 <form method="post" action="/app/admin/support/reissue"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="reviewee" value="{{ r.reviewee }}"><input type="hidden" name="role" value="{{ r.role }}"><button class="btn" type="submit" title="Один раз на рядок. Спершу хай людина спробує «файл відновлення» у формі.">Дати повторний доступ до форми</button></form>
 </div></td></tr>
-{% else %}<tr><td colspan="4" class="muted">Нічого не знайдено в запущеному циклі.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="4" class="muted">За цією адресою в циклі «{{ cycle.name }}» нікого не знайдено. Перевірте адресу або оберіть інший цикл чи хвилю.</td></tr>{% endfor %}
 </table></div>
 <p class="muted small mt8">Повторна видача: лише одна на рядок, лише поки форму не виконано; якщо дію не можна виконати, ви побачите той самий результат. Якщо перша спроба усе ж дійшла, людина може мати дві відповіді; звіт це враховує (поріг k + r).</p></div>
-{% endif %}
+{% endif %}{% endif %}
 {% endif %}
 {% endblock %}

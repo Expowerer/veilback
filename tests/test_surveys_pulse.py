@@ -128,3 +128,25 @@ def test_the_real_launch_setting_refuses_to_start_in_real_mode():
     load_settings(env)
     with pytest.raises(RuntimeError, match="SURVEYS_PULSE_REAL_LAUNCH=1 refused"):
         load_settings({**env, "SURVEYS_PULSE_REAL_LAUNCH": "1"})
+
+
+def test_a_test_or_dev_wave_may_close_from_tomorrow_a_real_one_keeps_three_working_days():
+    tue = date(2026, 12, 22)
+    assert repo_pulse.parse_close_date("2026-12-23", tue, real=False) == date(2026, 12, 23)
+    for raw, real in (("2026-12-22", False), ("2026-12-24", True)):
+        with pytest.raises(repo_pulse.Refused):
+            repo_pulse.parse_close_date(raw, tue, real=real)
+
+
+def test_a_refusal_on_a_wave_page_is_a_page_in_ukrainian_not_raw_json(monkeypatch):
+    monkeypatch.setattr(repo_pulse, "get_wave", lambda conn, cid: {
+        "cycle_id": CID, "series_id": CID, "name": "TEST Pulse", "status": "closed", "aggregated": False})
+    c = client(monkeypatch, next(e for e, scopes in ROLES.items() if "surveys_admin" in scopes))
+    html = {"accept": "text/html"}
+    monkeypatch.setattr(repo_pulse, "list_series", lambda conn: [])
+    c.csrf = re.search(r'name="csrf" value="([^"]+)"', c.get("/app/pulse/new").text).group(1)  # signing in renews it
+    for r in (c.get(f"/app/pulse/waves/{CID}/results", headers=html), c.get(f"/app/pulse/waves/{CID}/results.csv", headers=html),
+              c.post(f"/app/pulse/waves/{CID}/remind", data={"csrf": c.csrf}, headers=html),
+              c.post(f"/app/pulse/waves/{CID}/fake-fill", data={"csrf": c.csrf}, headers=html)):
+        assert r.headers["content-type"].startswith("text/html"), r.status_code
+        assert r.status_code == 409 and "Дію не виконано" in r.text or r.status_code == 404
