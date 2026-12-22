@@ -10,6 +10,11 @@ Known limitation: person keys cover sign-in, grants, report access and the cycle
 (`holder_key`, whose integrity MAC is bound to the e-mail), the cycle participant rows and `report_access_override`
 still name people by e-mail text, so after an address change those records keep the old address until they are re-issued."""
 import re
+from datetime import date, datetime
+
+# Length of service: the lower bound in full years of each band. Migration 0071 lists the same names.
+TENURE_BANDS = ((0, "до 1 року"), (1, "1-3 роки"), (3, "3-5 років"), (5, "понад 5 років"))
+_DATE_FORMATS = ("%d-%b-%Y", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y")
 
 ACTIVE_STATUSES = frozenset({"active", "part-time"})
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -88,6 +93,33 @@ def build_directory(records, email_domains=None):  # rule: W6
             None if manager == email else manager, _text(r.get("Department")) or None,
             source_id(r), every == ids)
     return sorted(people.values())
+
+
+def tenure_band(joined, today: date) -> str | None:  # rule: W6
+    """The band of a date of joining as the source writes it (a string); None when it is missing, unreadable or in the
+    future. Only the band is ever stored."""
+    for fmt in _DATE_FORMATS:
+        try:
+            d = datetime.strptime(_text(joined), fmt).date()
+        except ValueError:
+            continue
+        if d > today:
+            return None
+        years = today.year - d.year - ((today.month, today.day) < (d.month, d.day))
+        return [name for low, name in TENURE_BANDS if years >= low][-1]
+    return None
+
+
+def build_places(records, email_domains=None, today=None):  # rule: W6
+    """{lower-cased email: (location, tenure band)} of the active people: the record fields `LocationName` (else
+    `Location`) and `Dateofjoining`. An address that `build_directory` gives no row is of no use to the caller."""
+    today = today or date.today()
+    out = {}
+    for email, group in _by_address(records, email_domains).items():
+        for r in (r for r in group if is_active(r)):
+            location = (_text(r.get("LocationName")) or _text(r.get("Location")))[:200].strip()
+            out[email] = (location or None, tenure_band(r.get("Dateofjoining"), today))
+    return out
 
 
 def build_ambiguous(records, email_domains=None):  # rule: W6

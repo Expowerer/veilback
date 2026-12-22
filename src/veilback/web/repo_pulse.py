@@ -11,7 +11,8 @@ from zoneinfo import ZoneInfo
 from veilback.core import db_guard, notify, role_keys
 from veilback.core.blind_ballot import BallotError, ballot_info, pulse_keyset_code
 from veilback.core.pulse_aggregate import K_DELTA, K_SEG, K_THEME, K_TOTAL, Agree, Enps, QuestionTotal, WaveResult
-from veilback.core.pulse_schema import PULSE_TARGET, SEG_DIM
+from veilback.core.directory import TENURE_BANDS
+from veilback.core.pulse_schema import PULSE_TARGET, SEG_DIM, SEG_DIMS, TEXT_SCALE
 from veilback.web import issuance
 from veilback.web.holders import audit
 
@@ -24,13 +25,24 @@ QUESTION_TEXT = {
     "impact": "Я розумію, як моя робота впливає на результати компанії",
     "resources": "Мені вистачає ресурсів і часу для якісної роботи",
     "voice": "Я можу відкрито говорити про проблеми з керівником",
+    "open": "Що варто змінити чи зберегти в компанії?",
 }
+OPEN_CODE = "open"  # the one optional open question; its wording is fixed like the rest of the catalogue
 CATALOGUE = {
     "enps": {"name": "eNPS", "text": "Одне питання 0-10", "questions": (("enps", "nps11"),)},
-    "monthly": {"name": "Пульс місяця", "text": "eNPS + 3 питання залученості 1-5 (без відкритого питання)",
+    "monthly": {"name": "Пульс місяця", "text": "eNPS + 3 питання залученості 1-5 (відкрите питання додається до хвилі окремо)",
                 "questions": (("enps", "nps11"), ("impact", "agree5"), ("resources", "agree5"), ("voice", "agree5"))},
 }
 NO_DEPARTMENT = "Без підрозділу"  # the one label of a null or blank department: labels partition the audience
+NOT_SPECIFIED = "Не вказано"  # no location / no date of joining in the source
+NONE_DIM = "none"
+DIMENSIONS = {NONE_DIM: "Без розбивки", "department": "Підрозділ", "location": "Локація", "tenure": "Стаж роботи"}
+# Fixed SQL per dimension (never built from input): the person's label, with the label of those who have no value.
+_LABEL_SQL = {
+    "department": ("coalesce(nullif(btrim(left(btrim(department), 200)), ''), %s)", NO_DEPARTMENT),
+    "location": ("coalesce(nullif(btrim(left(btrim(location), 200)), ''), %s)", NOT_SPECIFIED),
+    "tenure": ("coalesce(tenure_band, %s)", NOT_SPECIFIED),
+}
 THRESHOLDS = (("k_total", K_TOTAL), ("k_seg", K_SEG), ("k_theme", K_THEME), ("k_delta", K_DELTA))  # shown as text, never inputs
 
 
@@ -113,7 +125,8 @@ def get_series(conn, series_id):
     return conn.execute("SELECT id, name, template_code FROM pulse_series WHERE id = %s", (series_id,)).fetchone()
 
 
-_WAVE = """SELECT w.cycle_id, w.series_id, w.wave_no, w.closes_on, w.audience_count, c.name, c.status,
+_WAVE = """SELECT w.cycle_id, w.series_id, w.wave_no, w.closes_on, w.audience_count, c.name, c.status, w.seg_dim,
+                  EXISTS (SELECT 1 FROM pulse_wave_question q WHERE q.cycle_id = w.cycle_id AND q.scale = 'text') AS open_question,
                   (SELECT count(*) FROM pulse_issuance i WHERE i.cycle_id = w.cycle_id)::integer AS issued_live,
                   p.issued AS issued_final, p.received, coalesce(p.destroyed, 0) AS destroyed,
                   EXISTS (SELECT 1 FROM pulse_result r WHERE r.cycle_id = w.cycle_id) AS aggregated
@@ -134,12 +147,14 @@ def wave_questions(conn, cycle_id):
                         "ORDER BY position", (cycle_id,)).fetchall()
 
 
-def draft_wave(conn, series_id, name, closes_on: date) -> str:
+def draft_wave(conn, series_id, name, closes_on: date, dimension=SEG_DIM, open_question=False) -> str:
     """P6: one open (draft or launched) wave per series. The cycle name is the wave name; a TEST name is what the test
     cycle rule needs in test mode."""
     name = (name or "").strip()
     if not 1 <= len(name) <= 200:
         raise Refused("Вкажіть назву хвилі (до 200 символів).", 400)
+    if dimension not in DIMENSIONS:
+        raise Refused("Оберіть розбивку результатів зі списку.", 400)
     closes_at = datetime(closes_on.year, closes_on.month, closes_on.day, 23, 59, tzinfo=ZoneInfo("Europe/Kyiv"))
     with conn.transaction():
         s = conn.execute("SELECT template_code FROM pulse_series WHERE id = %s FOR UPDATE", (series_id,)).fetchone()
@@ -152,9 +167,10 @@ def draft_wave(conn, series_id, name, closes_on: date) -> str:
                           (series_id,)).fetchone()["n"]
         cid = conn.execute("INSERT INTO cycle (name, kind, closes_at) VALUES (%s, 'pulse', %s) RETURNING id",
                            (name, closes_at)).fetchone()["id"]
-        conn.execute("INSERT INTO pulse_wave (cycle_id, series_id, wave_no, closes_on) VALUES (%s, %s, %s, %s)",
-                     (cid, series_id, no, closes_on))
-        for pos, (code, scale) in enumerate(CATALOGUE[s["template_code"]]["questions"], 1):
+        conn.execute("INSERT INTO pulse_wave (cycle_id, series_id, wave_no, closes_on, seg_dim) VALUES (%s, %s, %s, %s, %s)",
+                     (cid, series_id, no, closes_on, dimension))
+        questions = CATALOGUE[s["template_code"]]["questions"] + (((OPEN_CODE, TEXT_SCALE),) if open_question else ())
+        for pos, (code, scale) in enumerate(questions, 1):
             conn.execute("INSERT INTO pulse_wave_question (cycle_id, position, question_code, scale) VALUES (%s, %s, %s, %s)",
                          (cid, pos, code, scale))
     return cid
@@ -169,7 +185,8 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, sign
     wraps this in its own transaction passes `signing_key`, made before it). Then ONE transaction (the order the schema guard needs): audience = every directory person by person key, its count on
     the wave, then the single 'pulse' signing key, the answer key, the frozen holders and wrapped shares (as a 360 launch),
     then the draft -> launched flip. A wave whose audience could never reach k_total is refused before anything is written.
-    `segments`: each person's department is frozen with their audience row, and the headcount per department in the frame."""
+    `segments`: each person's label in the wave's dimension (department, location or length of service) is frozen with
+    their audience row, and the headcount per label in the frame; a wave created with no dimension gets neither."""
     seen = _wave_row(conn, cycle_id)
     if seen is None or seen["status"] != "draft":
         raise Refused("Хвиля вже не чернетка.")
@@ -181,17 +198,22 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, sign
             raise Refused("Хвиля вже не чернетка.")
         if row != seen:  # renamed meanwhile: the name is what the screen's admission read
             raise Refused("Хвиля змінилася під час запуску. Перевірте її і запустіть ще раз.")
+        dim = conn.execute("SELECT seg_dim FROM pulse_wave WHERE cycle_id = %s", (cycle_id,)).fetchone()["seg_dim"]
+        segments = segments and dim != NONE_DIM
+        label_sql, label_args = "NULL", ()
+        if segments:
+            label_sql, no_value = _LABEL_SQL[dim]
+            label_args = (no_value,)
         n = conn.execute(
-            "INSERT INTO pulse_audience (cycle_id, person_key, seg_label) SELECT %s, person_key, "
-            "CASE WHEN %s THEN coalesce(nullif(btrim(left(btrim(department), 200)), ''), %s) END "
-            "FROM directory WHERE person_key IS NOT NULL", (cycle_id, segments, NO_DEPARTMENT)).rowcount
+            "INSERT INTO pulse_audience (cycle_id, person_key, seg_label) SELECT %s, person_key, " + label_sql +
+            " FROM directory WHERE person_key IS NOT NULL", (cycle_id, *label_args)).rowcount
         if n < K_TOTAL:
             raise Refused(f"В аудиторії {n} людей: потрібно щонайменше {K_TOTAL}, інакше результат не буде показано.", 400)
         conn.execute("UPDATE pulse_wave SET audience_count = %s WHERE cycle_id = %s", (n, cycle_id))
         if segments:  # before the flip: the frame is frozen with the wave
             conn.execute("INSERT INTO pulse_segment_frame (cycle_id, dim, label, headcount) "
                          "SELECT cycle_id, %s, seg_label, count(*) FROM pulse_audience WHERE cycle_id = %s "
-                         "GROUP BY cycle_id, seg_label", (SEG_DIM, cycle_id))
+                         "GROUP BY cycle_id, seg_label", (dim, cycle_id))
         conn.execute("INSERT INTO cycle_role_key (cycle_id, role, sign_public_key, sign_fingerprint, sign_private_key_enc) "
                      "VALUES (%s, 'pulse', %s, %s, %s)",
                      (cycle_id, k["sign_public_key"], k["sign_fingerprint"], k["sign_private_key_enc"]))
@@ -212,7 +234,7 @@ def my_waves(conn, email):
     """Launched waves whose frozen audience holds this person: name, close date, whether a ballot was taken (P21) and whether
     the system holds the keys (`test_keys`: no anonymity, the page must say so)."""
     return conn.execute(
-        """SELECT w.cycle_id, c.name, w.closes_on, c.test_keys, (i.cycle_id IS NOT NULL) AS issued
+        """SELECT w.cycle_id, c.name, w.closes_on, w.seg_dim, c.test_keys, (i.cycle_id IS NOT NULL) AS issued
              FROM pulse_audience a JOIN directory d ON d.person_key = a.person_key
              JOIN pulse_wave w ON w.cycle_id = a.cycle_id JOIN cycle c ON c.id = w.cycle_id
              LEFT JOIN pulse_issuance i ON i.cycle_id = a.cycle_id AND i.person_key = a.person_key
@@ -312,12 +334,21 @@ def wave_result(conn, cycle_id) -> WaveResult | None:
 
 
 def segment_results(conn, cycle_id) -> list[tuple[str, dict[str, tuple[int, float]]]]:
-    """(label, {question code -> (n, score)}) of every department row; a question that is not in the dict is hidden. The
-    one source of the results page and the CSV. Empty: the wave has no breakdown."""
-    rows = conn.execute("SELECT label, payload FROM pulse_result WHERE cycle_id = %s AND dim = %s ORDER BY label",
-                        (cycle_id, SEG_DIM)).fetchall()
+    """(label, {question code -> (n, score)}) of every row of the wave's one dimension; a question that is not in the
+    dict is hidden. The one source of the results page and the CSV. Empty: the wave has no breakdown. Bands of length of
+    service come in their own order, everything else by label."""
+    rows = conn.execute("SELECT label, payload FROM pulse_result WHERE cycle_id = %s AND dim = ANY(%s) ORDER BY label",
+                        (cycle_id, list(SEG_DIMS))).fetchall()
+    order = {name: i for i, (_, name) in enumerate(TENURE_BANDS)}
     return [(r["label"], {q["code"]: (q["n"], q["score"]) for q in (r["payload"] or {}).get("questions", ())})
-            for r in rows]
+            for r in sorted(rows, key=lambda r: (order.get(r["label"], len(order)), r["label"]))]
+
+
+def open_answers(conn, cycle_id) -> list[str]:
+    """The shuffled answers to the open question; empty when the wave has none to show."""
+    row = conn.execute("SELECT payload FROM pulse_result WHERE cycle_id = %s AND dim = 'open' AND shown",
+                       (cycle_id,)).fetchone()
+    return list(row["payload"]["texts"]) if row else []
 
 
 def series_results(conn, series_id) -> list[tuple[int, WaveResult | None]]:

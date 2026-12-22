@@ -67,7 +67,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, pulse=repo_pulse, 
             "open": [str(w["cycle_id"]) for w in pulse.my_waves(conn, email)],
             "no_anonymity": testkeys.NO_ANONYMITY if wave.get("test_keys") else None,  # the flag alone decides the warning
             "receipt": receipts_apply(test_mode, wave["name"], dev_launch),
-            "seg_label": pulse.my_seg_label(conn, cycle_id, email)})
+            "seg_label": pulse.my_seg_label(conn, cycle_id, email), "seg_dim": wave.get("seg_dim") or "department"})
 
     @app.get(ANSWER + "/{cycle_id}/keys")
     def pulse_keys(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
