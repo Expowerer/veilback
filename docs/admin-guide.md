@@ -2,9 +2,9 @@
 
 For people with the `surveys_admin` scope. Every step below requires that scope unless a step says otherwise.
 
-> In this release, launch, close and the unlock window work only for test cycles: names starting with `TEST`
-> in test mode, every cycle in dev mode. In real mode they refuse with «Лише для тестових циклів у POC» [Test
-> cycles only in the POC]. See [README.md](README.md#read-this-first-what-this-release-can-do).
+> Which cycles you can launch and act on depends on the run mode. In test and dev mode: test cycles (names starting
+> with `TEST` in test mode, every cycle in dev mode). In real mode: real 360 cycles, if the operator has turned
+> them on (`SURVEYS_REAL_CYCLES=1`). See [README.md](README.md#read-this-first-what-this-release-can-do).
 
 Before you start, check «Система» [System] (see [operator-guide.md](operator-guide.md#the-system-screen)). If
 the directory or grants copy is stale, every admin action is refused until the operator's sync job runs.
@@ -103,38 +103,50 @@ cannot be removed; only a pending proposal can.
 Screen: «Запустити цикл» [Launch cycle] in step 4, or `/app/admin/cycles/<id>/launch`.
 
 Before launch, each future holder registers a key on «Ключ тримача» ([key-holder-guide.md](key-holder-guide.md)).
-Only people with an active, verified key who are not `surveys_admin` appear in the pickers. A candidate who
-is no longer in the directory is marked «⚠ немає в довіднику» [not in the directory]. Do not pick them.
+The pickers list only people who are in the directory, hold the key-holder right now, are not `surveys_admin` and
+have an active, verified key.
 
 1. Pick three different people for «Частина ключа 1/2/3» [Key part 1/2/3]. In dev mode the third may stay
    empty: then both holders are needed to open results (2 of 2).
-2. Press «Запустити тестовий цикл» [Launch test cycle]. Launch generates four signing keys and can take
-   1-2 minutes at the default key size. Do not press it twice; a second press only leads to the progress page.
-3. The page then shows «Цикл запущено» [Cycle launched] and each holder's fingerprint. Holders compare it with
+2. Press «Запустити реальний цикл» [Launch real cycle] in real mode, or «Запустити тестовий цикл» [Launch test
+   cycle]. A real launch cannot be undone.
+3. Wait. Launch creates four signing keys and can take a minute or more. Do not press the button twice. If the page
+   ends in a timeout, reload it first.
+4. The page then shows «Цикл запущено» [Cycle launched] and each holder's fingerprint. Holders compare it with
    their own key page.
+5. **Real cycle only:** ask the holders to post the cycle code ([below](#the-cycle-code)).
 
-Launch refuses, with nothing written, when:
+A launch that is refused writes nothing:
 
 | Reason | Message |
 |---|---|
-| not a test cycle in test or dev mode (always in real mode) | «Лише для тестових циклів у POC» |
-| the cycle is not a draft | «Цикл уже не чернетка.» |
+| real mode, setting off | «Реальні цикли вимкнено в налаштуваннях сервера» |
+| test mode, the name does not start with `TEST` | «Лише для тестових циклів у POC» |
 | not 3 different holders (2 or 3 on dev) | «Потрібно три різні тримачі ключа.» / «Потрібно два різні тримачі ключа.» |
-| a holder is a cycle admin | «Адміністратор опитувань не може бути тримачем ключа: …» (checked by the app and by a database trigger) |
-| a holder has no active key | «Немає активного ключа в: …» |
+| a holder is a cycle admin | «Адміністратор опитувань не може бути тримачем ключа: …» |
+| a holder is not in the directory, lacks the right or has no active key | «Серед обраних є людина, яку не можна призначити тримачем…» |
+| two holders have the same key | «Двоє тримачів мають однаковий ключ…» |
 | the server has no master key | «Запуск не налаштовано (немає майстер-ключа).» |
 | the cycle has no question | «У циклі немає жодного питання…» |
+| real cycle with outside AI on | «У циклі ввімкнено обробку коментарів зовнішнім ШІ…» |
+| real cycle with no approved participant | «У циклі немає жодного затвердженого учасника…» |
 | a stored holder key fails its integrity check | «Ключі тримачів не пройшли перевірку цілісності. Запуск скасовано.» (names no holder) |
+| the cycle changed while the keys were made | «Налаштування циклу змінилися під час запуску…» |
+| another cycle action held the lock too long | «Зараз виконується інша дія з циклами…» |
 | directory or grants copy is stale | «Дані прав доступу застаріли…» |
 
-Launch does not check that participants exist. Generate them first.
+For a real cycle the database checks the launch again when it is saved. A test cycle launches without the check on
+participants: generate them first.
 
-### Telling respondents the verification code
+### The cycle code
 
-On a real deployment each respondent is asked once per cycle to paste a verification code «з листа або
-повідомлення про запуск» [from the launch e-mail or message]. It proves the server did not swap the cycle's
-keys for that person. This branch has no screen that shows that code to the admin, and the launch e-mail
-does not contain it. In test and dev mode the form links carry the code, so respondents never paste it.
+A real cycle's respondents need a verification code. It proves their browser got the same keys as the holders saw.
+The app, its mail and this admin screen never give it. The seated holders post it:
+[key-holder-guide.md](key-holder-guide.md#the-cycle-code). Until one of them presses «Код оголошено» [Code
+announced], the launch mail is not sent. The deadline reminders do not wait for that press, so make sure the code is
+posted soon after launch. Do not post or forward the code yourself.
+
+In test and dev mode the form links carry the code, so respondents never paste it.
 
 ## 6. During the cycle: progress, reminders, support
 
@@ -147,8 +159,8 @@ does not contain it. In test and dev mode the form links carry the code, so resp
   вже в черзі…». The page never tells you how many people will get it or who has answered.
 - What a reminder does today: it creates a queued request. Mail goes out only if the operator runs the
   notification sender with a mode other than `off` and a configured notifier. With the default `off`,
-  nothing is sent. The sender also mails all participants at launch, and two days and one day before the
-  deadline if one is set (a date that falls on a weekend moves back to Friday).
+  nothing is sent. The sender also mails all participants at launch (for a real cycle, after «Код
+  оголошено»), and two days and one day before the deadline if one is set (a date that falls on a weekend moves back to Friday).
 - Lost ballot or "I answered but it says not done": HR uses «Допомога учасникам» (see
   [hr-guide.md](hr-guide.md#participant-support)).
 
@@ -161,7 +173,8 @@ does not contain it. In test and dev mode the form links carry the code, so resp
 3. Optional: «Надіслати повідомлення про завершення» [Send the completion notice] queues one "cycle
    completed" mail to all participants, once per cycle. A second press says it is already queued or sent.
 
-Close refuses in real mode and for a cycle that is not launched.
+Close refuses a cycle that is not launched, and a cycle this run mode may not act on (in real mode, one that
+was not launched as real).
 
 ## 8. Open the unlock window
 
@@ -208,11 +221,12 @@ After this the card shows «результати відкрито» [results ope
 
 ## 10. Abandoning a cycle
 
-There is no abandon button on this branch. A closed, not yet aggregated cycle is abandoned automatically
-when the unlock worker starts and finds either of these:
+There is no abandon button. A closed, not yet aggregated cycle is abandoned:
 
-- two of its holders reported a key leak;
-- two of its holders are no longer in the directory.
+- automatically, when the unlock worker starts and two of its holders reported a key leak;
+- automatically on a test cycle, when two of its holders are no longer in the directory;
+- on a real cycle whose holders are gone, only after the operator confirms it with a command
+  ([operator-guide.md](operator-guide.md#a-real-cycle-whose-holders-are-gone)).
 
 The answers are destroyed unread. The counts are published with the reason, and the trust page shows
 «Цикл залишено: …» [Cycle abandoned]. A cycle that is still launched cannot be abandoned, and nothing can be

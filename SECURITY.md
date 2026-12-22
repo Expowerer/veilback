@@ -18,9 +18,10 @@ database hosting, backups), and third-party dependencies (report those upstream)
 
 ## Added in v0.1.4
 
+- **Real 360 cycles** (`SURVEYS_REAL_CYCLES=1`, off by default) and the verification code the key holders post.
+  **Neither has had an independent review.**
 - **Pulse / eNPS waves.** They reuse the 360 keys, relay, unlock and destruction path, with their own audience,
-  issuance and result tables. **Pulse has had no independent review.** Real run mode refuses to launch a wave unless
-  `SURVEYS_PULSE_REAL_LAUNCH=1`; leave it off.
+  issuance and result tables. **Pulse has had no independent review.** Real run mode refuses to launch a wave.
 - **Test keys** (`SURVEYS_TEST_KEYS=1`, off by default; real mode refuses to start with it). The server derives all
   three holder keys from the master key, so it can open every answer of such a cycle. **A cycle run with test keys
   gives no anonymity.** Use made-up data only. **Test keys have had no independent review either.**
@@ -31,9 +32,10 @@ database hosting, backups), and third-party dependencies (report those upstream)
 These are known and tracked for a later release:
 
 1. **Key-holder keys are bound to an e-mail address.** The integrity code on a holder's public key is an HMAC
-   over the e-mail address, and the holder rows (keys, leak records, revocation) are matched by address. A
-   person whose address changes must have keys re-registered. Person identity (a stable key per person) is
-   used for the directory, grants and the leaver check, not yet for holder keys.
+   over the e-mail address, and keys, leak records, revocation and the list of needed key files are matched by
+   address. A person whose address changes must register a key again for new cycles. The seat in a launched cycle
+   follows the person (unlock share, «Код циклу», the leaver check of the abandon rule, the admin-grant hold), but
+   the "holder is gone" warning on the unlock and launch pages still matches by address.
 2. **Participant and report-access overrides are matched by e-mail.** Participant rows and per-report access
    overrides carry an address, not a person key. An address that is reused by another person can match rows
    that belong to the previous holder of that address until HR removes them.
@@ -48,6 +50,16 @@ These are known and tracked for a later release:
    storage, and the browser's history and cache may show that the survey pages were opened. Anyone with access
    to that device or browser profile can see that this person took part (not what they answered). Use a private
    window on a shared device, or clear the site data after the survey.
+6. **The server serves the code that runs in the browser.** Whoever has full control of the server, or of what it
+   serves, can change the form script. The verification code catches swapped keys, not a changed script. It also
+   does not catch one key set, the same for everyone, whose secret was kept at launch (item 4).
+7. **Two key holders together can open results.** With database access they can open a cycle's raw answers before
+   they are destroyed.
+8. **Coarse participation bands move at their edges.** Someone who watches the band can see the moment one more
+   person changes it.
+9. **Backups** can hold raw answers after they are destroyed, until the backups expire.
+10. **The operator's name in an abandon is self-stated.** Whoever holds the job's database credential can type any
+    work e-mail as `--operator`.
 
 Fixed and no longer limitations: the sign-in `state` is bound to the browser that started it (a pre-auth nonce
 cookie checked in constant time), the launch-time check that a key holder is not an administrator of the same

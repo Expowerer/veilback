@@ -2,8 +2,13 @@
 
 For people with the `surveys_hr` scope. The heatmap and 9-box sections also apply to `surveys_exec`.
 
-> In this release, calibration and publication work only for test cycles (names starting with `TEST` in test
-> mode, every cycle in dev mode). In real mode the controls are off with «Лише для тестових циклів у POC».
+> Calibration and publication work on the cycles the run mode may act on: in real mode, cycles launched as real; in
+> test and dev mode, test cycles (names starting with `TEST` in test mode, every cycle in dev mode).
+
+If a respondent reports two different cycle codes, or a form that says the keys do not match the code, ask them not
+to answer. Ask the key holders to compare the code on «Код циклу» with the posted link
+([key-holder-guide.md](key-holder-guide.md#the-cycle-code)), and tell the operator. Confirm a code to the
+respondent only after that.
 
 Results exist only after the unlock worker has aggregated a closed cycle ([admin-guide.md](admin-guide.md#9-aggregation-and-destruction)).
 From then on no raw answer exists. Every figure below comes from the aggregated report.

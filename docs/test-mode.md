@@ -17,8 +17,9 @@ Never put real answers into either mode.
 | dev | every cycle |
 | real | none |
 
-Launch, close, the unlock window, calibration, publication and the receipt check work only on test cycles.
-A `TEST` name in real mode is not enough: real mode refuses them all.
+In test and dev mode, launch, close, the unlock window, calibration, publication and the receipt check work only on
+test cycles, and never on a cycle launched as real. Real mode goes by how a cycle was launched, not by its name: a
+`TEST` name changes nothing there ([operator-guide.md](operator-guide.md#real-cycles)).
 
 ## Test sign-in (test mode)
 
@@ -38,8 +39,8 @@ deployment provides the test data. Test mode does not check the age of the copie
    verify a key each ([key-holder-guide.md](key-holder-guide.md)). On dev, two are enough.
 2. **Cycle**: sign in as an admin and create `TEST …`. Add questions, generate participants, choose
    settings, save ([admin-guide.md](admin-guide.md)).
-3. **Launch**: pick the holders and launch. Launch makes four 2048-bit signing keys and takes about a minute
-   or two.
+3. **Launch**: pick the holders and launch. Launch makes four 2048-bit signing keys and can take a minute or
+   more.
 4. **Answer**: sign in as participants. In test and dev mode the form links carry the verification code, so
    nobody pastes it.
 5. **Fake fill (dev mode only)**: on «Прогрес», «Dev: заповнити тестовими відповідями» [Dev: fill with test

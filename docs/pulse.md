@@ -81,14 +81,14 @@ never leaves the browser. localStorage keeps only "sent" or "failed", the checke
 
 ## Limited to test and dev
 
-Pulse has not had an independent security review ([SECURITY.md](../SECURITY.md), item 3). In real run mode:
+Pulse has not had an independent security review ([SECURITY.md](../SECURITY.md), item 3). It runs only in test and
+dev mode. In real run mode:
 
-- the launch of a wave is refused unless `SURVEYS_PULSE_REAL_LAUNCH=1` (default off);
-- the unlock window refuses every cycle that is not a test cycle in test or dev mode, so a wave launched with that
-  setting cannot have its results opened in this release.
+- the launch of a wave is refused («У реальному режимі пульс вимкнено…»);
+- a process started with the old setting `SURVEYS_PULSE_REAL_LAUNCH=1` refuses to start;
+- a wave is never marked as a real cycle (the database refuses it), so the unlock window refuses it too.
 
-The pulse aggregation job has no run-mode check of its own. The limit comes from the launch setting and the
-test-cycle gate on the unlock window. In test mode a wave's name must start with `TEST`.
+In test mode a wave's name must start with `TEST`.
 
 ## Screens
 
