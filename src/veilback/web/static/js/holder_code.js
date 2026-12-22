@@ -2,6 +2,7 @@
 // so a holder publishes what a respondent's form will compare. The server sends keys, never a code. No storage is used.
 import { displayFingerprint, verifyKeys } from "./answer_form.js";
 
+const EN = typeof document !== "undefined" && document.documentElement.lang === "en";
 /** The one link every employee gets; the code is in the fragment, which never reaches the server. */
 export const announceLink = (base, cycleId, code) => `${base}/app/reviews#c=${cycleId}&k=${code}`;
 
@@ -24,11 +25,11 @@ async function show(card, base) {
     link.value = announceLink(base, card.dataset.cycle, code);
     copy.disabled = false;
     copy.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(link.value); say("Посилання скопійовано.", ""); }
-      catch { link.focus(); link.select(); say("Не вдалося скопіювати автоматично. Посилання виділено: скопіюйте його вручну.", "warn"); }
+      try { await navigator.clipboard.writeText(link.value); say((EN ? "Link copied." : "Посилання скопійовано."), ""); }
+      catch { link.focus(); link.select(); say((EN ? "Could not copy automatically. The link is selected: copy it by hand." : "Не вдалося скопіювати автоматично. Посилання виділено: скопіюйте його вручну."), "warn"); }
     });
   } catch {
-    say("Не вдалося обчислити код: ключі не отримано або вони не збігаються зі своїми відбитками. Нічого не публікуйте й повідомте HR.", "bad");
+    say((EN ? "Could not calculate the code: the keys were not received or do not match their fingerprints. Publish nothing and tell HR." : "Не вдалося обчислити код: ключі не отримано або вони не збігаються зі своїми відбитками. Нічого не публікуйте й повідомте HR."), "bad");
   }
 }
 

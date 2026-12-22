@@ -1,9 +1,10 @@
 {% extends "shell.html" %}
 {% block title %}Акаунт · {{ brand.title }}{% endblock %}
 {% block body %}
-<div class="pagehead"><div><h1>Акаунт</h1><div class="muted">Так воно виглядає у верхньому куті для кожного працівника.</div></div><div class="right row"></div></div>
+<div class="pagehead"><div><h1>Акаунт</h1><div class="muted">Ваші ролі, мова, тема й вихід.</div></div><div class="right row"></div></div>
 <div class="drop"><div class="hd"><span class="avatar lg">{{ nav_initials }}</span><div><b>{{ name }}</b><div class="muted small">{{ email }}</div></div></div>
 <div class="it"><b>Ролі</b><div class="small">{% for s in scopes %}<span class="chip brand" title="{{ s.scope }}">{{ s.title }}</span> {% else %}<span class="muted">Працівник</span>{% endfor %}</div></div>
+<div class="it" id="account-language"><b>Мова</b><div class="pills">{% for code, label in (("uk", "UA"), ("en", "EN")) %}<button type="button" data-lang-set="{{ code }}"{% if lang() == code %} class="on" aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ label }}</button>{% endfor %}</div><div class="muted small">Мова сторінок і листів. Зберігається у вашому акаунті.</div></div>
 <div class="it"><b>Тема</b><div class="pills" data-theme-pills><button type="button" data-theme-set="light">Світла</button><button type="button" data-theme-set="dark">Темна</button><button type="button" data-theme-set="auto">Як у системі</button></div><div class="muted small">Вибір зберігається в цьому браузері.</div></div>
 <div class="it"><a href="/app/trust">Як захищена анонімність</a></div>
 {% if view_as_entry %}<div class="it"><a href="/app/view-as">Переглянути як…</a> <span class="muted small">лише тест, лише читання</span></div>{% endif %}

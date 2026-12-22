@@ -12,6 +12,7 @@ import uuid
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
+from veilback.i18n import tr
 from veilback.web import holders
 
 PAGE_PATH = "/app/reports/{cycle_id}/{reviewee}"
@@ -40,10 +41,10 @@ def number(text) -> str:
 def score(cell) -> str:
     """One table cell in the page's words; a number only for a shown cell."""
     if cell.get("asked", True) is False:
-        return NOT_ASKED
+        return tr(NOT_ASKED)
     if cell.get("shown") is True:
         return number(cell["text"]) + (f" ({cell['band']})" if cell.get("band") else "")
-    return "немає" if cell.get("none") else TOO_FEW
+    return tr("немає") if cell.get("none") else tr(TOO_FEW)
 
 
 def column(view, group) -> str:
@@ -51,7 +52,7 @@ def column(view, group) -> str:
     title = view["group_titles"][group]
     if n is None or group == "self":
         return title
-    return f"{title} (n={n}{', ' + NOT_ANONYMOUS if group == 'manager' and n == 1 else ''})"
+    return f"{title} (n={n}{', ' + tr(NOT_ANONYMOUS) if group == 'manager' and n == 1 else ''})"
 
 
 def block_title(block) -> str:
@@ -67,43 +68,43 @@ def rows_of(ctx):
     """The CSV rows from the report page's own template context."""
     report, view, cal = ctx["report"], ctx["view"], ctx["cal"]
     groups = list(view["group_titles"])
-    yield ["Звіт", report["reviewee_name"]]
-    yield ["Цикл", report["cycle_name"]]
-    yield ["Опубліковано", report["released_at"].strftime("%d.%m.%Y")]
+    yield [tr("Звіт"), report["reviewee_name"]]
+    yield [tr("Цикл"), report["cycle_name"]]
+    yield [tr("Опубліковано"), report["released_at"].strftime("%d.%m.%Y")]
     if report.get("corrected_at"):
-        yield ["Оновлено", report["corrected_at"].strftime("%d.%m.%Y")]
+        yield [tr("Оновлено"), report["corrected_at"].strftime("%d.%m.%Y")]
     if ctx.get("no_anonymity"):
-        yield ["Увага", ctx["no_anonymity"]]
+        yield [tr("Увага"), ctx["no_anonymity"]]
     yield []
-    yield ["Тема", "Середнє", *(column(view, g) for g in groups)]
+    yield [tr("Тема"), tr("Середнє"), *(column(view, g) for g in groups)]
     for r in view["rows"]:
         yield [f"{r['n']}. {question_text(r)}", score(r["average"]), *(score(r["cells"][g]) for g in groups)]
     total = view["total"]
-    yield ["Загалом", score(total["average"]), *(score(total["cells"][g]) for g in groups)]
+    yield [tr("Загалом"), score(total["average"]), *(score(total["cells"][g]) for g in groups)]
     if cal:
-        yield ["Після калібрування", number(cal["text"])]
+        yield [tr("Після калібрування"), number(cal["text"])]
         if cal.get("reason"):  # the page gives it to HR only
-            yield ["Причина калібрування (бачить лише HR)", cal["reason"]]
+            yield [tr("Причина калібрування (бачить лише HR)"), cal["reason"]]
     yield []
     if not ctx["comments_allowed"]:
-        yield ["Це версія звіту без коментарів: тільки оцінки."]
+        yield [tr("Це версія звіту без коментарів: тільки оцінки.")]
         return
-    yield ["Тема", "Група", "Коментар", "Позначка"]
+    yield [tr("Тема"), tr("Група"), tr("Коментар"), tr("Позначка")]
     for q in view["comments"]:
         for b in q["blocks"]:
             if b["hidden"]:
-                yield [question_text(q), block_title(b), TOO_FEW]
+                yield [question_text(q), block_title(b), tr(TOO_FEW)]
                 continue
             themes = b.get("themes")
             for t in themes["items"] if themes else []:
                 yield [q["text"], block_title(b), f"{t['title']}. {t['summary']}",
-                       f"{themes['label']}; коментарів у темі: {t['count']}"]
-            single = NOT_ANONYMOUS if b["single"] and b["group"] != "self" else ""
+                       tr("{label}; коментарів у темі: {n}", label=themes["label"], n=t["count"])]
+            single = tr(NOT_ANONYMOUS) if b["single"] and b["group"] != "self" else ""
             for entry in b["entries"]:
-                marks = ", ".join(m for m in (single, KINDS.get(entry["kind"], "")) if m)
+                marks = ", ".join(m for m in (single, tr(KINDS.get(entry["kind"], ""))) if m)
                 yield [question_text(q), block_title(b), entry["text"], marks]
     if not view["comments"]:
-        yield ["Коментарів немає."]
+        yield [tr("Коментарів немає.")]
 
 
 def to_csv(ctx) -> bytes:

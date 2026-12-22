@@ -36,7 +36,8 @@ def client(monkeypatch, email, team, test_mode=False):
     monkeypatch.setattr(repo_team, "direct_reports", lambda conn, e: team if e == "mgr@x.test" else [])
     monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: {"id": CID, "name": "TEST H2 2026"})
     monkeypatch.setattr(repo_nominate, "list_nominations", lambda conn, cid, emails: NOMS)
-    monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [])  # one cycle: the pick_cycle fallback
+    monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [
+        {"status": "launched", "leads": True, **repo_nominate.pick_cycle(conn)}])
     repo = FakeRepo()
     repo.scopes = {"mgr@x.test": set(), "eve@x.test": set()}
     if test_mode:
@@ -117,3 +118,17 @@ def test_approver_mode_pending_lists_go_to_the_approver_not_the_manager(monkeypa
     approver = open_team("eve@x.test", TEAM)  # no direct reports of her own
     assert approver.count('action="/app/nominate/decide"') == 2 and "Олена Ткачук" in approver
     assert "Відкрити звіт" not in approver
+
+
+def test_a_manager_who_adds_the_peers_is_told_so_and_can_switch_cycles(monkeypatch):
+    c = client(monkeypatch, "mgr@x.test", TEAM)
+    base = {"status": "draft", "peers_open": True, "closes_at": None, "peer_approver": None, "leads": True, "to_decide": False}
+    one = {**base, "id": uuid.uuid4(), "name": "TEST one", "reviewer_mode": "manager"}
+    two = {**base, "id": uuid.uuid4(), "name": "TEST two", "reviewer_mode": "employee"}
+    monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [one, two])
+    monkeypatch.setattr(repo_nominate, "list_nominations", lambda conn, cid, emails: [])
+    page = c.get(f"/app/team?cycle={one['id']}").text
+    assert 'id="manager-adds"' in page and f'href="/app/nominate?cycle={one["id"]}"' in page
+    assert f'href="/app/team?cycle={two["id"]}"' in page and "TEST two · Вибір колег" in page
+    page = c.get(f"/app/team?cycle={two['id']}").text
+    assert 'id="manager-adds"' not in page and "Номінацій, що чекають рішення, немає" in page

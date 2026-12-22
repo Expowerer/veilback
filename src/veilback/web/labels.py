@@ -2,14 +2,34 @@
 refusals of page routes, and dates. One place; templates reach them through `install` (globals and filters)."""
 from datetime import date
 
+from veilback.i18n import lang, tr
+
+
+class Translated(dict):
+    """A table of Ukrainian words that reads in the request's language: keys stay as they are, values pass `tr`."""
+
+    def __getitem__(self, key):
+        value = super().__getitem__(key)
+        return tuple(tr(x) for x in value) if isinstance(value, tuple) else tr(value)
+
+    def get(self, key, default=None):
+        return self[key] if key in self else default
+
+    def values(self):
+        return [self[k] for k in self]
+
+    def items(self):
+        return [(k, self[k]) for k in self]
+
+
 # cycle.status -> (chip class, label)
-STATUS = {"draft": ("", "Чернетка"), "launched": ("brand", "Активний"), "closed": ("ok", "Завершено"),
-          "released": ("ok", "Опубліковано"), "abandoned": ("bad", "Скасовано")}
-SCALES = {"nps11": "шкала 0-10", "agree5": "шкала 1-5"}
-THRESHOLDS = {"k_total": "мінімум відповідей на хвилю", "k_seg": "мінімум відповідей у підрозділі",
-              "k_theme": "мінімум відповідей для теми", "k_delta": "мінімальна різниця для порівняння хвиль"}
+STATUS = Translated({"draft": ("", "Чернетка"), "launched": ("brand", "Активний"), "closed": ("ok", "Завершено"),
+                     "released": ("ok", "Опубліковано"), "abandoned": ("bad", "Скасовано")})
+SCALES = Translated({"nps11": "шкала 0-10", "agree5": "шкала 1-5"})
+THRESHOLDS = Translated({"k_total": "мінімум відповідей на хвилю", "k_seg": "мінімум відповідей у підрозділі",
+                         "k_theme": "мінімум відповідей для теми", "k_delta": "мінімальна різниця для порівняння хвиль"})
 # unlock_window.result_message (jobs/unlock_worker.py and jobs/aggregate_destroy.py)
-RESULTS = {
+RESULTS = Translated({
     "reports built, raw answers destroyed": "звіти створено, окремі відповіді знищено",
     "the shares do not rebuild this cycle's key": "частини ключа не відновлюють ключ цього циклу; нічого не змінено",
     "the run was refused, nothing changed": "підсумок не виконано; нічого не змінено",
@@ -18,7 +38,7 @@ RESULTS = {
     "too many submissions fail the schema: possible form or schema bug, nothing changed":
         "забагато відповідей не читається: можлива помилка форми; нічого не змінено",
     "window expired": "вікно минуло",
-}
+})
 
 # HTTPException details of the /app page routes (400, 409, 422)
 ERRORS = {
@@ -43,17 +63,28 @@ ERROR_BY_STATUS = {400: "Запит неповний або неправильн
 
 
 def error_text(status: int, detail) -> str:
-    """A plain sentence for the person: the known one, a detail already written in Ukrainian, else by status."""
+    """A plain sentence for the person: the known one, a detail already written as a sentence, else by status."""
     detail = detail if isinstance(detail, str) else ""
     if detail in ERRORS:
-        return ERRORS[detail]
+        return tr(ERRORS[detail])
     if any("а" <= ch <= "я" for ch in detail.lower()):
-        return detail
-    return ERROR_BY_STATUS[status]
+        return tr(detail)  # a Ukrainian constant (e.g. core/cycle_kind) gets its English text here
+    if lang() == "en" and detail[:1].isupper() and " " in detail:
+        return detail  # already translated where it was raised; machine details start lowercase
+    return tr(ERROR_BY_STATUS[status])
 
 
 def status_chip(status) -> tuple[str, str]:
     return STATUS.get(status, ("", status))
+
+
+def cycle_chip(cycle) -> tuple[str, str]:
+    """The status of a 360 cycle; a draft open for choosing peers (0083) is a stage of its own."""
+    if cycle["status"] == "draft" and cycle.get("peers_open") and cycle.get("reviewer_mode") != "admin":
+        return "brand", tr("Вибір колег")
+    if cycle["status"] in ("launched", "closed") and cycle.get("cancelling"):
+        return "bad", tr("Скасовується")
+    return status_chip(cycle["status"])
 
 
 def ua_date(value) -> str:
@@ -67,5 +98,5 @@ def ua_date(value) -> str:
 
 
 def install(env) -> None:
-    env.globals.update(status_chip=status_chip, scale_labels=SCALES, threshold_labels=THRESHOLDS)
+    env.globals.update(status_chip=status_chip, cycle_chip=cycle_chip, scale_labels=SCALES, threshold_labels=THRESHOLDS)
     env.filters.update(ua_date=ua_date, result_text=lambda m: RESULTS.get(m, m))

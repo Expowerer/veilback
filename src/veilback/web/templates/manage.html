@@ -2,7 +2,7 @@
 {% block body %}{% set pulse = cycle.kind == "pulse" %}
 {% set what = "хвилю" if pulse else "цикл" %}
 <div class="pagehead"><div><div class="crumb"><a href="{{ '/app/pulse/waves/' ~ cycle.id if pulse else '/app/admin/cycles/' ~ cycle.id }}">← До {{ "хвилі" if pulse else "циклу" }}</a></div>
-<h1>{{ cycle.name }}</h1></div></div>
+<h1>{{ cycle.name }}</h1> <span class="chip {{ cycle_chip(cycle)[0] }}">{{ cycle_chip(cycle)[1] }}</span></div></div>
 {% if error %}<div class="note bad" id="manage-error">{{ error }}</div>{% endif %}
 {% if done %}<div class="note ok" id="manage-done">{{ done }}</div>{% endif %}
 
@@ -16,6 +16,7 @@
 <p>Видалення, перейменування, зміна дедлайну та скасування з порталу для справжнього циклу і в реальному режимі недоступні.</p>
 {% if cycle.status in ("launched", "closed") %}<p>Відповіді справжнього циклу знищуються без відкриття лише так: двоє тримачів ключа повідомляють про витік свого ключа (тоді службова задача залишає цикл і знищує відповіді), або, коли двоє тримачів вибули з довідника, оператор на сервері виконує для закритого циклу <code>python -m veilback.jobs.lifecycle --abandon {{ cycle.id }} --operator &lt;своя робоча пошта&gt;</code>.</p>{% endif %}</div>
 {% else %}
+{% if cycle.status == "released" or cycle.opened %}<div class="note" id="no-cancel">Результати вже відкрито, тому дедлайн змінити й цикл скасувати не можна.</div>{% endif %}
 {% if cycle.status in ("draft", "launched", "closed") %}<form method="post" action="/app/admin/manage/{{ cycle.id }}/rename" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Назва</h2>
 <div class="field"><label for="m-name">Нова назва</label><input id="m-name" class="maxw520" type="text" name="name" maxlength="200" value="{{ cycle.name }}" required></div>
 <button class="btn" type="submit">Перейменувати</button></form>{% endif %}

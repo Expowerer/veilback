@@ -15,6 +15,7 @@ from veilback.web import repo_people, testkeys
 from veilback.web.once import Once
 from veilback.web.screens import people as people_step
 from veilback.web.screens.shell import templates
+from veilback.i18n import tr
 from veilback.web.security import csrf_token
 from veilback.core.cycle_kind import step_refusal
 from veilback.core.run_mode import mode_for
@@ -46,12 +47,12 @@ PMSG = {"ok": ("ok", "Учасників оновлено."),
         "bad": ("warn", "Не вдалося: людини немає в циклі, або керівника немає в довіднику, або це та сама людина."),
         "guest": ("ok", "Рецензента додано."),
         "guestbad": ("warn", "Не додано: рецензент має бути людиною з довідника поза згенерованим списком, "
-                             f"не більше {MAX_PEERS} колег, і не керівник чи підлеглий цієї особи (анонімність)."),
+                             "не більше {max_peers} колег, і не керівник чи підлеглий цієї особи (анонімність)."),
         "ext_bad": ("warn", "Не запрошено: вкажіть імʼя та коректну пошту."),
         "ext_directory": ("warn", "Не запрошено: це людина з довідника, додайте її як звичайного рецензента."),
         "ext_domain": ("warn", "Не запрошено: пошта на домені компанії."),
         "ext_already": ("warn", "Не запрошено: на цю пошту в цьому циклі вже є запрошення."),
-        "ext_peer": ("warn", f"Не запрошено: людини немає в циклі, або в неї вже {MAX_PEERS} колег."),
+        "ext_peer": ("warn", "Не запрошено: людини немає в циклі, або в неї вже {max_peers} колег."),
         "ext_revoked": ("ok", "Запрошення відкликано."),
         "ext_gone": ("warn", "Такого чинного запрошення немає.")}
 KYIV = ZoneInfo("Europe/Kyiv")
@@ -146,28 +147,28 @@ def problems(values: dict) -> list[tuple]:
     out = []
     rows = values["rows"]
     if not values["name"] or len(values["name"]) > MAX_NAME:
-        out.append((None, "t", f"Назва обовʼязкова, до {MAX_NAME} символів."))
+        out.append((None, "t", tr("Назва обовʼязкова, до {n} символів.", n=MAX_NAME)))
     if len(rows) > MAX_QUESTIONS:
-        out.append((None, "f", f"Не більше {MAX_QUESTIONS} питань."))
+        out.append((None, "f", tr("Не більше {n} питань.", n=MAX_QUESTIONS)))
     for i, r in enumerate(rows):
         if not r["text"]:
-            out.append((i, "f", ORPHAN_TEXT if any(key in r for key in EXTRA_TEXTS) else EMPTY_QUESTION))
+            out.append((i, "f", tr(ORPHAN_TEXT if any(key in r for key in EXTRA_TEXTS) else EMPTY_QUESTION)))
         if len(r["text"]) > MAX_TEXT:
-            out.append((i, "f", f"Питання: до {MAX_TEXT} символів."))
+            out.append((i, "f", tr("Питання: до {n} символів.", n=MAX_TEXT)))
         if any(len(r.get(key, "")) > limit for key, limit in EXTRA_TEXTS.items()):
-            out.append((i, "f", f"Коротка назва: до {EXTRA_TEXTS['title']} символів; примітка й формулювання: "
-                                f"до {MAX_TEXT}."))
+            out.append((i, "f", tr("Коротка назва: до {title} символів; примітка й формулювання: до {text}.",
+                                  title=EXTRA_TEXTS["title"], text=MAX_TEXT)))
         if not values.get("free_text") and question_type(r) != "score":
-            out.append((i, "f", OPEN_NEEDS_TEXT if question_type(r) == "open" else COMMENT_NEEDS_TEXT))
+            out.append((i, "f", tr(OPEN_NEEDS_TEXT if question_type(r) == "open" else COMMENT_NEEDS_TEXT)))
         if not r["roles"]:
-            out.append((i, "f", "Для кожного питання позначте хоча б одну роль, яка на нього відповідає."))
+            out.append((i, "f", tr("Для кожного питання позначте хоча б одну роль, яка на нього відповідає.")))
     asked = {role for r in rows for role in r["roles"]}
-    if asked and (missing := [label for role, label in ROLES.items() if role not in asked]):
-        out.append((None, "f", f"Кожна роль повинна мати хоча б одне питання. Без питань: {', '.join(missing)}."))
+    if asked and (missing := [tr(label) for role, label in ROLES.items() if role not in asked]):
+        out.append((None, "f", tr("Кожна роль повинна мати хоча б одне питання. Без питань: {roles}.", roles=", ".join(missing))))
     if values["closes_raw"] and (values["closes_at"] is None or values["closes_at"] <= datetime.now(timezone.utc)):
-        out.append((None, "s", "Дата закриття: вкажіть майбутній момент (час за Києвом) або залиште порожнім."))
+        out.append((None, "s", tr("Дата закриття: вкажіть майбутній момент (час за Києвом) або залиште порожнім.")))
     if values.get("ai_paraphrase") and not values.get("free_text"):
-        out.append((None, "s", AI_NEEDS_TEXT))
+        out.append((None, "s", tr(AI_NEEDS_TEXT)))
     return out
 
 
@@ -195,7 +196,7 @@ def questions_context(cycle, rows, found=(), confirm=None, focus=None) -> dict:
         if i is not None:
             row_errors.setdefault(i, []).append(message)
     return {"row_errors": row_errors, "dups": duplicates(rows), "confirm": confirm, "focus": focus,
-            "question_types": QUESTION_TYPES, "question_type": question_type, "max_questions": MAX_QUESTIONS,
+            "question_types": {code: tr(label) for code, label in QUESTION_TYPES.items()}, "question_type": question_type, "max_questions": MAX_QUESTIONS,
             "needs_text": not cycle["free_text"] and any(question_type(r) != "score" for r in rows)}
 
 
@@ -232,7 +233,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             return None
         if values["peer_approver"] in {o["work_email"].lower() for o in cycles.directory_options(conn)}:
             return None
-        return "Оберіть із довідника людину, яка затверджуватиме колег."
+        return tr("Оберіть із довідника людину, яка затверджуватиме колег.")
 
     def approved_peers_warning(conn, cycle) -> bool:
         """A draft switched to `approver` keeps the peers approved before; the page says so."""
@@ -244,10 +245,15 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         fetch = getattr(cycles, "list_external", None) if getattr(app.state, "guests_on", False) else None
         return fetch(conn, cycle_id) if fetch else None
 
+    def pmsg_of(code):
+        found = PMSG.get(code)
+        return (found[0], tr(found[1], max_peers=MAX_PEERS)) if found else None
+
     def page(request, name, status_code=200, **ctx):
         return templates.TemplateResponse(request, f"cycle_setup/{name}", {"csrf": csrf_token(request), "dev_launch": dev_launch,
-                                          "test_keys_on": testkeys.enabled_on(app), "no_anonymity": testkeys.NO_ANONYMITY,
-                                          "cycle_types": CYCLE_TYPES, "roles": ROLES, **ctx},
+                                          "test_keys_on": testkeys.enabled_on(app), "no_anonymity": tr(testkeys.NO_ANONYMITY),
+                                          "cycle_types": {k: tr(v) for k, v in CYCLE_TYPES.items()},
+                                          "roles": {k: tr(v) for k, v in ROLES.items()}, **ctx},
                                           status_code=status_code)
 
     def step_context(request, conn, cycle, step=None, flow_state=None):
@@ -272,7 +278,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     approvers=cycles.directory_options(conn) if cycle["status"] == "draft" else [],
                     guests=cycles.guest_options(conn, cycle_id) if people and cycle["status"] == "draft" else [],
                     external=external_guests(conn, cycle_id),
-                    pmsg=PMSG.get(request.query_params.get("p")), closed=request.query_params.get("closed"),
+                    pmsg=pmsg_of(request.query_params.get("p")), closed=request.query_params.get("closed"),
                     closenotice=request.query_params.get("closenotice"),
                     **step_context(request, conn, cycle, step, flow_state))
 
@@ -287,7 +293,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         name = ((await request.form()).get("name") or "").strip()
         if not name or len(name) > MAX_NAME:
             return page(request, "list.html", 400, cycles=await run_in_threadpool(cycles.list_cycles, conn),
-                        error=f"Назва обовʼязкова, до {MAX_NAME} символів.")
+                        error=tr("Назва обовʼязкова, до {n} символів.", n=MAX_NAME))
         cycle_id = await run_in_threadpool(once, (request.session.get("email"), "cycle", name),
                                            partial(cycles.create_draft, conn, name))
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}", status_code=303)
@@ -387,7 +393,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             step = min((s for _, s, _ in found), key=STEPS.index)  # open on the step that has the error
             general = [message for i, _, message in found if i is None]
             if any(i is not None for i, _, _ in found):
-                general.append("Виправте питання, позначені в кроці «Форми».")
+                general.append(tr("Виправте питання, позначені в кроці «Форми»."))
             error = " ".join(general)
         elif verb == "remove" and 0 <= index < len(rows) and (rows[index]["text"] or EXTRA_TEXTS.keys() & rows[index].keys()):
             confirm = index  # a question with text is removed by the second press only

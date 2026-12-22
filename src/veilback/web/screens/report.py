@@ -10,6 +10,7 @@ from urllib.parse import quote
 from fastapi import Depends, Form, HTTPException, Path, Request
 from fastapi.responses import RedirectResponse
 
+from veilback.i18n import tr
 from veilback.web import repo_share, testkeys
 from veilback.web.screens.receipt import receipt_context
 from veilback.web.screens.shell import templates
@@ -64,7 +65,7 @@ def _cell(raw, group):
     return {"shown": True, "mean": mean, "text": f"{mean:.1f}", "cls": f"s{min(5, max(1, round(mean)))}",
             "n": n if isinstance(n, int) and not isinstance(n, bool) else None,
             "single": group == "self" or (group == "manager" and n == 1),  # A3: a labelled single answer
-            "band": BAND_TITLES.get(band)}
+            "band": tr(BAND_TITLES[band]) if band in BAND_TITLES else None}
 
 
 def calibrated_view(value, reason=None):
@@ -104,7 +105,7 @@ def radar(rows):
     for g in GROUPS:
         pts = [point(i, r["cells"][g]["mean"]) for i, r in enumerate(rows) if r["cells"][g]["shown"]]
         if pts:
-            series.append({"group": g, "title": GROUP_TITLES[g], "closed": len(pts) == n, "points": pts,
+            series.append({"group": g, "title": tr(GROUP_TITLES[g]), "closed": len(pts) == n, "points": pts,
                            "path": " ".join(f"{x},{y}" for x, y in pts)})
     return {"size": RADAR_SIZE, "c": c, "rings": rings, "spokes": spokes, "labels": labels, "series": series}
 
@@ -117,7 +118,7 @@ def _themes(question, group):
         return None
     items = [t for t in block["items"] if isinstance(t, dict) and isinstance(t.get("title"), str)
              and isinstance(t.get("summary"), str) and type(t.get("count")) is int]
-    return {"label": THEME_LABELS[block["src"]], "items": items} if items else None
+    return {"label": tr(THEME_LABELS[block["src"]]), "items": items} if items else None
 
 
 OTHER_WORDINGS = (("text_self", "self"), ("text_manager", "manager"), ("text_report", "report"))
@@ -127,7 +128,7 @@ def wording(meta) -> dict:
     """The title, hint and the other roles' texts of one question (0075), for the roles it was put to."""
     roles = meta.get("roles") or GROUPS
     return {"title": meta.get("title"), "note": meta.get("note"),
-            "others": [(GROUP_TITLES[role], meta[key]) for key, role in OTHER_WORDINGS if meta.get(key) and role in roles]}
+            "others": [(tr(GROUP_TITLES[role]), meta[key]) for key, role in OTHER_WORDINGS if meta.get(key) and role in roles]}
 
 
 def build_view(payload, questions, include_comments, assigned=None, meta=None):
@@ -165,7 +166,7 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None):
             if items or (not cell["shown"] and g != "self" and not cell.get("none") and cell.get("asked", True)):  # a hidden group says only "hidden" (A1/A6)
                 # A3: a lone assigned manager's comment can exist while the score is blank (cell hidden)
                 single = cell["single"] if cell["shown"] else (g in ("self", "manager") and bool(items))
-                blocks.append({"group": g, "title": GROUP_TITLES[g], "texts": items, "hidden": not items,
+                blocks.append({"group": g, "title": tr(GROUP_TITLES[g]), "texts": items, "hidden": not items,
                                "entries": [{"text": t, "kind": k} for t, k in zip(items, kinds)], "ai": "ai" in kinds, "single": single,
                                "themes": _themes(q, g) if items else None,
                                "n": cell.get("n")})
@@ -180,7 +181,7 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None):
         ns = [r["cells"][g]["n"] for r in rows if r["cells"][g]["shown"] and r["cells"][g]["n"] is not None]
         group_n[g] = max(ns) if ns else None
     return {"group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": {"cells": _cells(total.get("groups"), assigned), "average": _cell(total.get("average"), "avg")},
-            "radar": radar(rows), "comments": comments, "group_titles": GROUP_TITLES}
+            "radar": radar(rows), "comments": comments, "group_titles": {g: tr(t) for g, t in GROUP_TITLES.items()}}
 
 
 def register(app, repo, report_repo, get_conn, signed_in_email):
@@ -229,10 +230,10 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         # V7: the calibrated value is shown to every viewer; the reason only to HR (R3), never to the person or manager
         cal = calibrated_view(report.get("calibrated"), report.get("calibration_reason") if HR_SCOPE in scopes and not own else None)
         return page(request, "report_page.html", report=report, comments_allowed=right["comments"], cal=cal,
-                    no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
+                    no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
                     own=own, **receipt_context(request, email),
                     share=repo_share.section(conn, email, cycle_id, report["reviewee"]) if own or manager else None,
-                    share_message=SHARE_MESSAGES.get(request.query_params.get("share")),
+                    share_message=tr(SHARE_MESSAGES.get(request.query_params.get("share"), "")),
                     view=build_view(report["payload"], questions, right["comments"],
                                     report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
                                     {q["question_id"]: q for q in form}))
@@ -270,5 +271,5 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                           {q["question_id"]: q for q in form})
         return page(request, "report_page.html", report={k: v for k, v in report.items() if k != "payload"},
                     comments_allowed=False, cal=calibrated_view(report.get("calibrated")), view=view, own=False,
-                    no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,
+                    no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,
                     shared_until=live["expires_at"])

@@ -1,0 +1,12 @@
+{
+ "Як це захищено": "How this is protected",
+ "Модель така сама, як у 360°: ви отримуєте одноразовий бюлетень із сліпим підписом, відповідь шифрується у вашому браузері на ключ хвилі й надсилається окремим каналом, який не знає, хто ви. Сервер знає лише, що вам видано бюлетень, і не бачить, що ви відповіли. Відповіді розшифровуються разом після закриття, тільки двома з трьох тримачів ключа, і показуються лише підсумком, якщо відповіло щонайменше 10 людей.": "The model is the same as in 360°: you get a one-time ballot with a blind signature, your answer is encrypted in your browser to the key of the wave and sent through a separate channel that does not know who you are. The server knows only that a ballot was issued to you, and does not see what you answered. The answers are decrypted together after closing, only by two of the three key holders, and are shown only as a summary, if at least 10 people answered.",
+ "Пульс не проходив незалежної перевірки безпеки й працює лише в тестовому та dev режимах.": "Pulse has not had an independent security review and works only in test and dev modes.",
+ "Підсумки показуються також": "Results are also shown",
+ "по локаціях": "by location",
+ "по стажу": "by length of service",
+ "по підрозділах": "by department",
+ "Відповіді на відкрите питання показуються перемішаними, без оцінок і груп, якщо їх написали щонайменше 10 людей.": "Answers to the open question are shown shuffled, without scores or groups, if at least 10 people wrote them.",
+ "Вільного тексту в цій хвилі немає.": "There is no free text in this wave.",
+ "У цій хвилі немає сегментів і вільного тексту.": "There are no segments and no free text in this wave."
+}

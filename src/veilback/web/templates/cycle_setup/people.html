@@ -3,7 +3,7 @@
 {% if not flow.count %}<div class="note">{{ "Ще нікого не обрано. Оберіть людей вище й натисніть «Додати до циклу»." if editable else "У циклі немає людей." }}</div>
 {% else %}
 <div class="row"><span class="chip brand">Оцінюваних: {{ flow.count }}</span><span class="chip">Заповнюватимуть форми: {{ flow.answering }}</span><span class="chip">Форм: {{ flow.forms }}</span></div>
-<p class="muted small mt8">Група колег або підлеглих показується у звіті лише від {{ flow.min_k }} відповідей; поріг не змінюється в жодному режимі. Кожен запрошений з-поза компанії піднімає поріг групи колег на 1. Самооцінка та єдиний керівник показуються окремо. Колег додають на екрані <a data-needs-saved href="/app/nominate?cycle={{ cycle.id }}">«Обрати колег для оцінки»</a>.</p>
+<p class="muted small mt8">Група колег або підлеглих показується у звіті лише від {{ flow.min_k }} відповідей; поріг не змінюється в жодному режимі. Кожен запрошений з-поза компанії піднімає поріг групи колег на 1. Самооцінка та єдиний керівник показуються окремо. Колег додають на екрані <a data-needs-saved href="/app/nominate?cycle={{ cycle.id }}">«Обрати колег для оцінки»</a>.{% if editable and cycle.reviewer_mode != "admin" %} {% if cycle.peers_open %}Вибір колег відкрито: люди вже бачать цей цикл.{% else %}Там само ви відкриваєте вибір колег: до того люди цей цикл не бачать.{% endif %}{% endif %}</p>
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/people#outlook" id="chosen" data-needs-saved>
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sel" value="{{ flow.sel|join(' ') }}">{% if flow.everyone %}<input type="hidden" name="everyone" value="1">{% endif %}
 {# the first submit button of the form: Enter in the search field filters, nothing else #}

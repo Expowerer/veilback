@@ -9,6 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.core import cycle_kind, notify
+from veilback.i18n import tr
 from veilback.web import repo_manage, repo_pulse
 from veilback.web.screens.cycle_setup import closes_input, parse_closes_at
 from veilback.web.screens.shell import templates
@@ -54,8 +55,9 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         return series
 
     def page(request, template, status_code=200, error=None, **ctx):
+        done = DONE.get(request.query_params.get("done"))
         return templates.TemplateResponse(request, template, {
-            "csrf": csrf_token(request), "error": error, "done": DONE.get(request.query_params.get("done")), **ctx},
+            "csrf": csrf_token(request), "error": tr(error), "done": done and tr(done), **ctx},
             status_code=status_code)
 
     def cycle_page(request, conn, cycle_id, status_code=200, error=None):
@@ -75,12 +77,12 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         """Common part of every cycle action: mode and real-run gate, then `step(cycle, form) -> code or message`."""
         cycle = await run_in_threadpool(cycle_or_404, conn, cycle_id)
         if mode == "real" or cycle["real_run"]:
-            return await run_in_threadpool(cycle_page, request, conn, cycle_id, 409, REAL_REFUSED)
+            return await run_in_threadpool(cycle_page, request, conn, cycle_id, 409, tr(REAL_REFUSED))
         return cycle, await request.form()
 
     async def result(request, conn, cycle_id, code, done):
         if code != "ok":
-            return await run_in_threadpool(cycle_page, request, conn, cycle_id, refuse(code), REFUSALS[code])
+            return await run_in_threadpool(cycle_page, request, conn, cycle_id, refuse(code), tr(REFUSALS[code]))
         return RedirectResponse(f"{PREFIX}/{cycle_id}?done={done}", status_code=303)
 
     @app.get(PREFIX + "/{cycle_id}")
@@ -96,7 +98,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         name = (form.get("name") or "").strip()
         # a test-mode cycle must keep a test name after launch, or close and results would be refused for it
         if mode == "test" and cycle["status"] != "draft" and not cycle_kind.is_test_cycle(name):
-            return await run_in_threadpool(cycle_page, request, conn, cycle_id, 400, NAME_KEEPS_TEST)
+            return await run_in_threadpool(cycle_page, request, conn, cycle_id, 400, tr(NAME_KEEPS_TEST))
         code = await run_in_threadpool(store.rename, conn, cycle_id, request.session["email"], name)
         return await result(request, conn, cycle_id, code, "renamed")
 
@@ -148,10 +150,10 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
     async def delete_series(series_id: uuid.UUID, request: Request, conn=Depends(admin)):
         await run_in_threadpool(series_or_404, conn, series_id)
         if mode == "real":
-            return await run_in_threadpool(series_page, request, conn, series_id, 409, REAL_REFUSED)
+            return await run_in_threadpool(series_page, request, conn, series_id, 409, tr(REAL_REFUSED))
         form = await request.form()
         code = await run_in_threadpool(store.delete_series, conn, series_id, request.session["email"],
                                        (form.get("confirm_name") or "").strip())
         if code != "ok":
-            return await run_in_threadpool(series_page, request, conn, series_id, refuse(code), REFUSALS[code])
+            return await run_in_threadpool(series_page, request, conn, series_id, refuse(code), tr(REFUSALS[code]))
         return RedirectResponse("/app/pulse/results", status_code=303)

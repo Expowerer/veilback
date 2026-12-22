@@ -14,16 +14,23 @@ def admin_env(env, monkeypatch):  # noqa: F811
     return client, fake, sign_in
 
 
-def test_admin_mode_refuses_employee_and_manager_writes_and_hides_the_lists(admin_env):
+def test_admin_mode_refuses_employee_and_manager_writes_and_hides_the_lists(admin_env, monkeypatch):
     client, fake, sign_in = admin_env
     for who, reviewee in (("bob@x.test", "bob@x.test"), ("mia@x.test", "dan@x.test")):  # worker, manager
         token = sign_in(who)
         assert client.post("/app/nominate/add", data={"cycle": str(CID), "colleague": "cat@x.test",
-                                                      "reviewee": reviewee, "csrf": token}).status_code == 403
+                                                      "reviewee": reviewee, "csrf": token}).status_code == 404
         decide = {"cycle": str(CID), "reviewee": reviewee, "reviewer": "cat@x.test", "action": "approve", "csrf": token}
-        assert client.post("/app/nominate/decide", data=decide).status_code == 403
-        page = client.get("/app/nominate")
-        assert "призначає адміністратор" in page.text and "Запропонувати" not in page.text
+        assert client.post("/app/nominate/decide", data=decide).status_code == 404
+        assert client.get(f"/app/nominate?cycle={CID}").status_code == 404
+        assert "Зараз немає циклу" in client.get("/app/nominate").text  # a draft the admin is still preparing is not offered
+    monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: {
+        "id": CID, "name": "Live", "status": "launched", "closes_at": None, "reviewer_mode": "admin"})
+    token = sign_in("bob@x.test")
+    assert client.post("/app/nominate/add", data={"cycle": str(CID), "colleague": "cat@x.test", "csrf": token}).status_code == 403
+    assert "Зараз немає циклу" in client.get("/app/nominate").text  # nothing to do there, so it is not offered
+    page = client.get(f"/app/nominate?cycle={CID}").text
+    assert "призначає адміністратор" in page and "Запропонувати" not in page
     assert fake.rows == [] and fake.decided == []
 
 

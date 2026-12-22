@@ -149,6 +149,9 @@ class Repo(IdentityFake):
     def record_signin(self, conn, email):
         pass
 
+    def list_peer_choices(self, conn, email):
+        return []
+
     def list_my_cycles(self, conn, email):
         return []
 

@@ -3,17 +3,16 @@
 {% block css %}<link rel="stylesheet" href="/app/static/css/nominate.css">{% endblock %}
 {% macro row_table(rows, reviewee, can_decide) %}
 <div class="tablewrap"><table>
-<tr><th>Колега</th><th>Команда</th><th>Статус</th><th>Коментар керівника</th><th></th></tr>
+<tr><th>Колега</th><th>Команда</th><th>Статус</th><th></th></tr>
 {% for r in rows %}
 <tr><td><div class="row"><span class="avatar">{{ r.initials }}</span><b>{{ r.name }}</b></div></td>
 <td>{{ r.department or "-" }}</td>
 <td><span class="chip {{ r.chip[0] }}">{{ r.chip[1] }}</span></td>
-<td class="muted">-</td>
 <td><div class="nom-actions">
 {% if can_decide and not r.approved %}<form class="nom-inline" method="post" action="/app/nominate/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ reviewee }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="action" value="approve"><button class="btn primary" type="submit">Затвердити</button></form>{% endif %}
-{% if can_decide or not r.approved %}<form class="nom-inline" method="post" action="/app/nominate/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ reviewee }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="action" value="remove"><button class="btn" type="submit">Прибрати</button></form>{% endif %}
+{% if can_decide or (not r.approved and cycle.status == "draft") %}<form class="nom-inline" method="post" action="/app/nominate/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ reviewee }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="action" value="remove"><button class="btn" type="submit">Прибрати</button></form>{% endif %}
 </div></td></tr>
-{% else %}<tr><td colspan="5" class="muted">Список порожній.</td></tr>{% endfor %}
+{% else %}<tr><td colspan="4" class="muted">Список порожній.</td></tr>{% endfor %}
 </table></div>
 {% endmacro %}
 {% macro add_form(reviewee, label, lid) %}
@@ -26,22 +25,29 @@
 {% endmacro %}
 {% block body %}
 {% if not cycle %}<div class="pagehead"><div><h1>Обрати колег для оцінки</h1></div></div>
-<div class="card"><p class="muted">Зараз немає циклу 360°, для якого можна обирати колег. Список зʼявиться тут, коли буде створено новий цикл.</p></div>
+<div class="card"><p class="muted">Зараз немає циклу 360°, для якого можна обирати колег. Список зʼявиться тут, коли адміністратор відкриє вибір колег.</p></div>
 {% else %}
-<div class="pagehead"><div><h1>Обрати колег для оцінки</h1><div class="muted">{{ cycle.name }} · режим «{{ mode_label }}»</div></div><div class="right row"></div></div>
-{% if switcher %}<nav class="row wrap" id="cycle-switch" aria-label="Цикли">{% for c in switcher %}<a class="btn sm{{ ' primary' if c.id == cycle.id }}" href="/app/nominate?cycle={{ c.id }}">{{ c.name }}</a>{% endfor %}</nav>{% endif %}
+<div class="pagehead"><div><h1>Обрати колег для оцінки</h1><div class="muted">{{ cycle.name }} <span class="chip {{ status[0] }}">{{ status[1] }}</span> · режим «{{ mode_label }}»</div></div><div class="right row"></div></div>
+{% if switcher %}<nav class="row wrap" id="cycle-switch" aria-label="Цикли">{% for c in switcher %}<a class="btn sm{{ ' primary' if c.id == cycle.id }}" href="/app/nominate?cycle={{ c.id }}">{{ c.name }} · {{ c.status_label }}</a>{% endfor %}</nav>{% endif %}
+{% if cycle.status == "draft" %}{% if is_admin and not admin_picks %}<form class="note" id="peer-stage" method="post" action="/app/nominate/open"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}">
+{% if cycle.peers_open %}<input type="hidden" name="open" value="0"><p>Вибір колег відкрито: учасники й керівники бачать цей цикл. Лист їм не надсилається.</p><button class="btn sm" type="submit">Закрити вибір колег</button>
+{% else %}<input type="hidden" name="open" value="1"><p>Цю чернетку бачать лише адміністратори. Коли люди й налаштування готові, відкрийте вибір колег. Лист людям не надсилається.</p><button class="btn primary sm" type="submit">Відкрити вибір колег</button>{% endif %}</form>
+{% elif is_admin %}<div class="note">Цю чернетку бачать лише адміністратори. Люди побачать цикл після запуску.</div>{% endif %}
+<div class="note">Цикл ще не запущено. Колег обирають до запуску: після запуску затвердженого колегу прибрати не можна.</div>{% endif %}
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
 {% if admin_picks and not is_admin %}<div class="note">{{ admin_only }}</div>{% endif %}
 <datalist id="nom-people">{% for p in people %}{% if p.work_email != me %}<option value="{{ p.work_email }}" label="{{ p.display_name }}">{% endif %}{% endfor %}</datalist>
 {% if not (admin_picks and not is_admin) %}<div class="grid2">
 <div class="card"><h2>Оберіть колег, які вас оцінять</h2>
-{% if in_cycle and not can_add_own %}
+{% if in_cycle and cycle.status == "launched" and mode != "manager" and not can_add_own %}
+<p class="muted">Цикл уже запущено, тому список більше не поповнюється вашими пропозиціями. {% if mode == "approver" %}Додати колегу може адміністратор.{% else %}Додати колегу може ваш керівник або адміністратор.{% endif %}</p>
+{% elif in_cycle and not can_add_own %}
 <p class="muted">Колег, які вас оцінять, додає ваш керівник або адміністратор. Пропонувати самому в цьому циклі не потрібно.</p>
 {% elif in_cycle %}
 <p class="muted">Оберіть {{ min_peers }}-{{ max_peers }} людей, з якими ви працювали за останні 6 місяців. Не більше {{ max_peers }}.</p>
 {{ add_form(me, "Додати колегу", "me") }}
-<div class="nom-mt muted small">{% if closes %}Дедлайн номінації: {{ closes }}{% else %}Дедлайн номінації не задано{% endif %}</div>
+<div class="nom-mt muted small">{% if closes %}Обирайте до запуску циклу. Відповіді приймаються до {{ closes }}.{% endif %}</div>
 {% else %}
 <p class="muted">Вас немає серед учасників цього циклу, тож пропонувати колег не потрібно.</p>
 {% endif %}

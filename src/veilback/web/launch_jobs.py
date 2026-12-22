@@ -7,6 +7,8 @@ import logging
 import threading
 from concurrent.futures import Future
 
+from veilback.i18n import tr
+
 log = logging.getLogger(__name__)
 WAIT_SECONDS = 10.0  # well under the usual 60 s of a proxy
 FAILED = "Запуск не вдався, цикл лишився чернеткою. Спробуйте ще раз; якщо повториться, повідомте адміністратора сервера."
@@ -23,7 +25,8 @@ def is_running(key) -> bool:
 
 def failure(key) -> str | None:
     with _lock:
-        return _failed.get(str(key))
+        reason = _failed.get(str(key))
+    return tr(reason) if reason else None  # kept as written: the launch thread has no request language
 
 
 async def run(key, connect, launch) -> bool:

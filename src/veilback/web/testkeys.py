@@ -12,6 +12,7 @@ holder check for a flagged cycle. A cycle without the flag takes none of the pat
 import hashlib
 import hmac
 
+from veilback.i18n import tr
 from veilback.core import hpke, wiring
 from veilback.web import holders, repo_unlock
 
@@ -107,7 +108,7 @@ def unlock(conn, cycle_id, actor, master_key) -> int:
         "SELECT id, worker_public_key FROM unlock_window WHERE cycle_id = %s AND status = 'open' AND expires_at > now() "
         "AND worker_public_key IS NOT NULL ORDER BY opened_at DESC LIMIT 1", (cycle_id,)).fetchone()
     if win is None:
-        raise holders.Refused("Немає відкритого вікна з опублікованим ключем службової програми розблокування.")
+        raise holders.Refused(tr("Немає відкритого вікна з опублікованим ключем службової програми розблокування."))
     wid, worker_pub = str(win["id"]), bytes(win["worker_public_key"])
     stored = 0
     with conn.transaction():

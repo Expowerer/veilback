@@ -227,7 +227,7 @@ closed.
 | audit journal, reminder records | `SURVEYS_RETENTION_AUDIT_DAYS` | 365 | row time |
 | participation (assignments, issuance) | `SURVEYS_RETENTION_PARTICIPATION_DAYS` | 365 | aggregation |
 | ballot re-issue records | `SURVEYS_RETENTION_REISSUE_DAYS` | 365 | aggregation |
-| sign-in markers of people gone from the directory | `SURVEYS_RETENTION_DIRECTORY_DAYS` | 365 | first run that found them gone |
+| sign-in markers and saved interface language of people gone from the directory | `SURVEYS_RETENTION_DIRECTORY_DAYS` | 365 | first run that found them gone |
 | pulse result cells | `SURVEYS_RETENTION_PULSE_RESULTS_DAYS` | 1825 | aggregation |
 
 Each class commits on its own. Last, it checks that no raw answers, spent tokens or key shares exist for an
@@ -293,6 +293,14 @@ code and cannot sign in with one. The notifier receives both the link and the co
 executions for these mails. The link's token is after `#` and never reaches a server or proxy log.
 
 ## Upgrading
+
+### To 0.1.10
+
+Two migrations, `0082_person_language.sql` and `0083_peer_choice_open.sql`: apply them before the new app (and the notification sender) starts. 0082 adds the
+saved interface language per person (person key and `uk` or `en`, no time). A signed-in person's choice of UA/EN is kept
+with their account, and mails to them are sent in it; without a saved choice they are Ukrainian. Mails to outside
+reviewers carry both languages. 0083 hides a draft from everybody but admins until one of them opens peer choice
+(a draft where people have already proposed peers for themselves stays open). Then install the wheel and restart web, relay and jobs.
 
 ### To 0.1.9
 

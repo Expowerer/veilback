@@ -1,0 +1,20 @@
+{
+ "Пульс:": "Pulse:",
+ "Пульс": "Pulse",
+ "Видалити серію": "Delete series",
+ "Хвилі": "Waves",
+ "до": "until",
+ "Хвиль ще немає.": "No waves yet.",
+ "Тренд за хвилями (лише хвилі, де результат пройшов поріг)": "Trend across waves (only waves where the result passed the threshold)",
+ "хвиля": "wave",
+ "Поки немає жодної хвилі з показаним результатом.": "There is no wave with a shown result yet.",
+ "Нова хвиля": "New wave",
+ "Назва хвилі": "Wave name",
+ "(у тестовому режимі починається з TEST)": "(in test mode it starts with TEST)",
+ "Закрити (не раніше": "Close on (not before",
+ ": щонайменше 3 робочі дні": ": at least 3 working days",
+ "Розбивка результатів (одна на хвилю)": "Results breakdown (one per wave)",
+ "Додати відкрите питання: «": "Add the open question: “",
+ "» (до 500 символів, необовʼязкове для відповіді)": "” (up to 500 characters, answering it is optional)",
+ "Створити чернетку хвилі": "Create wave draft"
+}

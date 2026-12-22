@@ -4,12 +4,14 @@ each (K4) and shows the frozen fingerprints (K7). Which cycle may launch is core
 test mode, any cycle on dev (K10, K10.1), a real 360 cycle only in real mode with the deployment setting on."""
 import os
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.core.run_mode import REAL, mode_for
+from veilback.i18n import tr
 from veilback.web import holders as holders_repo, launch_jobs, repo_cycles, testkeys
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -56,6 +58,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         return conn
 
     def page(request, status_code=200, **ctx):
+        for name in ("error", "refused", "no_anonymity", "system_holder"):  # stored texts, translated as they are shown
+            if ctx.get(name):
+                ctx[name] = tr(ctx[name])
         return templates.TemplateResponse(request, "launch.html", {"csrf": csrf_token(request), "real": mode == REAL, "dev_launch": dev_launch,
                                                                     "error": None, **ctx}, status_code=status_code)
 
@@ -79,7 +84,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         shown = holders.list_cycle_holders(conn, cycle_id) if cycle["status"] != "draft" else []
         flagged = bool(cycle.get("test_keys"))  # the flag alone: the warning stays even if the setting is later turned off
         draft = cycle["status"] == "draft"
-        return page(request, cycle=cycle, refused=None, launching=draft and launch_jobs.is_running(cycle_id),
+        return page(request, cycle=cycle, refused=None, no_questions=draft and not holders.question_count(conn, cycle_id),
+                    launching=draft and launch_jobs.is_running(cycle_id),
                     error=launch_jobs.failure(cycle_id) if draft else None, candidates=candidates_for_launch(conn),
                     ready=holders.readiness(conn, cycle_id) if cycle["status"] == "draft" else None,
                     frozen=[{**dict(h), "fp": holders.display_fp(h["fingerprint"]), "left": h["left"] and not flagged} for h in shown],
@@ -94,6 +100,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         if launch_jobs.is_running(cycle_id):  # a second click while the first one works
             return RedirectResponse(f"/app/admin/cycles/{cycle_id}/launch", status_code=303)
         try:
+            if cycle["status"] == "draft" and cycle.get("closes_at") and cycle["closes_at"] <= datetime.now(timezone.utc):
+                raise holders.Refused("Дедлайн уже минув: змініть його в налаштуваннях циклу.", 400)
             if form.get("test_keys") == "1":  # the admin chose system-held keys: all three admission checks, then the same launch path
                 testkeys.require_admission(cycle, test_mode, dev_launch, test_keys)
                 if cycle["status"] != "draft":

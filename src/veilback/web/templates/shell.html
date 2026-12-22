@@ -1,5 +1,5 @@
 {% from "_icons.html" import icon %}<!doctype html>
-<html lang="uk">
+<html lang="{{ lang() }}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}{{ brand.title }}{% endblock %}</title>
 <link rel="stylesheet" href="/app/static/css/surveys.css">
@@ -21,7 +21,8 @@
 <div class="main">
 <header class="top"><button class="menu-btn" type="button" aria-label="Меню" data-menu="side">☰</button>
 <div class="addr">{{ icon("lock") }} {{ request.url.netloc }}{{ request.url.path }}</div>
-<button class="btn sm right" type="button" data-theme-toggle aria-label="Тема: світла / темна" title="Тема: світла / темна">◐</button>
+<button class="btn sm right" type="button" data-lang-set="{{ "uk" if lang() == "en" else "en" }}" aria-label="Мова / Language" title="Мова / Language">{{ "UA" if lang() == "en" else "EN" }}</button>
+<button class="btn sm" type="button" data-theme-toggle aria-label="Тема: світла / темна" title="Тема: світла / темна">◐</button>
 {% if nav_email %}<span class="avatar" title="{{ nav_email }}">{{ nav_initials }}</span>{% endif %}</header>
 <main class="page">{% block body %}{% endblock %}</main>
 <footer class="page muted small foot-page">{{ brand.title }}</footer>

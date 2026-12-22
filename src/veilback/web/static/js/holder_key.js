@@ -6,6 +6,7 @@
 const PKCS8_X25519_PREFIX = Uint8Array.from([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20]);
 export const ITER = 600000;
 const enc = new TextEncoder();
+const EN = typeof document !== "undefined" && document.documentElement.lang === "en";
 
 export const b64 = (u8) => btoa(String.fromCharCode(...u8));
 export const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -86,7 +87,7 @@ async function post(path, body, csrf) {
   const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json", "x-csrf-token": csrf },
     body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(data.error || "Помилка сервера");
+  if (!r.ok) throw new Error(data.error || (EN ? "Server error" : "Помилка сервера"));
   return data;
 }
 
@@ -95,8 +96,8 @@ function wire(root) {
   const say = (id, text, cls) => { const el = root.querySelector(id); el.textContent = text; el.className = "note " + (cls || ""); el.hidden = false; };
   root.querySelector("#make-key").addEventListener("click", async () => {
     const pass = root.querySelector("#pass1").value;
-    if (pass.length < 12) return say("#make-msg", "Парольна фраза: щонайменше 12 символів.", "warn");
-    if (pass !== root.querySelector("#pass2").value) return say("#make-msg", "Фрази не збігаються.", "warn");
+    if (pass.length < 12) return say("#make-msg", (EN ? "Passphrase: at least 12 characters." : "Парольна фраза: щонайменше 12 символів."), "warn");
+    if (pass !== root.querySelector("#pass2").value) return say("#make-msg", (EN ? "The passphrases do not match." : "Фрази не збігаються."), "warn");
     try {
       const { publicRaw, privateRaw } = await generateHolderKey();
       const file = await sealKeyFile(root.dataset.email, publicRaw, privateRaw, pass);
@@ -105,26 +106,26 @@ function wire(root) {
       a.href = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: "application/json" }));
       a.download = `holder-key-${root.dataset.email.split("@")[0]}-${file.fingerprint.slice(0, 8)}.json`;
       a.click();
-      say("#make-msg", "Ключ створено, файл завантажено. Тепер оберіть цей файл нижче, щоб перевірити файл.", "ok");
+      say("#make-msg", (EN ? "The key is created and the file downloaded. Now choose that file below to check it." : "Ключ створено, файл завантажено. Тепер оберіть цей файл нижче, щоб перевірити файл."), "ok");
       root.querySelector("#verify-fp").textContent = file.fingerprint.slice(0, 16).replace(/(.{4})/g, "$1 ").trim();
       root.dataset.pendingFp = file.fingerprint;
       root.querySelector("#verify-card").hidden = false;
-    } catch (e) { say("#make-msg", "Не вдалося створити ключ: " + e.message, "bad"); }
+    } catch (e) { say("#make-msg", (EN ? "Could not create the key: " : "Не вдалося створити ключ: ") + e.message, "bad"); }
   });
   const verify = root.querySelector("#verify-key");
   if (verify) verify.addEventListener("click", async () => {
     try {
       const f = root.querySelector("#key-file").files[0];
-      if (!f) return say("#verify-msg", "Оберіть файл ключа.", "warn");
+      if (!f) return say("#verify-msg", (EN ? "Choose the key file." : "Оберіть файл ключа."), "warn");
       const opened = await openKeyFile(JSON.parse(await f.text()), root.querySelector("#pass3").value);
-      if (opened.fingerprint !== root.dataset.pendingFp) throw new Error("це не той ключ, що очікує підтвердження");
+      if (opened.fingerprint !== root.dataset.pendingFp) throw new Error((EN ? "this is not the key waiting for confirmation" : "це не той ключ, що очікує підтвердження"));
       const ch = await post("/app/holder/key/challenge", { fingerprint: opened.fingerprint }, csrf);
       let answer;
       try { answer = await openPopChallenge(opened.privateRaw, ch.sealed_b64, root.dataset.ns, root.dataset.email, opened.fingerprint); }
       finally { opened.privateRaw.fill(0); }
       await post("/app/holder/key/verify", { fingerprint: opened.fingerprint, token_b64: ch.token_b64, response_b64: b64(answer) }, csrf);
-      say("#verify-msg", "Файл перевірено: ключ активний. Збережіть файл офлайн.", "ok");
-    } catch (e) { say("#verify-msg", "Не перевірено: " + e.message, "bad"); }
+      say("#verify-msg", (EN ? "File checked: the key is active. Keep the file offline." : "Файл перевірено: ключ активний. Збережіть файл офлайн."), "ok");
+    } catch (e) { say("#verify-msg", (EN ? "Not verified: " : "Не перевірено: ") + e.message, "bad"); }
   });
 }
 

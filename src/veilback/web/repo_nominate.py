@@ -9,7 +9,7 @@ def pick_cycle(conn, cycle_id=None):
     """The 360 cycle nominations go to: the given one, else the newest launched, else a draft. Draft/launched only;
     never a pulse wave (it has no participants)."""
     return conn.execute(
-        """SELECT id, name, status, closes_at, reviewer_mode, peer_approver FROM cycle
+        """SELECT id, name, status, closes_at, reviewer_mode, peer_approver, peers_open FROM cycle
             WHERE kind = '360' AND status IN ('draft', 'launched') AND (%s::uuid IS NULL OR id = %s::uuid)
             ORDER BY (status = 'launched') DESC, name, id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
 
@@ -19,7 +19,7 @@ def open_cycles(conn, me):
     that wait for this person as manager or named approver), `takes_part` (reviewed there), `leads` (a direct report is
     reviewed there, or this person is the named approver)."""
     return conn.execute(
-        """SELECT c.id, c.name, c.status, c.closes_at, c.reviewer_mode, c.peer_approver,
+        """SELECT c.id, c.name, c.status, c.closes_at, c.reviewer_mode, c.peer_approver, c.peers_open,
                   EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = c.id AND p.role = 'self'
                            AND lower(p.reviewee) = %(me)s) AS takes_part,
                   EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = c.id AND p.role = 'peer' AND NOT p.approved
@@ -34,6 +34,21 @@ def open_cycles(conn, me):
                               WHERE p.cycle_id = c.id AND p.role = 'self' AND lower(d.manager_email) = %(me)s) AS leads
              FROM cycle c WHERE c.kind = '360' AND c.status IN ('draft', 'launched')
             ORDER BY (c.status = 'launched') DESC, c.name, c.id""", {"me": me.lower()}).fetchall()
+
+
+def set_peers_open(conn, cycle_id, actor, is_open) -> bool:
+    """0083: an admin opens (or closes) the choice of peers in a draft; people see the draft only while it is open. False =
+    not a 360 draft, or the admin picks the peers there. An unchanged value writes no audit row."""
+    with conn.transaction():
+        row = conn.execute("SELECT peers_open FROM cycle WHERE id = %s AND kind = '360' AND status = 'draft' "
+                           "AND reviewer_mode <> 'admin' FOR UPDATE", (cycle_id,)).fetchone()
+        if row is None:
+            return False
+        if row["peers_open"] != is_open:
+            conn.execute("UPDATE cycle SET peers_open = %s WHERE id = %s", (is_open, cycle_id))
+            conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'participants', %s, %s)",
+                         (cycle_id, actor, "peer choice opened" if is_open else "peer choice closed"))
+    return True
 
 
 def choose_cycle(cycles, keys=("to_decide", "takes_part", "leads")):
@@ -91,11 +106,12 @@ def holds_fixed_role(conn, cycle_id, reviewee, reviewer) -> bool:
 def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_peers, mode=None) -> bool:
     """One statement: only into an open cycle, only for a person who has a `self` row, never past `max_peers`,
     never a duplicate, never someone who holds a manager/report row for the reviewee (W4). With `mode`, only while the
-    cycle still has that reviewer_mode (the caller decided `approved` by it). False = nothing inserted."""
+    cycle still has that reviewer_mode (the caller decided `approved` by it). A proposal (not `approved`) enters a draft
+    only: after the launch the manager or an admin adds. False = nothing inserted."""
     row = conn.execute(
         """INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, nominated_by)
            SELECT c.id, %(rv)s, %(rr)s, 'peer', %(ap)s, %(by)s FROM cycle c
-            WHERE c.id = %(cid)s AND c.status IN ('draft', 'launched')
+            WHERE c.id = %(cid)s AND (c.status = 'draft' OR (c.status = 'launched' AND %(ap)s))
               AND (%(mode)s::text IS NULL OR c.reviewer_mode = %(mode)s)
               AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = c.id AND s.role = 'self'
                            AND lower(s.reviewee) = %(rv)s)
@@ -136,7 +152,8 @@ def approve(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
 
 
 def remove(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
-    """N4/N5: whoever may approve (see `approve`) removes any nomination; the reviewee only their own not-yet-approved one.
+    """N4/N5: whoever may approve (see `approve`) removes any nomination; the reviewee only their own
+    not-yet-approved one, before the launch.
     N6: once launched only a PENDING pick can go. An approved one is never deleted, so the answer cannot
     depend on whether a ballot exists (that would show who has answered); one statement, no issuance read."""
     return conn.execute(
@@ -145,6 +162,7 @@ def remove(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
                AND p.role = 'peer'
                AND EXISTS (SELECT 1 FROM cycle c WHERE c.id = p.cycle_id
                             AND (c.status = 'draft' OR (c.status = 'launched' AND NOT p.approved)))
-               AND (({_MAY_DECIDE}) OR (lower(p.reviewee) = %(actor)s AND NOT p.approved)) RETURNING 1""",
+               AND (({_MAY_DECIDE}) OR (lower(p.reviewee) = %(actor)s AND NOT p.approved
+                    AND EXISTS (SELECT 1 FROM cycle o WHERE o.id = p.cycle_id AND o.status = 'draft'))) RETURNING 1""",
         {"cid": cycle_id, "rv": reviewee.lower(), "rr": reviewer.lower(), "actor": actor.lower(),
          "admin": is_admin}).fetchone() is not None

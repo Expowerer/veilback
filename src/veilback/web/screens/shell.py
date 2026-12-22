@@ -8,6 +8,7 @@ import jinja2
 from fastapi.templating import Jinja2Templates
 
 from veilback.core import protocol, wiring
+from veilback import i18n
 from veilback.web import labels
 
 APP_DIR = pathlib.Path(__file__).resolve().parents[1]
@@ -69,12 +70,13 @@ def nav_groups(scopes, path):
             continue
         rows = []
         for label, href, prefixes, icon in items:
-            if (label, href) in seen:
-                continue
+            if (label, href) in seen or (href == "/app/holder/key" and "surveys_admin" in scopes):
+                continue  # U3: an admin cannot hold a key, the page refuses them
             seen.add((label, href))
             on = any(path == p if p in EXACT else path.startswith(p) for p in prefixes)
-            rows.append({"label": label, "href": href, "icon": icon, "on": on})
-        out.append({"title": title, "items": rows})
+            rows.append({"label": i18n.tr(label), "href": href, "icon": icon, "on": on})
+        if rows:
+            out.append({"title": i18n.tr(title), "items": rows})
     return out
 
 
@@ -98,15 +100,25 @@ def shell_context(request):
             "protocol_namespace": protocol.namespace()}  # handed to the crypto JS as data-ns (veilback/core/protocol.py)
 
 
-def make_templates(brand) -> Jinja2Templates:
+class LanguageTemplates(Jinja2Templates):
+    """The same templates in both languages: `english` is a second environment whose loader translates the source."""
+    english: jinja2.Environment
+
+    def get_template(self, name):
+        return (self.english if i18n.lang() == "en" else self.env).get_template(name)
+
+
+def make_templates(brand) -> LanguageTemplates:
     """One Jinja environment for a given `Branding`: the overlay's templates (if any) shadow the core ones, and `brand`
     is a global every template can read."""
-    t = Jinja2Templates(directory=str(APP_DIR / "templates"), context_processors=[shell_context])
+    t = LanguageTemplates(directory=str(APP_DIR / "templates"), context_processors=[shell_context])
     if brand.template_dir:
         t.env.loader = jinja2.ChoiceLoader([jinja2.FileSystemLoader(brand.template_dir), t.env.loader])
     t.env.globals["brand"] = brand
     t.env.filters["initials"] = name_initials
     labels.install(t.env)
+    t.env.globals.update(lang=i18n.lang, tr=i18n.tr)
+    t.english = t.env.overlay(loader=i18n.EnglishLoader(t.env.loader), cache_size=400)
     return t
 
 

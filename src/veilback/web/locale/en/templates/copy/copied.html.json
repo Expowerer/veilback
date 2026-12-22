@@ -1,0 +1,11 @@
+{
+ "Цикли": "Cycles",
+ "Копію створено: це чернетка.": "Copy created: it is a draft.",
+ "Людей, яких оцінюють:": "Reviewees:",
+ ". Пропущено, бо їх уже немає в довіднику:": ". Skipped because they are no longer in the directory:",
+ "Перенесено колег:": "Peers carried over:",
+ ". Пропущено:": ". Skipped:",
+ "(немає в довіднику або тепер є керівником чи підлеглим цієї людини).": "(not in the directory, or now this person’s manager or direct report).",
+ "Людини, яка затверджувала колег, уже немає в довіднику, тому колег тепер призначає адміністратор. Змініть це в кроці «Налаштування», якщо треба.": "The person who approved peers is no longer in the directory, so an administrator now assigns the peers. Change this at the “Settings” step if needed.",
+ "Відкрити чернетку": "Open draft"
+}

@@ -1,0 +1,16 @@
+{
+ "Система ·": "System ·",
+ "Система": "System",
+ "Стан сервісу. Тут немає ні відповідей, ні звітів.": "Service state. There are no answers and no reports here.",
+ "Немає доступу до відповідей і звітів: немає частини ключа.": "No access to answers or reports: no key share.",
+ "Адміністратор порталу запускає систему, але розшифрувати нічого не може.": "The portal administrator launches the system but cannot decrypt anything.",
+ "Циклів усього": "Cycles in total",
+ "Активних": "Active",
+ "Завершених": "Finished",
+ "Чернетка": "Draft",
+ "Стан": "State",
+ "Компонент": "Component",
+ "Деталі": "Details",
+ "працює": "working",
+ "потребує уваги": "needs attention"
+}

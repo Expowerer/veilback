@@ -32,7 +32,14 @@ export function keepAnnounced(storage, { cycleId, code }) {
   return conflict ? "conflict" : "kept";
 }
 
-export const TEXT = {
+const EN = typeof document !== "undefined" && document.documentElement?.lang === "en";
+
+export const TEXT = EN ? {
+  kept: "The cycle code is saved in this browser. The form checks it against the keys itself, you do not need to paste anything.",
+  conflict: "This link holds a code different from the one already saved for this cycle. The old code was not replaced. Tell HR.",
+  bad: "The link with the cycle code is incomplete or damaged. Open it again from the key holders’ message or paste the code in the form.",
+  blocked: "The browser did not allow the cycle code to be saved. Paste the code in the form by hand.",
+} : {
   kept: "Код циклу збережено в цьому браузері. Форма сама звірить його з ключами, вставляти нічого не потрібно.",
   conflict: "Це посилання містить інший код, ніж той, що вже збережено для цього циклу. Старий код не замінено. Повідомте HR.",
   bad: "Посилання з кодом циклу неповне або пошкоджене. Відкрийте його ще раз із повідомлення тримачів ключів або вставте код у формі.",

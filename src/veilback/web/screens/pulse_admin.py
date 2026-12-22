@@ -2,6 +2,7 @@
 and close need `surveys_admin`; the series list, a wave's counts and the results are also open to `surveys_hr`.
 Counts only, never a name or a list of who answered (P14). Launch needs what a 360 launch needs (three holders with an
 active key, a TEST cycle in test mode, any cycle on dev). Real run mode never launches a wave."""
+import contextvars
 import csv
 import io
 import os
@@ -16,6 +17,7 @@ from fastapi.responses import RedirectResponse, Response
 from veilback.core import notify
 from veilback.core.pulse_aggregate import trend_total
 from veilback.core.run_mode import DEV, TEST, mode_for
+from veilback.i18n import tr
 from veilback.web import dev_fake_fill, holders as holders_repo, launch_jobs, repo_cycles, repo_pulse, testkeys
 from veilback.web.demo import pulse as geometry
 from veilback.web.once import Once
@@ -97,12 +99,12 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         try:
             key = await run_in_threadpool(pulse.person_key, conn, email)
             if key is None:
-                raise pulse.Refused("Вас немає в довіднику.", 403)
+                raise pulse.Refused(tr("Вас немає в довіднику."), 403)
             name, template = form.get("name"), form.get("template")
             sid = await run_in_threadpool(once, (key, "series", (name or "").strip(), template),
                                           partial(pulse.create_series, conn, name, template, key))
         except pulse.Refused as e:
-            return page(request, "pulse_builder.html", conn, e.status, error=e.message,
+            return page(request, "pulse_builder.html", conn, e.status, error=tr(e.message),
                         series=pulse.list_series(conn), catalogue=pulse.CATALOGUE)
         return RedirectResponse(f"{PREFIX}/series/{sid}", status_code=303)
 
@@ -129,9 +131,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
             dimension = form.get("dimension") or "none"  # no choice offered or made: no breakdown
             open_question = form.get("open_question") == "1"
             if mode == "real" and (open_question or dimension != "none"):  # both are test and dev only
-                raise pulse.Refused(REAL_OFF)
+                raise pulse.Refused(tr(REAL_OFF))
             if dimension != "none" and not segments:
-                raise pulse.Refused(SEGMENTS_OFF)
+                raise pulse.Refused(tr(SEGMENTS_OFF))
             name = form.get("name")
             audience = form.get("audience") or "all"
             picks = await run_in_threadpool(pulse.audience_picks, conn, audience, form.getlist("department"),
@@ -143,16 +145,16 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
             kept = {"audience": form.get("audience") or "all", "departments": form.getlist("department"),
                     "people_list": form.get("people_list") or ""}
             return page(request, "pulse_series.html", conn, e.status,
-                        **series_ctx(conn, series_id, error=e.message, form=kept, typed=dict(form)))
+                        **series_ctx(conn, series_id, error=tr(e.message), form=kept, typed=dict(form)))
         return RedirectResponse(f"{PREFIX}/waves/{cid}", status_code=303)
 
     def wave_ctx(conn, wave, **extra):
         draft = wave["status"] == "draft"
         system = not draft and testkeys.is_flagged(conn, wave["cycle_id"])  # the flag alone decides the warning
-        extra = {"test_keys_option": draft and tk_enabled(), "system_keys": system, "no_anonymity": testkeys.NO_ANONYMITY,
-                 "system_holder": testkeys.SYSTEM_HOLDER, **extra}
+        extra = {"test_keys_option": draft and tk_enabled(), "system_keys": system, "no_anonymity": tr(testkeys.NO_ANONYMITY),
+                 "system_holder": tr(testkeys.SYSTEM_HOLDER), **extra}
         picks = pulse.audience_labels(conn, wave["cycle_id"]) if wave["audience_kind"] != "all" else []
-        asked = pulse.AUDIENCES[wave["audience_kind"]]
+        asked = tr(pulse.AUDIENCES[wave["audience_kind"]])
         if picks:
             asked += ": " + (", ".join(picks) if wave["audience_kind"] == "departments" else str(len(picks)))
         return {"wave": wave, "questions": pulse.wave_questions(conn, wave["cycle_id"]), "asked": asked,
@@ -182,13 +184,14 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
             return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
         try:
             if mode == "real":  # the real-mode gate is Python, not SQL (design: Modes)
-                raise pulse.Refused(REAL_OFF)
+                raise pulse.Refused(tr(REAL_OFF))
             if master_key is None:
-                raise pulse.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
+                raise pulse.Refused(tr("Запуск не налаштовано (немає майстер-ключа)."), 503)
+            ctx = contextvars.copy_context()  # the launch thread starts without the request language
             if form.get("test_keys") == "1":  # system-held keys: the same three admissions as a 360 cycle, then one transaction
                 testkeys.require_admission({"name": wave["name"], "status": wave["status"]}, test_mode, dev_launch, tk_enabled())
-                await launch_jobs.run(cycle_id, connect, lambda c: testkeys.launch_wave(
-                    c, cycle_id, email, master_key, bits, partial(pulse.launch_wave, segments=segments)))
+                await launch_jobs.run(cycle_id, connect, lambda c: ctx.run(
+                    testkeys.launch_wave, c, cycle_id, email, master_key, bits, partial(pulse.launch_wave, segments=segments)))
                 return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
             active = {r["email"]: r for r in await run_in_threadpool(holders.list_candidates, conn)}
             admins = await run_in_threadpool(holders.admin_emails, conn)
@@ -200,12 +203,12 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 raise pulse.Refused(e.message, e.status) from None
             holders.check_keys_intact(rows, master_key)
             keys = holders.build_keys(cycle_id, rows)
-            await launch_jobs.run(cycle_id, connect, lambda c: pulse.launch_wave(
-                c, cycle_id, email, rows, master_key, bits, keys, segments=segments))
+            await launch_jobs.run(cycle_id, connect, lambda c: ctx.run(
+                pulse.launch_wave, c, cycle_id, email, rows, master_key, bits, keys, segments=segments))
         except (pulse.Refused, holders.Refused) as e:
-            if e.message in ("Хвиля вже не чернетка.", holders.NOT_DRAFT):  # a second click on a launch that went through
+            if e.message in (tr("Хвиля вже не чернетка."), holders.NOT_DRAFT, tr(holders.NOT_DRAFT)):  # a second click on a launch that went through
                 return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
-            return page(request, "pulse_wave.html", conn, e.status, **wave_ctx(conn, wave, error=e.message))
+            return page(request, "pulse_wave.html", conn, e.status, **wave_ctx(conn, wave, error=tr(e.message)))
         return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
 
     @app.post(PREFIX + "/waves/{cycle_id}/close")
@@ -248,7 +251,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
         wave = wave_or_404(conn, cycle_id)
         res = pulse.wave_result(conn, cycle_id) if wave["status"] != "launched" and wave["aggregated"] else None
         if res is None:  # P18: nothing before close + aggregation
-            raise HTTPException(status_code=409, detail=NOT_AGGREGATED)
+            raise HTTPException(status_code=409, detail=tr(NOT_AGGREGATED))
         return wave, res
 
     @app.get(PREFIX + "/waves/{cycle_id}/results")
@@ -261,11 +264,12 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 card["gauge"] = geometry.gauge(q.enps.score)
             cards.append(card)
         rows = pulse.segment_results(conn, cycle_id)
+        column, heading = BY.get(wave.get("seg_dim"), BY["department"])
         return page(request, "pulse_results.html", conn, wave=wave, res=res, cards=cards,
                     open_question=bool(wave.get("open_question")),
-                    texts=pulse.open_answers(conn, cycle_id) if wave.get("open_question") else [], by=BY.get(wave.get("seg_dim"), BY["department"]),
+                    texts=pulse.open_answers(conn, cycle_id) if wave.get("open_question") else [], by=(column, tr(heading)),
                     segments=rows,
-                    no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,
+                    no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,
                     series=pulse.get_series(conn, wave["series_id"]))
 
     @app.get(PREFIX + "/waves/{cycle_id}/results.csv")

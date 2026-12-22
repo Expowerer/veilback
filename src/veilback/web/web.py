@@ -23,6 +23,8 @@ import logging
 
 from veilback.core import cycle_kind, db_guard
 from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
+from veilback import i18n
+from veilback.i18n import tr
 from veilback.web import auth, db, dev_gate, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web
 from veilback.web.screens import account, answer_form, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_export, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import cycle_copy, cycle_manage, people, shell
@@ -41,8 +43,8 @@ SCREEN_SCOPES = {
 }
 # Test mode only. The banner goes on every HTML page; the only launch step that exists
 # in test mode refuses any cycle whose name does not start with TEST_CYCLE_PREFIX (a real cycle).
-BANNER_HTML = ('<div class="test-mode-banner" role="alert">ТЕСТОВИЙ РЕЖИМ: реальні оцінювання не збираються. '
-               'Усі дані вигадані.</div>')
+BANNER_TEXT = "ТЕСТОВИЙ РЕЖИМ: реальні оцінювання не збираються. Усі дані вигадані."
+BANNER_HTML = f'<div class="test-mode-banner" role="alert">{BANNER_TEXT}</div>'
 BANNER_CSS = (".test-mode-banner{position:sticky;top:0;z-index:9999;background:#b00020;color:#fff;"
               "font:700 14px/1.4 sans-serif;text-align:center;padding:6px 10px}\n"
               ".top{top:31px}.side{top:31px;height:calc(100vh - 31px)}\n")  # the shell's sticky bars sit below it
@@ -65,11 +67,11 @@ def list_test_users(conn):
         "LEFT JOIN directory_grant g ON lower(g.email) = lower(d.work_email) "
         "GROUP BY d.work_email, d.display_name "
         "ORDER BY (count(g.scope) = 0), d.display_name").fetchall()
-    return [dict(r, roles=[ROLE_LABELS.get(s, s) for s in r["scopes"]]) for r in rows]
+    return [dict(r, roles=[tr(ROLE_LABELS.get(s, s)) for s in r["scopes"]]) for r in rows]
 
 
 def inject_banner(html: str) -> str:
-    html = re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + BANNER_HTML, html, count=1, flags=re.I)
+    html = re.sub(r"(<body[^>]*>)", lambda m: m.group(1) + BANNER_HTML.replace(BANNER_TEXT, tr(BANNER_TEXT)), html, count=1, flags=re.I)
     return html.replace("</head>", '<link rel="stylesheet" href="/app/test-mode.css"></head>', 1)
 
 
@@ -144,6 +146,18 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
 
     redirect_uri = f"{settings.base_url}/app/auth/callback"
 
+    def signed_in_language(request: Request, conn, email: str, response: Response) -> Response:
+        """After a sign-in: the saved language becomes the browser's cookie (same attributes as shell.js); with none
+        saved, the cookie's value is saved. Never blocks the sign-in: on an error the page keeps the browser's language."""
+        try:
+            saved = repo.sign_in_language(conn, email, request.cookies.get(i18n.COOKIE))
+        except Exception as exc:
+            logging.getLogger("surveys.web").warning("saved language not applied: %s", type(exc).__name__)
+            return response
+        if saved in i18n.LANGS:
+            response.set_cookie(i18n.COOKIE, saved, max_age=31536000, path="/app", secure=not test_mode, samesite="lax")
+        return response
+
     # view-as: only on dev (SURVEYS_DEV_TEST_LAUNCH=1, surveys_dev) or in test mode, only for the allowlist
     # and only when impersonation is switched on (real-cycle mode = off: the routes do not exist)
     view_as_admins = (settings.view_as_admins if settings.impersonation and (test_mode or settings.dev_test_launch)
@@ -168,7 +182,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         same = ref.netloc in ("", request.url.netloc) and ref.path.startswith("/app/")
         back = ref.path + (f"?{ref.query}" if ref.query else "") if same else "/app/"
         return templates.TemplateResponse(request, "error.html", {
-            "heading": "Дію не виконано", "text": labels.error_text(status, detail), "back": back}, status_code=status)
+            "heading": tr("Дію не виконано"), "text": labels.error_text(status, detail), "back": back}, status_code=status)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
@@ -183,9 +197,9 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         if wants_page(request) and (exc.status_code == 401 or exc.status_code in PAGE_ERRORS):
             if exc.status_code == 401:
                 return RedirectResponse("/app/", status_code=303)
-            heading, text = PAGE_ERRORS[exc.status_code]
+            heading, text = (tr(x) for x in PAGE_ERRORS[exc.status_code])
             if isinstance(exc, view_as.ViewAsReadOnly):
-                heading, text = "Лише для читання", exc.detail
+                heading, text = tr("Лише для читання"), exc.detail
             return templates.TemplateResponse(request, "error.html", {"heading": heading, "text": text},
                                               status_code=exc.status_code)
         if wants_page(request) and exc.status_code in labels.ERROR_BY_STATUS:
@@ -277,10 +291,11 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     @app.get("/app/")
     def landing(request: Request, conn=Depends(get_conn)):
         email = current_identity(request, conn)
-        ctx = {"email": None, "error": request.session.pop("error", None), "role_titles": answer_form.ROLE_TITLES}
+        error = request.session.pop("error", None)  # stored in Ukrainian, read in the request's language
+        ctx = {"email": None, "error": error and tr(error), "role_titles": answer_form.ROLE_TITLES}
         if getattr(request.state, "dev_gate_denied", False):  # dev only: grant removed -> signed out
             request.session.clear()
-            ctx["error"] = dev_gate.DENIED_MESSAGE
+            ctx["error"] = tr(dev_gate.DENIED_MESSAGE)
         if email:
             request.state.scopes = repo.get_scopes(conn, email)
             tasks = repo.list_my_tasks(conn, email)
@@ -294,6 +309,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             ctx["waves"] = [{**w, "href": pulse.answer_href(repo_pulse, conn, w["cycle_id"], email,
                                                             test_mode or settings.dev_test_launch)}
                             for w in repo.list_my_waves(conn, email)]
+            ctx["peer_choices"] = repo.list_peer_choices(conn, email)
             ctx["open_cycles"] = [c for c in my_cycles if not c.get("test_keys")]
             ctx["system_key_cycles"] = [c["name"] for c in my_cycles if c.get("test_keys")]
             ctx.update(email=email, csrf=csrf_token(request), cycles=my_cycles, tasks=tasks,
@@ -319,7 +335,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             repo.record_signin(conn, picked)
             request.session["email"] = picked
             csrf_token(request)
-            return RedirectResponse("/app/", status_code=303)
+            return signed_in_language(request, conn, picked, RedirectResponse("/app/", status_code=303))
     else:
         @app.get("/app/login")
         def login():
@@ -362,7 +378,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             request.session["email"] = email
             request.session["account"] = who.key
             csrf_token(request)
-            return back()
+            return signed_in_language(request, conn, email, back())
 
     @app.post("/app/logout")
     def logout(request: Request):
@@ -469,6 +485,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     if mode != REAL:  # reviewers from outside the company: test / dev only
         guest.register(app, repo, get_conn, signed_in_email, mode=mode, secret=settings.session_secret,
                        base_url=settings.base_url, master_key=master_key)
+    app.add_middleware(i18n.LanguageMiddleware)  # last = outermost: the banner and the view-as bar follow the language too
     return app
 
 

@@ -6,7 +6,7 @@
 {%- if c.band %} <span class="chip band">{{ c.band }}</span>{% endif -%}
 {%- elif c.asked is defined and not c.asked -%}<span class="muted not-asked" title="Це питання не ставили цій групі">—</span>
 {%- elif c.none -%}<span class="muted">немає</span>
-{%- else -%}<span class="hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)</span>{%- endif -%}
+{%- else -%}<span class="hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3, інколи більше)</span>{%- endif -%}
 {%- endmacro %}
 {% macro nchip(group, view) -%}
 {%- set n = view.group_n[group] -%}
@@ -68,7 +68,7 @@
 {% if q.open %}{{ w.extra(q) }}{% endif %}
 {% for b in q.blocks %}<h3>{{ b.title }}{% if b.group == "self" %}{% elif b.single %} <span class="chip">{% if b.n %}n={{ b.n }}, {% endif %}не анонімно</span>{% elif b.n %} <span class="chip">n={{ b.n }}</span>{% endif %}</h3>
 {% if b.themes %}<div class="ai-themes"><p class="muted small">{{ b.themes.label }}</p>{% for t in b.themes["items"] %}<div class="theme"><b>{{ t.title }}</b>: {{ t.summary }} <span class="chip">коментарів: {{ t.count }}</span></div>{% endfor %}</div>{% endif %}
-{% if b.hidden %}<div class="theme hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)</div>
+{% if b.hidden %}<div class="theme hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3, інколи більше)</div>
 {% elif b.group in ("self", "manager") %}{% for it in b.entries %}<p>{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% elif it.kind == "sample" %} <span class="chip">зразок (не ШІ)</span>{% endif %}</p>{% endfor %}
 {% else %}<h3>Приклади коментарів {{ "колег" if b.group == "peer" else "підлеглих" }}</h3>{% for it in b.entries %}<div class="theme">{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% elif it.kind == "sample" %} <span class="chip">зразок (не ШІ)</span>{% endif %}</div>{% endfor %}{% endif %}
 {% endfor %}
@@ -79,7 +79,7 @@
 </div></details>
 {% endif %}
 {% if own %}
-<div class="card row"><div><b>Ознайомлення зі звітом</b><div class="muted small">Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату.</div></div>
+<div class="card row"><div><b>Ознайомлення зі звітом</b>{% if report.corrected_at and not report.acknowledged_at %}<div class="small" id="ack-again">Звіт оновлено після публікації: перегляньте його й підтвердьте ознайомлення ще раз.</div>{% endif %}<div class="muted small">Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату.</div></div>
 {% if report.acknowledged_at %}<span class="chip ok right">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>
 {% else %}<form method="post" action="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/ack" class="right"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Ознайомився</button></form>{% endif %}</div>
 {% endif %}

@@ -174,3 +174,20 @@ def test_db_unreleased_report_is_not_calibrated_in_a_released_cycle_and_closed_c
     assert db.execute("SELECT version FROM report WHERE cycle_id = %s", (closed,)).fetchone()["version"] == 2
     db.execute("UPDATE cycle SET status = 'abandoned' WHERE id = %s", (closed,))
     _refused(db, "UPDATE report SET calibrated = 1.5, calibration_reason = 'x' WHERE cycle_id = %s", closed)  # other states refused
+
+
+def test_a_correction_asks_for_a_new_acknowledgement(db):
+    from veilback.web import repo_report
+    cid = _released_cycle(db, reports=0)
+    db.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES ('p0@x.test', 'P0', 'pk-p0')")
+    db.execute("INSERT INTO report (cycle_id, reviewee, reviewee_person, payload, released_at) "
+               "VALUES (%s, 'p0@x.test', 'pk-p0', '{}', now())", (cid,))
+
+    def seen():
+        return repo_report.get_report(db, cid, "p0@x.test")["acknowledged_at"]
+    assert repo_report.acknowledge(db, cid, "p0@x.test") and seen() is not None
+    assert not repo_report.acknowledge(db, cid, "p0@x.test")  # once per version
+    repo_calibrate.save_calibration(db, cid, "hr@x.test", [("p0@x.test", 3.5, "ріст")])
+    assert seen() is None  # the acknowledgement was of the older version
+    assert repo_report.acknowledge(db, cid, "p0@x.test") and seen() is not None
+    assert not repo_report.acknowledge(db, cid, "p0@x.test")

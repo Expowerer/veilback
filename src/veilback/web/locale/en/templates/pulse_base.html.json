@@ -1,0 +1,4 @@
+{
+ "тест · аудит безпеки ще не пройдено": "test · security audit not passed yet",
+ "Пульс не проходив незалежної перевірки безпеки й працює лише в тестовому та dev режимах. Тут не можна збирати справжні відповіді.": "Pulse has not had an independent security review and works only in test and dev modes. Real answers must not be collected here."
+}

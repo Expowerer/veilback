@@ -52,6 +52,9 @@ class Repo:
     def get_scopes(self, conn, email):
         return set()
 
+    def list_peer_choices(self, conn, email):
+        return []
+
     def list_my_cycles(self, conn, email):
         return []
 

@@ -341,8 +341,23 @@ async function submitLocked(cfg, items, io) {
 export const hasPending = (storage, cfg) => !!storage.getItem(ballotKey(cfg));
 
 // --- browser wiring (not run under node)
-const RESET_WARNING = " Кнопка «Перевірити код заново» стирає збережений код: натискайте її лише тоді, коли HR підтвердить правильний код.";
-const MESSAGES = {
+const EN = typeof document !== "undefined" && document.documentElement?.lang === "en";
+const RESET_WARNING = EN
+  ? " The ‘Check the code again’ button erases the saved code: press it only when HR confirms the correct code."
+  : " Кнопка «Перевірити код заново» стирає збережений код: натискайте її лише тоді, коли HR підтвердить правильний код.";
+const MESSAGES = EN ? {
+  "keys-mismatch": "Could not verify the cycle’s protection — nothing was sent. Tell HR.",
+  "need-code": "First open the link with the cycle code or paste the code into the field above.",
+  "code-conflict": "Two different codes were received for this cycle, so nothing was sent. Tell HR. Only when HR confirms the correct code, press ‘Check the code again’.",
+  "network": "No connection to the server. Nothing is lost: press ‘Send’ again, the same answer will be sent.",
+  "server": "The server is temporarily unavailable. Press ‘Send’ again in a minute.",
+  "not-allowed": "There is no permission for this review, or the cycle is already closed. Refresh the page or contact HR.",
+  "already-issued": "A permit for this review has already been issued. If the answer did not arrive, contact HR.",
+  "bad-signature": "Could not confirm the permit to answer. Nothing was sent. Tell HR.",
+  "not-accepted": "The answer was not accepted, this attempt is finished. Press ‘Discard this attempt’; to send an answer again, contact HR (a new anonymous permit is needed).",
+  "busy": "This answer is already being sent in another tab.",
+  "code-format": "The code must have 64 hexadecimal characters (spaces can stay).",
+} : {
   "keys-mismatch": "Не вдалося перевірити захист циклу — нічого не надіслано. Повідомте HR.",
   "need-code": "Спершу відкрийте посилання з кодом циклу або вставте код у поле вище.",
   "code-conflict": "Для цього циклу отримано два різні коди, тому нічого не надіслано. Повідомте HR. Лише коли HR підтвердить правильний код, натисніть «Перевірити код заново».",
@@ -467,7 +482,7 @@ async function init() {
   if (d.done !== "1" && st.failed) { // F6: final; the only way on is to discard
     lock(true); send.disabled = true; say(MESSAGES["not-accepted"], "err");
   } else if (d.done !== "1" && hasPending(io.storage, cfg)) {
-    lock(true); say("Відповідь уже зашифровано: натисніть «Надіслати», щоб повторити.");
+    lock(true); say(EN ? "The answer is already encrypted: press ‘Send’ to try again." : "Відповідь уже зашифровано: натисніть «Надіслати», щоб повторити.");
   }
   const offerDiscard = () => { discard.hidden = false; };
   discard.addEventListener("click", () => { discardAttempt(io.storage, cfg); window.location.reload(); });
@@ -475,7 +490,8 @@ async function init() {
 
   form.addEventListener("change", (ev) => { // the mock's "Оберіть оцінку" line follows the pick
     const stat = ev.target.type === "radio" && ev.target.closest("fieldset.q")?.querySelector(".stat");
-    if (stat) stat.textContent = ev.target.value === "" ? "Без оцінки" : "Оцінку обрано";
+    const none = ev.target.value === "";
+    if (stat) stat.textContent = EN ? (none ? "No score" : "Score chosen") : (none ? "Без оцінки" : "Оцінку обрано");
   });
 
   form.addEventListener("submit", async (ev) => {
@@ -486,7 +502,7 @@ async function init() {
       // F7: "can't judge" (value "") and no choice are both a blank answer (A5); nothing forces a score
       return { q: fs.dataset.q, score: picked && picked.value !== "" ? Number(picked.value) : null, comment: box ? box.value : "" };
     });
-    send.disabled = true; lock(true); say("Надсилаємо…");
+    send.disabled = true; lock(true); say(EN ? "Sending…" : "Надсилаємо…");
     try {
       await runSubmit(cfg, items, io);
       window.location.assign(d.submittedUrl || "/app/reviews/submitted");

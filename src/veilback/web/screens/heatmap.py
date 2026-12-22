@@ -7,6 +7,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
+from veilback.i18n import tr
 from veilback.web import repo_heatmap
 from veilback.web.security import csrf_token
 from veilback.web.demo import results as demo
@@ -30,7 +31,7 @@ def heatmap(questions, reports, k=K_MIN):
     reviewees is one hidden row (no n, no cells). M2: a cell built from fewer than k shown averages is blank."""
     teams = {}
     for r in reports:
-        teams.setdefault(r["department"] or "Без відділу", []).append(r["payload"] if isinstance(r["payload"], dict) else {})
+        teams.setdefault(r["department"] or tr("Без відділу"), []).append(r["payload"] if isinstance(r["payload"], dict) else {})
     rows = []
     for team in sorted(teams):
         members = teams[team]
@@ -89,7 +90,7 @@ def performance(reports, k=K_MIN):
         counts["high" if v >= 4.0 else "mid" if v >= 3.5 else "low"] += 1
     # P9: k applies per band too. A band under k shows no count (n None), so a small band cannot point at people.
     hidden = hidden_counts([counts[key] for key, _, _ in PERF_BANDS], k)  # M7: nor can it be worked out from the total
-    return [{"title": title, "n": None if i in hidden else counts[key]} for i, (key, title, _) in enumerate(PERF_BANDS)]
+    return [{"title": tr(title), "n": None if i in hidden else counts[key]} for i, (key, title, _) in enumerate(PERF_BANDS)]
 
 
 # 9-box: rows from the top (high result first), columns from the left (low potential first): (title, tone)
@@ -144,7 +145,7 @@ def ninebox(rows, with_names, perf=None, k=K_MIN):
         cells = []
         for ci, (title, tone) in enumerate(row):
             names = grid[ri][ci]
-            cell = {"title": title, "tone": tone, "n": len(names), "names": names if with_names else [], "hidden": False}
+            cell = {"title": tr(title), "tone": tone, "n": len(names), "names": names if with_names else [], "hidden": False}
             if ci in hidden:
                 cell.update(n=None, hidden=True)
             cells.append(cell)
@@ -199,11 +200,12 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap
         else:
             head, heat, demo_heat_on = (demo.COMPETENCIES, demo_heat(), True) if test_mode else ([], [], False)
             perf = None
-        ctx = {"tabs": TABS, "tab": tab, "cycle_name": found["name"] if found else (demo.CYCLE_NAME if test_mode else None),
+        ctx = {"tabs": [(key, tr(title)) for key, title in TABS], "tab": tab, "cycle_name": found["name"] if found else (demo.CYCLE_NAME if test_mode else None),
                "heat": heat, "heat_head": head, "demo": demo_heat_on, "k": K_MIN,
                "nine": nine, "perf": perf, "real_cycle": bool(found), "is_hr": is_hr, "csrf": csrf_token(request),
                "cycles": repo_heatmap.released_cycles(conn),
                "cycle_id": found["id"] if found else None, "people": nine_rows if is_hr else [],
-               "potentials": [(key, POTENTIAL_TITLES[key]) for key in NINE_POTENTIAL], "potential_titles": POTENTIAL_TITLES,
-               "result_titles": ("Результат: високий", "середній", "низький")}
+               "potentials": [(key, tr(POTENTIAL_TITLES[key])) for key in NINE_POTENTIAL],
+               "potential_titles": {key: tr(title) for key, title in POTENTIAL_TITLES.items()},
+               "result_titles": (tr("Результат: високий"), tr("середній"), tr("низький"))}
         return templates.TemplateResponse(request, "heatmap.html", ctx)

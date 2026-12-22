@@ -116,15 +116,42 @@ _CODE_AT = ("\n\nПерш ніж відповідати, відкрийте по
             "Код підтверджує, що ключі шифрування не підмінено. У цьому листі коду немає навмисно.")
 _ANYWHERE = "в повідомленні для всіх працівників"
 
+_TEXTS_EN = {
+    LAUNCHED: ("The survey “{cycle}” has started",
+               "The survey “{cycle}” has started. Open the survey portal to see your forms:\n{link}"),
+    DEADLINE_NEAR: ("Reminder: the survey “{cycle}” ends soon",
+                    "The survey “{cycle}” ends soon. If you have not filled in your forms yet, do it on the portal "
+                    "(if you have already filled them in, just ignore this mail):\n{link}"),
+    REMINDER_MANUAL: ("Reminder: the survey “{cycle}”",
+                      "A reminder about the survey “{cycle}”. If you have not filled in your forms yet, do it on the portal "
+                      "(if you have already filled them in, just ignore this mail):\n{link}"),
+    CLOSED: ("The survey “{cycle}” has ended",
+             "The survey “{cycle}” has ended, new answers are no longer accepted. Thank you for taking part:\n{link}"),
+    REPORT_RELEASED: ("Your report for the survey “{cycle}” is available",
+                      "Your report for the survey “{cycle}” is available on the survey portal:\n{link}"),
+    REPORT_SHARED: ("Your report for the survey “{cycle}” has been shared",
+                    "Your manager has given another person access to the scores from your report for the survey “{cycle}”. "
+                    "Who has access and from which date is shown on the report page, and you can take the access away "
+                    "there:\n{link}"),
+}
+_CODE_AT_EN = ("\n\nBefore you answer, open the link with the cycle code that the key holders posted {where}. "
+               "The code confirms that the encryption keys have not been replaced. This mail deliberately does not contain "
+               "the code.")
+_ANYWHERE_EN = "in a message to all employees"
 
-def render(kind: str, cycle_name: str, link: str, real_run: bool = False, announce_place: str = "") -> tuple[str, str]:
-    """(subject, plain text) in Ukrainian. Only the cycle name, the link and, in a real cycle's launch mail, the place of the
-    code; whitespace in the name and the place is collapsed, so neither can add a line break."""
-    subject, body = _TEXTS[kind]
+
+def render(kind: str, cycle_name: str, link: str, real_run: bool = False, announce_place: str = "",
+           lang: str = "uk") -> tuple[str, str]:
+    """(subject, plain text) in `lang` ('en', anything else is Ukrainian). Only the cycle name, the link and, in a real
+    cycle's launch mail, the place of the code; whitespace in the name and the place is collapsed, so neither can add a
+    line break."""
+    en = lang == "en"
+    subject, body = (_TEXTS_EN if en else _TEXTS)[kind]
     name, place = (" ".join((s or "").split()) for s in (cycle_name, announce_place))
     text = body.format(cycle=name, link=link)
     if kind == LAUNCHED and real_run:
-        text += _CODE_AT.format(where=f"тут: {place}" if place else _ANYWHERE)
+        where = (f"here: {place}" if en else f"тут: {place}") if place else (_ANYWHERE_EN if en else _ANYWHERE)
+        text += (_CODE_AT_EN if en else _CODE_AT).format(where=where)
     return subject.format(cycle=name), text
 
 
@@ -137,8 +164,24 @@ _GUEST_TEXTS = {
 }
 
 
+_GUEST_TEXTS_EN = {
+    GUEST_INVITE: ("Invitation to answer the survey “{cycle}”",
+                   "You are invited to answer the survey “{cycle}”. Open the link and get a one-time code to sign "
+                   "in:\n{link}\n\nIf you did not expect this mail, do nothing."),
+    GUEST_CODE: ("Sign-in code for the survey “{cycle}”",
+                 "Your one-time code: {secret}\nIt is valid for 10 minutes. If you did not ask for it, do nothing."),
+}
+# The code stands once in the two-language mail, under a label in both languages, above both texts.
+_GUEST_CODE_BOTH = ("Ваш одноразовий код / Your one-time code: {secret}\n\n"
+                    "Він діє 10 хвилин. Якщо ви його не замовляли, нічого не робіть.\n\n----------\n\n"
+                    "It is valid for 10 minutes. If you did not ask for it, do nothing.")
+
+
 def render_guest(kind: str, cycle_name: str, link: str, secret: str | None = None) -> tuple[str, str]:
-    """(subject, text) of an outside reviewer's mail. The invitation carries the link; the code mail carries only the code."""
-    subject, body = _GUEST_TEXTS[kind]
+    """(subject, text) of an outside reviewer's mail. The invitation carries the link; the code mail carries only the code.
+    A guest has no account and so no saved language: one mail with Ukrainian, then English."""
     name = " ".join((cycle_name or "").split())
-    return subject.format(cycle=name), body.format(cycle=name, link=link, secret=secret)
+    pairs = (_GUEST_TEXTS[kind], _GUEST_TEXTS_EN[kind])
+    bodies = ((_GUEST_CODE_BOTH,) if kind == GUEST_CODE else [b for _, b in pairs])
+    return (" / ".join(s.format(cycle=name) for s, _ in pairs),
+            "\n\n----------\n\n".join(b.format(cycle=name, link=link, secret=secret) for b in bodies))

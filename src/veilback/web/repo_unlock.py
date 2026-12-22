@@ -8,7 +8,9 @@ from veilback.web.holders import IN_DIRECTORY, Refused, audit
 
 
 ME = "(SELECT d.person_key FROM directory d WHERE lower(d.work_email) = lower(%s))"  # the signed-in PERSON (U3)
-DONE = "EXISTS (SELECT 1 FROM unlock_window uw WHERE uw.cycle_id = c.id AND uw.status = 'done')"
+# opened and not published yet: a fully published 360 cycle has nothing left to do on the unlock page
+DONE = ("((c.kind = 'pulse' OR c.status <> 'released') AND EXISTS (SELECT 1 FROM unlock_window uw "
+        "WHERE uw.cycle_id = c.id AND uw.status = 'done'))")
 
 
 def _admitted(rows, mode) -> list:

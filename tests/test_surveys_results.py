@@ -61,7 +61,8 @@ def test_calibration_and_release_are_real_rows_with_disabled_controls(client, ms
     assert "a0" in cal and "<select disabled" in cal and re.search(r"<button[^>]*disabled[^>]*>Зберегти", cal)
     assert "Zed (немає відповідей)" in cal  # assigned, no report: visible to HR
     assert page(client, msal, repo, {"surveys_admin"}, "/app/results?tab=cal").status_code == 403  # R3: HR only
-    assert "a0" not in page(client, msal, repo, {"surveys_admin"}).text  # admin's default tab has no totals
+    first = page(client, msal, repo, {"surveys_admin"})  # the menu link: the tab an admin may open, without totals
+    assert first.status_code == 200 and "Публікація звітів" in first.text and "Калібрування оцінок" not in first.text
     rel = page(client, msal, repo, {"surveys_admin"}, "/app/results?tab=rel").text
     assert rel.count('chip ok">Опубліковано') == 4 and rel.count('chip">Ще не опубліковано') == 1  # released_at is the real state
     assert not re.search(r"<button(?![^>]*disabled)[^>]*>(Випустити|Відкликати)", rel)

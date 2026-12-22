@@ -63,6 +63,9 @@ class FakeRepo(IdentityFake):
     def get_scopes(self, conn, email):
         return set(self.scopes.get(email.lower(), ()))
 
+    def list_peer_choices(self, conn, email):
+        return []
+
     def list_my_cycles(self, conn, email):
         return [{"id": CYCLE, "name": "Cycle One"}] if any(k[0] == email for k in self.tasks) else []
 

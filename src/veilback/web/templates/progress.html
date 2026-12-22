@@ -4,16 +4,17 @@
 {% block css %}<link rel="stylesheet" href="/app/static/css/progress.css">{% endblock %}
 {% block body %}
 {% if not cycle %}
-<div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> ›</div><h1>Прогрес</h1></div></div>
+<div class="pagehead"><div><div class="crumb">{% if cycles_link %}<a href="/app/admin/cycles">Цикли</a>{% else %}Цикли{% endif %} ›</div><h1>Прогрес</h1></div></div>
 <div class="card"><p class="muted">Жоден цикл ще не запущено, тож прогресу немає.</p></div>
 {% else %}
-<div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> ›</div>
-<h1>Прогрес: {{ cycle.name }}</h1>{% if deadline %}<div class="muted">{{ deadline }}</div>{% endif %}</div>
+<div class="pagehead"><div><div class="crumb">{% if cycles_link %}<a href="/app/admin/cycles">Цикли</a>{% else %}Цикли{% endif %} ›</div>
+<h1>Прогрес: {{ cycle.name }}</h1> <span class="chip {{ status[0] }}">{{ status[1] }}</span>{% if deadline %}<div class="muted">{{ deadline }}</div>{% endif %}</div>
 <div class="right row">{% if cycle.status == "launched" %}<form method="post" action="/app/admin/progress/{{ cycle.id }}/remind"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit" title="Ставить нагадування всім учасникам у чергу на 10:00 (Київ) найближчого робочого дня, не частіше ніж раз на добу. Лист піде, лише якщо надсилання листів увімкнено">{{ icon("people") }} Нагадати</button></form>{% else %}<button class="btn" type="button" disabled title="Нагадувати можна лише в запущеному циклі">{{ icon("people") }} Нагадати</button>{% endif %}</div></div>
-{% if cycle.status == "closed" %}<div class="row next-step"><a class="btn primary" href="/app/unlock">Далі: відкрити результати</a></div>{% elif cycle.status == "released" %}<div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle.id }}">Далі: опубліковані звіти</a></div>{% endif %}
+{% if cycle.status == "launched" and cycles_link %}<div class="row next-step"><a class="btn" id="to-close" href="/app/admin/cycles/{{ cycle.id }}#close">Далі: закрити цикл</a><span class="muted small">Коли всі, хто хотів, відповіли.</span></div>{% elif cycle.status == "closed" %}<div class="row next-step"><a class="btn primary" href="/app/unlock">Далі: відкрити результати</a></div>{% elif cycle.status == "released" %}<div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle.id }}">Далі: опубліковані звіти</a></div>{% endif %}
 {% if request.query_params.get("reminded") == "queued" %}<div class="note ok" id="reminded">Нагадування поставлено в чергу: воно піде всім учасникам циклу о 10:00 (Київ) найближчого робочого дня.</div>{% elif request.query_params.get("reminded") == "already" %}<div class="note ok" id="reminded">Нагадування на сьогодні вже в черзі: повторно його надсилати не можна, лише раз на добу.</div>{% endif %}
 {% include "progress_fill.html" %}
-{% if cycles|length > 1 %}<div class="row wrap">{% for c in cycles %}<a class="chip{{ ' brand' if c.id == cycle.id else '' }}" href="/app/admin/progress/{{ c.id }}">{{ c.name }}</a>{% endfor %}</div>{% endif %}
+{% if cycles|length > 1 %}<div class="row wrap">{% for c in cycles %}<a class="chip{{ ' brand' if c.id == cycle.id else '' }}" href="/app/admin/progress/{{ c.id }}">{{ c.name }} · {{ c.status_label }}</a>{% endfor %}</div>{% endif %}
+{% if cycle.status == "abandoned" %}<div class="note warn">Цикл скасовано: відповіді знищено нечитаними, звітів не буде.</div>{% endif %}
 <div class="banner">{{ icon("lock") }}<div><b>Відповіді не можна переглянути під час циклу.</b> Тут лише факт участі та кількість розпочатих форм. Жодна відповідь не привʼязана до людини ні для HR, ні для адміністратора.</div></div>
 <div class="grid4">
 <div class="tile"><span class="ico">{{ icon("chart") }}</span><b>{{ overall_label }}</b><span>Загальна участь</span></div>

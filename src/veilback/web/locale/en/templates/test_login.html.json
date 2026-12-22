@@ -1,0 +1,8 @@
+{
+ "Вхід (тестовий режим) ·": "Sign-in (test mode) ·",
+ "Вхід": "Sign-in",
+ "Тестовий режим: оберіть тестового користувача (ролі позначені; щоб змінити роль: «Акаунт» → «Вийти»). Входу через корпоративний акаунт тут немає.": "Test mode: pick a test user (roles are marked; to change role: ‘Account’ → ‘Sign out’). There is no corporate account sign-in here.",
+ "Оберіть тестового користувача": "Pick a test user",
+ "Тестових користувачів ще немає: довідник порожній.": "There are no test users yet: the directory is empty.",
+ "Лише тестовий режим: справжніх оцінювань немає. Жодних реальних відповідей не надсилайте.": "Test mode only: there are no real reviews. Do not send any real answers."
+}

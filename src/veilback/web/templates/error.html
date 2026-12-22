@@ -2,5 +2,6 @@
 {% block title %}{{ heading }} · {{ brand.title }}{% endblock %}
 {% block body %}
 <div class="pagehead"><div><h1>{{ heading }}</h1><div class="muted">{{ text }}</div></div></div>
-<div class="card row">{% if back and back != "/app/" %}<a class="btn primary" href="{{ back }}">Назад</a> <a class="btn" href="/app/">На головну</a>{% else %}<a class="btn primary" href="/app/">На головну</a>{% endif %}</div>
+{% if request.url.path.startswith("/app/guest") %}<div class="card"><p class="muted">Якщо опитування завершено або запрошення відкликано, це посилання більше не діє. Сторінку можна закрити.</p></div>
+{% else %}<div class="card row">{% if back and back != "/app/" %}<a class="btn primary" href="{{ back }}">Назад</a> <a class="btn" href="/app/">На головну</a>{% else %}<a class="btn primary" href="/app/">На головну</a>{% endif %}</div>{% endif %}
 {% endblock %}

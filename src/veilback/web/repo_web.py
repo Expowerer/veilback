@@ -23,6 +23,27 @@ def record_signin(conn, email):
     )
 
 
+def set_language(conn, email, lang):
+    """The person's saved interface language (0082), by person key: it follows a rename."""
+    conn.execute(
+        "INSERT INTO person_language (person_key, lang) SELECT person_key, %s FROM directory "
+        "WHERE lower(work_email) = lower(%s) AND person_key IS NOT NULL "
+        "ON CONFLICT (person_key) DO UPDATE SET lang = excluded.lang", (lang, email))
+
+
+def sign_in_language(conn, email, browser_lang):
+    """The saved language, or None. With none saved, the browser's choice ('uk' / 'en') is saved first."""
+    if browser_lang in ("uk", "en"):
+        conn.execute(
+            "INSERT INTO person_language (person_key, lang) SELECT person_key, %s FROM directory "
+            "WHERE lower(work_email) = lower(%s) AND person_key IS NOT NULL ON CONFLICT DO NOTHING",
+            (browser_lang, email))
+    row = conn.execute(
+        "SELECT l.lang FROM person_language l JOIN directory d ON d.person_key = l.person_key "
+        "WHERE lower(d.work_email) = lower(%s)", (email,)).fetchone()
+    return row["lang"] if row else None
+
+
 def bind_identity(conn, tenant_id, account_id, email):
     """Sign-in: the directory row of the PERSON this account is bound to (binds it on first sign-in when the address
     matches exactly one person who has no account yet), or None. The address only picks the candidate; it never
@@ -51,7 +72,7 @@ def get_scopes(conn, email) -> set:
 def list_my_cycles(conn, email):
     """Launched cycles this person takes part in, as reviewer or reviewee (W3). Names only."""
     return conn.execute(
-        """SELECT DISTINCT c.id, c.name, c.test_keys
+        """SELECT DISTINCT c.id, c.name, c.test_keys, c.closes_at
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
             WHERE c.status = 'launched'
               AND (lower(p.reviewer) = lower(%s) OR lower(p.reviewee) = lower(%s))
@@ -64,6 +85,21 @@ def list_my_waves(conn, email):
     """Open pulse waves of this person whose ballot was not taken yet: what the home page still asks for."""
     from veilback.web import repo_pulse  # local, like generate_role_keys: keeps this module light to import
     return [w for w in repo_pulse.my_waves(conn, email) if not w["issued"]]
+
+
+def list_peer_choices(conn, email):
+    """The cycles whose peer choice waits for this person, for the home page: picks to decide, a list the manager
+    fills in, or an own list while the choice is open in a draft (0083). Never a draft an admin still prepares."""
+    from veilback.web import repo_nominate  # local, like repo_pulse above
+    out = []
+    for c in repo_nominate.open_cycles(conn, email):
+        draft, mode = c["status"] == "draft", c["reviewer_mode"]
+        if mode == "admin" or (draft and not c["peers_open"]):
+            continue
+        adds = draft and mode == "manager" and c["leads"]
+        if c["to_decide"] or adds or (draft and mode != "manager" and c["takes_part"]):
+            out.append({**c, "adds": adds})
+    return out
 
 
 def list_my_tasks(conn, email):

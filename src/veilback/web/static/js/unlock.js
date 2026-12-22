@@ -9,6 +9,7 @@ import { openKeyFile, shareInfo, labelPrefix, unb64, b64, fingerprintHex } from 
 const SUITE_BYTE = 0x01;
 const enc = new TextEncoder();
 const dec = new TextDecoder("ascii");
+const EN = typeof document !== "undefined" && document.documentElement.lang === "en";
 
 // HPKE info for a share sent to the worker; byte-identical to veilback/core/hpke.py unlock_info().
 export const unlockInfo = (ns, cycleId, windowId, idx) => enc.encode(`${labelPrefix(ns, 1)}unlock/${cycleId}/${windowId}/${idx}`);
@@ -21,10 +22,10 @@ export class UnlockError extends Error {}
  * throws UnlockError (nothing is sent) on any mismatch. */
 export async function prepareConfirmation({ file, passphrase, typedCode, win, ns }) {
   const code = (typedCode || "").replace(/\s+/g, "").toLowerCase();
-  if (!/^[0-9a-f]{16}$/.test(code)) throw new UnlockError("Відбиток вікна: 16 символів (4 × 4).");
+  if (!/^[0-9a-f]{16}$/.test(code)) throw new UnlockError((EN ? "Window fingerprint: 16 characters (4 × 4)." : "Відбиток вікна: 16 символів (4 × 4)."));
   const workerPub = unb64(win.worker_public_key_b64);
   if (workerPub.length !== 32 || !(await fingerprintHex(workerPub)).startsWith(code)) {
-    throw new UnlockError("Відбиток не збігається з ключем вікна. Нічого не надіслано.");
+    throw new UnlockError((EN ? "The fingerprint does not match the window key. Nothing was sent." : "Відбиток не збігається з ключем вікна. Нічого не надіслано."));
   }
   const opened = await openKeyFile(file, passphrase);
   const s = suite();
@@ -36,14 +37,14 @@ export async function prepareConfirmation({ file, passphrase, typedCode, win, ns
     const pt = await s.open({ recipientKey, enc: env.slice(1, 33), info: shareInfo(ns, win.cycle_id, win.idx) }, env.slice(33));
     text = dec.decode(new Uint8Array(pt));
   } catch (e) {
-    throw new UnlockError(`Цей файл (відбиток ${opened.fingerprint.slice(0, 8)}) не розшифровує вашу частину ключа цього циклу. Потрібний відбиток цього циклу вказано на сторінці «Ключ тримача»; можливо, потрібен старіший файл.`);
+    throw new UnlockError((EN ? `This file (fingerprint ${opened.fingerprint.slice(0, 8)}) does not decrypt your key share of this cycle. The fingerprint needed for this cycle is shown on the “Holder key” page; you may need an older file.` : `Цей файл (відбиток ${opened.fingerprint.slice(0, 8)}) не розшифровує вашу частину ключа цього циклу. Потрібний відбиток цього циклу вказано на сторінці «Ключ тримача»; можливо, потрібен старіший файл.`));
   } finally {
     opened.privateRaw.fill(0);
   }
   const p = text.split(":");
   if (p.length !== 5 || p[0] !== "fps1" || !/^[0-9a-f]{1,32}$/.test(p[1]) || String(Number(p[2])) !== p[2]
       || Number(p[2]) !== win.idx || p[4] !== win.cycle_fingerprint) {
-    throw new UnlockError("Частина ключа не відповідає вашому місцю або опублікованому відбитку циклу. Нічого не надіслано.");
+    throw new UnlockError((EN ? "The key share does not match your seat or the published fingerprint of the cycle. Nothing was sent." : "Частина ключа не відповідає вашому місцю або опублікованому відбитку циклу. Нічого не надіслано."));
   }
   const pk = await s.kem.deserializePublicKey(workerPub.buffer.slice(0));
   const { enc: e, ct } = await s.seal({ recipientPublicKey: pk, info: unlockInfo(ns, win.cycle_id, win.window_id, win.idx) },
@@ -58,7 +59,7 @@ async function call(method, path, body, csrf) {
   const r = await fetch(path, { method, headers: { "content-type": "application/json", "x-csrf-token": csrf },
     body: body ? JSON.stringify(body) : undefined });
   const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new UnlockError(data.error || "Помилка сервера");
+  if (!r.ok) throw new UnlockError(data.error || (EN ? "Server error" : "Помилка сервера"));
   return data;
 }
 
@@ -72,25 +73,25 @@ function wire(root) {
       prepared = null; q(".u-send").hidden = true;
       try {
         const f = q(".u-file").files[0];
-        if (!f) throw new UnlockError("Оберіть файл ключа.");
+        if (!f) throw new UnlockError((EN ? "Choose the key file." : "Оберіть файл ключа."));
         const win = await call("GET", `/app/unlock/${form.dataset.cycle}/window`, null, csrf);
         prepared = await prepareConfirmation({ file: JSON.parse(await f.text()), passphrase: q(".u-pass").value,
           typedCode: q(".u-code").value, win, ns: root.dataset.ns });
         q(".u-pass").value = "";
-        say(q(".u-fp"), `Відбиток ключа циклу: ${prepared.display} · місце ${prepared.idx} · розділення ${prepared.splitId}. Звірте з тим, що вам оголосили на запуску.`, "ok");
+        say(q(".u-fp"), (EN ? `Cycle key fingerprint: ${prepared.display} · seat ${prepared.idx} · split ${prepared.splitId}. Compare it with what was announced to you at the launch.` : `Відбиток ключа циклу: ${prepared.display} · місце ${prepared.idx} · розділення ${prepared.splitId}. Звірте з тим, що вам оголосили на запуску.`), "ok");
         q(".u-send").hidden = false;
         q(".u-msg").hidden = true;
-      } catch (e) { say(q(".u-msg"), "Не перевірено: " + (e instanceof UnlockError ? e.message : "файл або парольна фраза не підійшли."), "bad"); }
+      } catch (e) { say(q(".u-msg"), (EN ? "Not verified: " : "Не перевірено: ") + (e instanceof UnlockError ? e.message : (EN ? "the file or the passphrase did not work." : "файл або парольна фраза не підійшли.")), "bad"); }
     });
     q(".u-send").addEventListener("click", async () => {
       if (!prepared) return;
       try {
         await call("POST", `/app/unlock/${form.dataset.cycle}/share`, { window_id: prepared.windowId, ciphertext_b64: prepared.ciphertextB64 }, csrf);
         prepared = null;
-        say(q(".u-msg"), "Підтверджено: зашифровану частину ключа прийнято.", "ok");
+        say(q(".u-msg"), (EN ? "Confirmed: the encrypted key share was accepted." : "Підтверджено: зашифровану частину ключа прийнято."), "ok");
         q(".u-send").hidden = true;
         setTimeout(() => location.reload(), 800);
-      } catch (e) { say(q(".u-msg"), "Не надіслано: " + e.message, "bad"); }
+      } catch (e) { say(q(".u-msg"), (EN ? "Not sent: " : "Не надіслано: ") + e.message, "bad"); }
     });
   }
 }

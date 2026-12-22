@@ -223,23 +223,25 @@ def test_nobody_but_a_seated_holder_of_a_cycle_this_process_runs(conns):
     person(admin, f"emp-{tag}@x.test", "emp-" + tag, scopes=())
     app = app_for(web)
     page, keys, done = "/app/holder/code", f"/app/holder/code/{x.cid}/keys", f"/app/holder/code/{x.cid}/announced"
-    for who in (f"free-{tag}@x.test", f"emp-{tag}@x.test"):
+    for who, seen in ((f"free-{tag}@x.test", 200), (f"emp-{tag}@x.test", 403)):  # a holder without a seat: an empty page
         c = signed_in(app, who)
-        assert [c.get(page).status_code, c.get(keys).status_code, c.post(done, data={"csrf": csrf(c)}).status_code] == [403] * 3
+        assert "data-cycle" not in c.get(page).text
+        assert [c.get(page).status_code, c.get(keys).status_code, c.post(done, data={"csrf": csrf(c)}).status_code] == [seen, 403, 403]
     c = signed_in(app, y.emails[0])  # seated, but in another cycle
     assert c.get(page).status_code == 200 and str(x.cid) not in c.get(page).text
     assert [c.get(keys).status_code, c.post(done, data={"csrf": csrf(c)}).status_code] == [403, 403]
     c = signed_in(app, x.emails[0])
     assert c.get(keys).status_code == 200 and c.post(done).status_code == 403  # no CSRF token
     dev = signed_in(app_for(web, dev_test_launch=True), x.emails[0])
-    assert dev.get(page).status_code == 403  # a dev process does not act on a real cycle
+    assert "data-cycle" not in dev.get(page).text and dev.get(keys).status_code == 403  # a dev process does not act on a real cycle
     new = "new-" + x.emails[1]  # a renamed holder keeps the seat and can announce
     admin.execute("UPDATE directory SET work_email = %s WHERE person_key = %s", (new, x.keys[1]))
     admin.execute("UPDATE directory_grant SET email = %s WHERE person_key = %s", (new, x.keys[1]))
     c = signed_in(app, new)
     assert c.get(page).status_code == 200 and c.post(done, data={"csrf": csrf(c)}).status_code == 303
     close(admin, x.cid)
-    assert [c.get(page).status_code, c.get(keys).status_code, c.post(done, data={"csrf": csrf(c)}).status_code] == [403] * 3
+    assert "data-cycle" not in c.get(page).text
+    assert [c.get(keys).status_code, c.post(done, data={"csrf": csrf(c)}).status_code] == [403, 403]
 
 
 @pytest.fixture

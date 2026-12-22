@@ -6,6 +6,7 @@ counted here, so a group of `MIN_K` or more still needs that many of them to ans
 import re
 
 from veilback.core.aggregate import GROUPS, MIN_K
+from veilback.i18n import tr
 
 GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}
 
@@ -14,14 +15,14 @@ def group_outlook(group: str, assigned: int, outside: int = 0) -> tuple[str, str
     """(chip class, plain words) for one group of one reviewed person with `assigned` approved reviewers, `outside` of
     them from outside the company (each raises the group's threshold by one)."""
     if not assigned:
-        return "", "немає: нікого не призначено"
+        return "", tr("немає: нікого не призначено")
     if group == "self" or (group == "manager" and assigned == 1):
-        return "ok", "покажеться, якщо буде відповідь (окрема відповідь)"
+        return "ok", tr("покажеться, якщо буде відповідь (окрема відповідь)")
     need = MIN_K + outside
-    why = f" (запрошених з-поза компанії: {outside}, тому поріг {MIN_K} + {outside})" if outside else ""
+    why = tr(" (запрошених з-поза компанії: {outside}, тому поріг {min_k} + {outside})", outside=outside, min_k=MIN_K) if outside else ""
     if assigned < need:
-        return "warn", f"буде приховано: призначено {assigned}, потрібно щонайменше {need}{why}"
-    return "ok", f"покажеться, якщо відповість щонайменше {need} із {assigned}{why}"
+        return "warn", tr("буде приховано: призначено {assigned}, потрібно щонайменше {need}{why}", assigned=assigned, need=need, why=why)
+    return "ok", tr("покажеться, якщо відповість щонайменше {need} із {assigned}{why}", need=need, assigned=assigned, why=why)
 
 
 def build(rows) -> dict:
@@ -37,10 +38,10 @@ def build(rows) -> dict:
             n = sum(1 for r in mine if r["role"] == g and r["approved"])
             out = sum(1 for r in mine if r["role"] == g == "peer" and r.get("outside"))
             cls, text = group_outlook(g, n, out)
-            groups.append({"group": g, "title": GROUP_TITLES[g], "assigned": n, "outside": out, "cls": cls,
+            groups.append({"group": g, "title": tr(GROUP_TITLES[g]), "assigned": n, "outside": out, "cls": cls,
                            "text": text})
         reviewers = sorted(({"email": r["reviewer"], "name": r["reviewer_name"], "role": r["role"],
-                             "title": GROUP_TITLES[r["role"]], "approved": r["approved"]}
+                             "title": tr(GROUP_TITLES[r["role"]]), "approved": r["approved"]}
                             for r in mine if r["role"] != "self"),
                            key=lambda r: (GROUPS.index(r["role"]), r["name"].lower(), r["email"]))
         people.append({"email": email, "name": name, "groups": groups, "reviewers": reviewers})

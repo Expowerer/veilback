@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.1.10 (2026-12-22)
+
+- English interface. A UA/EN button next to the light/dark one switches every screen. The choice is kept in the account and
+  follows the person to another browser; mail goes out in that language. Without a choice everything stays Ukrainian, and
+  a guest's mail has both languages. What people typed (cycle names, questions, comments) is not translated.
+- The peers page says which cycle is a draft and which is running. It no longer names a cycle to people who have nothing to
+  do in it, or a draft whose peers the admin assigns.
+- New stage «Вибір колег» between the draft and the launch. A draft is now seen by admins only; an admin opens peer choice
+  when the people and the settings are ready, and can close it again. Where the admin picks the peers, people first see
+  the cycle at launch. The setup's last step leads to it, the launch page says when it is not open, and the home page tells
+  people that peer choice is open or that picks wait for their decision. No mail about it yet.
+- After the launch people no longer propose peers for themselves; the manager or an admin still adds to a list.
+- The peers page no longer shows the answer deadline as a deadline for choosing, nor an always-empty comment column.
+- Results: an admin without the HR right gets the tab they may open, not a refusal; a cycle published one report at a time
+  has a button that finishes the publication; a person without a report cannot be calibrated; statuses in the switcher.
+- My team: the calibrated score (as on the report), «no report» for people who have none, each report's own cycle,
+  a switch between cycles, and a link to add peers in the mode where the manager picks them.
+- Progress: the status of each cycle, a note on a cancelled one, and a link to close a running one.
+- A report corrected after its person acknowledged it asks for a new acknowledgement and says why.
+- Setup: the cycle's status and a pending cancellation are shown, closing needs a tick, launch refuses a past deadline and
+  says when there are no questions. Unlock: published cycles leave the list, pulse waves are marked, no button that cannot work.
+- New migrations: 0082 (the saved language), 0083 (peer choice open).
+
 ## v0.1.9 (2026-12-22)
 
 - Heatmap and 9-box: choose the cycle. The page always showed the latest fully published one, and changing the tab lost a
