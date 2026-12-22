@@ -15,6 +15,11 @@ Product line: **Veilback 360** (360° review cycles).
 Status: v0.1.2, early release. Extracted from a running deployment; this repository is the single source of
 the core. Known limitations: [SECURITY.md](SECURITY.md).
 
+## Documentation
+
+How to run a cycle, per role (admin, HR, key holder, respondent, operator), and what the anonymity design does
+and does not protect: [docs/README.md](docs/README.md).
+
 ## Quickstart (tests)
 
 ```
