@@ -29,6 +29,13 @@ CYCLE_TYPES = {"annual": "Річний", "half_year": "Піврічний", "qua
 ACCESS_LEVELS = ("share", "view", "full")  # report access level, default first; locked at launch (0050)
 ROLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}  # who is asked (0065)
 MAX_QUESTIONS, MAX_TEXT, MAX_NAME = 60, 500, 200
+STEPS = ("t", "f", "p", "s")  # the wizard's steps in their order
+QUESTION_TYPES = {"score": "Оцінка 1–5", "comment": "Оцінка 1–5 з коментарем", "open": "Відкрите питання"}
+EMPTY_QUESTION = "Порожнє питання: впишіть текст або видаліть рядок."
+ORPHAN_TEXT = "Заповніть спільний текст питання: без нього назву, примітку й формулювання не збережено."
+COMMENT_NEEDS_TEXT = ("Коментар — це вільний текст: увімкніть «Вільний текст (коментарі)» або змініть тип на "
+                      "«Оцінка 1–5».")
+AI_NEEDS_TEXT = ("Зовнішній ШІ працює лише з вільним текстом: увімкніть «Вільний текст (коментарі)» або вимкніть ШІ.")
 EXTRA_TEXTS = {"title": 100, "note": MAX_TEXT, "text_self": MAX_TEXT, "text_manager": MAX_TEXT,
                "text_report": MAX_TEXT}  # the optional texts of one question and their lengths (0075)
 OPEN_NEEDS_TEXT = ("Відкрите питання відповідається лише текстом: увімкніть «Вільний текст (коментарі)» в "
@@ -50,15 +57,28 @@ PMSG = {"ok": ("ok", "Учасників оновлено."),
 KYIV = ZoneInfo("Europe/Kyiv")
 
 
+def question_type(row: dict) -> str:
+    """score | comment | open: what the type box of a row shows, and what `parse_form` reads back."""
+    if not row.get("scored", True):
+        return "open"
+    return "comment" if row.get("has_comment") else "score"
+
+
+def new_question(kind: str) -> dict:
+    row = {"text": "", "has_comment": kind != "score", "roles": list(ROLES)}
+    return {**row, "scored": False} if kind == "open" else row
+
+
 def apply_action(rows: list[dict], action: str) -> list[dict]:
-    """The list-editing buttons: `add`, `remove:i`, `up:i`, `down:i`. Order is the list order (C2)."""
+    """The list-editing buttons: `add[:score|comment|open]`, `remove:i`, `up:i`, `down:i`. Order is the list
+    order (C2)."""
     verb, _, arg = action.partition(":")
     i = int(arg) if arg.isdigit() else -1
     rows = [dict(r) for r in rows]
     if verb == "add" and len(rows) < MAX_QUESTIONS:
-        rows.append({"text": "", "has_comment": False, "roles": list(ROLES)})
+        rows.append(new_question(arg if arg in QUESTION_TYPES else "score"))
     elif verb == "add_open" and len(rows) < MAX_QUESTIONS:
-        rows.append({"text": "", "has_comment": True, "roles": list(ROLES), "scored": False})
+        rows.append(new_question("open"))
     elif verb == "remove" and 0 <= i < len(rows):
         del rows[i]
     elif verb == "up" and 0 < i < len(rows):
@@ -87,8 +107,12 @@ def parse_form(form) -> dict:
     """Outside bytes -> clean values. Unknown view -> the default (R2); checkbox absent -> off (R3)."""
     view = form.get("manager_report_view")
     closes_raw = (form.get("closes_at") or "").strip()
-    comment_idx = {v for v in form.getlist("comment") if v.isdigit()}
-    rows = [{"text": t.strip(), "has_comment": str(i) in comment_idx} for i, t in enumerate(form.getlist("q_text"))]
+    types = form.getlist("q_type")  # one per question, same order; unknown or absent = a plain score
+    rows = [{"text": t.strip(), "has_comment": False} for t in form.getlist("q_text")]
+    for row, kind in zip(rows, types):
+        row["has_comment"] = kind in ("comment", "open")
+        if kind == "open":
+            row["scored"] = False
     ticked = {role: set(form.getlist(f"role_{role}")) for role in ROLES}
     for i, row in enumerate(rows):  # without the marker the form had no role boxes: every role
         row["roles"] = [role for role in ROLES if str(i) in ticked[role]] if form.get("roles_form") else list(ROLES)
@@ -96,9 +120,6 @@ def parse_form(form) -> dict:
         for row, value in zip(rows, form.getlist(f"q_{key}")):
             if value.strip():
                 row[key] = value.strip()
-    for i, row in enumerate(rows):
-        if str(i) in form.getlist("unscored"):
-            row.update(scored=False, has_comment=True)
     return {
         "name": (form.get("name") or "").strip(),
         "manager_report_view": view if view in VIEWS else VIEWS[0],
@@ -114,30 +135,68 @@ def parse_form(form) -> dict:
         if form.get("reviewer_mode") == "approver" else None,
         "closes_raw": closes_raw,
         "closes_at": parse_closes_at(closes_raw) if closes_raw else None,
-        "rows": rows[:MAX_QUESTIONS],
+        "rows": rows,  # never cut: too many is refused, so nothing is lost
         "action": form.get("action") or "save",
+        "at": form.get("at") if form.get("at") in STEPS else None,  # the step the page showed
     }
 
 
-def validate(values: dict) -> str | None:
+def problems(values: dict) -> list[tuple]:
+    """Why the draft cannot be saved: (question index or None, wizard step, message)."""
+    out = []
+    rows = values["rows"]
     if not values["name"] or len(values["name"]) > MAX_NAME:
-        return f"Назва обовʼязкова, до {MAX_NAME} символів."
-    if any(len(r["text"]) > MAX_TEXT for r in values["rows"]):
-        return f"Питання: до {MAX_TEXT} символів."
-    if any(len(r.get(key, "")) > limit for r in values["rows"] for key, limit in EXTRA_TEXTS.items()):
-        return f"Коротка назва: до {EXTRA_TEXTS['title']} символів; примітка й формулювання: до {MAX_TEXT}."
-    if any(not r["text"] and any(key in r for key in EXTRA_TEXTS) for r in values["rows"]):
-        return "Заповніть спільний текст питання: без нього назву, примітку й формулювання не збережено."
-    if not values.get("free_text") and any(r["text"] and not r.get("scored", True) for r in values["rows"]):
-        return OPEN_NEEDS_TEXT
-    if any(not r["roles"] for r in values["rows"] if r["text"]):
-        return "Для кожного питання позначте хоча б одну роль, яка на нього відповідає."
-    asked = {role for r in values["rows"] if r["text"] for role in r["roles"]}
+        out.append((None, "t", f"Назва обовʼязкова, до {MAX_NAME} символів."))
+    if len(rows) > MAX_QUESTIONS:
+        out.append((None, "f", f"Не більше {MAX_QUESTIONS} питань."))
+    for i, r in enumerate(rows):
+        if not r["text"]:
+            out.append((i, "f", ORPHAN_TEXT if any(key in r for key in EXTRA_TEXTS) else EMPTY_QUESTION))
+        if len(r["text"]) > MAX_TEXT:
+            out.append((i, "f", f"Питання: до {MAX_TEXT} символів."))
+        if any(len(r.get(key, "")) > limit for key, limit in EXTRA_TEXTS.items()):
+            out.append((i, "f", f"Коротка назва: до {EXTRA_TEXTS['title']} символів; примітка й формулювання: "
+                                f"до {MAX_TEXT}."))
+        if not values.get("free_text") and question_type(r) != "score":
+            out.append((i, "f", OPEN_NEEDS_TEXT if question_type(r) == "open" else COMMENT_NEEDS_TEXT))
+        if not r["roles"]:
+            out.append((i, "f", "Для кожного питання позначте хоча б одну роль, яка на нього відповідає."))
+    asked = {role for r in rows for role in r["roles"]}
     if asked and (missing := [label for role, label in ROLES.items() if role not in asked]):
-        return f"Кожна роль повинна мати хоча б одне питання. Без питань: {', '.join(missing)}."
+        out.append((None, "f", f"Кожна роль повинна мати хоча б одне питання. Без питань: {', '.join(missing)}."))
     if values["closes_raw"] and (values["closes_at"] is None or values["closes_at"] <= datetime.now(timezone.utc)):
-        return "Дата закриття: вкажіть майбутній момент (час за Києвом) або залиште порожнім."
-    return None
+        out.append((None, "s", "Дата закриття: вкажіть майбутній момент (час за Києвом) або залиште порожнім."))
+    if values.get("ai_paraphrase") and not values.get("free_text"):
+        out.append((None, "s", AI_NEEDS_TEXT))
+    return out
+
+
+def validate(values: dict) -> str | None:
+    found = problems(values)
+    return found[0][2] if found else None
+
+
+def duplicates(rows) -> dict[int, int]:
+    """Row index -> the number (from 1) of an earlier row with the same text. A warning only."""
+    seen, out = {}, {}
+    for i, r in enumerate(rows):
+        key = " ".join(r["text"].split()).casefold()
+        if key and key in seen:
+            out[i] = seen[key]
+        elif key:
+            seen[key] = i + 1
+    return out
+
+
+def questions_context(cycle, rows, found=(), confirm=None, focus=None) -> dict:
+    """What step «Форми» needs beside the rows: errors and warnings per row, and the free text prompt."""
+    row_errors = {}
+    for i, _, message in found:
+        if i is not None:
+            row_errors.setdefault(i, []).append(message)
+    return {"row_errors": row_errors, "dups": duplicates(rows), "confirm": confirm, "focus": focus,
+            "question_types": QUESTION_TYPES, "question_type": question_type, "max_questions": MAX_QUESTIONS,
+            "needs_text": not cycle["free_text"] and any(question_type(r) != "score" for r in rows)}
 
 
 def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_launch=False):
@@ -202,8 +261,11 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         """The wizard with the stored values of the cycle. Step «Учасники» (screens/people) renders through it."""
         cycle_id = cycle["id"]
         people = cycles.list_people(conn, cycle_id)
-        step = step or ("p" if request.query_params.get("p") else None)
-        return page(request, "edit.html", status_code, cycle=cycle, rows=cycles.list_questions(conn, cycle_id),
+        asked = request.query_params.get("step")
+        step = step or (asked if asked in STEPS else "p" if request.query_params.get("p") else None)
+        rows = cycles.list_questions(conn, cycle_id)
+        return page(request, "edit.html", status_code, cycle=cycle, rows=rows, added=request.query_params.get("added"),
+                    **questions_context(cycle, rows),
                     editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
                     ai_allowed=ai_allowed(), kept_peers=approved_peers_warning(conn, cycle),
                     closes_value=closes_input(cycle["closes_at"]), people=people,
@@ -298,14 +360,17 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         if cycle["status"] != "draft":  # C1/C2: nothing changes once launched
             raise HTTPException(status_code=409, detail="the cycle is not a draft")
         values = parse_form(await request.form())
-        values["ai_paraphrase"] = values["ai_paraphrase"] and values["free_text"] and ai_allowed()  # the server decides, not the form
-        rows = apply_action(values["rows"], values["action"])
-        if values["action"] == "save":
-            rows = [r for r in rows if r["text"]]  # blank rows are dropped on save, kept while editing
-            if not values["free_text"]:  # no free text: no question may carry a comment field (open ones: refused)
-                rows = [{**r, "has_comment": False} if r.get("scored", True) else r for r in rows]
-            error = validate(values) or await run_in_threadpool(approver_refusal, conn, values)
-            if error is None:
+        values["ai_paraphrase"] = values["ai_paraphrase"] and ai_allowed()  # the server decides, not the form
+        action = values["action"]
+        verb, _, arg = action.partition(":")
+        index = int(arg) if arg.isdigit() else -1
+        rows, found, error, confirm, focus = values["rows"], [], None, None, None
+        step = "f"
+        if action == "save" or (verb == "next" and arg in STEPS) or (verb == "go" and arg in ("paste", "from")):
+            found = problems(values)
+            if refusal := await run_in_threadpool(approver_refusal, conn, values):
+                found.append((None, "s", refusal))
+            if not found:
                 ok = await run_in_threadpool(
                     cycles.save_draft, conn, cycle_id, values["name"], values["manager_report_view"],
                     values["hr_sees_comments"], values["closes_at"], [(r["text"], r["has_comment"]) for r in rows],
@@ -314,9 +379,26 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     **({"extras": rows} if any("scored" in r or EXTRA_TEXTS.keys() & r.keys() for r in rows) else {}))
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
-                return RedirectResponse(f"/app/admin/cycles/{cycle_id}?saved=1", status_code=303)
+                here = f"/app/admin/cycles/{cycle_id}"
+                if verb == "go":
+                    return RedirectResponse(f"{here}/questions" + ("/from" if arg == "from" else ""), status_code=303)
+                after = arg if verb == "next" else values["at"]
+                return RedirectResponse(f"{here}?saved=1" + (f"&step={after}" if after else ""), status_code=303)
+            step = min((s for _, s, _ in found), key=STEPS.index)  # open on the step that has the error
+            general = [message for i, _, message in found if i is None]
+            if any(i is not None for i, _, _ in found):
+                general.append("Виправте питання, позначені в кроці «Форми».")
+            error = " ".join(general)
+        elif verb == "remove" and 0 <= index < len(rows) and (rows[index]["text"] or EXTRA_TEXTS.keys() & rows[index].keys()):
+            confirm = index  # a question with text is removed by the second press only
+        elif action == "free_text_on":
+            values["free_text"] = True
         else:
-            error = None
+            rows = apply_action(rows, f"remove:{arg}" if verb == "confirm_remove" else action)
+            if len(rows) > len(values["rows"]):
+                focus = len(rows) - 1
+            elif verb in ("up", "down") and rows != values["rows"]:
+                focus = index - 1 if verb == "up" else index + 1
         shown = {**cycle, "name": values["name"], "manager_report_view": values["manager_report_view"],
                  "hr_sees_comments": values["hr_sees_comments"], "ai_paraphrase": values["ai_paraphrase"],
                  "free_text": values["free_text"], "reviewer_mode": values["reviewer_mode"],
@@ -324,10 +406,10 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                  "peer_approver": values["peer_approver"]}
         return page(request, "edit.html", 400 if error else 200, cycle=shown, rows=rows, editable=True,
                     error=error, saved=None, unsaved=True, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
+                    added=None, **questions_context(shown, rows, found, confirm, focus),
                     kept_peers=await run_in_threadpool(approved_peers_warning, conn, shown),
                     people=(people := await run_in_threadpool(cycles.list_people, conn, cycle_id)),
-                    **await run_in_threadpool(step_context, request, conn, shown,
-                                              "f" if values["action"] != "save" else None),
+                    **await run_in_threadpool(step_context, request, conn, shown, step),
                     approvers=await run_in_threadpool(cycles.directory_options, conn),
                     guests=await run_in_threadpool(cycles.guest_options, conn, cycle_id) if people else [], pmsg=None,
                     external=await run_in_threadpool(external_guests, conn, cycle_id))

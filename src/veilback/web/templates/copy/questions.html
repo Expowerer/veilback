@@ -1,13 +1,13 @@
 {% extends "cycle_setup/base.html" %}
 {% block body %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> › <a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>
-<h1>Завантажити питання</h1><div class="muted">Зараз у циклі питань: {{ existing|length }} із {{ max_questions }}. Нові додаються в кінець списку.</div></div>
+<h1>Вставити списком</h1><div class="muted">Зараз у циклі питань: {{ existing|length }} із {{ max_questions }}. Нові додаються в кінець списку.</div></div>
 <div class="right row"><a class="btn" href="/app/admin/cycles/{{ cycle.id }}/questions.json">Експортувати питання</a></div></div>
 {% if saved %}<div class="note ok">Додано питань: {{ saved }}.</div>{% endif %}
 {% if errors %}<div class="note warn">Нічого не збережено.<ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
 {% if items %}
 <div class="card"><h2>Перевірте перед додаванням</h2>
-{% if dropped %}<div class="note warn">Вільний текст у циклі вимкнено, тому поля коментарів не буде додано.</div>{% endif %}
+{% if dropped %}<div class="note warn">Є питання з коментарем або відкриті, а «Вільний текст (коментарі)» в циклі вимкнено. Увімкнути його?{% if not has_open %} Без цього поля коментарів не буде додано.{% endif %}</div>{% endif %}
 <div class="tablewrap"><table><tr><th>Питання</th><th>Коментар</th><th>Хто відповідає</th></tr>
 {% for q in items %}<tr><td>{{ q.text }}{% if q.text in known %} <span class="chip warn">таке вже є в циклі</span>{% endif %}{% if q.scored is false %} <span class="chip">Відкрите питання (без оцінки)</span>{% endif %}
 {% for key, label in texts.items() if q[key] %}<div class="muted small">{{ label }}: {{ q[key] }}</div>{% endfor %}</td>
@@ -15,7 +15,7 @@
 <td>{% for r in q.roles %}{{ roles[r] }}{{ ", " if not loop.last }}{% endfor %}</td></tr>{% endfor %}</table></div>
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/questions/add">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="payload" value="{{ payload }}">
-<div class="row mt12"><button class="btn primary" type="submit">Додати питання</button>
+<div class="row mt12">{% if dropped %}<button class="btn primary" type="submit" name="enable" value="1">Увімкнути вільний текст і додати</button>{% if not has_open %}<button class="btn" type="submit">Додати без коментарів</button>{% endif %}{% else %}<button class="btn primary" type="submit">Додати питання</button>{% endif %}
 <a class="btn" href="/app/admin/cycles/{{ cycle.id }}/questions">Скасувати</a></div></form></div>
 {% else %}
 <form class="card" method="post" enctype="multipart/form-data" action="/app/admin/cycles/{{ cycle.id }}/questions/preview">

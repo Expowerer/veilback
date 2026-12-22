@@ -135,7 +135,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 once, (series_id, (name or "").strip(), closes_on, dimension, open_question),
                 partial(pulse.draft_wave, conn, series_id, name, closes_on, dimension, open_question))
         except pulse.Refused as e:
-            return page(request, "pulse_series.html", conn, e.status, **series_ctx(conn, series_id, error=e.message))
+            return page(request, "pulse_series.html", conn, e.status, **series_ctx(conn, series_id, error=e.message, typed=dict(form)))
         return RedirectResponse(f"{PREFIX}/waves/{cid}", status_code=303)
 
     def wave_ctx(conn, wave, **extra):

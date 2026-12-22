@@ -1,0 +1,22 @@
+{% extends "cycle_setup/base.html" %}
+{% block body %}
+<div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> › <a href="/app/admin/cycles/{{ cycle.id }}?step=f">{{ cycle.name }}</a> ›</div>
+<h1>Додати з попереднього циклу</h1><div class="muted">Позначені питання додаються в кінець списку разом із типом, ролями та формулюваннями. Не більше {{ max_questions }} питань у циклі.</div></div></div>
+{% if errors %}<div class="note warn">Нічого не збережено.<ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+{% if not sources %}<div class="note">Інших циклів із питаннями ще немає.</div>{% else %}
+<form class="card" method="get" action="/app/admin/cycles/{{ cycle.id }}/questions/from">
+<div class="field"><label for="source">Цикл</label><select id="source" name="source">{% for c in sources %}<option value="{{ c.id }}" {{ "selected" if source and c.id == source.id }}>{{ c.name }} (питань: {{ c.question_count }})</option>{% endfor %}</select></div>
+<button class="btn" type="submit">Показати питання</button></form>
+{% endif %}
+{% if source %}
+<form class="card" method="post" action="/app/admin/cycles/{{ cycle.id }}/questions/from">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="source" value="{{ source.id }}">
+<h2>{{ source.name }}</h2>
+{% for q in questions %}<label class="pick"><input type="checkbox" name="pick" value="{{ q.position }}" {{ "checked" if q.position|string in ticked }}>
+<span>{{ q.text }} <span class="muted small">{% if not q.scored %}Відкрите питання{% elif q.has_comment %}Оцінка 1–5 з коментарем{% else %}Оцінка 1–5{% endif %} · {% for r in q.roles %}{{ roles[r] }}{{ ", " if not loop.last }}{% endfor %}</span>{% if q.text in known %} <span class="chip warn">таке вже є в циклі</span>{% endif %}</span></label>{% endfor %}
+{% if ask_text %}<div class="note warn" id="from-needs-text">Серед позначених є питання з коментарем або відкриті, а «Вільний текст (коментарі)» вимкнено. Увімкнути його й додати?
+<button class="btn sm primary" type="submit" name="enable" value="1">Увімкнути вільний текст і додати</button></div>{% endif %}
+<div class="row mt12"><button class="btn primary" type="submit">Додати позначені</button>
+<a class="btn" href="/app/admin/cycles/{{ cycle.id }}?step=f">Скасувати</a></div></form>
+{% endif %}
+{% endblock %}

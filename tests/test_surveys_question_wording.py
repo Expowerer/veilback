@@ -30,7 +30,7 @@ class Form(dict):
 
 def test_the_form_fields_of_one_question_and_the_open_one():
     values = parse_form(Form(name="c", q_text=["A?", "Що покращити?"], q_text_self=["Own?", ""], q_title=["", "Т"],
-                             unscored=["1"], comment=[]))
+                             q_type=["score", "open"]))
     first, second = values["rows"]
     assert first["text_self"] == "Own?" and "title" not in first and "scored" not in first
     assert second == {"text": "Що покращити?", "has_comment": True, "roles": list(ROLES), "title": "Т", "scored": False}
@@ -156,13 +156,13 @@ def test_setup_saves_the_wordings_and_the_form_shows_the_respondents_own(conns):
     url = f"/app/admin/cycles/{cid}"
     data = {"name": "TEST setup wording", "roles_form": "1", "q_text": ["Спільне?", "Що змінити?"], "q_title": ["Звʼязок", ""],
             "q_note": ["Подумайте", ""], "q_text_self": ["Свій текст?", ""], "q_text_manager": ["", ""],
-            "q_text_report": ["", ""], "unscored": "1", "action": "save",
+            "q_text_report": ["", ""], "q_type": ["score", "open"], "action": "save",
             **{f"role_{role}": ["0", "1"] for role in ROLES}}
     refused = client.post(url, data=data, headers=as_(ADMIN))
     assert refused.status_code == 400 and OPEN_NEEDS_TEXT in refused.text and 'id="open-needs-text"' in refused.text
     assert client.post(url, data={**data, "free_text": "1"}, headers=as_(ADMIN)).status_code == 303
     page = client.get(url, headers=as_(ADMIN)).text
-    assert 'value="Свій текст?"' in page and "Відкрите питання (без оцінки)" in page and 'name="unscored" value="1"' in page
+    assert 'value="Свій текст?"' in page and page.count('<option value="open" selected>') == 1
     assert client.post(f"{url}/launch", data={"test_keys": "1"}, headers=as_(ADMIN)).status_code == 303
     own, peer = (client.get(f"/app/reviews/a/{answer_form.form_href(cid, role, 'ann@x.test').rsplit('/', 1)[1]}",
                             headers=as_(who)).text for who, role in (("ann@x.test", "self"), ("p1@x.test", "peer")))
