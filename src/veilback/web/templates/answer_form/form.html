@@ -35,7 +35,7 @@
     <div class="small muted" id="af-level">{{ level_text }}</div>
     <div class="small muted" id="af-r4" data-manager-view="{{ review.manager_report_view }}" data-hr-comments="{{ 1 if review.hr_sees_comments else 0 }}">
       Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }}; групи менші за {{ k_min }} людей приховані.{% if not guest %} <a href="/app/trust">Як захищена анонімність</a>{% endif %}</div>
-    <form id="af-form" novalidate>
+    <form id="af-form" method="dialog" novalidate>
       {% for q in questions %}
       <fieldset class="q" data-q="{{ q.question_id }}">
         <legend class="t">{{ loop.index }}. {% if q.title %}<b>{{ q.title }}.</b> {% endif %}{{ q.text }}</legend>

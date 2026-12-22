@@ -72,6 +72,17 @@ def test_a_page_that_answered_a_post_is_marked_for_the_watcher(client):
     refused = client.post("/app/logout", headers={"accept": "text/html"})  # no CSRF token: a page of the shell
     assert refused.status_code == 403 and "/js/shell.js" in refused.text and marker.search(refused.text)
     assert not marker.search(client.get(form_url()).text)
+
+
+@pytest.mark.parametrize("template,form_id", [("answer_form/form.html", "af-form"), ("pulse_form.html", "pf-form")])
+def test_the_browser_itself_can_never_send_an_answer_form(template, form_id):
+    """method="dialog" outside a <dialog>: the browser's own submission does nothing at all (no request, no address),
+    whether or not the script ran. The script's submit handler still gets the event and sends the sealed answer."""
+    text = (WEB / "templates" / template).read_text(encoding="utf-8")
+    assert re.findall(rf'<form id="{form_id}"[^>]*>', text) == [f'<form id="{form_id}" method="dialog" novalidate>']
+    assert "<dialog" not in text and not re.search(r"\b(formaction|formmethod|formtarget)=|\saction=", text)
+
+
 def test_send_button_is_off_until_the_script_turns_it_on(client):
     html = client.get(form_url()).text
     assert re.search(r'<button id="af-send"[^>]* disabled>', html)

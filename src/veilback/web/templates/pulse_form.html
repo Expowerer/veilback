@@ -23,7 +23,7 @@
     {% if seg_label and seg_dim == "location" %}<div class="note" id="pf-seg">Ваша локація: <b>{{ seg_label }}</b>. Разом із відповіддю надсилається назва цієї локації, щоб показати підсумки по локаціях. Локація, де відповіло менше 5 людей, окремо не показується.</div>
     {% elif seg_label and seg_dim == "tenure" %}<div class="note" id="pf-seg">Ваш стаж у компанії: <b>{{ seg_label }}</b>. Разом із відповіддю надсилається ця група стажу (не дата), щоб показати підсумки по стажу. Група, де відповіло менше 5 людей, окремо не показується.</div>
     {% elif seg_label %}<div class="note" id="pf-seg">Ваш підрозділ: <b>{{ seg_label }}</b>. Разом із відповіддю надсилається назва цього підрозділу, щоб показати підсумки по підрозділах. Підрозділ, де відповіло менше 5 людей, окремо не показується.</div>{% endif %}
-    <form id="pf-form" novalidate>
+    <form id="pf-form" method="dialog" novalidate>
       {% for q in questions %}
       {% if q.scale == "text" %}
       <fieldset class="q" data-text="{{ q.code }}">

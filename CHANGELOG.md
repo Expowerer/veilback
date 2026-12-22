@@ -6,6 +6,8 @@
   report, not by a name or an address. New migration 0084 (`report.audit_ref`): apply it before the new app starts.
 - A page whose scripts did not all load is loaded again at most three times, also when one script arrives and another keeps
   failing (the count started over after any one of them). A page that answered a form post is never reloaded by itself.
+- The answer form and the pulse form can no longer be sent by the browser itself (`method="dialog"`): with or without the
+  page's script, pressing Enter or a submit never puts the answers into the address or a request.
 
 ## v0.1.11 (2026-12-22)
 
