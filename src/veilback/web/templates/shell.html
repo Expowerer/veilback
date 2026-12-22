@@ -1,5 +1,5 @@
 {% from "_icons.html" import icon %}<!doctype html>
-<html lang="{{ lang() }}">
+<html lang="{{ lang() }}"{% if request is defined and request.method != "GET" %} data-posted{% endif %}>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}{{ brand.title }}{% endblock %}</title>
 <link rel="stylesheet" href="/app/static/css/surveys.css">

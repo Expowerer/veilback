@@ -38,16 +38,21 @@
   }
 
   // A page script or one of its imports did not load (a busy proxy, a lost connection): say so and load the page again,
-  // up to 3 times. Files that did arrive are cached, so each try asks for fewer. Never reloads over typed values.
+  // up to 3 times. Files that did arrive are cached, so each try asks for fewer. Never reloads over typed values, and
+  // never a page that answered a POST (data-posted): loading it again would send the command again. The count starts over
+  // only when the whole page has loaded: one script that arrived says nothing about the next one.
   var RETRIES = 3, RETRY_MS = 3000;
   var EN = !!document.documentElement && document.documentElement.lang === "en";
   var RELOADING = EN ? "The page did not load completely. Loading it again…"
     : "Сторінка завантажилася не повністю. Завантажуємо ще раз…";
   var BROKEN = EN ? "The page did not load completely, so the buttons do not work. Wait a minute and refresh the page."
     : "Сторінка завантажилася не повністю, тому кнопки не працюють. Зачекайте хвилину й оновіть сторінку.";
+  var POSTED = EN ? "The page did not load completely, so some buttons do not work. Do not refresh it: open the page again with a link."
+    : "Сторінка завантажилася не повністю, тому частина кнопок не працює. Не оновлюйте її: відкрийте сторінку ще раз за посиланням.";
   function watchScripts() {
     if (!document.addEventListener) return;
     var typed = false, failed = false, key = "sv-reload:" + window.location.pathname;
+    var posted = !!document.documentElement && document.documentElement.getAttribute("data-posted") !== null;
     function count(n) {
       try {
         if (n === undefined) return Number(sessionStorage.getItem(key)) || 0;
@@ -67,8 +72,8 @@
       box.textContent = text;
     }
     function recover() {
-      var again = count() < RETRIES && !typed;
-      show(again ? RELOADING : BROKEN);
+      var again = !posted && count() < RETRIES && !typed;
+      show(again ? RELOADING : posted ? POSTED : BROKEN);
       if (!again) return;
       window.setTimeout(function () {
         if (typed) { recover(); return; }
@@ -82,7 +87,8 @@
       failed = true;
       if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", recover); else recover();
     }, true);
-    document.addEventListener("load", function (ev) { if (isModule(ev) && !failed) count(0); }, true);
+    // the window's load comes after every script of the page has either run or failed
+    if (window.addEventListener) window.addEventListener("load", function () { if (!failed) count(0); });
   }
   watchScripts();
 
