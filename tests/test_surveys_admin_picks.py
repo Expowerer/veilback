@@ -22,8 +22,9 @@ def test_admin_mode_refuses_employee_and_manager_writes_and_hides_the_lists(admi
                                                       "reviewee": reviewee, "csrf": token}).status_code == 403
         decide = {"cycle": str(CID), "reviewee": reviewee, "reviewer": "cat@x.test", "action": "approve", "csrf": token}
         assert client.post("/app/nominate/decide", data=decide).status_code == 403
-        page = client.get("/app/nominate")
+        page = client.get(f"/app/nominate?cycle={CID}")
         assert "призначає адміністратор" in page.text and "Запропонувати" not in page.text
+        assert "Зараз немає циклу" in client.get("/app/nominate").text  # a draft the admin is still preparing is not offered
     assert fake.rows == [] and fake.decided == []
 
 

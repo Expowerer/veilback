@@ -57,7 +57,7 @@ class FakeNom:
 
     def open_cycles(self, conn, me):
         cycle = repo_nominate.pick_cycle(conn, None)  # the patched one of the test
-        return [] if cycle is None else [cycle]
+        return [] if cycle is None else [{"takes_part": True, **cycle}]
 
     def directory_people(self, conn):
         return PEOPLE
@@ -305,3 +305,30 @@ def test_sql_a_peer_is_added_only_while_the_cycle_keeps_the_mode_the_route_saw(a
         add = lambda peer, **kw: repo_nominate.add_peer(web, cid, "emp@x.test", peer, "mgr@x.test", True, 6, **kw)  # noqa: E731
         assert not add("p@x.test", mode="employee")
         assert add("p@x.test", mode="approver") and add("q@x.test")
+
+
+def _cycle(name, **over):
+    return {"id": CID, "name": name, "status": "launched", "closes_at": None, "reviewer_mode": "employee", "peer_approver": None,
+            "takes_part": False, "to_decide": False, "leads": False, **over}
+
+
+@pytest.mark.parametrize("cycle", [
+    _cycle("Foreign cycle"),  # nothing to do in it
+    _cycle("Admin draft", status="draft", reviewer_mode="admin", takes_part=True)])  # the admin is still preparing it
+def test_a_cycle_that_is_not_the_persons_business_is_not_named(env, monkeypatch, cycle):
+    client, _fake, sign_in = env
+    monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [cycle])
+    sign_in("bob@x.test")
+    page = client.get("/app/nominate")
+    assert page.status_code == 200 and cycle["name"] not in page.text and "Зараз немає циклу" in page.text
+
+
+def test_the_switcher_and_the_heading_say_which_cycle_is_a_draft(env, monkeypatch):
+    client, _fake, sign_in = env
+    draft = _cycle("New cycle", status="draft", takes_part=True)
+    monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [_cycle("Old cycle", takes_part=True), draft])
+    monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: draft)
+    sign_in("bob@x.test")
+    page = client.get("/app/nominate").text
+    assert "Old cycle · Активний" in page and "New cycle · Чернетка" in page
+    assert "Цикл ще не запущено" in page and "до запуску" in page

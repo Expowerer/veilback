@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.10 (2026-12-22)
+
+- English interface. A UA/EN button next to the light/dark one switches every screen. The choice is kept in the account and
+  follows the person to another browser; mail goes out in that language. Without a choice everything stays Ukrainian, and
+  a guest's mail has both languages. What people typed (cycle names, questions, comments) is not translated.
+- The peers page says which cycle is a draft and which is running. It no longer names a cycle to people who have nothing to
+  do in it, or a draft whose peers the admin assigns.
+- New migration: 0082 (the saved language).
+
 ## v0.1.9 (2026-12-22)
 
 - Heatmap and 9-box: choose the cycle. The page always showed the latest fully published one, and changing the tab lost a

@@ -294,6 +294,11 @@ executions for these mails. The link's token is after `#` and never reaches a se
 
 ## Upgrading
 
+### To 0.1.10
+
+Apply migration 0082 before the new web app and jobs start, then install the wheel and restart web, relay and jobs. Nobody has a saved
+language at first, so pages and mail stay Ukrainian until a person presses the UA/EN button.
+
 ### To 0.1.9
 
 Install the new wheel and restart the web app. No migration.

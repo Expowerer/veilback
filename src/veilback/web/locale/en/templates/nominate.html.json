@@ -41,5 +41,6 @@
  "Списки вашої команди": "Your team’s lists",
  "менше": "fewer than",
  "колег": "peers",
- "Додати колегу для": "Add a peer for"
+ "Додати колегу для": "Add a peer for",
+ "Цикл ще не запущено. Колег обирають до запуску: після запуску затвердженого колегу прибрати не можна.": "The cycle has not been launched yet. Peers are chosen before launch: after launch an approved peer cannot be removed."
 }

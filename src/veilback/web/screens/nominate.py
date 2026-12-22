@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.i18n import tr
-from veilback.web import repo_nominate
+from veilback.web import labels, repo_nominate
 from veilback.web.screens.answer_form import closes_label
 from veilback.web.screens import shell
 from veilback.web.screens.shell import templates
@@ -101,11 +101,17 @@ def initials(name: str) -> str:
 def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
     """Mounts the routes. `repo` = the web repo (grant copy); `nrepo` = SQL of this screen (fakes in unit tests)."""
 
+    def shown_cycles(conn, me, is_admin):
+        """The open cycles this person has something to do in; an admin, all. A draft where the admin picks the peers is
+        nobody else's business yet, so its name is not shown."""
+        return [c for c in nrepo.open_cycles(conn, me)
+                if is_admin or ((c.get("takes_part") or c.get("to_decide") or c.get("leads"))
+                                and not (admin_picks(c) and c["status"] == "draft"))]
+
     def switcher(conn, me, is_admin):
-        """The open cycles this person can switch between: their own ones; an admin, all."""
-        cycles = [c for c in nrepo.open_cycles(conn, me)
-                  if is_admin or c.get("takes_part") or c.get("to_decide") or c.get("leads")]
-        return cycles if len(cycles) > 1 else []
+        """The cycles to switch between, each with its status; one cycle needs no switcher."""
+        cycles = shown_cycles(conn, me, is_admin)
+        return [dict(c, status_label=labels.status_chip(c["status"])[1]) for c in cycles] if len(cycles) > 1 else []
 
     def ctx(request, conn, email, cycle_id=None):
         """Everything the page needs, or an HTTP error. Rights: any signed-in person for their own list (N1), their
@@ -143,7 +149,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             "csrf": csrf_token(request), "cycle": cycle, "person": person, "in_cycle": in_cycle, "own_decide": own_decide,
             "switcher": switcher(conn, me, is_admin),
             "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
-            "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,
+            "status": labels.status_chip(cycle["status"]), "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,
             "approver_name": (approver_row or {}).get("display_name"),
             "can_add_own": mode != "manager" or is_admin, "can_add_others": mode != "approver" or is_admin,
             "closes": closes_label(cycle["closes_at"]), "min_peers": MIN_PEERS, "max_peers": MAX_PEERS, "error": error, "me": me, "initials": initials, "saved": request.query_params.get("saved")}, status_code=status_code)
@@ -156,7 +162,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         except ValueError:
             raise HTTPException(status_code=404) from None
         if cycle_id is None:
-            chosen = repo_nominate.choose_cycle(nrepo.open_cycles(conn, email.lower()))
+            chosen = repo_nominate.choose_cycle(shown_cycles(conn, email.lower(), ADMIN_SCOPE in repo.get_scopes(conn, email)))
             if chosen is None:
                 return templates.TemplateResponse(request, "nominate.html", {"csrf": csrf_token(request), "cycle": None})
             cycle_id = chosen["id"]
