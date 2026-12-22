@@ -9,6 +9,7 @@
 {% if refused %}<div class="note bad" id="refused">{{ refused }}</div>
 {% elif cycle.status != "draft" %}
 <div class="card"><h2>Цикл запущено <span class="chip ok">{{ cycle.status }}</span></h2>
+{% if system_keys %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 <p class="muted">Ключ відповідей розділено на {{ 'дві частини (2 з 2, тест на dev)' if frozen|length == 2 else 'три частини (2 з 3)' }}, кожну зашифровано на публічний ключ свого тримача. Ключі тримачів зафіксовано на момент запуску. Кожен тримач звіряє свій відбиток: розбіжність, про яку повідомлено до закриття, переводить цикл у «залишений».</p>
 <ul class="timeline">{% for h in frozen %}<li><span class="dot">{{ h.idx }}</span><div><b>{{ h.name }}</b><div class="muted small">відбиток <code>{{ h.fp }}</code></div>{% if h.left %}<div class="note warn left-warning">Немає в довіднику: доступу не має. Результати циклу відкриваються двома, що лишилися.</div>{% endif %}</div></li>
 {% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul></div>
@@ -23,5 +24,12 @@
 {% if candidates | selectattr('left') | list %}<div class="note warn left-warning">Деяких кандидатів уже немає в довіднику (звільнені): вони не матимуть доступу. Не призначайте їх тримачами.</div>{% endif %}
 <div class="note">Запуск створює ключі підпису ролей і ключ відповідей, ділить його, шифрує частини й блокує налаштування циклу. Це незворотно.</div>
 <button class="btn primary" type="submit"{% if candidates|length < need %} disabled title="Потрібно {{ need }} активні ключі"{% endif %}>Запустити тестовий цикл</button><div class="note warn" id="launch-busy" role="status" hidden></div></form></div>
+{% if test_keys_option %}
+<div class="card" id="test-keys-card"><h2>Запуск із тестовими ключами</h2>
+<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>
+<p class="muted">Три частини ключа створює і зберігає систему; тримачів обирати не потрібно, а після запуску цикл відкриває адміністратор однією дією. Лише для тестових циклів. Це незворотно.</p>
+<form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-busy-submit data-busy-note="launch-busy-tk" data-busy-text="Запуск триває, 1–2 хвилини…"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="test_keys" value="1">
+<button class="btn" type="submit">Запустити тестовий цикл із ключами системи</button><div class="note warn" id="launch-busy-tk" role="status" hidden></div></form></div>
+{% endif %}
 {% endif %}
 {% endblock %}

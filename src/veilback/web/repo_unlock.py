@@ -101,13 +101,16 @@ def holder_window_data(conn, cycle_id, email):
               AND """ + IN_DIRECTORY, (email, cycle_id)).fetchone()  # U3-L: a leaver gets no window data
 
 
-def add_share(conn, cycle_id, window_id, email, ciphertext: bytes) -> None:
+def add_share(conn, cycle_id, window_id, email, ciphertext: bytes, test_seat=None) -> None:
     """U5, U6: store the ciphertext once. The DB trigger checks the holder, the open window and the published key; the
-    window must belong to the cycle of the URL, so the TEST gate, the slot and the audit row all name one cycle."""
+    window must belong to the cycle of the URL, so the TEST gate, the slot and the audit row all name one cycle.
+    `test_seat` (only veilback.web.testkeys.unlock, after its admission checks) names the seat of a synthetic holder, who
+    is no directory person: the seat comes from the caller and the 0057 trigger still checks it against a test_keys cycle."""
     if conn.execute("SELECT 1 FROM unlock_window WHERE id = %s AND cycle_id = %s", (window_id, cycle_id)).fetchone() is None:
         raise Refused("Немає відкритого вікна з опублікованим ключем для вас.")
-    row = conn.execute("SELECT h.idx FROM cycle_holder h WHERE h.cycle_id = %s AND h.person_key = " + ME + " AND " + IN_DIRECTORY,
-                       (cycle_id, email)).fetchone()  # U3-L
+    row = {"idx": int(test_seat)} if test_seat is not None else conn.execute(
+        "SELECT h.idx FROM cycle_holder h WHERE h.cycle_id = %s AND h.person_key = " + ME + " AND " + IN_DIRECTORY,
+        (cycle_id, email)).fetchone()  # U3-L
     if row is None:
         raise Refused("Вас не призначено тримачем цього циклу.", 403)
     try:

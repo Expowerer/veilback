@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.core.run_mode import mode_for
-from veilback.web import holders as holders_repo, repo_cycles
+from veilback.web import holders as holders_repo, repo_cycles, testkeys
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -39,7 +39,7 @@ def signer_key_bits(mode: str, env=None) -> int:
 
 
 def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, cycles=repo_cycles, holders=holders_repo,
-             bits=None, dev_launch=False):
+             bits=None, dev_launch=False, test_keys=False):
     if bits is None:
         bits = signer_key_bits(mode_for(test_mode, dev_launch))
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
@@ -71,8 +71,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         except holders.Refused as e:
             return page(request, e.status, cycle=cycle, refused=e.message)
         shown = holders.list_cycle_holders(conn, cycle_id) if cycle["status"] != "draft" else []
+        flagged = test_keys and testkeys.is_flagged(conn, cycle_id)  # queried only when the setting is on
         return page(request, cycle=cycle, refused=None, candidates=holders.list_candidates(conn),
-                    frozen=[{**dict(h), "fp": holders.display_fp(h["fingerprint"])} for h in shown])
+                    frozen=[{**dict(h), "fp": holders.display_fp(h["fingerprint"]), "left": h["left"] and not flagged} for h in shown],
+                    test_keys_option=test_keys, system_keys=flagged, no_anonymity=testkeys.NO_ANONYMITY)
 
     @app.post("/app/admin/cycles/{cycle_id}/launch")
     async def launch(cycle_id: uuid.UUID, request: Request, email: str = Depends(signed_in_email), conn=Depends(admin)):
@@ -80,6 +82,16 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         form = await request.form()
         picks = [form.get(f"holder{i}") or "" for i in (1, 2, 3)]
         try:
+            if form.get("test_keys") == "1":  # the admin chose system-held keys: all three admission checks, then the same launch path
+                testkeys.require_admission(cycle, test_mode, dev_launch, test_keys)
+                if cycle["status"] != "draft":
+                    raise holders.Refused(holders.NOT_DRAFT)
+                if master_key is None:
+                    raise holders.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
+                if not await run_in_threadpool(holders.question_count, conn, cycle_id):
+                    raise holders.Refused("У циклі немає жодного питання: додайте питання в налаштуваннях циклу.", 400)
+                await run_in_threadpool(testkeys.launch, conn, cycle_id, email, master_key, bits)
+                return RedirectResponse(f"/app/admin/cycles/{cycle_id}/launch", status_code=303)
             active = {r["email"]: r for r in await run_in_threadpool(holders.list_candidates, conn)}
             admins = await run_in_threadpool(holders.admin_emails, conn)
             rows = holders.check_launch(cycle, test_mode, picks, active, admins, allow_two=dev_launch)
