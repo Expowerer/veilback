@@ -87,7 +87,7 @@
 {% endif %}
 {% if share %}{% set base = "/app/reports/" ~ report.cycle_id ~ "/" ~ (report.reviewee | urlencode) ~ "/share" %}
 <div class="card noprint" id="share">
-<b>Поділитися звітом</b>
+{% if share.can_share or share.shares %}<b>Поділитися звітом</b>
 <div class="muted small">Людина, якій ви відкриєте доступ, бачить лише оцінки, без коментарів, і не може передати чи експортувати звіт. Доступ закінчується сам через 90 днів.{% if not own %} Працівника повідомлять, що ви поділилися його звітом.{% endif %}</div>
 {% if share_message %}<div class="note" id="share-message">{{ share_message }}</div>{% endif %}
 {% if share.shares %}<div class="tablewrap"><table>
@@ -96,7 +96,12 @@
 <td>{{ s.created_at.strftime("%d.%m.%Y") }}</td><td>{{ s.expires_at.strftime("%d.%m.%Y") }}</td>
 <td><form method="post" action="{{ base }}/{{ s.id }}/withdraw"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Забрати доступ</button></form></td></tr>
 {% endfor %}</table></div>
-{% else %}<p class="muted">Доступ нікому не відкрито.</p>{% endif %}
+{% else %}<p class="muted">Доступ нікому не відкрито.</p>{% endif %}{% endif %}
+{% if share.ended %}<div class="mt8" id="share-ended"><b>Завершені доступи</b><div class="tablewrap"><table>
+<tr><th>Хто мав доступ</th><th>Хто відкрив</th><th>З якої дати</th><th>Завершення</th></tr>
+{% for s in share.ended %}<tr><td>{{ s.recipient_name or "Людини вже немає в довіднику" }}</td><td>{% if s.relation == "manager" %}Керівник{% else %}Працівник{% endif %}</td>
+<td>{{ s.created_at.strftime("%d.%m.%Y") }}</td><td>{% if s.withdrawn %}Забрано {% elif s.ended_at %}Закінчився {% else %}Не діє{% endif %}{% if s.ended_at %}{{ s.ended_at.strftime("%d.%m.%Y") }}{% endif %}</td></tr>
+{% endfor %}</table></div></div>{% endif %}
 {% if share.can_share %}<form method="post" action="{{ base }}" class="row mt8"><input type="hidden" name="csrf" value="{{ csrf }}">
 <label for="recipient">Кому</label><select id="recipient" name="recipient" required><option value="">Виберіть людину</option>
 {% for p in share.people %}<option value="{{ p.email }}">{{ p.name }}{% if p.department %} · {{ p.department }}{% endif %}</option>

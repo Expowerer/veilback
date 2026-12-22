@@ -96,3 +96,21 @@ UPDATE external_reviewer SET code_sent_at = NULL, code_expires_at = NULL,
  WHERE code_hash IS NULL;
 DELETE FROM notify_outbox n USING external_reviewer e
  WHERE n.cycle_id = e.cycle_id AND n.recipient = e.email AND n.kind = 'guest_code' AND e.code_hash IS NULL;
+
+-- 3. The person a report is about also sees the accesses that have ended or were withdrawn, so a short share by the
+--    manager leaves a trace. Through a function: the web role still reads no share table, and only the reviewee gets rows.
+CREATE FUNCTION report_share_ended(p_actor text, p_cycle uuid, p_reviewee text)
+RETURNS TABLE (recipient_name text, relation text, created_at timestamptz, ended_at timestamptz, withdrawn boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+    SELECT COALESCE(d.display_name, d.work_email), s.relation, s.created_at,
+           COALESCE(s.withdrawn_at, CASE WHEN s.expires_at <= now() THEN s.expires_at END), s.withdrawn_at IS NOT NULL
+      FROM report_share s
+      JOIN report r ON r.cycle_id = s.cycle_id AND r.reviewee = s.reviewee
+      JOIN directory me ON lower(me.work_email) = lower(p_actor) AND me.person_key = r.reviewee_person
+      LEFT JOIN directory d ON d.person_key = s.recipient_person
+     WHERE s.cycle_id = p_cycle AND lower(s.reviewee) = lower(p_reviewee)
+       AND NOT EXISTS (SELECT 1 FROM report_share_live l WHERE l.id = s.id)
+     ORDER BY s.created_at, s.id
+$$;
+REVOKE ALL ON FUNCTION report_share_ended(text, uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION report_share_ended(text, uuid, text) TO surveys_web;

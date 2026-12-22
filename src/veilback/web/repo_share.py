@@ -7,7 +7,7 @@ ME = "(SELECT d.person_key FROM directory d WHERE lower(d.work_email) = lower(%s
 
 def section(conn, email, cycle_id, reviewee) -> dict | None:
     """The sharing block of a report page for this viewer, or None (nothing to do and nothing to see). The person the
-    report is about sees every live access to it; a giver sees their own."""
+    report is about sees every live access to it, and the ended and withdrawn ones (0079); a giver sees their own."""
     relation = conn.execute("SELECT report_share_relation(%s, %s, %s) AS r", (email, cycle_id, reviewee)).fetchone()["r"]
     shares = conn.execute(
         """SELECT l.id, l.relation, l.created_at, l.expires_at, COALESCE(d.display_name, d.work_email) AS name,
@@ -19,7 +19,8 @@ def section(conn, email, cycle_id, reviewee) -> dict | None:
             WHERE l.cycle_id = %s AND lower(l.reviewee) = lower(%s)
               AND (r.reviewee_person = me.person_key OR l.shared_by_person = me.person_key)
             ORDER BY l.created_at, l.id""", (email, cycle_id, reviewee)).fetchall()
-    if relation is None and not shares:
+    ended = conn.execute("SELECT * FROM report_share_ended(%s, %s, %s)", (email, cycle_id, reviewee)).fetchall()
+    if relation is None and not shares and not ended:
         return None
     people = []
     if relation is not None:  # never the viewer or the person the report is about
@@ -29,7 +30,7 @@ def section(conn, email, cycle_id, reviewee) -> dict | None:
                   AND d.person_key IS DISTINCT FROM (SELECT r.reviewee_person FROM report r
                                                       WHERE r.cycle_id = %s AND lower(r.reviewee) = lower(%s))
                 ORDER BY d.display_name, d.work_email""", (email, cycle_id, reviewee)).fetchall()
-    return {"can_share": relation is not None, "shares": shares, "people": people}
+    return {"can_share": relation is not None, "shares": shares, "ended": ended, "people": people}
 
 
 def share(conn, email, cycle_id, reviewee, recipient) -> str:
