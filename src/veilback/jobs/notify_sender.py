@@ -22,6 +22,8 @@ BATCH = 200
 PARTICIPANTS_SQL = ("SELECT DISTINCT p.reviewer AS email FROM participant p WHERE p.cycle_id = %s AND p.approved "
                     "AND NOT EXISTS (SELECT 1 FROM external_reviewer e WHERE e.cycle_id = p.cycle_id "
                     "AND e.email = lower(p.reviewer))")
+# A pulse wave has no participant rows: its frozen audience (0078; audience only, never who took a ballot).
+AUDIENCE_SQL = "SELECT email FROM pulse_mail_recipients(%s)"
 
 
 def _queue(conn, kind, cycle_id, recipients, slot) -> int:
@@ -39,7 +41,7 @@ def _queue(conn, kind, cycle_id, recipients, slot) -> int:
 
 
 def _all_participants(conn, cycle_id) -> list[str]:
-    return [r["email"] for r in conn.execute(PARTICIPANTS_SQL, (cycle_id,)).fetchall()]
+    return [r["email"] for sql in (PARTICIPANTS_SQL, AUDIENCE_SQL) for r in conn.execute(sql, (cycle_id,)).fetchall()]
 
 
 def queue_events(conn, now) -> dict[str, int]:

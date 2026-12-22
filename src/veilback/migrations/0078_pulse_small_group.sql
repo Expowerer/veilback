@@ -13,3 +13,15 @@ CREATE TABLE pulse_audience_pick (
     PRIMARY KEY (cycle_id, value)
 );
 GRANT SELECT, INSERT, DELETE ON pulse_audience_pick TO surveys_web;
+
+-- Mails of a wave (invitation, reminders, closing): the sender needs the addresses of the frozen audience. It gets them
+-- through this one function and no table: the audience only, never who took a ballot, and nothing once the roster is
+-- destroyed or the wave is still a draft.
+CREATE FUNCTION pulse_mail_recipients(p_cycle uuid) RETURNS TABLE (email text) LANGUAGE sql STABLE
+    SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+    SELECT d.work_email FROM pulse_audience a JOIN directory d ON d.person_key = a.person_key
+      JOIN cycle c ON c.id = a.cycle_id
+     WHERE a.cycle_id = p_cycle AND c.kind = 'pulse' AND c.status <> 'draft' AND d.work_email IS NOT NULL
+$$;
+REVOKE ALL ON FUNCTION pulse_mail_recipients(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION pulse_mail_recipients(uuid) TO surveys_notify;

@@ -2,6 +2,7 @@
 from datetime import date
 from types import SimpleNamespace
 
+import psycopg
 import pytest
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
@@ -10,6 +11,7 @@ from test_pulse_fill import app_for
 from test_pulse_migrations import ADMIN_URL
 from veilback.core import blind_ballot as bb
 from veilback.core.shamir import new_secret, public_key_fingerprint
+from veilback.jobs import notify_sender
 from veilback.web import repo_manage, repo_pulse
 
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
@@ -76,3 +78,23 @@ def test_deleting_a_draft_wave_takes_its_picks_with_it(env, admin):  # noqa: F81
     with env.connect("surveys_web") as c:
         assert repo_manage.delete_draft(c, cid, "adm", name) == "ok"
     assert count(admin, "pulse_audience_pick", cid) == 0
+
+
+def test_a_wave_mails_its_audience_and_a_reminder_is_queued_once_a_day(env, admin, monkeypatch):  # noqa: F811
+    cid = draft(env, "Mail", "people", text="\n".join(PEOPLE[:10]))
+    with env.connect("surveys_notify") as c:
+        assert c.execute("SELECT email FROM pulse_mail_recipients(%s)", (cid,)).fetchall() == []  # a draft
+    launch_of(env, monkeypatch, cid)
+    with env.connect("surveys_notify") as c:
+        now = c.execute("SELECT now() AS t").fetchone()["t"]
+        notify_sender.queue_events(c, now)
+    sent = sorted(r[0] for r in admin.execute(
+        "SELECT recipient FROM notify_outbox WHERE cycle_id = %s AND kind = 'launched'", (cid,)))
+    assert sent == PEOPLE[:10]
+    web = app_for(env, True, False)
+    for expected in ("queued", "already"):
+        r = web.post(f"/app/pulse/waves/{cid}/remind")
+        assert r.status_code == 303 and r.headers["location"].endswith(expected)
+    for table in ("pulse_audience", "pulse_issuance"):  # the sender has the function, not the tables
+        with env.connect("surveys_notify") as c, pytest.raises(psycopg.errors.InsufficientPrivilege):
+            c.execute(f"SELECT * FROM {table}")

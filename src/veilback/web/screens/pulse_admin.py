@@ -167,7 +167,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
     def wave_page(cycle_id: uuid.UUID, request: Request, conn=Depends(viewer)):
         wave = wave_or_404(conn, cycle_id)
         return page(request, "pulse_wave.html", conn, fill=mode != "real" and wave["status"] == "launched",
-                    fill_state=request.query_params.get("fakefill"), fill_result=dev_fake_fill.last_result(cycle_id),
+                    reminded=request.query_params.get("reminded"), fill_state=request.query_params.get("fakefill"), fill_result=dev_fake_fill.last_result(cycle_id),
                     **wave_ctx(conn, wave))
 
     @app.post(PREFIX + "/waves/{cycle_id}/launch")
@@ -225,6 +225,16 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
             dev_fake_fill.start_background(connect, master_key, cycle_id, todo, run=dev_fake_fill.run_wave_fill,
                                            modes=(mode,))
             return RedirectResponse(f"{base}?fakefill=started", status_code=303)
+
+    @app.post(PREFIX + "/waves/{cycle_id}/remind")
+    async def remind(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(viewer)):
+        """K9/X7, as for a 360 cycle: one reminder to the whole audience at the next slot, at most once a day. The answer
+        is the same whoever has answered; nothing is counted or logged about it."""
+        wave = await run_in_threadpool(wave_or_404, conn, cycle_id)
+        if wave["status"] != "launched":
+            raise HTTPException(status_code=409, detail="the wave is not launched")
+        queued = await run_in_threadpool(holders.record_reminders, conn, cycle_id, email)
+        return RedirectResponse(f"{PREFIX}/waves/{cycle_id}?reminded={'queued' if queued else 'already'}", status_code=303)
 
     def aggregated_result(conn, cycle_id):
         wave = wave_or_404(conn, cycle_id)
