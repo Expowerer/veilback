@@ -5,7 +5,6 @@
 <div class="drop"><div class="hd"><span class="avatar lg">{{ nav_initials }}</span><div><b>{{ name }}</b><div class="muted small">{{ email }}</div></div></div>
 <div class="it"><b>Ролі</b><div class="small">{% for s in scopes %}<span class="chip brand" title="{{ s.scope }}">{{ s.title }}</span> {% else %}<span class="muted">Працівник</span>{% endfor %}</div></div>
 <div class="it"><b>Тема</b><div class="pills" data-theme-pills><button type="button" data-theme-set="light">Світла</button><button type="button" data-theme-set="dark">Темна</button><button type="button" data-theme-set="auto">Як у системі</button></div><div class="muted small">Вибір зберігається в цьому браузері.</div></div>
-<div class="it"><b>Мова й часовий пояс</b> <span class="chip later">не в POC</span><select disabled title="не в POC"><option>Українська</option><option>English</option></select><select disabled title="не в POC"><option>Europe/Kyiv (UTC+2)</option></select></div>
 <div class="it"><a href="/app/trust">Як захищена анонімність</a></div>
 {% if view_as_entry %}<div class="it"><a href="/app/view-as">Переглянути як…</a> <span class="muted small">лише тест, лише читання</span></div>{% endif %}
 <div class="it"><form method="post" action="/app/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Вийти</button></form></div>
