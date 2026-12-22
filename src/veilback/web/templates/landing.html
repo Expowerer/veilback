@@ -1,6 +1,8 @@
 {% extends "shell.html" %}
 {% block title %}{{ brand.title }}{% endblock %}
+{% block head %}<script type="module" src="/app/static/js/announce_code.js" integrity="{{ announce_js_sri }}"></script>{% endblock %}
 {% block body %}
+<div id="announced-note" class="note" role="status" hidden></div>
 {% set types = role_titles %}
 {% if email %}
 {% set names = {} %}{% for c in cycles %}{% set _ = names.update({c.id|string: c.name}) %}{% endfor %}

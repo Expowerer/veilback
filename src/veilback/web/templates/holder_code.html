@@ -1,0 +1,32 @@
+{% extends "shell.html" %}
+{% block title %}Код циклу · {{ brand.title }}{% endblock %}
+{% block css %}<link rel="stylesheet" href="/app/static/css/holder.css">{% endblock %}
+{% block head %}<script type="importmap">{{ importmap|safe }}</script><script type="module" src="/app/static/js/holder_code.js" integrity="{{ code_js_sri }}"></script>{% endblock %}
+{% block body %}
+<div class="pagehead"><div><div class="crumb"><a href="/app/holder/key">Ключ тримача</a> ›</div><h1>Код циклу</h1>
+<div class="muted">Для тримачів ключів запущених циклів 360.</div></div></div>
+<div class="card"><h2>Що зробити</h2>
+<p>Код підтверджує, що всі працівники отримали ті самі ключі циклу. Портал не показує цей код учасникам: його мають оголосити тримачі. Код не секретний.</p>
+<ol>
+<li><b>Спершу порівняйте.</b> Кожен тримач відкриває цю сторінку сам. Звірте короткий код з іншими тримачами напряму: дзвінком або в особистому чаті, не через портал.</li>
+<li><b>Один тримач публікує посилання</b> там, де його бачать усі працівники{% if place %}: {{ place }}{% endif %}. Посилання однакове для всіх.</li>
+<li><b>Інші тримачі підтверджують</b> під повідомленням, що код збігається з тим, який вони бачать на своїй сторінці.</li>
+<li>Після цього один із вас натискає «Код оголошено». У реальному циклі лист про запуск чекає на цю позначку.</li>
+</ol>
+<div class="note warn">Якщо короткі коди в тримачів різні, нічого не публікуйте й повідомте HR.</div></div>
+<div id="holder-code" data-base="{{ base_url }}">
+{% for c in cycles %}
+<div class="card" data-cycle="{{ c.cycle_id }}"><h2>{{ c.name }}</h2>
+<p>Короткий код для порівняння: <code data-part="short">обчислюється…</code></p>
+<p class="small">Повний код: <code data-part="full"></code></p>
+<div class="field"><label for="link-{{ c.cycle_id }}">Посилання для всіх працівників</label><input id="link-{{ c.cycle_id }}" data-part="link" type="text" readonly></div>
+<button class="btn primary" type="button" data-part="copy" disabled>Скопіювати посилання</button>
+<div class="note" data-part="msg" role="status" hidden></div>
+{% if c.announced %}<p class="mt12"><span class="chip ok">код оголошено</span> {{ c.announced }}, {{ c.announced_by }}</p>
+{% else %}<form class="mt12" method="post" action="/app/holder/code/{{ c.cycle_id }}/announced"><input type="hidden" name="csrf" value="{{ csrf }}">
+<p class="muted small">Натисніть лише тоді, коли посилання вже опубліковано, а інші тримачі підтвердили код. Скасувати позначку не можна.</p>
+<button class="btn" type="submit">Код оголошено</button></form>{% endif %}
+</div>
+{% endfor %}
+</div>
+{% endblock %}

@@ -1,7 +1,9 @@
 {% extends "answer_form/base.html" %}
 {% block title %}Мої оцінювання · {{ brand.title }}{% endblock %}
+{% block head %}<script type="module" src="/app/static/js/announce_code.js" integrity="{{ announce_js_sri }}"></script>{% endblock %}
 {% block body %}
 <div class="pagehead"><div><h1>Мої оцінювання</h1><div class="muted">Лише ваші власні завдання.</div></div><div class="right row"></div></div>
+<div id="announced-note" class="note" role="status" hidden></div>
 <div class="card"><div class="tablewrap"><table>
 <tr><th>Форма</th><th>Тип</th><th>Цикл</th><th></th></tr>
 {% for r in reviews %}

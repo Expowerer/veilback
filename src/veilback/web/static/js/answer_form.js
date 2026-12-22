@@ -195,6 +195,7 @@ export function requireCode(cfg, io, code) {
   const want = io.storage.getItem(codeKey(cfg));
   if (!want) throw new FlowError("need-code");
   if (normCode(want) !== code) throw new FlowError("keys-mismatch");
+  if (announcedCodes(cfg, io).some((c) => c !== code)) throw new FlowError("code-conflict"); // a link opened since the page load
 }
 
 /** F2: the launch link carries the code in its URL fragment (`#k=<64 hex>`; a fragment never reaches
@@ -210,6 +211,27 @@ export function takeFragmentCode(loc, hist) {
 export function adoptFragmentCode(cfg, io, fragCode, keysCode) {
   if (fragCode !== keysCode) throw new FlowError("keys-mismatch");
   io.storage.setItem(codeKey(cfg), keysCode);
+}
+
+/** The code(s) of the holders' link that announce_code.js kept for this cycle: none, one, or two different ones. */
+export const announcedKey = (cycleId) => `sv-announced:${cycleId}`;
+const announcedCodes = (cfg, io) => (io.storage.getItem(announcedKey(cfg.cycleId)) || "").split(" ").filter(Boolean);
+
+/** Page load, before anything can be sent: every code this browser holds for the cycle (accepted earlier, from the holders'
+ *  link, from this page's fragment) must be one and the same, and the keys must hash to it. Two different codes are a
+ *  conflict even if one of them fits the keys: neither replaces the other. Returns false when there is no code yet. */
+export function settleCode(cfg, io, fragCode, keysCode) {
+  const accepted = io.storage.getItem(codeKey(cfg));
+  const codes = new Set([...(accepted ? [normCode(accepted)] : []), ...announcedCodes(cfg, io), ...(fragCode ? [fragCode] : [])]);
+  if (codes.size > 1) throw new FlowError("code-conflict");
+  if (!codes.size && fragCode === null) return false;
+  adoptFragmentCode(cfg, io, fragCode === "" ? "" : [...codes][0], keysCode);
+  return true;
+}
+/** Only on the person's own click: drop every code held for this cycle and ask again. */
+export function forgetCode(cfg, io) {
+  io.storage.removeItem(codeKey(cfg));
+  io.storage.removeItem(announcedKey(cfg.cycleId));
 }
 
 /** The code box: the MESSAGES key for what is wrong with the pasted text, or null when it equals the keys' code. */
@@ -318,7 +340,8 @@ export const hasPending = (storage, cfg) => !!storage.getItem(ballotKey(cfg));
 // --- browser wiring (not run under node)
 const MESSAGES = {
   "keys-mismatch": "Не вдалося перевірити захист циклу — нічого не надіслано. Повідомте HR.",
-  "need-code": "Спершу вставте код ключів із повідомлення про запуск.",
+  "need-code": "Спершу відкрийте посилання з кодом циклу або вставте код у поле вище.",
+  "code-conflict": "Для цього циклу отримано два різні коди, тому нічого не надіслано. Повідомте HR. Лише коли HR підтвердить правильний код, натисніть «Перевірити код заново».",
   "network": "Немає звʼязку із сервером. Нічого не втрачено: натисніть «Надіслати» ще раз, буде надіслано ту саму відповідь.",
   "server": "Сервер тимчасово недоступний. Натисніть «Надіслати» ще раз за хвилину.",
   "not-allowed": "Для цього оцінювання немає дозволу, або цикл уже закрито. Оновіть сторінку або зверніться до HR.",
@@ -402,9 +425,16 @@ async function init() {
       const li = document.createElement("li"), code = document.createElement("code");
       code.textContent = s.fingerprint; li.append(`${s.label}: `, code); return li;
     }));
-    if (d.done !== "1" && fragCode !== null) adoptFragmentCode(cfg, io, fragCode, keys.code); // F2: silent check
-    else if (d.done !== "1" && io.storage.getItem(codeKey(cfg))) requireCode(cfg, io, keys.code);
-  } catch (e) { send.disabled = true; say(MESSAGES[e.code] || MESSAGES.server, "err"); return; }
+    if (d.done !== "1") settleCode(cfg, io, fragCode, keys.code); // F2: silent check
+  } catch (e) {
+    send.disabled = true; say(MESSAGES[e.code] || MESSAGES.server, "err");
+    const reset = document.getElementById("af-code-reset");
+    if (keys && (io.storage.getItem(codeKey(cfg)) || io.storage.getItem(announcedKey(cfg.cycleId)))) { // the code failed, not the keys
+      reset.hidden = false;
+      reset.addEventListener("click", () => { forgetCode(cfg, io); window.location.reload(); });
+    }
+    return;
+  }
 
   if (d.done !== "1") { // F2 (amended): the code comes from the announcement; the matched state stays on the page
     const ask = document.getElementById("af-ask"), input = document.getElementById("af-code"), msg = document.getElementById("af-code-msg");
@@ -413,7 +443,7 @@ async function init() {
       document.getElementById("af-code-shown").textContent = keys.code;
       okLine.hidden = false; secure.hidden = false; ask.hidden = true; msg.textContent = ""; send.disabled = false;
     };
-    if (io.storage.getItem(codeKey(cfg))) showMatched(); // checked earlier (requireCode above passed)
+    if (io.storage.getItem(codeKey(cfg))) showMatched(); // checked earlier (settleCode above passed)
     else { ask.hidden = false; send.disabled = true; }
     document.getElementById("af-code-ok").addEventListener("click", () => {
       msg.className = "small err";
@@ -423,7 +453,7 @@ async function init() {
       showMatched();
     });
     document.getElementById("af-code-change").addEventListener("click", () => {
-      io.storage.removeItem(codeKey(cfg));
+      forgetCode(cfg, io);
       okLine.hidden = true; secure.hidden = true; ask.hidden = false; send.disabled = true; input.value = ""; input.focus();
     });
   }

@@ -50,3 +50,14 @@ def test_texts_carry_only_the_cycle_name_and_the_link():
 def test_recipients_are_lowercased_deduplicated_and_junk_is_dropped():
     assert n.clean_recipients(["A@x.test", "a@x.test ", "", None, "bad", "a b@x.test", "@x.test"]) == ["a@x.test"]
     assert n.parse_allowlist("A@x.test; b@x.test,") == frozenset({"a@x.test", "b@x.test"})
+
+
+# rule: X4
+def test_a_real_launch_mail_says_where_the_code_is_and_that_it_carries_none():
+    plain = n.render(n.LAUNCHED, "Q4", "https://s.example/app/")
+    subject, text = n.render(n.LAUNCHED, "Q4", "https://s.example/app/", True, " загальний\n канал {x} ")
+    assert (subject, text.startswith(plain[1])) == (plain[0], True) and "тут: загальний канал {x}." in text
+    assert "для всіх працівників." in n.render(n.LAUNCHED, "Q4", "l", True, "")[1]
+    assert "#" not in text and "k=" not in text
+    assert n.render(n.CLOSED, "Q4", "l", True, "place") == n.render(n.CLOSED, "Q4", "l")  # only the launch mail
+    assert n.render(n.LAUNCHED, "Q4", "l", False, "place") == n.render(n.LAUNCHED, "Q4", "l")  # test cycles: as before
