@@ -18,7 +18,10 @@ from veilback.core import db_guard, wiring  # noqa: E402
 EVENT_WINDOW = timedelta(days=2)  # a launch / close / release older than this is never announced (X3)
 BATCH = 200
 
-PARTICIPANTS_SQL = "SELECT DISTINCT reviewer AS email FROM participant WHERE cycle_id = %s AND approved"
+# Outside reviewers (0069) get their own two mails only: the staff mails link to pages that refuse them.
+PARTICIPANTS_SQL = ("SELECT DISTINCT p.reviewer AS email FROM participant p WHERE p.cycle_id = %s AND p.approved "
+                    "AND NOT EXISTS (SELECT 1 FROM external_reviewer e WHERE e.cycle_id = p.cycle_id "
+                    "AND e.email = lower(p.reviewer))")
 
 
 def _queue(conn, kind, cycle_id, recipients, slot) -> int:
@@ -93,6 +96,19 @@ def tidy(conn, now) -> None:
                  (list(n.REMINDER_KINDS), n.slot_label(n.today_kyiv(now))))
     conn.execute("DELETE FROM notify_outbox WHERE kind = ANY(%s) AND cycle_id IN (SELECT id FROM cycle WHERE status <> 'launched')",
                  (list(n.REMINDER_KINDS),))
+    # Guest mail: a code is worthless after its lifetime, and nothing is sent for a cycle that is over. The link token or
+    # code leaves the row with the row.
+    conn.execute("UPDATE notify_outbox SET status = 'expired', secret = NULL WHERE kind = %s AND status = 'pending' "
+                 "AND created_at < %s", (n.GUEST_CODE, now - n.GUEST_CODE_LIFETIME))
+    conn.execute("DELETE FROM notify_outbox WHERE kind = ANY(%s) AND cycle_id IN "
+                 "(SELECT id FROM cycle WHERE status NOT IN ('draft', 'launched'))", (list(n.GUEST_KINDS),))
+
+
+def guest_link(app_url: str, token: str | None) -> str:
+    """The mailed link under the app's `/app/` path, whether or not the configured home link ends with it."""
+    base = app_url.rstrip("/")
+    base = base if base.endswith("/app") else base + "/app"
+    return f"{base}/guest/i/{token}" if token else base + "/"
 
 
 def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
@@ -101,12 +117,21 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
     send = send or notifier.send
     counts = {"sent": 0, "dropped_dev": 0, "failed": 0, "retry": 0, "blocked": 0}
     rows = conn.execute(
-        "SELECT o.id, o.kind, o.recipient, o.slot, o.attempts, c.name, c.real_run FROM notify_outbox o JOIN cycle c ON c.id = o.cycle_id "
-        "WHERE o.status = 'pending' ORDER BY o.id LIMIT %s", (BATCH,)).fetchall()
+        "SELECT o.id, o.kind, o.recipient, o.slot, o.attempts, o.secret, c.name, c.real_run FROM notify_outbox o "
+        "JOIN cycle c ON c.id = o.cycle_id WHERE o.status = 'pending' "
+        "AND (o.kind <> %s OR c.status = 'launched') "  # the invitation waits for the launch
+        "AND (o.kind <> ALL(%s) OR NOT c.real_run) "
+        "ORDER BY (o.kind = %s) DESC, o.id LIMIT %s",  # codes first: they expire
+        (n.GUEST_INVITE, list(n.GUEST_KINDS), n.GUEST_CODE, BATCH)).fetchall()
     for r in rows:
-        subject, text = n.render(r["kind"], r["name"], cfg["link"], r["real_run"], cfg.get("announce_place", ""))
+        link = cfg["link"]
+        if r["kind"] in n.GUEST_KINDS:
+            link = guest_link(link, r["secret"] if r["kind"] == n.GUEST_INVITE else None)
+            subject, text = n.render_guest(r["kind"], r["name"], link, r["secret"])
+        else:
+            subject, text = n.render(r["kind"], r["name"], link, r["real_run"], cfg.get("announce_place", ""))
         payload = {"kind": r["kind"], "template": r["kind"], "recipient_email": r["recipient"], "subject": subject,
-                   "text": text, "cycle_name": r["name"], "link": cfg["link"]}
+                   "text": text, "cycle_name": r["name"], "link": link}
         try:
             outcome = send(cfg["webhook_url"], payload, mode=cfg["mode"], allowlist=cfg["allowlist"],
                            shared_secret=cfg["secret"], dev_env=cfg["dev_env"])
@@ -115,14 +140,16 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
             continue
         except notifier.send_errors as e:
             status = n.retry_status(r["kind"], r["attempts"] + 1, r["slot"], now)
-            conn.execute("UPDATE notify_outbox SET status = %s, attempts = attempts + 1 WHERE id = %s", (status, r["id"]))
+            conn.execute("UPDATE notify_outbox SET status = %s, attempts = attempts + 1, "
+                         "secret = CASE WHEN %s = 'pending' THEN secret END WHERE id = %s", (status, status, r["id"]))
             counts["failed" if status == "failed" else "retry"] += 1
             print(f"notify_sender: send failed kind={r['kind']} try={r['attempts'] + 1}: {e}")
             continue
         if outcome.status == "sent":
-            conn.execute("UPDATE notify_outbox SET status = 'sent', attempts = attempts + 1, sent_at = now() WHERE id = %s", (r["id"],))
+            conn.execute("UPDATE notify_outbox SET status = 'sent', attempts = attempts + 1, sent_at = now(), "
+                         "secret = NULL WHERE id = %s", (r["id"],))
         elif outcome.status == "dropped_dev":
-            conn.execute("UPDATE notify_outbox SET status = 'dropped_dev' WHERE id = %s", (r["id"],))
+            conn.execute("UPDATE notify_outbox SET status = 'dropped_dev', secret = NULL WHERE id = %s", (r["id"],))
         counts[outcome.status] = counts.get(outcome.status, 0) + 1
     return counts
 

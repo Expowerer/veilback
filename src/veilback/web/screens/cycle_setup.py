@@ -35,7 +35,14 @@ PMSG = {"ok": ("ok", "Учасників оновлено."),
         "bad": ("warn", "Не вдалося: людини немає в циклі, або керівника немає в довіднику, або це та сама людина."),
         "guest": ("ok", "Рецензента додано."),
         "guestbad": ("warn", "Не додано: рецензент має бути людиною з довідника поза згенерованим списком, "
-                             f"не більше {MAX_PEERS} колег, і не керівник чи підлеглий цієї особи (анонімність).")}
+                             f"не більше {MAX_PEERS} колег, і не керівник чи підлеглий цієї особи (анонімність)."),
+        "ext_bad": ("warn", "Не запрошено: вкажіть імʼя та коректну пошту."),
+        "ext_directory": ("warn", "Не запрошено: це людина з довідника, додайте її як звичайного рецензента."),
+        "ext_domain": ("warn", "Не запрошено: пошта на домені компанії."),
+        "ext_already": ("warn", "Не запрошено: на цю пошту в цьому циклі вже є запрошення."),
+        "ext_peer": ("warn", f"Не запрошено: людини немає в циклі, або в неї вже {MAX_PEERS} колег."),
+        "ext_revoked": ("ok", "Запрошення відкликано."),
+        "ext_gone": ("warn", "Такого чинного запрошення немає.")}
 KYIV = ZoneInfo("Europe/Kyiv")
 
 
@@ -167,6 +174,11 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         return (cycle["status"] == "draft" and cycle["reviewer_mode"] == "approver"
                 and cycles.has_approved_peers(conn, cycle["id"]))
 
+    def external_guests(conn, cycle_id):
+        """Outside reviewers of the cycle; None = the guest screen is not registered (real mode)."""
+        fetch = getattr(cycles, "list_external", None) if getattr(app.state, "guests_on", False) else None
+        return fetch(conn, cycle_id) if fetch else None
+
     def page(request, name, status_code=200, **ctx):
         return templates.TemplateResponse(request, f"cycle_setup/{name}", {"csrf": csrf_token(request), "dev_launch": dev_launch,
                                           "test_keys_on": testkeys.enabled_on(app), "no_anonymity": testkeys.NO_ANONYMITY,
@@ -197,6 +209,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     managers=cycles.directory_options(conn) if people else [],
                     approvers=cycles.directory_options(conn) if cycle["status"] == "draft" else [],
                     guests=cycles.guest_options(conn, cycle_id) if people and cycle["status"] == "draft" else [],
+                    external=external_guests(conn, cycle_id),
                     pmsg=PMSG.get(request.query_params.get("p")), closed=request.query_params.get("closed"),
                     closenotice=request.query_params.get("closenotice"))
 
@@ -294,4 +307,5 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     people=(people := await run_in_threadpool(cycles.list_people, conn, cycle_id)),
                     managers=await run_in_threadpool(cycles.directory_options, conn) if people else [],
                     approvers=await run_in_threadpool(cycles.directory_options, conn),
-                    guests=await run_in_threadpool(cycles.guest_options, conn, cycle_id) if people else [], pmsg=None)
+                    guests=await run_in_threadpool(cycles.guest_options, conn, cycle_id) if people else [], pmsg=None,
+                    external=await run_in_threadpool(external_guests, conn, cycle_id))

@@ -1,0 +1,11 @@
+{% extends "shell.html" %}
+{% block title %}Запрошення створено · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Запрошення створено</h1><div class="muted">{{ cycle.name }} · {{ email }}</div></div></div>
+<div class="card">
+<p>Лист із посиланням буде надіслано після запуску циклу.</p>
+<div class="note warn">Тестове посилання показано лише зараз, скопіюйте його. Воно впускає без коду, один раз, після запуску циклу. Якщо загубите, відкличте запрошення й запросіть знову.</div>
+<p><code id="guest-test-link">{{ link }}</code></p>
+<p><a class="btn primary" href="/app/admin/cycles/{{ cycle.id }}">До налаштування циклу</a></p>
+</div>
+{% endblock %}

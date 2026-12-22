@@ -22,7 +22,7 @@ import logging
 from veilback.core import cycle_kind, db_guard
 from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
 from veilback.web import auth, db, dev_gate, issuance, repo_cycles, repo_report, repo_web
-from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_export, results, signin_ballot, system, team, trust, unlock, view_as
+from veilback.web.screens import account, answer_form, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_export, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import cycle_copy, people, shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csp_middleware, csrf_token, require_csrf
@@ -146,7 +146,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     view_as_admins = (settings.view_as_admins if settings.impersonation and (test_mode or settings.dev_test_launch)
                       else frozenset())
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
-                  dependencies=[Depends(require_csrf), Depends(view_as.refuse_writes)])
+                  dependencies=[Depends(guest.gate), Depends(require_csrf), Depends(view_as.refuse_writes)])
     app.state.view_as_admins = view_as_admins
     # What every screen may read at request time (request.app.state), set before any screen registers:
     app.state.run_mode = mode  # with core/cycle_kind.py: launch_refusal(cycle, run_mode, real_cycles), step_refusal(cycle, run_mode)
@@ -158,6 +158,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         max_age=SESSION_MAX_AGE_SECONDS,
     )
     csp_middleware(app)  # W5
+    guest.mask_access_log()
 
     @app.exception_handler(StarletteHTTPException)
     async def page_errors(request: Request, exc: StarletteHTTPException):
@@ -438,6 +439,9 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     answer_form.register(app, get_conn, signed_in_email, templates, test_mode, settings.session_secret,
                          dev_launch=settings.dev_test_launch)  # F1-F5
     signin_ballot.register(app, get_conn, signed_in_email, templates, test_mode, dev_launch=settings.dev_test_launch)  # sign-in + ballot state
+    if mode != REAL:  # reviewers from outside the company: test / dev only
+        guest.register(app, repo, get_conn, signed_in_email, mode=mode, secret=settings.session_secret,
+                       base_url=settings.base_url, master_key=master_key)
     return app
 
 

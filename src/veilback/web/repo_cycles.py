@@ -2,6 +2,7 @@
 status: only a draft changes (C1), and the database refuses question changes on any other status too."""
 from veilback.core import db_guard
 from veilback.web import repo_nominate
+from veilback.web.repo_guest import list_guests as list_external  # noqa: F401  (setup page)
 
 
 def list_cycles(conn):

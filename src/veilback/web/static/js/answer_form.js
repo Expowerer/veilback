@@ -403,9 +403,10 @@ async function init() {
   const d = root.dataset;
   const cfg = {
     ns: d.ns, cycleId: d.cycleId, reviewee: d.reviewee, role: d.role, csrf: d.csrf, rh: d.rh, gen: d.gen, receipt: d.receipt === "1",
-    keysUrl: `/app/cycles/${d.cycleId}/keys`, hpkeUrl: `/app/reviews/${d.cycleId}/hpke-key`,
-    issueUrl: `/app/cycles/${d.cycleId}/ballots`,
-    doneUrl: `/app/cycles/${d.cycleId}/done`,
+    // a guest page names its own routes (data-*); a staff page uses these
+    keysUrl: d.keysUrl || `/app/cycles/${d.cycleId}/keys`, hpkeUrl: d.hpkeUrl || `/app/reviews/${d.cycleId}/hpke-key`,
+    issueUrl: d.issueUrl || `/app/cycles/${d.cycleId}/ballots`,
+    doneUrl: d.doneUrl || `/app/cycles/${d.cycleId}/done`,
   };
   const form = document.getElementById("af-form"), send = document.getElementById("af-send"), status = document.getElementById("af-status");
   const discard = document.getElementById("af-discard");
@@ -488,7 +489,7 @@ async function init() {
     send.disabled = true; lock(true); say("Надсилаємо…");
     try {
       await runSubmit(cfg, items, io);
-      window.location.assign("/app/reviews/submitted");
+      window.location.assign(d.submittedUrl || "/app/reviews/submitted");
     } catch (e) {
       say(MESSAGES[e.code] || MESSAGES.server, "err");
       if (e.code === "network" || e.code === "server" || e.code === "busy") send.disabled = false; // retry-safe
