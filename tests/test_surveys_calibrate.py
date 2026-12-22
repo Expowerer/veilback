@@ -55,7 +55,7 @@ def test_surveys_calibrate_V6_dev_flag_opens_every_cycle_name(repo, msal, monkey
     c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
     sign_in(c, msal)
     repo.scopes["ann@x.test"] = {"surveys_hr"}
-    cycle = {"id": CID, "name": "TEST x", "status": "released"}  # released: V3 answers 409 "not closed" AFTER the V6 check
+    cycle = {"id": CID, "name": "TEST x", "status": "open"}  # not closed: V3 answers 409 AFTER the V6 check (`released` now passes calibrate)
     monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: cycle)
     data = {"csrf": csrf_of(c), "cycle": str(CID), "all": "1", "reviewee": "a@x.test"}
     r = c.post(f"/app/results/{path}", data=data)
@@ -88,8 +88,8 @@ def test_surveys_calibrate_V1_V3_V6_routes_refuse(test_client, repo, monkeypatch
     monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: {**cycle, "name": "Pulse 2025"})
     r = test_client.post(url, data=data())
     assert r.status_code == 409 and results.TEST_ONLY in r.text  # V6
-    monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: {**cycle, "status": "released"})
-    assert test_client.post(url, data=data()).status_code == 409  # V3
+    monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: {**cycle, "status": "open"})
+    assert test_client.post(url, data=data()).status_code == 409  # V3 (a `released` cycle: see test_surveys_post_release)
     assert test_client.post(url, data={**data(), "csrf": "bad"}).status_code == 403
 
 

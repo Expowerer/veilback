@@ -45,7 +45,7 @@ def set_access_override(conn, cycle_id, reviewee, manager_email, actor):
 def get_report(conn, cycle_id, reviewee):
     """A released report with the cycle's locked R2/R3 settings, or None (not released counts as missing)."""
     return conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, c.manager_report_view, c.hr_sees_comments,
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, c.manager_report_view, c.hr_sees_comments, c.report_access_level,
                   r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.acknowledged_at, r.payload,
                   r.calibrated, r.calibration_reason, r.version, r.corrected_at, r.reviewee_left
              FROM report r JOIN cycle c ON c.id = r.cycle_id

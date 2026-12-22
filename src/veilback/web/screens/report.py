@@ -21,16 +21,28 @@ BAND_TITLES = {"agree": "оцінки збігаються", "mixed": "думк�
 RADAR_SIZE, RADAR_R = 320, 110
 
 
-def access(is_own, is_manager, scopes, view, hr_sees_comments):
+ACCESS_LEVELS = {  # cycle.report_access_level (migration 0050, lane S): title + what it does to the report view
+    "view": ("View", "Керівник і HR бачать оцінки, але не коментарі, навіть якщо налаштування циклу їх дозволяють. "
+                     "Працівник бачить свій звіт повністю."),
+    "share": ("Summarize & share", "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі."),
+    "full": ("Full", "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. "
+                     "Додаткових обмежень понад них немає."),
+}
+
+
+def access(is_own, is_manager, scopes, view, hr_sees_comments, level="share"):
     """Who sees what. None = no right at all. Otherwise `{"comments": bool}`: the most permissive of the viewer's
-    relations (own report: comments; manager: R2 `full` only; HR: R3 setting only). Figures are always shown."""
+    relations (own report: comments; manager: R2 `full` only; HR: R3 setting only). Figures are always shown.
+    `level` (cycle.report_access_level) only NARROWS: below `share` the manager and HR lose comments; it never opens
+    anything the R2/R3 settings keep closed, and never touches the person's own report. An unknown value narrows."""
     comments = []
+    narrowed = level not in ("share", "full")
     if is_own:  # decided by PERSON (repo_report.is_reviewee), never by comparing address text
         comments.append(True)
     if is_manager:
-        comments.append(view == "full")  # R2: anything else (incl. an unknown value) is the summary default
+        comments.append(view == "full" and not narrowed)  # R2: anything else (incl. an unknown value) is the summary default
     if HR_SCOPE in scopes:
-        comments.append(hr_sees_comments is True)  # R3
+        comments.append(hr_sees_comments is True and not narrowed)  # R3
     return {"comments": any(comments)} if comments else None
 
 
@@ -157,7 +169,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
             if access(own, manager, scopes, "summary", False) is None:
                 raise HTTPException(status_code=403, detail="not allowed")
             raise HTTPException(status_code=404)
-        right = access(own, manager, scopes, report["manager_report_view"], report["hr_sees_comments"])
+        right = access(own, manager, scopes, report["manager_report_view"], report["hr_sees_comments"],
+                       report.get("report_access_level", "share"))
         if right is None:
             raise HTTPException(status_code=403, detail="not allowed")
         questions = [(q["question_id"], q["text"]) for q in report_repo.get_questions(conn, cycle_id)]
