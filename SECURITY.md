@@ -43,6 +43,17 @@ None of this has had an independent review.
 - **`tools/verify_form.py`** lets anyone compare the form scripts a server sends with the published hash list. It covers
   the moment it was run. It is not an audit.
 
+### Limits of the v0.1.6 additions
+
+- **Outside reviewers weaken the threshold of 3.** They count as peers. An admin who controls two outside mailboxes can
+  answer as both and subtract them from the group, which leaves one real colleague's answer. This must be closed before
+  outside reviewers are ever allowed in real mode, which refuses them today.
+- **Guest links and codes pass through your mail path and proxy.** The link token is in the URL path, and the notifier
+  receives the link and the code. Keep neither in proxy logs or in saved executions of a mail workflow.
+- **Two pulse waves of different series can be compared.** One wave has one breakdown, but two series asked of the same
+  people at the same time, one by department and one by location, can expose a person who is the only difference
+  between two groups. Do not run such waves side by side.
+
 ## Known limitations (v0.1.6)
 
 These are known and tracked for a later release:

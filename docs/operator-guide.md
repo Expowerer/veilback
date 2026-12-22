@@ -290,7 +290,8 @@ PYTHONPATH=src python -m pytest -q tests
 
 The path `/app/guest/i/<token>` carries the invitation token. If your proxy writes request paths to a log, mask that
 path or turn the access log off for it. Mails to guests go through the same outbox and sender as every other mail: with
-the sender `off`, a guest gets no code and cannot sign in.
+the sender `off`, a guest gets no code and cannot sign in with one. The notifier receives both the link and the code, so do not let a mail workflow
+save its executions for these mails.
 
 ## Upgrading
 
