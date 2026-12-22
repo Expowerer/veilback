@@ -1,0 +1,176 @@
+"""Pulse admin screens (slice 1): series from the fixed catalogue, waves, launch, close, results and CSV. Builder, launch
+and close need `surveys_admin`; the series list, a wave's counts and the results are also open to `surveys_hr`.
+Counts only, never a name or a list of who answered (P14). Launch needs what a 360 launch needs (three holders with an
+active key, a TEST cycle in test mode, any cycle on dev) and, in real run mode, an explicit setting that is off by default."""
+import csv
+import io
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import RedirectResponse, Response
+
+from veilback.core import notify
+from veilback.core.cycle_kind import TEST_CYCLE_PREFIX
+from veilback.core.pulse_aggregate import trend_total
+from veilback.core.run_mode import mode_for
+from veilback.web import holders as holders_repo, repo_cycles, repo_pulse
+from veilback.web.demo import pulse as geometry
+from veilback.web.screens.launch import signer_key_bits
+from veilback.web.screens.shell import templates
+from veilback.web.security import csrf_token
+
+ADMIN, HR = "surveys_admin", "surveys_hr"
+PREFIX = "/app/pulse"
+NOT_AGGREGATED = "Результат з'явиться після закриття хвилі й підсумку."
+REAL_OFF = "У реальному режимі пульс вимкнено: запуск потребує окремого дозволу в налаштуваннях і незалежної перевірки безпеки."
+
+
+def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, dev_launch=False, real_launch=False,
+             bits=None, pulse=repo_pulse, holders=holders_repo, cycles=repo_cycles, today=None):
+    mode = mode_for(test_mode, dev_launch)
+    bits = bits if bits is not None else signer_key_bits(mode)
+    today = today or (lambda: notify.today_kyiv(datetime.now(timezone.utc)))
+
+    def staff(allowed):
+        def dep(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+            if not set(allowed) & set(repo.get_scopes(conn, email)):
+                raise HTTPException(status_code=403, detail="not allowed")
+            return conn
+        return dep
+
+    admin, viewer = staff((ADMIN,)), staff((ADMIN, HR))
+
+    def page(request, name, conn, status=200, **ctx):
+        can_edit = ADMIN in repo.get_scopes(conn, signed_in_email(request, conn))
+        return templates.TemplateResponse(request, name, {
+            "csrf": csrf_token(request), "can_edit": can_edit, "p": pulse, "thresholds": pulse.THRESHOLDS,
+            "error": None, **ctx}, status_code=status)
+
+    def wave_or_404(conn, cycle_id):
+        w = pulse.get_wave(conn, cycle_id)
+        if w is None:
+            raise HTTPException(status_code=404)
+        return w
+
+    @app.get(PREFIX + "/new")
+    def builder(request: Request, conn=Depends(admin)):
+        return page(request, "pulse_builder.html", conn, series=pulse.list_series(conn), catalogue=pulse.CATALOGUE)
+
+    @app.get(PREFIX + "/results")
+    def series_list(request: Request, conn=Depends(viewer)):
+        return page(request, "pulse_builder.html", conn, series=pulse.list_series(conn), catalogue=pulse.CATALOGUE)
+
+    @app.post(PREFIX + "/series")
+    async def create_series(request: Request, email: str = Depends(signed_in_email), conn=Depends(admin)):
+        form = await request.form()
+        try:
+            key = await run_in_threadpool(pulse.person_key, conn, email)
+            if key is None:
+                raise pulse.Refused("Вас немає в довіднику.", 403)
+            sid = await run_in_threadpool(pulse.create_series, conn, form.get("name"), form.get("template"), key)
+        except pulse.Refused as e:
+            return page(request, "pulse_builder.html", conn, e.status, error=e.message,
+                        series=pulse.list_series(conn), catalogue=pulse.CATALOGUE)
+        return RedirectResponse(f"{PREFIX}/series/{sid}", status_code=303)
+
+    def series_ctx(conn, series_id, **extra):
+        series = pulse.get_series(conn, series_id)
+        if series is None:
+            raise HTTPException(status_code=404)
+        results = pulse.series_results(conn, series_id)
+        qs = pulse.CATALOGUE[series["template_code"]]["questions"]
+        return {"series": series, "waves": pulse.list_waves(conn, series_id), "min_close": pulse.min_close_date(today()),
+                "trends": [{"code": c, "scale": s, "points": trend_total(results, c)} for c, s in qs], **extra}
+
+    @app.get(PREFIX + "/series/{series_id}")
+    def series_page(series_id: uuid.UUID, request: Request, conn=Depends(viewer)):
+        return page(request, "pulse_series.html", conn, **series_ctx(conn, series_id))
+
+    @app.post(PREFIX + "/series/{series_id}/waves")
+    async def draft_wave(series_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        form = await request.form()
+        try:
+            closes_on = pulse.parse_close_date(form.get("closes_on"), today())
+            cid = await run_in_threadpool(pulse.draft_wave, conn, series_id, form.get("name"), closes_on)
+        except pulse.Refused as e:
+            return page(request, "pulse_series.html", conn, e.status, **series_ctx(conn, series_id, error=e.message))
+        return RedirectResponse(f"{PREFIX}/waves/{cid}", status_code=303)
+
+    def wave_ctx(conn, wave, **extra):
+        draft = wave["status"] == "draft"
+        return {"wave": wave, "questions": pulse.wave_questions(conn, wave["cycle_id"]),
+                "candidates": holders.list_candidates(conn) if draft else [], "dev_launch": dev_launch,
+                "real_off": mode == "real" and not real_launch, "test_mode": test_mode,
+                "frozen": [{**dict(h), "fp": holders.display_fp(h["fingerprint"])}
+                           for h in holders.list_cycle_holders(conn, wave["cycle_id"])] if wave["status"] != "draft" else [], **extra}
+
+    @app.get(PREFIX + "/waves/{cycle_id}")
+    def wave_page(cycle_id: uuid.UUID, request: Request, conn=Depends(viewer)):
+        return page(request, "pulse_wave.html", conn, **wave_ctx(conn, wave_or_404(conn, cycle_id)))
+
+    @app.post(PREFIX + "/waves/{cycle_id}/launch")
+    async def launch(cycle_id: uuid.UUID, request: Request, email: str = Depends(signed_in_email), conn=Depends(admin)):
+        wave = wave_or_404(conn, cycle_id)
+        form = await request.form()
+        picks = [form.get(f"holder{i}") or "" for i in (1, 2, 3)]
+        try:
+            if mode == "real" and not real_launch:  # the real-mode gate is Python, not SQL (design: Modes)
+                raise pulse.Refused(REAL_OFF)
+            if master_key is None:
+                raise pulse.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
+            active = {r["email"]: r for r in await run_in_threadpool(holders.list_candidates, conn)}
+            admins = await run_in_threadpool(holders.admin_emails, conn)
+            # the 360 rule set, unchanged: TEST name in test mode, any name on dev; real mode (setting on) judges only the holders
+            probe = {"name": wave["name"] if mode != "real" else TEST_CYCLE_PREFIX, "status": wave["status"]}
+            try:
+                rows = holders.check_launch(probe, test_mode or mode == "real", picks, active, admins, allow_two=dev_launch)
+            except holders.Refused as e:
+                raise pulse.Refused(e.message, e.status) from None
+            holders.check_keys_intact(rows, master_key)
+            keys = holders.build_keys(cycle_id, rows)
+            await run_in_threadpool(pulse.launch_wave, conn, cycle_id, email, rows, master_key, bits, keys)
+        except (pulse.Refused, holders.Refused) as e:
+            if e.message in ("Хвиля вже не чернетка.", holders.NOT_DRAFT):  # a second click on a launch that went through
+                return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
+            return page(request, "pulse_wave.html", conn, e.status, **wave_ctx(conn, wave, error=e.message))
+        return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
+
+    @app.post(PREFIX + "/waves/{cycle_id}/close")
+    async def close(cycle_id: uuid.UUID, conn=Depends(admin)):
+        wave_or_404(conn, cycle_id)
+        if not await run_in_threadpool(cycles.close_cycle, conn, cycle_id):
+            raise HTTPException(status_code=409, detail="the wave is not launched")
+        return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
+
+    def aggregated_result(conn, cycle_id):
+        wave = wave_or_404(conn, cycle_id)
+        res = pulse.wave_result(conn, cycle_id) if wave["status"] != "launched" and wave["aggregated"] else None
+        if res is None:  # P18: nothing before close + aggregation
+            raise HTTPException(status_code=409, detail=NOT_AGGREGATED)
+        return wave, res
+
+    @app.get(PREFIX + "/waves/{cycle_id}/results")
+    def results(cycle_id: uuid.UUID, request: Request, conn=Depends(viewer)):
+        wave, res = aggregated_result(conn, cycle_id)
+        cards = []
+        for q in res.questions:
+            card = {"code": q.code, "shown": q.shown, "q": q, "gauge": None}
+            if q.shown and q.enps is not None:
+                card["gauge"] = geometry.gauge(q.enps.score)
+            cards.append(card)
+        return page(request, "pulse_results.html", conn, wave=wave, res=res, cards=cards,
+                    series=pulse.get_series(conn, wave["series_id"]))
+
+    @app.get(PREFIX + "/waves/{cycle_id}/results.csv")
+    def results_csv(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(viewer)):
+        wave, res = aggregated_result(conn, cycle_id)
+        out = io.StringIO()
+        w = csv.writer(out, lineterminator="\n")
+        w.writerow(["wave_no", "question", "metric", "value"])
+        for q, metric, value in pulse.shown_cells(res):
+            w.writerow([wave["wave_no"], q, metric, value])
+        holders.audit(conn, cycle_id, "pulse_export", email, "csv")
+        return Response(out.getvalue(), media_type="text/csv; charset=utf-8", headers={
+            "Content-Disposition": f'attachment; filename="pulse-wave-{wave["wave_no"]}.csv"', "Cache-Control": "no-store"})

@@ -1,40 +1,23 @@
-"""Pulse screens (mock pulse-builder, pulse-form, pulse-results): DEMO ONLY. The pulse feature is not built (no
-table, no aggregation, no AI), so the three screens render the mock from `veilback/web/demo/pulse.py`, only when
-settings.test_mode is true (elsewhere the routes do not exist and the nav hides the entries). Every block carries the
-«демо-дані» chip; save, launch, submit and export are disabled. Rights: the form is for any signed-in person; the
-builder and the results are for the HR admin scope (the mock's HR-admin group)."""
-from fastapi import Depends, HTTPException, Request
+"""Pulse respondent screen (slice 1). A signed-in person sees only their OWN open waves and whether their ballot was taken
+(P21); no one else's state, no list of people (P14). The builder, launch, results and CSV live in `pulse_admin.py`.
 
-from veilback.web.demo import pulse as demo
+NOT built yet: the ballot itself. Pulse needs role `pulse` in `core/blind_ballot` (ballot_info, parse_ballot_message,
+keyset_code) and in the relay's role check; those are `core/` changes outside this lane, so the page shows the questions
+read-only and says so. Roster membership and the one issuance row (`repo_pulse.claim_issuance`) are already in place."""
+from fastapi import Depends, Request
+
+from veilback.web import repo_pulse
 from veilback.web.screens.shell import templates
 
-ADMIN_SCOPE = "surveys_admin"
 PREFIX = "/app/pulse"
 
 
-def register(app, repo, get_conn, signed_in_email, test_mode):
-    app.state.pulse_demo = bool(test_mode)  # the nav shows the entries only then
-    if not test_mode:
-        return
-
-    def admin_only(conn, email):
-        if ADMIN_SCOPE not in repo.get_scopes(conn, email):
-            raise HTTPException(status_code=403, detail="not allowed")
+def register(app, repo, get_conn, signed_in_email, test_mode, pulse=repo_pulse):
+    app.state.pulse_demo = bool(test_mode)  # shell nav and cycle_setup read this as the test-mode flag: keep it
 
     @app.get(PREFIX)
-    def pulse_form(request: Request, email: str = Depends(signed_in_email)):
+    def pulse_form(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        waves = pulse.my_waves(conn, email)
+        questions = {w["cycle_id"]: pulse.wave_questions(conn, w["cycle_id"]) for w in waves}
         return templates.TemplateResponse(request, "pulse_form.html", {
-            "d": demo, "scale": range(0, 11), "five": range(1, 6)})
-
-    @app.get(PREFIX + "/new")
-    def pulse_builder(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        admin_only(conn, email)
-        return templates.TemplateResponse(request, "pulse_builder.html", {"d": demo})
-
-    @app.get(PREFIX + "/results")
-    def pulse_results(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        admin_only(conn, email)
-        return templates.TemplateResponse(request, "pulse_results.html", {
-            "d": demo, "gauge": demo.gauge(demo.ENPS["score"]), "trend": demo.trend_points(),
-            "segments": [{"name": n, "n": c, "score": s, "width": None if s is None else min(100, s + 20)}
-                         for n, c, s in demo.SEGMENTS]})
+            "waves": waves, "questions": questions, "texts": pulse.QUESTION_TEXT, "scale": range(0, 11), "five": range(1, 6)})

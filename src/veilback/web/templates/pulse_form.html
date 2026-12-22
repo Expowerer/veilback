@@ -1,15 +1,16 @@
 {% extends "pulse_base.html" %}
 {% block title %}Пульс · {{ brand.title }}{% endblock %}
 {% block pulse %}
-<div class="pagehead"><div><h1>{{ d.SETTINGS.name }}</h1><div class="muted">5 питань · ~2 хв</div></div><div class="right row"></div></div>
-<div class="phone"><div class="row pulse-split"><b>{{ brand.title }}</b><span class="chip later">демо-дані</span></div>
-<p class="muted small">Питання 1 з 4</p>
-<div class="q"><div class="t">{{ d.NPS_QUESTION.format(org=brand.org_acc) }}</div><div class="scale nps">{% for i in scale %}<button type="button" disabled title="не в POC"><b>{{ i }}</b></button>{% endfor %}</div>
-<div class="row small muted pulse-split"><span>Зовсім неймовірно</span><span>Дуже ймовірно</span></div></div>
-{% for text in d.FIVE_QUESTIONS %}<div class="q"><div class="t">{{ text }}</div><div class="scale five">{% for i in five %}<button type="button" disabled title="не в POC"><b>{{ i }}</b></button>{% endfor %}</div>
-<div class="row small muted pulse-split"><span>1 · не погоджуюсь</span><span>5 · погоджуюсь</span></div></div>
+<div class="pagehead"><div><h1>Пульс</h1><div class="muted">Лише ваші власні відкриті опитування.</div></div></div>
+<div class="note warn" id="not-wired"><b>Надсилання відповіді ще не підключено.</b> Питання нижче лише для перегляду: бюлетень пульсу чекає на зміну в криптографічному ядрі, яку має зробити окрема ланка.</div>
+{% for w in waves %}<div class="phone"><div class="row pulse-split"><b>{{ w.name }}</b><span class="chip{{ ' ok' if w.issued }}">{{ "Бюлетень отримано" if w.issued else "Бюлетень ще не отримано" }}</span></div>
+<p class="muted small">Відкрито до {{ w.closes_on }}</p>
+{% for q in questions[w.cycle_id] %}<div class="q"><div class="t">{{ texts[q.code].format(org=brand.org_acc) }}</div>
+<div class="scale {{ 'nps' if q.scale == 'nps11' else 'five' }}">{% for i in (scale if q.scale == 'nps11' else five) %}<button type="button" disabled><b>{{ i }}</b></button>{% endfor %}</div></div>
 {% endfor %}
-<div class="q"><div class="t">{{ d.OPEN_QUESTION }}</div><textarea placeholder="Необовʼязково" disabled></textarea></div>
-<button class="btn primary pulse-full" type="button" disabled title="не в POC">Надіслати</button>
-<p class="small muted pulse-note">Демо: відповіді нікуди не надсилаються й не зберігаються. <span class="badge-soon">не в POC</span></p></div>
+<button class="btn primary pulse-full" type="button" disabled>Надіслати</button></div>
+{% else %}<div class="card"><p class="muted">Відкритих опитувань для вас немає.</p></div>{% endfor %}
+<div class="card pulse-top"><h2>Як це захищено</h2>
+<p>Модель така сама, як у 360°: ви отримуєте одноразовий бюлетень із сліпим підписом, відповідь шифрується у вашому браузері на ключ хвилі й надсилається окремим каналом, який не знає, хто ви. Сервер знає лише, що вам видано бюлетень, і не бачить, що ви відповіли. Відповіді розшифровуються разом після закриття, тільки двома з трьох тримачів ключа, і показуються лише підсумком, якщо відповіло щонайменше 10 людей.</p>
+<p class="muted">Пульс не проходив незалежної перевірки безпеки й працює лише в тестовому режимі. У цій версії немає сегментів і вільного тексту.</p></div>
 {% endblock %}

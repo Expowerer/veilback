@@ -32,6 +32,7 @@ class Settings:
     view_as_admins: frozenset = frozenset()  # who may use «Переглянути як…» (dev / test mode only)
     impersonation: bool = False  # real-cycle mode (False): view-as is off whatever the allowlist says; dev / test opt in
     sync_max_age_seconds: int = 24 * 3600  # older directory / grant copies refuse privileged actions
+    pulse_real_launch: bool = False  # real run mode only: a pulse wave may launch (off until an independent security review)
 
 
 TEST_DB_NAME = "surveys_dev"
@@ -62,6 +63,7 @@ ENV_DEV_TEST_LAUNCH = "SURVEYS_DEV_TEST_LAUNCH"
 ENV_VIEW_AS_ADMINS = "SURVEYS_VIEW_AS_ADMINS"  # comma-separated emails: the only people who may view as someone else
 ENV_IMPERSONATION = "SURVEYS_ALLOW_IMPERSONATION"  # "1" = view-as may exist (dev / test); default = real-cycle mode, off
 ENV_SYNC_MAX_AGE = "SURVEYS_SYNC_MAX_AGE_SECONDS"  # default 86400
+ENV_PULSE_REAL_LAUNCH = "SURVEYS_PULSE_REAL_LAUNCH"  # "1" = real run mode may launch a pulse wave; default off
 
 
 def dev_test_launch_reasons(env, dsn_var="SURVEYS_WEB_DATABASE_URL") -> list:
@@ -129,4 +131,5 @@ def load_settings(env=None) -> Settings:
         session_secret=need("SURVEYS_SESSION_SECRET"),
         base_url=need("SURVEYS_BASE_URL").rstrip("/"), dev_test_launch=dev_launch, view_as_admins=view_as,
         impersonation=impersonation, sync_max_age_seconds=max_age,
+        pulse_real_launch=env.get(ENV_PULSE_REAL_LAUNCH) == "1",
     )
