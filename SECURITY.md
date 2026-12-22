@@ -45,11 +45,13 @@ None of this has had an independent review.
 
 ### Limits of the v0.1.6 additions
 
-- **Outside reviewers weaken the threshold of 3.** They count as peers. An admin who controls two outside mailboxes can
-  answer as both and subtract them from the group, which leaves one real colleague's answer. This must be closed before
-  outside reviewers are ever allowed in real mode, which refuses them today.
-- **Guest links and codes pass through your mail path and proxy.** The link token is in the URL path, and the notifier
-  receives the link and the code. Keep neither in proxy logs or in saved executions of a mail workflow.
+- **Outside reviewers never count toward the threshold of 3.** Each one raises the peer group's threshold by one (migration
+  0080), so an admin who controls outside mailboxes cannot subtract their answers and be left with one colleague's.
+- **Guest sign-in is as strong as the guest's mailbox.** The link's token is in the URL fragment, which no server or proxy
+  sees, and a code works only in the browser that asked for it. Whoever reads the mailbox, or the mail workflow live, can still open the link
+  and ask for a code of their own. Do not keep saved executions of a mail workflow. In test and dev mode the inviting admin
+  also gets a one-time link that needs no code.
+- **Sharing starts with new cycles.** A report of a cycle launched before 0.1.6 cannot be passed on (migration 0079).
 - **Two pulse breakdowns of the same people.** A wave does not launch while another wave with a different breakdown shares
   a person with it and is open or was launched in the last 30 days (migration 0081). Once a wave is aggregated its list
   of people is destroyed, so any wave with a different breakdown is then refused for the rest of the 30 days. Results

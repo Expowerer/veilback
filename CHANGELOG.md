@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.1.6 (2026-12-23)
+## v0.1.6 (2026-12-22)
 
 A whole test cycle runs from setup to published reports with no operator step. Participants and questions are chosen in
 plain steps, a previous cycle can be copied, and a report can be passed to a named person. The protocol that blinds,
@@ -13,14 +13,17 @@ signs and encrypts answers is unchanged. None of this has had an independent rev
 - Questions step: three question types, errors in the row they belong to, questions from a previous cycle or a pasted list.
   Own wording per role, a short title and a hint; open questions without a score.
 - Copy a cycle as a draft. Load and export a question set as text, CSV or JSON.
-- Pass a published report to a named person: figures without comments, 90 days, can be withdrawn, audited.
+- Pass a published report to a named person: figures without comments, 90 days, can be withdrawn, audited. Only in cycles
+  launched after this upgrade, because earlier respondents were not told about it. The reviewed person also sees ended accesses.
 - AI themes: when at least 5 paraphrased comments exist, up to 4 short themes with counts.
 - Launch is refused with no participants, and warns about people with fewer than 3 approved peers.
 
 Test and dev run modes only
 
 - Unlock service: results open without an operator, with one button for a cycle with test keys.
-- Reviewers from outside the company, by invitation and a mailed one-time code.
+- Reviewers from outside the company, by invitation and a mailed one-time code. Each one raises the threshold of the peer
+  group by one, so at least 3 answers always come from employees. The link's secret never reaches the server log, and a code
+  works only in the browser that asked for it.
 - Rename, move the deadline, delete a draft, cancel a cycle, close at the deadline.
 - Fill in the forms of those who did not answer. A sample AI provider that makes no outside call.
 
@@ -37,6 +40,8 @@ Checking the form code
 
 Fixes
 
+- In dev run mode the worker never calls a real AI provider, even if a key is set.
+- Retention also covers the change journal, finished cancellation requests and the outside-reviewer counts.
 - HR without a manager can approve proposals on their own list. With several open cycles the right one is picked.
 - «Позначити виконаним» is offered only after a form was sent. A double click no longer creates two cycles.
 - Refusals show a page with a plain sentence instead of raw JSON.

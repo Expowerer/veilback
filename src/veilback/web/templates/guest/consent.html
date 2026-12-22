@@ -3,8 +3,10 @@
 {% block body %}
 <div class="pagehead"><div><h1>Згода на участь</h1><div class="muted">{{ guest.name }}. Ви оцінюєте: {{ guest.reviewee_name }}.</div></div></div>
 <div class="card maxw560">
+{% if guest.test_keys %}<div class="note bad" id="af-test-keys">Ваші відповіді НЕ анонімні. {{ no_anonymity }}</div>{% endif %}
 <p>Вас запросили відповісти на кілька запитань про співпрацю з людиною з компанії. Участь добровільна.</p>
 <p>Вашу пошту й імʼя зберігаємо, щоб надіслати запрошення та код, і видаляємо за строками зберігання. Відповіді шифруються у вашому браузері й показуються лише в групі «колеги» разом із відповідями щонайменше трьох людей. Текст коментаря може видати автора за змістом чи стилем.</p>
+<p id="guest-admin-link">Адміністратор, який вас запросив, теж отримав одноразове тестове посилання, що впускає без коду.</p>
 {% if guest.consent_at %}<p><a class="btn primary" href="{{ form_url }}">Перейти до форми</a></p>
 {% else %}{% if missing %}<div class="note warn">Без згоди відповісти не можна.</div>{% endif %}
 <form method="post" action="/app/guest/consent"><input type="hidden" name="csrf" value="{{ csrf }}">

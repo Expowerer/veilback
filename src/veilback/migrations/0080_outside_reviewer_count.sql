@@ -44,3 +44,6 @@ CREATE FUNCTION outside_reviewer_counts(p_cycle uuid) RETURNS TABLE (reviewee te
 $$;
 REVOKE ALL ON FUNCTION outside_reviewer_counts(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION outside_reviewer_counts(uuid) TO surveys_aggregate;
+
+-- Retention, class `participation`: the rows name a reviewee.
+GRANT SELECT (cycle_id), DELETE ON outside_reviewer_count TO surveys_retention;

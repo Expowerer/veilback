@@ -112,8 +112,8 @@ def is_pass(conn, pass_hash) -> bool:
 
 
 def use_pass(conn, pass_hash):
-    """One use of the test link: it is cleared by the same statement that admits."""
-    return conn.execute(f"UPDATE external_reviewer e SET pass_hash = NULL WHERE e.pass_hash = %s AND {_USABLE} "
+    """One use of the test link: it is cleared by the same statement that admits, with any mailed code (0079)."""
+    return conn.execute(f"UPDATE external_reviewer e SET pass_hash = NULL, code_hash = NULL WHERE e.pass_hash = %s AND {_USABLE} "
                         "RETURNING e.id, e.cycle_id", (pass_hash,)).fetchone()
 
 
@@ -156,7 +156,7 @@ def session_row(conn, guest_id, cycle_id):
     """Re-read on every guest request: the invitation, its one assignment and the cycle; None = no access any more."""
     return conn.execute(
         """SELECT e.id, e.email, e.display_name, e.consent_at, p.reviewee, c.id AS cycle_id, c.name, c.status,
-                  c.real_run, COALESCE(d.display_name, p.reviewee) AS reviewee_name
+                  c.real_run, c.test_keys, COALESCE(d.display_name, p.reviewee) AS reviewee_name
              FROM external_reviewer e JOIN cycle c ON c.id = e.cycle_id
              JOIN participant p ON p.cycle_id = e.cycle_id AND p.role = 'peer' AND p.approved
                                 AND lower(p.reviewer) = e.email
@@ -167,4 +167,4 @@ def session_row(conn, guest_id, cycle_id):
 
 
 def consent(conn, guest_id) -> None:
-    conn.execute("UPDATE external_reviewer SET consent_at = COALESCE(consent_at, now()) WHERE id = %s", (guest_id,))
+    conn.execute("UPDATE external_reviewer SET consent_at = COALESCE(consent_at, current_date) WHERE id = %s", (guest_id,))

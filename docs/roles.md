@@ -70,4 +70,5 @@ the directory access to it. The reviewed person can share their own report; the 
 direct report's. The recipient sees figures without comments, cannot export the report and cannot pass it on. The
 reviewed person sees who has access and is told when the manager shares. Both the giver and the reviewed person can
 take the access back. It ends by itself after 90 days, or when the recipient leaves the directory. Sharing, viewing by a
-recipient and withdrawal are audited. This works in every run mode.
+recipient and withdrawal are audited. This works in every run mode, for cycles launched on 0.1.6 or later: respondents of
+earlier cycles were not told about it. The reviewed person also sees accesses that have ended.

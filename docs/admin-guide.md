@@ -77,7 +77,8 @@ It is refused («Не додано: …») when:
 ### Inviting somebody from outside the company (test and dev only)
 
 «Запросити людину з-поза компанії» [Invite a person from outside], in a draft: pick who is reviewed, type the name and
-the address. The guest counts as a peer. They open the link from the mail, sign in with a one-time code sent to the same
+the address. The guest answers as a peer, and each guest raises that person's peer threshold by one: with 2 guests the group
+shows from 5 answers. They open the link from the mail, sign in with a one-time code sent to the same
 address, agree to the terms and see only their own form. The link is also shown once to the admin who invites; the code
 never is. An address of the company's own domain is refused. «Відкликати запрошення» [Withdraw the invitation] ends the access.
 Real run mode has no guests.

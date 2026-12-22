@@ -291,3 +291,27 @@ def test_the_reviewee_is_mailed_when_the_manager_shares_and_not_about_their_own(
     assert [r["recipient"] for r in rows] == [ANN]
     subject, text = n.render(n.REPORT_SHARED, "TEST share", "https://s/app/")
     assert "cat" not in (subject + text).lower()
+
+
+def test_the_reviewee_also_sees_withdrawn_and_ended_accesses(env):  # migration 0079
+    cid = env.report()
+    assert env.create(MGR, cid, BOB) == "ok" and env.create(MGR, cid, CAT) == "ok"
+    first, second = (s["id"] for s in env.shares())
+    assert env.withdraw(MGR, first) is True
+    env.db.execute("UPDATE report_share SET created_at = now() - interval '100 days', "
+                   "expires_at = now() - interval '10 days' WHERE id = %s", (second,))
+    page = env.client(ANN).get(base(cid)).text
+    today = datetime.now(timezone.utc).strftime("%d.%m.%Y")
+    ended = page[page.index('id="share-ended"'):]
+    assert ">Bob<" in ended and ">Cat<" in ended and f"Забрано {today}" in ended and "Закінчився " in ended
+    assert "Керівник" in ended
+    # nobody else gets these rows: not the giver, not the former recipient; and no direct read for the web role
+    assert 'id="share-ended"' not in env.client(MGR).get(base(cid)).text
+    count = "SELECT count(*) FROM report_share_ended(%s, %s, %s)"
+    assert env.sql(count, ANN, cid, ANN) == 2
+    for other in (MGR, BOB, HR):
+        assert env.sql(count, other, cid, ANN) == 0
+    import psycopg
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        env.sql("SELECT count(*) FROM report_share")
+

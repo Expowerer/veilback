@@ -15,6 +15,8 @@ Classes (days are counted from the anchor; a row is removed once its anchor is M
                  from the report's release                                       SURVEYS_RETENTION_REPORT_DAYS        1825
   receipts       the cycle's receipt list: from the cycle's aggregation          SURVEYS_RETENTION_RECEIPT_DAYS         90
   audit          the audit journal and reminder records: from the row's time    SURVEYS_RETENTION_AUDIT_DAYS          365
+                 Also the record of changes to cycles, and the cancel requests of cycles already abandoned (an open
+                 request is what keeps its cycle from being opened, so it stays).
   participation  who was assigned and who got a ballot: from the aggregation     SURVEYS_RETENTION_PARTICIPATION_DAYS  365
                  Outside reviewers (address, name, their queued mail) go with it; for a cycle never aggregated, that long
                  after the invitation.
@@ -115,7 +117,10 @@ STEPS: dict[str, list[tuple[str, str, str]]] = {
     ],
     "receipts": [("receipt", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],
     "pulse_results": [("pulse_result", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],
-    "audit": [("cycle_audit", "at < %(cut)s", "cycle_id"), ("reminder_record", "created_at < %(cut)s", "cycle_id")],
+    "audit": [("cycle_audit", "at < %(cut)s", "cycle_id"), ("reminder_record", "created_at < %(cut)s", "cycle_id"),
+              ("cycle_change", "at < %(cut)s", "cycle_id"),
+              ("cycle_cancel_request", "at < %(cut)s AND cycle_id IN (SELECT id FROM cycle WHERE status = 'abandoned')",
+               "cycle_id")],
     "reissue": [("ballot_reissue", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],
     "participation": [
         ("notify_outbox", "kind IN ('guest_invite', 'guest_code') AND EXISTS (SELECT 1 FROM external_reviewer e WHERE "
@@ -130,6 +135,8 @@ STEPS: dict[str, list[tuple[str, str, str]]] = {
                         "b.cycle_id = participant.cycle_id AND b.reviewee = participant.reviewee AND "
                         "b.reviewer = participant.reviewer AND b.role = participant.role)", "cycle_id"),
         ("external_reviewer", _GUEST_GONE, "cycle_id"),
+        # needed until the results are opened, so only the age of the aggregation counts
+        ("outside_reviewer_count", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
     ],
 }
 CLASS_ORDER = ["reports", "receipts", "audit", "reissue", "participation", "directory", "pulse_results"]

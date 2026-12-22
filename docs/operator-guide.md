@@ -286,12 +286,11 @@ PYTHONPATH=src python -m pytest -q tests
   (581 passed, 44 skipped).
 - Never point the variables at a server that holds real data.
 
-## Guest links in proxy logs
+## Guest mails
 
-The path `/app/guest/i/<token>` carries the invitation token. If your proxy writes request paths to a log, mask that
-path or turn the access log off for it. Mails to guests go through the same outbox and sender as every other mail: with
-the sender `off`, a guest gets no code and cannot sign in with one. The notifier receives both the link and the code, so do not let a mail workflow
-save its executions for these mails.
+Mails to outside reviewers go through the same outbox and sender as every other mail: with the sender `off`, a guest gets no
+code and cannot sign in with one. The notifier receives both the link and the code, so do not let a mail workflow save its
+executions for these mails. The link's token is after `#` and never reaches a server or proxy log.
 
 ## Upgrading
 
@@ -302,8 +301,7 @@ save its executions for these mails.
 3. Restart web, relay and the scheduled jobs. The unlock worker must run the same version as the web app.
 4. Optional, test and dev only: run the [unlock service](#unlock-service-test-and-dev), and set `SURVEYS_AI_PROVIDER=fake`
    to show AI themes without an outside call.
-5. Mask guest links in your proxy log (above).
-6. For pulse results by location or length of service, the directory source must supply `LocationName` (or `Location`)
+5. For pulse results by location or length of service, the directory source must supply `LocationName` (or `Location`)
    and `Dateofjoining`. Only the band of the length of service is stored, never the date.
 
 ### To 0.1.5
