@@ -21,9 +21,10 @@ from starlette.routing import Mount
 
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname  # noqa: F401  (module fixtures)
 from test_surveys_testkeys_walk import ADMIN, ANN, PEERS, relay_for, seed_cycle
-from veilback.core import notify, protocol
-from veilback.jobs import notify_sender, retention_purge
-from veilback.web import dev_fake_fill, repo_guest
+from veilback.core import notify
+from veilback.core.shamir import split_secret
+from veilback.jobs import aggregate_destroy, notify_sender, retention_purge
+from veilback.web import dev_fake_fill, repo_cycles, repo_guest
 from veilback.web.screens import guest
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
@@ -435,3 +436,40 @@ def test_retention_takes_the_guest_of_a_cycle_that_was_never_aggregated(env, dbn
     left = [r[0] for r in env.admin.execute("SELECT reviewer FROM participant WHERE cycle_id = %s AND role = 'peer'",
                                             (cid,)).fetchall()]
     assert left == [PEERS[0]]  # staff rows of an unaggregated cycle stay
+
+
+@db
+@pytest.mark.parametrize("staff_peers,shown", [(2, True), (1, False)])
+def test_a_guest_counts_as_one_peer_toward_the_threshold(env, dbname, monkeypatch, staff_peers, shown):  # noqa: F811
+    """Through the real relay and the real aggregation: 2 staff + 1 client show the peer group, 1 + 1 do not; the
+    client's stored row looks like a staff one."""
+    app = real_app(env)
+    cid = draft_with_peers(env, PEERS[:staff_peers])
+    assert invite(staff(app), cid).status_code == 200
+    env.admin.execute("UPDATE cycle_question SET text = 'Q' WHERE cycle_id = %s", (cid,))
+    from veilback.web.web import launch_test_cycle
+    priv = launch_test_cycle(env.web, cid, MASTER, bits=1024)
+    env.web.execute("UPDATE external_reviewer SET consent_at = now()")
+    env.web.execute("INSERT INTO published_counts (cycle_id) VALUES (%s)", (cid,))  # the real launch step does this
+    store, batcher, pool = relay_for(dbname, monkeypatch)
+    try:
+        relay, rng = TestClient(store), random.Random(3)
+        ctx = dev_fake_fill.load_context(env.web, cid)
+        for reviewer, role in [(ANN, "self"), *[(p, "peer") for p in PEERS[:staff_peers]], (CLIENT, "peer")]:
+            assert dev_fake_fill.fill_one(
+                env.web, ctx, MASTER, cid, {"reviewer": reviewer, "reviewee": ANN, "role": role}, 0.0, rng,
+                lambda body: relay.post("/b/submit", content=body).json()["status"]) == "stored"
+        assert repo_cycles.close_cycle(env.web, cid)
+        batcher.flush_cycle(str(cid))
+    finally:
+        pool.close()
+    lengths = env.admin.execute("SELECT DISTINCT length(ciphertext), length(target_commit) FROM submission "
+                                "WHERE cycle_id = %s", (cid,)).fetchall()
+    assert len(lengths) == 1
+    with role_conn(dbname, "surveys_aggregate") as agg:
+        agg.row_factory = psycopg.rows.tuple_row
+        aggregate_destroy.reshuffle(agg, str(cid))
+        aggregate_destroy.run(agg, str(cid), split_secret(bytes.fromhex(priv))[:2], k=3)
+    payload = env.admin.execute("SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()[0]
+    cell = payload["questions"][0]["groups"]["peer"]
+    assert (cell["shown"], cell.get("n")) == ((True, 3) if shown else (False, None)), cell

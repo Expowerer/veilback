@@ -83,7 +83,7 @@ def digest(token: str) -> bytes:
 def register(app, repo, get_conn, signed_in_email, *, mode, secret, base_url, master_key=None,
              grepo=repo_guest) -> None:
     key = hashlib.sha256(b"sv-guest-code|" + secret.encode()).digest()
-    app.state.guest_list = grepo.list_guests  # the setup page shows the list and the form when this is set
+    app.state.guests_on = True  # the setup page shows the list and the form (repo_cycles.list_external)
     importmap_of = af.import_map  # the same vendored files and integrity entries as the staff form
     manifest = __import__("json").loads((af.STATIC / "vendor" / "MANIFEST.json").read_text(encoding="utf-8"))
     form_js_sri = af._sri((af.STATIC / "js" / "answer_form.js").read_bytes())

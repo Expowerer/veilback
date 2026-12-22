@@ -153,7 +153,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
 
     def external_guests(conn, cycle_id):
         """Outside reviewers of the cycle; None = the guest screen is not registered (real mode)."""
-        fetch = getattr(app.state, "guest_list", None)
+        fetch = getattr(cycles, "list_external", None) if getattr(app.state, "guests_on", False) else None
         return fetch(conn, cycle_id) if fetch else None
 
     def page(request, name, status_code=200, **ctx):
