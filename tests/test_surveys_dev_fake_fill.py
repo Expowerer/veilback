@@ -5,9 +5,13 @@ import random
 import uuid
 
 import pytest
+from fastapi.testclient import TestClient
 
+from veilback.jobs import aggregate_destroy, unlock_worker
 from veilback.web import dev_fake_fill
 from veilback.web.screens import progress
+import test_surveys_testkeys_walk as walk
+from test_surveys_testkeys import conns, dbname  # noqa: F401  (module fixtures)
 from test_surveys_view_as import ADMIN, DEV, SETTINGS, csrf_of, make, msal, sign_in, start  # noqa: F401  (fixtures)
 
 CID = uuid.uuid4()
@@ -111,3 +115,41 @@ def test_q10_answers_are_valid_scores_comments_only_where_allowed_and_bias_moves
         assert "comment" not in a or (a["q"] in {q["question_id"] for q in qs if q["has_comment"]} and a["comment"] in dev_fake_fill.COMMENTS)
     assert sum(a["score"] for a in high) > sum(a["score"] for a in low)
     assert any("comment" in a for a in high) and not all("comment" in a for a in high)  # some empty, some canned
+
+
+# rule: J7, Q10 (role question sets): the real fake-fill path on a role-split cycle, then aggregation: nothing rejected
+@walk.db
+def test_q10_fake_fill_of_a_role_split_cycle_aggregates_with_nothing_rejected(conns, dbname, monkeypatch):  # noqa: F811
+    admin, web, agg = conns
+    if not admin.execute("SELECT 1 FROM information_schema.columns WHERE table_name = 'cycle_question' "
+                         "AND column_name = 'roles'").fetchone():
+        admin.execute("ALTER TABLE cycle_question ADD COLUMN roles text[] NOT NULL DEFAULT '{self,manager,peer,report}'")
+    client = walk.make_app(web, enabled=True)
+    cid = walk.seed_cycle(admin, "TEST role split")
+    admin.execute("UPDATE cycle_question SET roles = '{self}' WHERE cycle_id = %s", (cid,))
+    admin.execute("INSERT INTO cycle_question (cycle_id, position, question_id, roles) VALUES (%s, 2, 'q2', '{peer}')",
+                  (cid,))
+    assert client.post(f"/app/admin/cycles/{cid}/launch", data={"test_keys": "1"},
+                       headers=walk.as_(walk.ADMIN)).status_code == 303
+    rng = random.Random(3)
+    app, batcher, pool = walk.relay_for(dbname, monkeypatch)
+    with TestClient(app) as rc:
+        ctx = dev_fake_fill.load_context(web, cid)
+        for reviewer, role in [(walk.ANN, "self"), *[(p, "peer") for p in walk.PEERS]]:
+            assert dev_fake_fill.fill_one(
+                web, ctx, walk.MASTER, cid, {"reviewer": reviewer, "reviewee": walk.ANN, "role": role}, 0.0, rng,
+                post=lambda body: rc.post("/b/submit", content=body).json()["status"]) == "stored"
+        assert client.post(f"/app/admin/cycles/{cid}/close", headers=walk.as_(walk.ADMIN)).status_code == 303
+        batcher.flush_cycle(str(cid))
+    pool.close()
+    aggregate_destroy.reshuffle(agg, str(cid))
+    assert client.post(f"/app/unlock/{cid}/open", headers=walk.as_(walk.ADMIN)).status_code == 303
+    wid = str(admin.execute("SELECT id FROM unlock_window WHERE cycle_id = %s", (cid,)).fetchone()[0])
+    priv, _ = unlock_worker.start(agg, wid, "test-image")
+    assert client.post(f"/app/unlock/{cid}/test-keys", headers=walk.as_(walk.ADMIN)).status_code == 303
+    assert unlock_worker.poll_once(agg, wid, priv) == "done"
+    assert admin.execute("SELECT received, rejected FROM published_counts WHERE cycle_id = %s",
+                         (cid,)).fetchone() == (4, 0)
+    q1, q2 = admin.execute("SELECT payload FROM report WHERE cycle_id = %s", (cid,)).fetchone()[0]["questions"]
+    assert q1["groups"]["self"]["shown"] and q1["groups"]["peer"] == {"shown": False, "asked": False}
+    assert q2["groups"]["peer"]["n"] == 3 and q2["groups"]["self"] == {"shown": False, "asked": False}

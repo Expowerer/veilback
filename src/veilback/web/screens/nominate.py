@@ -1,4 +1,6 @@
 """Nomination screen (RULES N1-N7): a reviewee proposes peers, the manager approves or removes, an admin sees all.
+The cycle's `reviewer_mode` changes who does what: `admin` (only an admin picks), `manager` (only the manager or an
+admin adds), `approver` (the reviewee proposes, the person in `cycle.peer_approver` decides instead of the manager).
 Server-rendered, no script (W5). Pure rules at the top; routes below; SQL in `veilback.web.repo_nominate`."""
 import uuid
 
@@ -59,12 +61,31 @@ def admin_picks(cycle: dict) -> bool:
     return cycle.get("reviewer_mode") == "admin"
 
 
-def status_of(row: dict) -> tuple[str, str]:
+MODE_LABELS = {"employee": "працівник пропонує, керівник затверджує", "admin": "колег призначає адміністратор",
+               "manager": "колег додає керівник", "approver": "працівник пропонує, затверджує призначена людина"}
+
+
+def is_approver(cycle: dict, me: str) -> bool:
+    """Approver mode, and `me` (lowercase work email) is the person the cycle names."""
+    return cycle.get("reviewer_mode") == "approver" and (cycle.get("peer_approver") or "").lower() == me
+
+
+def may_decide(cycle: dict, me: str, reviewee: str, action: str, is_admin: bool) -> bool:
+    """Route guard of approver mode (the same rule is in the SQL). Other modes leave the decision to the SQL."""
+    if cycle.get("reviewer_mode") != "approver" or is_admin:
+        return True
+    if reviewee == me:
+        return action == "remove"  # withdrawing an own pending pick; never approving it
+    return is_approver(cycle, me)
+
+
+def status_of(row: dict, mode: str | None = None) -> tuple[str, str]:
     """(chip class, label) of one nomination, N3."""
     if not row["approved"]:
         return "warn", "Очікує рішення"
     if row["nominated_by"] and row["nominated_by"].lower() != row["reviewee"].lower():
-        return "brand", "Додано керівником"
+        # approver mode: only an admin can add for someone else
+        return "brand", "Додано адміністратором" if mode == "approver" else "Додано керівником"
     return "ok", "Затверджено"
 
 
@@ -90,15 +111,26 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         in_cycle = any(r["work_email"] == me for r in everyone)  # N1: only a person with a self row nominates
         if admin_picks(cycle) and not is_admin:  # the assignment is not shown to the people concerned
             everyone, in_cycle = [], False
-        team = everyone if is_admin else ([] if admin_picks(cycle) else nrepo.reviewees(conn, cycle["id"], me))  # N4 / N5
+        mode = cycle.get("reviewer_mode") or "employee"
+        approver = is_approver(cycle, me)
+        if is_admin:  # N4 / N5: whose lists this person works on
+            team = everyone
+        elif mode == "approver":
+            team = everyone if approver else []
+        else:
+            team = [] if admin_picks(cycle) else nrepo.reviewees(conn, cycle["id"], me)
         team = [t for t in team if t["work_email"] != me]
         rows = nrepo.list_nominations(conn, cycle["id"], [me] + [t["work_email"] for t in team])             if not (admin_picks(cycle) and not is_admin) else []
-        mine_rows = [dict(r, chip=status_of(r), initials=initials(r["name"])) for r in rows if r["reviewee"] == me]
-        groups = [{"person": t, "rows": [dict(r, chip=status_of(r), initials=initials(r["name"]))
+        mine_rows = [dict(r, chip=status_of(r, mode), initials=initials(r["name"])) for r in rows if r["reviewee"] == me]
+        groups = [{"person": t, "rows": [dict(r, chip=status_of(r, mode), initials=initials(r["name"]))
                                          for r in rows if r["reviewee"] == t["work_email"]]} for t in team]
+        approver_row = nrepo.get_person(conn, cycle["peer_approver"]) if mode == "approver" else None
         return templates.TemplateResponse(request, "nominate.html", {
             "csrf": csrf_token(request), "cycle": cycle, "person": nrepo.get_person(conn, me), "in_cycle": in_cycle,
             "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": ADMIN_ONLY,
+            "mode": mode, "mode_label": MODE_LABELS[mode], "approver": approver,
+            "approver_name": (approver_row or {}).get("display_name"),
+            "can_add_own": mode != "manager" or is_admin, "can_add_others": mode != "approver" or is_admin,
             "closes": closes_label(cycle["closes_at"]), "min_peers": MIN_PEERS, "max_peers": MAX_PEERS, "error": error, "me": me, "initials": initials, "saved": request.query_params.get("saved")}, status_code=status_code)
 
     @app.get("/app/nominate")
@@ -108,6 +140,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             cycle_id = uuid.UUID(cid) if cid else None
         except ValueError:
             raise HTTPException(status_code=404) from None
+        if cycle_id is None and nrepo.pick_cycle(conn, None) is None:
+            return templates.TemplateResponse(request, "nominate.html", {"csrf": csrf_token(request), "cycle": None})
         cycle, is_admin = ctx(request, conn, email, cycle_id)
         return build(request, conn, email, cycle, is_admin)
 
@@ -123,10 +157,15 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         if admin_picks(cycle) and not is_admin:
             raise HTTPException(status_code=403, detail="not allowed")
         reviewee = (form.get("reviewee") or me).strip().lower()
+        mode = cycle.get("reviewer_mode")
         by_manager = reviewee != me
+        if mode == "manager" and not by_manager and not is_admin:  # no self-proposals in this mode
+            raise HTTPException(status_code=403, detail="not allowed")
         if by_manager:  # N4: a manager adds for a direct report, an admin for anyone
-            allowed = is_admin or any(r["work_email"] == reviewee
-                                      for r in await run_in_threadpool(nrepo.reviewees, conn, cycle["id"], me))
+            # approver mode: a manager's add is stored approved, so it would be an approval: admin only
+            allowed = is_admin or (mode != "approver" and any(
+                r["work_email"] == reviewee
+                for r in await run_in_threadpool(nrepo.reviewees, conn, cycle["id"], me)))
             if not allowed:
                 raise HTTPException(status_code=403, detail="not allowed")
         people = await run_in_threadpool(nrepo.directory_people, conn)
@@ -138,8 +177,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             error = PEER_CONFLICT  # W4
         if error is None:
             ok = await run_in_threadpool(nrepo.add_peer, conn, cycle["id"], reviewee, colleague, me,
-                                         by_manager or admin_picks(cycle),
-                                         MAX_PEERS)
+                                         by_manager or admin_picks(cycle) or mode == "manager",
+                                         MAX_PEERS, mode)
             if not ok:
                 raise HTTPException(status_code=409, detail="cannot add")  # N6: closed, not in the cycle, or raced
             return RedirectResponse(f"/app/nominate?cycle={cycle['id']}&saved=1", status_code=303)
@@ -159,6 +198,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         if admin_picks(cycle) and not is_admin:
             raise HTTPException(status_code=403, detail="not allowed")
         reviewee_in, reviewer_in = form.get("reviewee") or "", form.get("reviewer") or ""
+        if not may_decide(cycle, email.lower(), reviewee_in.lower(), action, is_admin):
+            raise HTTPException(status_code=403, detail="not allowed")
         if action == "approve" and await run_in_threadpool(nrepo.holds_fixed_role, conn, cycle["id"], reviewee_in,
                                                            reviewer_in):
             return await run_in_threadpool(build, request, conn, email, cycle, is_admin, PEER_CONFLICT, 400)  # W4

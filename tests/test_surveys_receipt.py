@@ -111,7 +111,7 @@ def test_receipt_list_served_whole_to_participants(monkeypatch):  # rules: T5, T
 def test_receipt_list_refuses_outsiders_and_real_cycles(monkeypatch):  # rules: T5, T7
     assert client(monkeypatch, member=False).get(f"/app/cycles/{CYC}/receipts").status_code == 403
     r = client(monkeypatch, name="Annual 360 2027").get(f"/app/cycles/{CYC}/receipts")
-    assert r.status_code == 409 and "Лише для тестових циклів у POC" in r.text
+    assert r.status_code == 409 and "Лише для тестових циклів" in r.text
 
 
 def test_landing_shows_the_check_with_the_audit_label_in_test_mode(monkeypatch):  # rules: T1, T7

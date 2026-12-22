@@ -11,7 +11,7 @@ def is_test_cycle(name, dev_flag: bool = False) -> bool:
 
 
 # --- which cycle a process may launch, and which launched cycle it may act on. Both answer None (admitted) or the refusal text.
-TEST_ONLY = "Лише для тестових циклів у POC"
+TEST_ONLY = "Лише для тестових циклів"
 REAL_CYCLES_OFF = "Реальні цикли вимкнено в налаштуваннях сервера"
 REAL_360_ONLY = "Реальний запуск можливий лише для циклу 360 зі справжніми тримачами ключів"
 NOT_A_REAL_CYCLE = "Цей цикл запущено не як реальний, у робочому режимі дії з ним недоступні"

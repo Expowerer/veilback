@@ -30,7 +30,9 @@ def test_valid_with_blank_padding_and_partial_answers():
     [
         doc(v=2),
         doc(kind="360"),
-        doc(seg={"team": "A"}),  # slice 1: seg must be empty
+        doc(seg={"team": "A"}),  # a wave without a frame: seg must be empty
+        doc(seg={"department": "A"}),
+        doc(seg=[]),
         doc(attempt=10),
         doc(salt="AAAA"),
         doc(answers=[{"q": "enps", "score": 11}]),
@@ -73,3 +75,20 @@ def test_oversize_and_bad_scale_set():
         parse(json.dumps(doc()).encode() + b" " * 70000)
     with pytest.raises(PulseSchemaError):
         parse(doc(), qs={"enps": "text"})
+
+
+LABELS = {"Продажі": 6, "Без підрозділу": 5}
+
+
+def test_a_frame_takes_exactly_one_of_its_labels():
+    p = parse_pulse_answer(json.dumps(doc(seg={"department": "Продажі"})).encode(), questions=QS, labels=LABELS)
+    assert p.seg == "Продажі" and parse(doc()).seg is None
+
+
+@pytest.mark.parametrize("seg", [{}, {"department": "продажі"}, {"department": "x"}, {"department": None},
+                                 {"department": ["Продажі"]}, {"department": "Продажі", "team": "A"},
+                                 {"team": "Продажі"}, [], "Продажі", None])
+def test_a_frame_refuses_everything_else(seg):
+    with pytest.raises(PulseSchemaError) as e:
+        parse_pulse_answer(json.dumps(doc(seg=seg)).encode(), questions=QS, labels=LABELS)
+    assert str(e.value) == "pulse answer does not match the schema"

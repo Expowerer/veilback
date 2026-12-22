@@ -3,6 +3,7 @@
 {% macro score(c) -%}
 {%- if c.shown -%}<span class="chip {{ c.cls }}">{{ c.text }}</span>
 {%- if c.band %} <span class="chip band">{{ c.band }}</span>{% endif -%}
+{%- elif c.asked is defined and not c.asked -%}<span class="muted not-asked" title="Це питання не ставили цій групі">—</span>
 {%- elif c.none -%}<span class="muted">немає</span>
 {%- else -%}<span class="hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)</span>{%- endif -%}
 {%- endmacro %}
@@ -17,7 +18,7 @@
 <div class="row chips mt8 mb12"><span class="chip ok">Завершено</span><span class="chip brand">Опубліковано {{ report.released_at.strftime("%d.%m.%Y") }}</span>{% if report.corrected_at %}<span class="chip warn" id="corrected">оновлено {{ report.corrected_at.strftime("%d.%m.%Y") }}</span>{% endif %}
 {% if report.reviewee_left %}<span class="chip" id="ack-status">Не працює в компанії</span>{% elif report.acknowledged_at %}<span class="chip ok" id="ack-status">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% else %}<span class="chip" id="ack-status">Очікує ознайомлення</span>{% endif %}
 {% if own %}<span class="chip">Ваш звіт</span>{% elif not comments_allowed %}<span class="chip">Без коментарів</span>{% endif %}</div>
-<div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint"><button class="btn sm" type="button" data-print>Друк або PDF</button></span></div>
+<div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint">{% if own or report.report_access_level == "full" %}<a class="btn sm" id="export-csv" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/export.csv">Завантажити CSV</a> <a class="btn sm" id="export-print" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/print">Версія для друку</a> {% endif %}<button class="btn sm" type="button" data-print>Друк або PDF</button></span></div>
 
 {% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 {% if own %}{% include "_receipt.html" %}{% endif %}
@@ -35,6 +36,7 @@
 {%- if cal %}<div class="small" id="calibrated">Після калібрування: <span class="chip {{ cal.cls }}">{{ cal.text }}</span></div>{% endif %}</td>
 {% for g in view.group_titles %}<td>{{ score(view.total.cells[g]) }}</td>{% endfor %}</tr>
 </table></div>
+{% if view.mixed_roles %}<div class="note" id="mixed-roles">Групи відповідали на різні набори питань, тому підсумки «Загалом» різних груп не можна порівнювати напряму. «—» означає, що питання цій групі не ставили.</div>{% endif %}
 {% if cal and cal.reason %}<div class="note" id="calibration-reason">Причина калібрування (бачить лише HR): {{ cal.reason }}</div>{% endif %}
 <div class="note warn">Групу, де відповідей менше за поріг, не показуємо ні цифрами, ні темами: так ніхто не може
 вирахувати чужу оцінку. Оцінка керівника, якщо він один, не анонімна, і це зазначено в звіті.</div></div></details>

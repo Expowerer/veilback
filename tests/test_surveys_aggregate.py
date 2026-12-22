@@ -240,3 +240,34 @@ def test_free_text_off_refuses_comment_text_in_the_aggregate():
     with pytest.raises(ValueError):
         aggregate_report(answers, questions=["q1"], k=3, manager_count=1, allow_comments=False)
     assert aggregate_report(answers, questions=["q1"], k=3, manager_count=1).questions[0].comments  # on: unchanged
+
+
+# rule: A2 (role question sets): the threshold and the average work as before, on the groups that were asked
+def test_a_question_for_peers_and_reports_averages_the_peers_when_two_reports_are_hidden():
+    ans = [A("peer", "q1", s) for s in (3, 4, 5)] + [A("report", "q1", 1) for _ in range(2)]
+    r = aggregate_report(ans, questions=["q1"], k=3, manager_count=1, question_roles={"q1": ["peer", "report"]})
+    q = r.questions[0]
+    assert (q.groups["peer"].mean, q.average.mean) == (4.0, 4.0)
+    assert not q.groups["report"].shown and q.groups["report"].asked
+    assert not q.groups["self"].asked and not q.groups["manager"].asked
+    assert r.total.average.mean == 4.0 and r.total.groups["peer"].mean == 4.0
+
+
+# rule: A3 (role question sets): attribution does not change with a manager-only or self-only question
+def test_a3_self_and_a_lone_manager_stay_single_answers_and_two_managers_stay_hidden():
+    roles = {"q1": ["manager"], "q2": ["self"]}
+    one = aggregate_report([A("manager", "q1", 2, "m"), A("self", "q2", 5, "s")], questions=QS, k=3, manager_count=1,
+                           question_roles=roles)
+    assert (one.questions[0].groups["manager"].n, one.questions[0].average.mean) == (1, 2.0)
+    assert one.questions[0].comments["manager"] == ("m",)
+    assert one.questions[1].groups["self"].n == 1
+    assert not one.questions[1].average.shown and not one.questions[1].average.asked  # self only: nothing to average
+    two = aggregate_report([A("manager", "q1", 2, "m"), A("manager", "q1", 4, "n")], questions=QS, k=3,
+                           manager_count=2, question_roles=roles)
+    q = two.questions[0]
+    assert not q.groups["manager"].shown and not q.average.shown and q.average.asked and not q.comments
+
+
+def test_an_answer_from_a_group_that_was_not_asked_is_an_input_error():
+    with pytest.raises(ValueError, match="not asked"):
+        aggregate_report([A("peer", "q1", 3)], questions=["q1"], k=3, manager_count=1, question_roles={"q1": ["self"]})

@@ -62,7 +62,7 @@ def active(*emails):
 def test_k10_only_a_test_cycle_in_test_mode_launches(name, test_mode, status):
     with pytest.raises(holders.Refused) as e:
         holders.check_launch({"name": name, "status": status}, test_mode, ["a", "b", "c"], active("a", "b", "c"))
-    assert e.value.status == 409 and e.value.message == "Лише для тестових циклів у POC"
+    assert e.value.status == 409 and e.value.message == "Лише для тестових циклів"
 
 
 # rule: K11
@@ -205,7 +205,7 @@ def test_k10_real_cycle_launch_is_409_and_writes_nothing(env):
     cycles.cycle["name"] = "Annual 2027"
     csrf = sign_in("admin@x.test")
     r = client.post(f"/app/admin/cycles/{cycles.cycle['id']}/launch", data={"csrf": csrf, **PICKS})
-    assert r.status_code == 409 and "Лише для тестових циклів у POC" in r.text and not calls["launch"]
+    assert r.status_code == 409 and "Лише для тестових циклів" in r.text and not calls["launch"]
     assert client.get(f"/app/admin/cycles/{cycles.cycle['id']}/launch").status_code == 409
 
 
@@ -339,7 +339,7 @@ def test_second_launch_click_goes_to_the_progress_page_not_the_draft_form(env, m
     r = client.post(f"/app/admin/cycles/{cid}/launch", data={"csrf": csrf, **PICKS})
     assert r.status_code == 303 and r.headers["location"] == f"/app/admin/progress/{cid}"
     page = client.get(f"/app/admin/cycles/{cid}/launch").text  # the draft form carries the wait feedback, no inline script
-    assert "data-busy-submit" in page and "Запуск триває, 1–2 хвилини" in page and "<script>" not in page
+    assert "data-busy-submit" in page and "Запуск триває, від однієї до кількох хвилин" in page and "<script>" not in page
 
 
 # rule: K3

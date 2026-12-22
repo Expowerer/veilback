@@ -1,7 +1,7 @@
 """Pulse / eNPS aggregation (design P2-P5, P7-P9). Pure logic, no I/O.
 
-Slice 1 uses `aggregate_wave` and `trend_total`; `suppress_segments` and `segment_trend_allowed` are written and tested
-now but not called until slice 2. Thresholds are engine constants with a floor: a caller may raise one, never lower it
+The job uses `aggregate_wave` and `suppress_segments`, the screens `trend_total`; `segment_trend_allowed` is written and
+tested but not used (there is no trend by segment). Thresholds are engine constants with a floor: a caller may raise one, never lower it
 (a lower value raises ValueError).
 """
 
@@ -141,20 +141,34 @@ class SegmentCell:
     score: float | None = None  # P9: the score only, no distribution
 
 
+def _uniform_extreme(valid: Sequence[int], scale: str) -> bool:
+    """True when the published figure of these answers says that all of them sit at one end: agreement mean at the lowest
+    or highest scale value, eNPS +100 or -100. Judged on the rounded figure, so it errs on the side of hiding."""
+    if not valid:
+        return False
+    if scale == "nps11":
+        return abs(enps(valid).score) == 100  # type: ignore[union-attr]
+    return agree_summary(valid).mean in (1.0, 5.0)  # type: ignore[union-attr]
+
+
 def suppress_segments(
     scores_by_label: Mapping[str, Sequence[int | None]], scale: str, *, k_seg: int = K_SEG
 ) -> dict[str, SegmentCell]:
-    """One dimension. P7: a cell needs n_valid >= k_seg. P5: if the hidden cells together hold fewer than k_seg
-    answers, the smallest shown cell is hidden too (ties: by label), so the hidden total cannot be recovered from
-    total minus shown. Hidden cells carry no n and no score. P9: shown cells carry the score only."""
+    """One dimension. P7: a cell needs n_valid >= k_seg, and its figure must not show that all its answers are the same at
+    one end of the scale. P5: the hidden remainder (the total minus the shown cells) is either empty, or holds at least
+    k_seg answers and its own figure does not show that either; otherwise the smallest shown cell is hidden too (ties: by
+    label) and the check repeats. So a hidden cell cannot be recovered as total minus shown. Hidden cells carry no n and
+    no score. P9: shown cells carry the score only."""
     k = _k(k_seg, K_SEG)
     if scale not in ("nps11", "agree5"):
         raise ValueError("unknown scale")
     valid = {lab: [s for s in sc if s is not None] for lab, sc in scores_by_label.items()}
     sizes = {lab: len(v) for lab, v in valid.items()}
-    shown = {lab for lab, n in sizes.items() if n >= k}
-    hidden = set(sizes) - shown
-    if hidden and shown and sum(sizes[lab] for lab in hidden) < k:
+    shown = {lab for lab, n in sizes.items() if n >= k and not _uniform_extreme(valid[lab], scale)}
+    while shown:
+        rest = [s for lab, v in valid.items() if lab not in shown for s in v]
+        if not rest or (len(rest) >= k and not _uniform_extreme(rest, scale)):
+            break
         shown.remove(min(shown, key=lambda lab: (sizes[lab], lab)))
     out: dict[str, SegmentCell] = {}
     for lab in scores_by_label:
@@ -165,6 +179,22 @@ def suppress_segments(
         else:
             out[lab] = SegmentCell(lab, True, sizes[lab], agree_summary(valid[lab]).mean)  # type: ignore[union-attr]
     return out
+
+
+def uniformity_hides(scores_by_label: Mapping[str, Sequence[int | None]], scale: str, *, k_seg: int = K_SEG) -> bool:
+    """True when `suppress_segments` would hide something of this question because answers are uniform at one end, not for
+    size alone. The pattern of hidden labels would then tell which cell answered uniformly, so the caller publishes no
+    breakdown at all. A cell of k_seg or more is uniform, or the remainder that size alone hides is."""
+    k = _k(k_seg, K_SEG)
+    valid = {lab: [s for s in sc if s is not None] for lab, sc in scores_by_label.items()}
+    shown = {lab for lab, v in valid.items() if len(v) >= k}
+    if any(_uniform_extreme(valid[lab], scale) for lab in shown):
+        return True
+    while True:
+        rest = [s for lab, v in valid.items() if lab not in shown for s in v]
+        if not rest or len(rest) >= k or not shown:
+            return len(rest) >= k and _uniform_extreme(rest, scale)
+        shown.remove(min(shown, key=lambda lab: (len(valid[lab]), lab)))
 
 
 def segment_trend_allowed(

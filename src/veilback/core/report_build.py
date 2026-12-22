@@ -8,7 +8,7 @@ plaintext and proven by the commitment. Nothing about a rejected submission's co
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping, Sequence
+from typing import Any, Collection, Iterable, Mapping, Sequence
 
 from veilback.core.aggregate import Answer, Cell, QuestionResult, Report, aggregate_report
 from veilback.core.answer_schema import AnswerSchemaError, ParsedAnswer, parse_answer
@@ -30,7 +30,8 @@ class BuildResult:
 
 def _cell(c: Cell) -> dict[str, Any]:
     if not c.shown:
-        return {"shown": False}  # A1: a hidden group says only "hidden"
+        # A1: a hidden group says only "hidden"; a cell whose question was not asked also says that
+        return {"shown": False} if c.asked else {"shown": False, "asked": False}
     out: dict[str, Any] = {"shown": True, "mean": c.mean}
     if c.n is not None:
         out["n"] = c.n
@@ -91,12 +92,14 @@ def build_reports(
     rng: Any = None,
     reissues: Mapping[tuple[str, str], int] | None = None,
     free_text: bool = True,
+    question_roles: Mapping[str, Collection[str]] | None = None,
 ) -> BuildResult:
     """J3 + J6 + J8 + J4. `questions` is the cycle form's order; `manager_counts` maps reviewee to the number of
     ASSIGNED managers (a reviewee not in the map has none); `assigned` maps (reviewee, role) to the assigned count and
     `reissues` maps (reviewee, role) to r, the L5 re-issues (absent = 0): J6 stops above assigned + r, A1 shows a
     group from k + r answers. Raises ConflictingAnswers (J6/J8) and ValueError from `aggregate_report`
-    on an input error (A3); the job turns both into a full rollback."""
+    on an input error (A3); the job turns both into a full rollback.
+    `question_roles` maps a question id to the roles it is asked to (None = all)."""
     parsed: list[ParsedAnswer] = []
     received = rejected = 0
     for commit, plaintext in submissions:
@@ -105,7 +108,8 @@ def build_reports(
             if plaintext is None:
                 raise AnswerSchemaError()
             parsed.append(parse_answer(plaintext, questions=questions, cycle_id=cycle_id, commit=commit,
-                                       allow_comments=free_text))  # off: a comment-bearing answer counts as rejected
+                                       allow_comments=free_text,  # off: a comment-bearing answer counts as rejected
+                                       question_roles=question_roles))
         except AnswerSchemaError:
             rejected += 1  # J3: counted, never aggregated, content not kept
     kept = _keep_highest_attempt(parsed, manager_counts)
@@ -127,6 +131,7 @@ def build_reports(
                 rng=rng,
                 reissues={role: n for (who, role), n in (reissues or {}).items() if who == reviewee},
                 allow_comments=free_text,
+                question_roles=question_roles,
             )
         )
         for reviewee in sorted(by_reviewee)

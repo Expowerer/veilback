@@ -12,6 +12,7 @@ from psycopg.rows import dict_row
 from veilback.core import protocol
 from veilback.jobs import apply_migrations, retention_purge as rp
 from veilback.web import repo_heatmap
+from veilback.web.screens import results
 from veilback.web.screens import heatmap
 from test_surveys_web_shell import client, repo, msal, sign_in, csrf_of  # noqa: F401  (fixtures)
 from test_surveys_heatmap import Q, get
@@ -179,6 +180,15 @@ def seed(admin, status="released", released=True, left=False, released_at=NOW):
     admin.execute("INSERT INTO report (cycle_id, reviewee, reviewee_person, payload, released_at, reviewee_left) "
                   "VALUES (%s, 'p@example.test', 'pk1', '{}', %s, %s)", (cid, released_at if released else None, left))
     return cid
+
+
+@db
+def test_results_switcher_lists_exactly_the_cycles_the_results_page_can_show(admin, web):
+    shown = {seed(admin), seed(admin, status="closed", released=False)}
+    admin.execute("INSERT INTO cycle (id, name, status) VALUES (%s, 'no reports', 'closed')", (uuid.uuid4(),))
+    seed(admin, status="draft")
+    listed = [r["id"] for r in results.result_cycles(web)]
+    assert set(listed) == shown and listed[0] == results.latest_cycle(web)["id"]
 
 
 @db

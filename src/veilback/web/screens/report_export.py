@@ -1,0 +1,151 @@
+"""Export of one published 360 report: a CSV file and a print view (the browser saves it as PDF).
+
+Both are made from the report page itself: the page's own endpoint runs first, so the access check, the «published
+only» rule and the viewer-filtered data are the page's, not a copy of them. The export only re-formats what that
+endpoint handed to its template (CSV) or the HTML it rendered (print). On top of the page's check: a person exports
+their own report at every `report_access_level`, anyone else only at `full`. Each export writes one audit row."""
+import csv
+import io
+import re
+import uuid
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, Response
+
+from veilback.web import holders
+
+PAGE_PATH = "/app/reports/{cycle_id}/{reviewee}"
+AUDIT_ACTION = "report_export"  # migration 0067
+TOO_FEW = "Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)"
+NOT_ASKED = "не питали"
+NOT_ANONYMOUS = "не анонімно"
+KINDS = {"ai": "перефразовано ШІ", "quote": "цитата (ШІ недоступний)"}
+# a spreadsheet reads a cell that starts with one of these as a formula (the last four: full-width = + - @)
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r", "\n", "\uff1d", "\uff0b", "\uff0d", "\uff20")
+# the same inside a text, after a separator or line break: a spreadsheet that splits the cell there would run the rest
+FORMULA_INSIDE = re.compile("([,;\t\r\n] *)(?=[=+\\-@\uff1d\uff0b\uff0d\uff20])")
+PRINT_CSS = '<link rel="stylesheet" href="/app/static/css/report_print.css">'
+
+
+def safe(value) -> str:
+    text = "" if value is None else str(value)
+    lead = "'" if text.startswith(FORMULA_START) else ""
+    return lead + FORMULA_INSIDE.sub(r"\1'", text)
+
+
+def number(text) -> str:
+    return str(text).replace(".", ",")  # a Ukrainian Excel reads «4.2» as a date, «4,2» as a number
+
+
+def score(cell) -> str:
+    """One table cell in the page's words; a number only for a shown cell."""
+    if cell.get("asked", True) is False:
+        return NOT_ASKED
+    if cell.get("shown") is True:
+        return number(cell["text"]) + (f" ({cell['band']})" if cell.get("band") else "")
+    return "немає" if cell.get("none") else TOO_FEW
+
+
+def column(view, group) -> str:
+    n = view["group_n"][group]
+    title = view["group_titles"][group]
+    if n is None or group == "self":
+        return title
+    return f"{title} (n={n}{', ' + NOT_ANONYMOUS if group == 'manager' and n == 1 else ''})"
+
+
+def block_title(block) -> str:
+    n = block.get("n")
+    return block["title"] + (f" (n={n})" if n and block["group"] != "self" else "")
+
+
+def rows_of(ctx):
+    """The CSV rows from the report page's own template context."""
+    report, view, cal = ctx["report"], ctx["view"], ctx["cal"]
+    groups = list(view["group_titles"])
+    yield ["Звіт", report["reviewee_name"]]
+    yield ["Цикл", report["cycle_name"]]
+    yield ["Опубліковано", report["released_at"].strftime("%d.%m.%Y")]
+    if report.get("corrected_at"):
+        yield ["Оновлено", report["corrected_at"].strftime("%d.%m.%Y")]
+    if ctx.get("no_anonymity"):
+        yield ["Увага", ctx["no_anonymity"]]
+    yield []
+    yield ["Тема", "Середнє", *(column(view, g) for g in groups)]
+    for r in view["rows"]:
+        yield [f"{r['n']}. {r['text']}", score(r["average"]), *(score(r["cells"][g]) for g in groups)]
+    total = view["total"]
+    yield ["Загалом", score(total["average"]), *(score(total["cells"][g]) for g in groups)]
+    if cal:
+        yield ["Після калібрування", number(cal["text"])]
+        if cal.get("reason"):  # the page gives it to HR only
+            yield ["Причина калібрування (бачить лише HR)", cal["reason"]]
+    yield []
+    if not ctx["comments_allowed"]:
+        yield ["Це версія звіту без коментарів: тільки оцінки."]
+        return
+    yield ["Тема", "Група", "Коментар", "Позначка"]
+    for q in view["comments"]:
+        for b in q["blocks"]:
+            if b["hidden"]:
+                yield [q["text"], block_title(b), TOO_FEW]
+                continue
+            single = NOT_ANONYMOUS if b["single"] and b["group"] != "self" else ""
+            for entry in b["entries"]:
+                marks = ", ".join(m for m in (single, KINDS.get(entry["kind"], "")) if m)
+                yield [q["text"], block_title(b), entry["text"], marks]
+    if not view["comments"]:
+        yield ["Коментарів немає."]
+
+
+def to_csv(ctx) -> bytes:
+    out = io.StringIO()
+    writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_ALL, lineterminator="\r\n")
+    for row in rows_of(ctx):
+        writer.writerow([safe(v) for v in row])
+    return out.getvalue().encode("utf-8-sig")  # BOM: Excel then reads Cyrillic
+
+
+def printable(html: str) -> str:
+    """The report page with every closed section opened (a browser does not print a closed one) and the print styles.
+    Comment text is escaped by the template, so it cannot contain a tag these replacements would touch."""
+    html = re.sub(r"<details\b(?![^>]*\sopen\b)", "<details open", html)
+    return html.replace("</head>", PRINT_CSS + "</head>", 1)
+
+
+def register(app, get_conn, signed_in_email):
+    """Call AFTER `report.register`: the report page's endpoint is looked up here (missing = the app does not start)."""
+    report_page = next(r.endpoint for r in app.routes
+                       if getattr(r, "path", None) == PAGE_PATH and "GET" in r.methods)
+
+    def export_page(**kw):
+        page = report_page(**kw)  # 403 / 404
+        # «Перегляд, передавання й експорт»: `own` and the level are the page's own context; a missing level refuses
+        if not (page.context["own"] or page.context["report"].get("report_access_level") == "full"):
+            raise HTTPException(status_code=403, detail="not allowed")
+        return page
+
+    def audit(conn, request, cycle_id, email, what):
+        """Under view-as the actor is the REAL signed-in person and the detail names the viewed one."""
+        if request.session.get("view_as"):
+            holders.audit(conn, cycle_id, AUDIT_ACTION, request.session["email"],
+                          f"report 360 {what}; view-as {email}"[:200])
+        else:
+            holders.audit(conn, cycle_id, AUDIT_ACTION, email, f"report 360 {what}")
+
+    @app.get(PAGE_PATH + "/export.csv")
+    def export_csv(cycle_id: uuid.UUID, reviewee: str, request: Request,
+                   email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        page = export_page(cycle_id=cycle_id, reviewee=reviewee, request=request, email=email, conn=conn)
+        data = to_csv(page.context)
+        audit(conn, request, cycle_id, email, "csv")
+        return Response(data, media_type="text/csv; charset=utf-8", headers={  # the name holds a parsed UUID only
+            "Content-Disposition": f'attachment; filename="report-360-{cycle_id}.csv"', "Cache-Control": "no-store"})
+
+    @app.get(PAGE_PATH + "/print")
+    def print_view(cycle_id: uuid.UUID, reviewee: str, request: Request,
+                   email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        page = export_page(cycle_id=cycle_id, reviewee=reviewee, request=request, email=email, conn=conn)
+        html = printable(page.body.decode("utf-8"))
+        audit(conn, request, cycle_id, email, "print")
+        return HTMLResponse(html)

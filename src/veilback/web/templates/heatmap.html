@@ -4,7 +4,7 @@
 {% block body %}
 <div class="pagehead"><div><div class="crumb">Керівництво ›</div>
 <h1>Теплова карта й 9-box{% if cycle_name %}: {{ cycle_name }}{% endif %}</h1>
-<div class="muted">Лише цикл, опублікований повністю; дані агреговано, сирі відповіді знищено</div></div><div class="right row"></div></div>
+<div class="muted">Лише цикл, опублікований повністю{% if real_cycle %}; дані агреговано, сирі відповіді знищено{% endif %}</div></div><div class="right row"></div></div>
 <div class="tabs">{% for key, title in tabs %}<a href="/app/heatmap?tab={{ key }}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
 {% if tab == "nb" %}
 <div class="card"><h2>9-box: результат і потенціал</h2>

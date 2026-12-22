@@ -175,6 +175,10 @@ def same_key(x):
     x.new_third(bytes(x.admin.execute("SELECT public_key FROM holder_key WHERE email = %s", (x.emails[1],)).fetchone()[0]))
 
 
+def approver_gone(x):
+    x.sql("UPDATE cycle SET reviewer_mode = 'approver', peer_approver = 'gone@x.test' WHERE id = %s", x.cid)
+
+
 REFUSED_BEFORE = {  # change -> (text, is the third person still offered)
     "departed": (leave, holders.NOT_A_HOLDER, False),
     "no right": (lose_scope, holders.NOT_A_HOLDER, False),
@@ -213,6 +217,17 @@ def test_a_real_process_never_launches_with_test_keys(conns, connect):  # noqa: 
     assert client_for(connect).post(x.url, data={"test_keys": "1"}).status_code == 409 and x.row() == UNTOUCHED
 
 
+@db
+def test_a_test_keys_launch_needs_the_approver_in_the_directory_too(conns, connect):  # noqa: F811
+    x = Draft(conns[0], "TEST x")
+    c = client_for(connect, real_cycles=False, test_mode=True)
+    approver_gone(x)
+    r = c.post(x.url, data={"test_keys": "1"})
+    assert r.status_code == 409 and shown_error(r) == holders.APPROVER_GONE and x.row() == UNTOUCHED
+    x.sql("UPDATE cycle SET peer_approver = %s WHERE id = %s", x.emails[0].upper(), x.cid)
+    assert c.post(x.url, data={"test_keys": "1"}).status_code == 303 and x.row()[0] == "launched"
+
+
 CHANGED_MEANWHILE = {
     "departed": (leave, holders.LAUNCH_CHECK["holder_directory"]),
     "no right": (lose_scope, holders.LAUNCH_CHECK["holder_scope"]),
@@ -221,6 +236,7 @@ CHANGED_MEANWHILE = {
     "no participant": (no_participant, holders.LAUNCH_CHECK["participants"]),
     "no question": (no_question, holders.LAUNCH_CHECK["questions"]),
     "outside AI": (outside_ai, holders.LAUNCH_CHECK["outside_ai"]),
+    "approver left": (approver_gone, holders.APPROVER_GONE),
     "renamed cycle": (lambda x: x.sql("UPDATE cycle SET name = 'other' WHERE id = %s", x.cid), holders.CHANGED),
 }
 

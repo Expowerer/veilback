@@ -20,11 +20,13 @@ Screen: «Цикли» [Cycles], `/app/admin/cycles`.
 
 The builder steps are «1 · Тип» [Type], «2 · Форми» [Forms], «3 · Учасники» [Participants] and
 «4 · Налаштування» [Settings]. Changes in steps 1, 2 and 4 are kept only when you press «Зберегти» [Save] in
-step 4. Step 3 saves each action at once.
+step 4. Step 3 saves each action at once, but only when nothing is waiting to be saved:
+otherwise the page asks you to press «Зберегти» first.
 
 ## 2. Questions (step 2, «Форми»)
 
-1. Press «Шкала» [Scale] to add a question. Every question uses the same 1-5 scale for all roles.
+1. Press «Шкала» [Scale] to add a question. Every question uses the same 1-5 scale. Under each question tick who
+   answers it («Хто відповідає»); every role needs at least one question.
 2. Type the text (up to 500 characters). Use ↑ ↓ to reorder and «Видалити» [Delete] to remove.
 3. Tick «+ відкрите питання» [+ open question] to give the question a comment box. The box appears only if
    free text is on (step 4).
@@ -51,7 +53,8 @@ A cycle with no question cannot be launched.
 
 ### Adding a directory reviewer
 
-Use this to add a reviewer who is in the directory but not in the generated set.
+Use this to add a reviewer who is in the directory but not in the generated set. When everybody is already in the
+cycle the button is off: use «Обрати колег для оцінки» [Choose peers] instead.
 
 1. Under the participant count, pick the person being reviewed («Кого оцінюватимуть») and the extra reviewer.
 2. Press «Додати рецензента» [Add reviewer]. The extra reviewer becomes an approved peer of that person.
@@ -71,7 +74,7 @@ There are no outside addresses.
 |---|---|---|---|
 | «Дедлайн (за Києвом, необовʼязково)» [Deadline, Kyiv time, optional] | date and time | empty | must be in the future; respondents see it; it does **not** close the cycle |
 | «Що менеджер бачить у звіті підлеглого» [What the manager sees in a report's report] | «Стислий звіт» [Summary] / «Повний звіт» [Full] | Summary | on this branch the summary is the figures without comments |
-| «Як обираються колеги для оцінки» [How peers are chosen] | employee proposes, manager approves / «Колег призначає адміністратор» [The admin assigns peers] | employee proposes | see below |
+| «Як обираються колеги для оцінки» [How peers are chosen] | employee proposes, manager approves / «Колег обирає керівник» [The manager picks] / «Працівник пропонує, затверджує призначена людина» [A named person approves; pick them below] / «Колег призначає адміністратор» [The admin assigns peers] | employee proposes | see below |
 | «Рівень доступу до звіту» [Report access level] | view / share / full | share | only narrows; see [roles.md](roles.md#report-access-levels) |
 | «HR бачить коментарі» [HR sees comments] | on / off | off | |
 | «Вільний текст (коментарі)» [Free text] | on / off | off | off: no comment fields, and an answer that carries comment text is rejected at aggregation |
@@ -81,6 +84,9 @@ All settings, questions and participants are locked at launch, and the database 
 shows respondents what the manager and HR will see.
 
 ### Reviewer selection mode
+
+Changing the mode of a draft does not reset peers that are already approved; the setup page warns about them. Check the
+lists before launch.
 
 - **Employee proposes, manager approves** (default): each participant proposes 3 to 6 peers on «Обрати колег
   для оцінки». Their directory manager approves, removes or adds peers. The admin sees every list and can do
@@ -110,8 +116,8 @@ have an active, verified key.
    empty: then both holders are needed to open results (2 of 2).
 2. Press «Запустити реальний цикл» [Launch real cycle] in real mode, or «Запустити тестовий цикл» [Launch test
    cycle]. A real launch cannot be undone.
-3. Wait. Launch creates four signing keys and can take a minute or more. Do not press the button twice. If the page
-   ends in a timeout, reload it first.
+3. Wait. Launch creates four signing keys and can take one to several minutes. Do not press the button twice. If
+   the page ends in an error, wait a few minutes and open the launch page again.
 4. The page then shows «Цикл запущено» [Cycle launched] and each holder's fingerprint. Holders compare it with
    their own key page.
 5. **Real cycle only:** ask the holders to post the cycle code ([below](#the-cycle-code)).
@@ -121,7 +127,7 @@ A launch that is refused writes nothing:
 | Reason | Message |
 |---|---|
 | real mode, setting off | «Реальні цикли вимкнено в налаштуваннях сервера» |
-| test mode, the name does not start with `TEST` | «Лише для тестових циклів у POC» |
+| test mode, the name does not start with `TEST` | «Лише для тестових циклів» |
 | not 3 different holders (2 or 3 on dev) | «Потрібно три різні тримачі ключа.» / «Потрібно два різні тримачі ключа.» |
 | a holder is a cycle admin | «Адміністратор опитувань не може бути тримачем ключа: …» |
 | a holder is not in the directory, lacks the right or has no active key | «Серед обраних є людина, яку не можна призначити тримачем…» |
@@ -130,6 +136,7 @@ A launch that is refused writes nothing:
 | the cycle has no question | «У циклі немає жодного питання…» |
 | real cycle with outside AI on | «У циклі ввімкнено обробку коментарів зовнішнім ШІ…» |
 | real cycle with no approved participant | «У циклі немає жодного затвердженого учасника…» |
+| the named peer approver has left the directory | «Людини, яка затверджує колег, уже немає в довіднику…» |
 | a stored holder key fails its integrity check | «Ключі тримачів не пройшли перевірку цілісності. Запуск скасовано.» (names no holder) |
 | the cycle changed while the keys were made | «Налаштування циклу змінилися під час запуску…» |
 | another cycle action held the lock too long | «Зараз виконується інша дія з циклами…» |

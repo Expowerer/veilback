@@ -85,3 +85,15 @@ def test_free_text_off_refuses_any_comment_text_but_keeps_scores():
         parse_answer(_doc(), questions=Q, cycle_id=CYCLE, commit=commit, allow_comments=False)
     blank = _doc(answers=[{"q": "q1", "score": 4, "comment": "  "}, {"q": "q2", "score": 3}])
     assert [a.score for a in parse_answer(blank, questions=Q, cycle_id=CYCLE, commit=commit, allow_comments=False).answers] == [4, 3]
+
+
+# rule: J3 (role question sets)
+def test_j3_an_answer_to_a_question_not_asked_to_the_role_rejects_the_whole_submission():
+    commit = target_commit(CYCLE, "b@x", "peer", SALT)
+    roles = {"q1": ["peer", "report"], "q2": ["self"]}
+    args = {"questions": Q, "cycle_id": CYCLE, "commit": commit, "question_roles": roles}
+    with pytest.raises(AnswerSchemaError):
+        parse_answer(_doc(), **args)  # q2 is self-only, the payload is a peer's
+    omitted = _doc(answers=[{"q": "q1", "score": 4}])
+    assert [a.question_id for a in parse_answer(omitted, **args).answers] == ["q1"]  # leaving a question out is fine
+    assert len(parse_answer(_doc(answers=[]), **args).answers) == 0

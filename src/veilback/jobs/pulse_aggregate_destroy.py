@@ -1,9 +1,10 @@
-"""Aggregate and destroy a closed pulse wave, slice 1: totals only (pulse rules P1, P8, P16, P18).
+"""Aggregate and destroy a closed pulse wave: the total, and by department when the wave has a segment frame (pulse rules
+P1, P5, P7, P8, P16, P18).
 
 Called by the unlock worker for a cycle of kind 'pulse' (`python -m veilback.jobs.unlock_worker`); there is no separate
 command line. Same preconditions as the 360 job (`aggregate_destroy.run`): surveys_aggregate, closed, relay flushed,
 reshuffled, not yet aggregated, holder shares that rebuild the wave key. ONE transaction: decrypt, check each ballot's
-commitment, parse, cut off on too many rejects, aggregate, write the total result cell, publish counts, destroy the raw
+commitment, parse, cut off on too many rejects, aggregate, write the total and segment result cells, publish counts, destroy the raw
 data, destroy the roster. Under the threshold the wave is abandoned: nothing but the counts is published. Any error
 rolls everything back. Nothing here logs, prints or raises answer content, keys or person keys: counts only.
 """
@@ -20,8 +21,8 @@ import psycopg
 
 from veilback.core import db_guard
 from veilback.core.hpke import HpkeError, decrypt_answer
-from veilback.core.pulse_aggregate import K_TOTAL, aggregate_wave
-from veilback.core.pulse_schema import PulseSchemaError, SCALES, parse_pulse_answer, pulse_target_commit
+from veilback.core.pulse_aggregate import K_TOTAL, aggregate_wave, suppress_segments, uniformity_hides
+from veilback.core.pulse_schema import PulseSchemaError, SCALES, SEG_DIM, parse_pulse_answer, pulse_target_commit
 from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret
 from veilback.jobs.aggregate_destroy import (
     CONFLICT_MESSAGE, SCHEMA_CUTOFF_MESSAGE, ROLE, AggregateError, ConflictError, SchemaCutoffError,
@@ -41,6 +42,28 @@ def _publish_counts(conn: psycopg.Connection, cycle_id: str, received: int, reje
 
 def _total_payload(result) -> dict:
     return {"v": 1, "received": result.received, "questions": [dataclasses.asdict(q) for q in result.questions]}
+
+
+def _segment_cells(result, frame: dict[str, int], valid: list) -> dict[str, list[dict]]:
+    """Label -> the shown question cells of that label. `frame` = label -> headcount, `valid` = (answers, label) per counted
+    ballot. Only questions whose total is shown are broken down. A label with more ballots than people hides the whole
+    dimension (the label is what the browser says): every label keeps an empty list. So does a question whose breakdown
+    would be hidden for uniform answers: which labels are hidden would itself show who answered uniformly."""
+    cells: dict[str, list[dict]] = {lab: [] for lab in frame}
+    by_label: dict[str, list] = {lab: [] for lab in frame}
+    for answers, lab in valid:
+        by_label[lab].append(answers)
+    if any(len(by_label[lab]) > headcount for lab, headcount in frame.items()):
+        return cells
+    asked = [(q, {lab: [a.get(q.code) for a in ballots] for lab, ballots in by_label.items()})
+             for q in result.questions if q.shown]
+    if any(uniformity_hides(scores, q.scale) for q, scores in asked):
+        return cells
+    for q, scores in asked:
+        for lab, cell in suppress_segments(scores, q.scale).items():
+            if cell.shown:
+                cells[lab].append({"code": q.code, "n": cell.n, "score": int(cell.score) if q.scale == "nps11" else cell.score})
+    return cells
 
 
 def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: int = K_TOTAL) -> dict[str, int]:
@@ -73,15 +96,19 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         if not questions or any(s not in SCALES for s in questions.values()):
             raise AggregateError("wave has no usable questions")
 
+        frame = {lab: n for lab, n in conn.execute(
+            "SELECT label, headcount FROM pulse_segment_frame WHERE cycle_id = %s AND dim = %s ORDER BY label",
+            (cycle_id, SEG_DIM))}
+
         stored = conn.execute("SELECT target_commit, ciphertext FROM submission WHERE cycle_id = %s", (cycle_id,)).fetchall()
-        valid: list[dict] = []
+        valid: list[tuple[dict, str | None]] = []  # (answers, segment label)
         rejected = 0
         if len(stored) >= k:  # P8: a wave that cannot reach the threshold is destroyed unread
             seen_salts: set[bytes] = set()
             for commit, ct in stored:
                 try:
                     plaintext = decrypt_answer(secret, cycle_id, bytes(ct))
-                    parsed = parse_pulse_answer(plaintext, questions=questions)
+                    parsed = parse_pulse_answer(plaintext, questions=questions, labels=frame)
                 except (HpkeError, PulseSchemaError):
                     rejected += 1
                     continue
@@ -91,7 +118,7 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
                     rejected += 1  # the same salt twice = a replayed answer: only the first is counted
                 else:
                     seen_salts.add(parsed.salt)
-                    valid.append(parsed.answers)
+                    valid.append((parsed.answers, parsed.seg))
         del secret
         if too_many_rejected(len(stored), rejected):
             raise SchemaCutoffError(SCHEMA_CUTOFF_MESSAGE)
@@ -99,7 +126,7 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         if len(valid) > issued:  # more counted answers than ballots issued: tampering, nothing changes
             raise ConflictError(CONFLICT_MESSAGE)
 
-        result = aggregate_wave(valid, questions, k_total=k) if len(stored) >= k else None
+        result = aggregate_wave([a for a, _ in valid], questions, k_total=k) if len(stored) >= k else None
         if result is None:  # P8: abandoned. Same published counts as the 360 abandon: every deleted row received+destroyed
             destroyed = destroy_cycle_data(conn, cycle_id)
             if destroyed != len(stored):
@@ -112,6 +139,11 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         conn.execute(
             "INSERT INTO pulse_result (cycle_id, dim, label, shown, payload) VALUES (%s, 'total', 'total', true, %s::jsonb)",
             (cycle_id, json.dumps(_total_payload(result))))
+        if frame and any(q.shown for q in result.questions):
+            for lab, cells in _segment_cells(result, frame, valid).items():
+                conn.execute(
+                    "INSERT INTO pulse_result (cycle_id, dim, label, shown, payload) VALUES (%s, %s, %s, %s, %s::jsonb)",
+                    (cycle_id, SEG_DIM, lab, bool(cells), json.dumps({"v": 1, "questions": cells}) if cells else None))
         record_cycle_receipts(conn, cycle_id)  # T3: before the spent tokens go
         destroyed = destroy_cycle_data(conn, cycle_id)
         if destroyed != len(stored):

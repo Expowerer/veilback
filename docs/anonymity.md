@@ -47,8 +47,21 @@ From the trust page:
 - The name an operator types when abandoning a real cycle is not verified.
 - The last answers are written in a batch that may be smaller than 10. On a crash, answers waiting to be
   written are lost (counted in the published figures).
+- Finished reports are not encrypted in the database. Whoever can read the database can read them, including the self
+  review, a single manager's answers and the comments.
 - Database backups can hold raw answers until they expire. The trust page states the period the deployment
   promises.
+
+Pulse results by department (off by default, test and dev only; [pulse.md](pulse.md#results-by-department)):
+
+- The department travels inside the encrypted answer and is what the browser says; a false one that stays within the
+  department's headcount cannot be detected.
+- The label is self-declared: a few colluding people who send a department's label with known scores can work out the
+  one other answer in it.
+- One extra label in a fully answered department hides the whole breakdown.
+- A member of a group of 5 learns the average of the other 4.
+- Comparing two waves by hand can show the answer of a person who moved between departments.
+- Until aggregation the web role can see who took a ballot in a department, not what they answered.
 
 ## Where the run modes differ
 

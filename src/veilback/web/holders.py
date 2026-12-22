@@ -81,7 +81,7 @@ def require_test_cycle(cycle, test_mode, dev_flag=False) -> None:
     """K10.1: test mode needs a TEST name; the dev flag (surveys_dev only) makes every cycle a test cycle.
     Real run mode passes neither flag (core/run_mode.py), so it always refuses here: a TEST name alone is no admission."""
     if not (test_mode or dev_flag) or not is_test_cycle(cycle["name"], dev_flag):
-        raise Refused("Лише для тестових циклів у POC")
+        raise Refused("Лише для тестових циклів")
 
 
 def admission_refusal(cycle, mode, real_cycles) -> str | None:
@@ -94,7 +94,7 @@ def admission_refusal(cycle, mode, real_cycles) -> str | None:
 
 def check_launch(cycle, test_mode, holder_emails, active, admins=frozenset(), allow_two=False, *, mode=None,
                  real_cycles=False) -> list[dict]:
-    """K1/K3/K7 + hard rule: the launch runs only for a TEST cycle in test mode (409 «Лише для тестових циклів у POC»),
+    """K1/K3/K7 + hard rule: the launch runs only for a TEST cycle in test mode (409 «Лише для тестових циклів»),
     only from draft, and only with 3 distinct holders that each have an active (verified, not revoked) key.
     A 360 launch passes `mode` (and `real_cycles`): then `admission_refusal` decides, which is also what admits a real cycle.
     Without `mode` (the pulse launch) only the test-cycle rule applies.
@@ -321,6 +321,10 @@ def _launch_row(conn, cycle_id, lock=""):
     return conn.execute("SELECT status, name, kind, real_run, test_keys FROM cycle WHERE id = %s" + lock, (cycle_id,)).fetchone()
 
 
+APPROVER_GONE = ("Людини, яка затверджує колег, уже немає в довіднику. "
+                 "Оберіть іншу в налаштуваннях циклу та запустіть ще раз.")
+
+
 def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, test_keys=False, real_run=False) -> None:
     """The role signing keys take a minute or more, so they are made first, with no transaction and no lock held; they live only
     in this call, so a refused launch drops them. Then one transaction: the role keys, the answer key's public half, the frozen
@@ -356,6 +360,11 @@ def _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, se
             raise Refused(NOT_DRAFT)
         if row != seen:  # what the admission read (name, kind, flags) changed while the keys were made
             raise Refused(CHANGED)
+        # both launch ways: the approver named at save may have left the directory since
+        if conn.execute("SELECT 1 FROM cycle c WHERE c.id = %s AND c.reviewer_mode = 'approver' AND NOT EXISTS "
+                        "(SELECT 1 FROM directory d WHERE lower(d.work_email) = lower(c.peer_approver))",
+                        (cycle_id,)).fetchone():
+            raise Refused(APPROVER_GONE)
         if test_keys:  # fixed from here on (the 0057 trigger); the audit row is the visible record of the choice
             conn.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cycle_id,))
             audit(conn, cycle_id, "launch_test_keys", actor, "test keys: the system holds this cycle's keys, no anonymity, testing only")

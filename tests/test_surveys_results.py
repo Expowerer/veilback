@@ -37,6 +37,11 @@ def real_cycle(monkeypatch):
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [{"reviewee": "z@x.test", "name": "Zed"}])
 
 
+@pytest.fixture(autouse=True)
+def no_switcher(monkeypatch):
+    monkeypatch.setattr(results, "result_cycles", lambda conn: [])
+
+
 def page(client, msal, repo, scopes, path="/app/results"):
     repo.scopes["ann@x.test"] = set(scopes)
     sign_in(client, msal)

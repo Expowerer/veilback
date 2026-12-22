@@ -15,6 +15,10 @@
 <td>{% if r.link %}<a class="btn sm" href="{{ r.link }}">Відкрити звіт</a>{% endif %}</td></tr>
 {% endfor %}
 </table></div></div>
+{% endif %}
+{% if approver_mode and not approver and count %}
+<div class="card"><h2>Колеги на затвердження · {{ nominations_cycle }}</h2><p class="muted">Списки колег у цьому циклі затверджує призначена людина, а не керівник.</p></div>
+{% elif count or approver %}
 <div class="card"><h2>Колеги на затвердження{% if nominations_cycle %} · {{ nominations_cycle }}{% endif %}{% if pending %} <span class="chip warn">{{ pending|length }}</span>{% endif %}</h2><div class="tablewrap"><table>
 <tr><th>Хто пропонує</th><th>Колега</th><th></th></tr>
 {% for n in pending %}<tr><td>{{ n.who }}</td><td><b>{{ n.colleague }}</b></td>

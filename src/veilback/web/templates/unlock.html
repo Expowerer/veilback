@@ -7,7 +7,7 @@
 {% block body %}
 <div class="pagehead"><div><h1>Відкриття результатів після закриття</h1><div class="muted">Вікно відкриття результатів на 48 годин для закритого {% if not real_mode %}тестового {% endif %}циклу.</div></div></div>
 {% if real_mode %}<div class="note warn">Код цієї сторінки є точкою довіри: скрипт лише з власних файлів.</div>
-{% else %}<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> {% if dev_launch %}На dev відповіді тестові, назва циклу не важлива.{% else %}Лише тестові цикли (назва починається з TEST): у POC і на dev.{% endif %} Код цієї сторінки є точкою довіри: скрипт лише з власних файлів.</div>{% endif %}
+{% else %}<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> {% if dev_launch %}На dev відповіді тестові, назва циклу не важлива.{% else %}Лише тестові цикли (назва починається з TEST).{% endif %} Код цієї сторінки є точкою довіри: скрипт лише з власних файлів.</div>{% endif %}
 {% if refused %}<div class="note bad" id="refused">{{ refused }}</div>{% endif %}
 {% for l in leaks %}<div class="note bad leak-warning">Витік ключа: у циклі «{{ l.name }}» повідомлено про витік файлу ключа ({{ l.reports }} з 3 тримачів). Другий звіт іншого тримача залишить цикл без розкриття: відповіді буде знищено нечитаними.</div>{% endfor %}
 <div id="unlock-root" data-ns="{{ protocol_namespace }}" data-csrf="{{ csrf }}">
@@ -18,11 +18,11 @@
 {% else %}<span class="chip warn">вікна немає</span>{% endif %}</h2>
 {% if it.system_keys %}<div class="note bad system-keys-note">{{ no_anonymity }}</div>{% endif %}
 {% set gone = it.gone %}{% if gone %}<div class="note warn left-warning">Тримачів, яких уже немає в довіднику: {{ gone }}. Вони не мають доступу.{% if gone >= 2 or it.n == 2 %} Двох тримачів втрачено: результати цього циклу не можна відкрити{% if it.cycle.real_run %}. Самі відповіді не знищуються: цикл лишається закритим, доки оператор не підтвердить скасування окремою командою.{% else %}, його буде залишено.{% endif %}{% else %} Результати відкриваються двома, що лишилися.{% endif %}</div>{% endif %}
-{% if w %}{% if it.system_keys %}<p class="muted system-holder">{{ system_holder }}: тримачів-людей немає, частини підтверджує система: ключ перевірено в <b>{{ it.holders | selectattr('received_at') | list | length }}</b> з {{ it.n }}.</p>
+{% if w %}{% if w.status == 'open' %}{% if it.system_keys %}<p class="muted system-holder">{{ system_holder }}: тримачів-людей немає, частини підтверджує система: ключ перевірено в <b>{{ it.holders | selectattr('received_at') | list | length }}</b> з {{ it.n }}.</p>
 {% else %}<p class="muted">Потрібно {{ 2 }} з {{ it.n }} тримачів ключа{% if it.n == 2 %} (тест на dev: потрібні обидва){% endif %}: ключ перевірено в <b>{{ it.holders | selectattr('received_at') | list | length }}</b> з {{ it.n }}.</p>{% endif %}
 <ul class="timeline">{% for h in it.holders %}
 <li><div><b>{% if it.system_keys %}Частина {{ h.idx }}: система (тест){% else %}Тримач {{ h.idx }}{% if is_admin or it.slot == h.idx %}: {{ h.name }}{% endif %}{% endif %}</b></div>
-<div class="right">{% if h.received_at %}<span class="chip ok">✓ ключ перевірено {{ h.received_at.strftime("%d.%m.%Y %H:%M UTC") }}</span>{% else %}<span class="chip warn">очікує</span>{% endif %}</div></li>{% endfor %}</ul>
+<div class="right">{% if h.received_at %}<span class="chip ok">✓ ключ перевірено {{ h.received_at.strftime("%d.%m.%Y %H:%M UTC") }}</span>{% else %}<span class="chip warn">очікує</span>{% endif %}</div></li>{% endfor %}</ul>{% endif %}
 {% if w.worker_image %}<p class="muted small">Версія службової програми розблокування: <code>{{ w.worker_image }}</code>. Тримач звіряє її з тим, що оператор називає поза застосунком; ключ відповідей може відновити лише ця програма.</p>{% endif %}
 {% if w.result_message %}<div class="note {{ 'ok' if w.status == 'done' else 'bad' }}">Результат: {{ w.result_message }}</div>{% endif %}
 {% endif %}

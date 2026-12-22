@@ -22,7 +22,7 @@ import logging
 from veilback.core import cycle_kind, db_guard
 from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
 from veilback.web import auth, db, dev_gate, issuance, repo_cycles, repo_report, repo_web
-from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, results, signin_ballot, system, team, trust, unlock, view_as
+from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_export, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csp_middleware, csrf_token, require_csrf
@@ -398,6 +398,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     app.mount("/app/static", StaticFiles(directory=str(answer_form.STATIC)), name="static")  # one mount, all screens
     cycle_setup.register(app, repo, cycles_repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)
     report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
+    report_export.register(app, get_conn, signed_in_email)  # CSV + print view of one report (after report.register)
     trust.register(app, get_conn, signed_in_email)  # anonymity-page
     nominate.register(app, repo, get_conn, signed_in_email)  # N1-N7
     system.register(app, repo, get_conn, signed_in_email, test_mode, settings.sync_max_age_seconds,
@@ -430,7 +431,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
 
     pulse.register(app, repo, get_conn, signed_in_email, test_mode, master_key=master_key,
                    dev_launch=settings.dev_test_launch)  # pulse respondent screens: form, keys, ballot issuance
-    pulse_admin.register(app, repo, get_conn, signed_in_email, test_mode, master_key, settings.dev_test_launch)  # pulse builder, launch, close, results, CSV
+    pulse_admin.register(app, repo, get_conn, signed_in_email, test_mode, master_key, settings.dev_test_launch,
+                         segments=settings.pulse_segments)  # pulse builder, launch, close, results, CSV
     answer_form.register(app, get_conn, signed_in_email, templates, test_mode, settings.session_secret,
                          dev_launch=settings.dev_test_launch)  # F1-F5
     signin_ballot.register(app, get_conn, signed_in_email, templates, test_mode, dev_launch=settings.dev_test_launch)  # sign-in + ballot state
