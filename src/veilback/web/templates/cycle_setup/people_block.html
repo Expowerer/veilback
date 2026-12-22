@@ -1,0 +1,3 @@
+{# step 3: the way to the «Учасники» screen (people under review, thresholds, removal). Test and dev only. #}
+{% if request.app.state.run_mode != 'real' %}<div class="row mt12"><a class="btn" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/people">{{ "Обрати, кого оцінюватимуть" if editable else "Хто бере участь" }}</a>
+<span class="muted small">Усі, окремі відділи або названі люди; там же видно, які групи покаже звіт, і можна прибрати людину.</span></div>{% endif %}

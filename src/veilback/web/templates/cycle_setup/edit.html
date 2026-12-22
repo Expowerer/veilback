@@ -106,6 +106,7 @@
 <select name="reviewer" aria-label="Додатковий рецензент">{% for g in guests %}<option value="{{ g.work_email }}">{{ g.display_name }}</option>{% endfor %}</select>
 <button class="btn sm" type="submit" {{ "disabled" if not guests }}>Додати рецензента</button>
 <span class="muted small">{% if guests %}Лише людина з довідника, якої немає в згенерованому списку; зовнішніх адрес немає.{% else %}Усі з довідника вже в циклі, тому додаткового рецензента обрати ні з кого. Колегу з учасників циклу додайте на екрані <a data-needs-saved href="/app/nominate?cycle={{ cycle.id }}">«Обрати колег для оцінки»</a>.{% endif %}</span></form>{% endif %}
+{% include "cycle_setup/people_block.html" %}
 {% if editable %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/participants" class="row mt12" data-needs-saved>
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="generate">
 <button class="btn primary" type="submit">{{ "Додати відсутніх із довідника" if people else "Згенерувати з довідника" }}</button>
