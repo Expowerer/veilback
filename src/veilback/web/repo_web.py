@@ -23,6 +23,27 @@ def record_signin(conn, email):
     )
 
 
+def set_language(conn, email, lang):
+    """The person's saved interface language (0082), by person key: it follows a rename."""
+    conn.execute(
+        "INSERT INTO person_language (person_key, lang) SELECT person_key, %s FROM directory "
+        "WHERE lower(work_email) = lower(%s) AND person_key IS NOT NULL "
+        "ON CONFLICT (person_key) DO UPDATE SET lang = excluded.lang", (lang, email))
+
+
+def sign_in_language(conn, email, browser_lang):
+    """The saved language, or None. With none saved, the browser's choice ('uk' / 'en') is saved first."""
+    if browser_lang in ("uk", "en"):
+        conn.execute(
+            "INSERT INTO person_language (person_key, lang) SELECT person_key, %s FROM directory "
+            "WHERE lower(work_email) = lower(%s) AND person_key IS NOT NULL ON CONFLICT DO NOTHING",
+            (browser_lang, email))
+    row = conn.execute(
+        "SELECT l.lang FROM person_language l JOIN directory d ON d.person_key = l.person_key "
+        "WHERE lower(d.work_email) = lower(%s)", (email,)).fetchone()
+    return row["lang"] if row else None
+
+
 def bind_identity(conn, tenant_id, account_id, email):
     """Sign-in: the directory row of the PERSON this account is bound to (binds it on first sign-in when the address
     matches exactly one person who has no account yet), or None. The address only picks the candidate; it never

@@ -227,7 +227,7 @@ closed.
 | audit journal, reminder records | `SURVEYS_RETENTION_AUDIT_DAYS` | 365 | row time |
 | participation (assignments, issuance) | `SURVEYS_RETENTION_PARTICIPATION_DAYS` | 365 | aggregation |
 | ballot re-issue records | `SURVEYS_RETENTION_REISSUE_DAYS` | 365 | aggregation |
-| sign-in markers of people gone from the directory | `SURVEYS_RETENTION_DIRECTORY_DAYS` | 365 | first run that found them gone |
+| sign-in markers and saved interface language of people gone from the directory | `SURVEYS_RETENTION_DIRECTORY_DAYS` | 365 | first run that found them gone |
 | pulse result cells | `SURVEYS_RETENTION_PULSE_RESULTS_DAYS` | 1825 | aggregation |
 
 Each class commits on its own. Last, it checks that no raw answers, spent tokens or key shares exist for an
@@ -296,8 +296,10 @@ executions for these mails. The link's token is after `#` and never reaches a se
 
 ### To 0.1.10
 
-Apply migration 0082 before the new web app and jobs start, then install the wheel and restart web, relay and jobs. Nobody has a saved
-language at first, so pages and mail stay Ukrainian until a person presses the UA/EN button.
+One migration, `0082_person_language.sql`: apply it before the new app (and the notification sender) starts. It adds the
+saved interface language per person (person key and `uk` or `en`, no time). A signed-in person's choice of UA/EN is kept
+with their account, and mails to them are sent in it; without a saved choice they are Ukrainian. Mails to outside
+reviewers carry both languages. Then install the wheel and restart web, relay and jobs.
 
 ### To 0.1.9
 

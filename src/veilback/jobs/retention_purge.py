@@ -21,9 +21,9 @@ Classes (days are counted from the anchor; a row is removed once its anchor is M
                  Outside reviewers (address, name, their queued mail) go with it; for a cycle never aggregated, that long
                  after the invitation.
   reissue        ballot re-issue records: from the aggregation                   SURVEYS_RETENTION_REISSUE_DAYS        365
-  directory      sign-in markers of people no longer in the directory: from the
-                 first run that found them missing (the directory keeps no
-                 history, so a first run starts that clock)                      SURVEYS_RETENTION_DIRECTORY_DAYS      365
+  directory      sign-in markers and the saved language of people no longer in
+                 the directory: from the first run that found them missing (the
+                 directory keeps no history, so a first run starts that clock)   SURVEYS_RETENTION_DIRECTORY_DAYS      365
   pulse_results  a pulse wave's result cells: from the wave's aggregation         SURVEYS_RETENTION_PULSE_RESULTS_DAYS  1825
   raw_answers    not a purge: raw answers, spent tokens and key shares must not exist for an aggregated cycle. Any
                  that do are a violation: it is recorded and reported, exit code 3, and the raw rows are NOT deleted.
@@ -149,6 +149,11 @@ def _directory_clock(conn: psycopg.Connection, now: dt.datetime) -> None:
                  "lower(s.work_email)) ON CONFLICT DO NOTHING", {"now": now})
     conn.execute("DELETE FROM directory_gone g WHERE EXISTS (SELECT 1 FROM directory d WHERE lower(d.work_email) = "
                  "lower(g.work_email))")
+    conn.execute("INSERT INTO person_language_gone (person_key, first_missing_at) SELECT l.person_key, %(now)s "
+                 "FROM person_language l WHERE NOT EXISTS (SELECT 1 FROM directory d WHERE d.person_key = l.person_key) "
+                 "ON CONFLICT DO NOTHING", {"now": now})
+    conn.execute("DELETE FROM person_language_gone g WHERE EXISTS (SELECT 1 FROM directory d WHERE d.person_key = "
+                 "g.person_key)")
 
 
 def purge_class(conn: psycopg.Connection, cls: str, days: int, *, mode: str, now: dt.datetime) -> Counter:
@@ -162,6 +167,10 @@ def purge_class(conn: psycopg.Connection, cls: str, days: int, *, mode: str, now
         removed[None] += len(rows)
         conn.execute("DELETE FROM directory_gone g WHERE g.first_missing_at < %(cut)s AND NOT EXISTS "
                      "(SELECT 1 FROM directory_signin s WHERE lower(s.work_email) = lower(g.work_email))", {"cut": cut})
+        rows = conn.execute("DELETE FROM person_language l USING person_language_gone g WHERE l.person_key = g.person_key "
+                            "AND g.first_missing_at < %(cut)s RETURNING NULL::uuid", {"cut": cut}).fetchall()
+        removed[None] += len(rows)
+        conn.execute("DELETE FROM person_language_gone g WHERE g.first_missing_at < %(cut)s", {"cut": cut})
     else:
         for table, where, ret in STEPS[cls]:
             for (cycle_id,) in conn.execute(f"DELETE FROM {table} WHERE {where} RETURNING {ret}", {"cut": cut}):
