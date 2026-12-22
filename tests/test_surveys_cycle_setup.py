@@ -22,12 +22,14 @@ class FakeCycles:
     def __init__(self):
         self.cycles = {}
         self.questions = {}
+        self.roles = {}
 
     def add(self, name, status="draft", view="summary", hr=False):
         cid = uuid.uuid4()
         self.cycles[cid] = {"id": cid, "name": name, "status": status, "real_run": False, "manager_report_view": view,
                             "hr_sees_comments": hr, "ai_paraphrase": False, "free_text": False,
-                            "closes_at": None, "reviewer_mode": "employee", "report_access_level": "share"}
+                            "closes_at": None, "reviewer_mode": "employee", "report_access_level": "share",
+                            "cycle_type": None, "peer_approver": None}
         self.questions[cid] = []
         return cid
 
@@ -41,16 +43,21 @@ class FakeCycles:
         return self.cycles.get(cid)
 
     def list_questions(self, conn, cid):
-        return [{"position": i, "text": t, "has_comment": c} for i, (t, c) in enumerate(self.questions[cid], 1)]
+        roles = self.roles.get(cid) or [["self", "manager", "peer", "report"]] * len(self.questions[cid])
+        return [{"position": i, "text": t, "has_comment": c, "roles": r}
+                for i, ((t, c), r) in enumerate(zip(self.questions[cid], roles), 1)]
 
     def save_draft(self, conn, cid, name, view, hr, closes_at, questions, ai_paraphrase=False, free_text=False,
-                   reviewer_mode="employee", report_access_level="share"):
+                   reviewer_mode="employee", report_access_level="share", cycle_type=None, peer_approver=None,
+                   question_roles=None):
         if self.cycles[cid]["status"] != "draft":
             return False
         self.cycles[cid].update(name=name, manager_report_view=view, hr_sees_comments=hr, closes_at=closes_at,
                                   ai_paraphrase=ai_paraphrase, free_text=free_text, reviewer_mode=reviewer_mode,
-                                  report_access_level=report_access_level)
+                                  report_access_level=report_access_level, cycle_type=cycle_type,
+                                  peer_approver=peer_approver)
         self.questions[cid] = list(questions)
+        self.roles[cid] = question_roles
         return True
 
 
@@ -367,3 +374,54 @@ def test_a_pulse_wave_id_is_not_opened_by_the_360_setup_screens(client, msal, cy
     for tail in ("", "/participants", "/guest", "/close", "/notify-closed"):
         assert client.post(f"/app/admin/cycles/{cid}{tail}", data={"csrf": token}).status_code == 404, tail
     assert not cycles.calls
+
+
+def test_cycle_type_form_round_trip_and_list_label(client, msal, cycles):
+    cid = cycles.add("c1")
+    token = sign_in(client, msal)
+    data = {"csrf": token, "name": "n", "q_text": ["Q?"], "action": "save", "cycle_type": "half_year"}
+    assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
+    assert cycles.cycles[cid]["cycle_type"] == "half_year"
+    assert re.search(r'value="half_year" selected', client.get(f"/app/admin/cycles/{cid}").text)
+    assert "<td>Піврічний</td>" in client.get("/app/admin/cycles").text
+    client.post(f"/app/admin/cycles/{cid}", data={**data, "cycle_type": "weekly"})  # unknown -> not set
+    assert cycles.cycles[cid]["cycle_type"] is None
+
+
+def test_manager_and_approver_modes_round_trip_and_approver_is_checked(client, msal, cycles):
+    cid = cycles.add("c1")
+    token = sign_in(client, msal)
+    url = f"/app/admin/cycles/{cid}"
+    data = {"csrf": token, "name": "n", "q_text": ["Q?"], "action": "save", "reviewer_mode": "manager",
+            "peer_approver": "m@x.test"}
+    assert client.post(url, data=data).status_code == 303
+    assert (cycles.cycles[cid]["reviewer_mode"], cycles.cycles[cid]["peer_approver"]) == ("manager", None)
+    for bad in ("", "out@side.test"):
+        r = client.post(url, data={**data, "reviewer_mode": "approver", "peer_approver": bad})
+        assert r.status_code == 400 and "Оберіть із довідника людину" in r.text
+        assert cycles.cycles[cid]["reviewer_mode"] == "manager"
+    assert client.post(url, data={**data, "reviewer_mode": "approver", "peer_approver": " M@x.test "}).status_code == 303
+    assert (cycles.cycles[cid]["reviewer_mode"], cycles.cycles[cid]["peer_approver"]) == ("approver", "m@x.test")
+    page = client.get(url).text
+    assert re.search(r'value="approver" selected', page) and re.search(r'value="m@x.test" selected', page)
+
+
+def test_question_roles_round_trip_and_both_coverage_checks(client, msal, cycles):
+    cid = cycles.add("c1")
+    token = sign_in(client, msal)
+    url = f"/app/admin/cycles/{cid}"
+    data = {"csrf": token, "name": "n", "action": "save", "roles_form": "1", "q_text": ["A?", "B?"],
+            "role_self": ["0"], "role_manager": ["0", "1"], "role_peer": ["1"], "role_report": ["1"]}
+    assert client.post(url, data=data).status_code == 303
+    assert cycles.roles[cid] == [["self", "manager"], ["manager", "peer", "report"]]
+    page = client.get(url).text
+    assert re.search(r'name="role_self" value="0" checked', page)
+    assert not re.search(r'name="role_self" value="1" checked', page)
+    r = client.post(url, data={**data, "role_report": []})  # nobody asks the reports anything
+    assert r.status_code == 400 and "Без питань: Підлеглі." in r.text
+    r = client.post(url, data={**data, "role_manager": ["0"], "role_peer": [], "role_report": [], "role_self": ["0"]})
+    assert r.status_code == 400 and "хоча б одну роль" in r.text  # B? has no role left
+    assert cycles.roles[cid] == [["self", "manager"], ["manager", "peer", "report"]]  # nothing saved
+    moved = client.post(url, data={**data, "action": "down:0"}).text  # the boxes move with their question
+    assert re.search(r'name="role_self" value="1" checked', moved)
+    assert not re.search(r'name="role_self" value="0" checked', moved)
