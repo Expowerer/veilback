@@ -177,3 +177,8 @@ def test_n6_draft_removal_still_works(env, monkeypatch):  # rule: N6
     r = client.post("/app/nominate/decide", data={"cycle": str(CID), "reviewee": "dan@x.test",
                                                   "reviewer": "cat@x.test", "action": "remove", "csrf": token})
     assert r.status_code == 303 and fake.decided[-1][0] == "remove"
+
+
+def test_admin_picks_is_only_the_explicit_admin_mode():  # lane S
+    assert nominate.admin_picks({"reviewer_mode": "admin"})
+    assert not nominate.admin_picks({"reviewer_mode": "employee"}) and not nominate.admin_picks({})

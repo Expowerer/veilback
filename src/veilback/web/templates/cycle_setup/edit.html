@@ -47,6 +47,17 @@
 <select id="view" name="manager_report_view">
 <option value="summary" {{ "selected" if cycle.manager_report_view == "summary" }}>Стислий звіт (за замовчуванням)</option>
 <option value="full" {{ "selected" if cycle.manager_report_view == "full" }}>Повний звіт</option></select></div>
+<div class="field"><label for="reviewer_mode">Як обираються колеги для оцінки</label>
+<select id="reviewer_mode" name="reviewer_mode">
+<option value="employee" {{ "selected" if cycle.reviewer_mode != "admin" }}>Працівник пропонує, керівник затверджує (за замовчуванням)</option>
+<option value="admin" {{ "selected" if cycle.reviewer_mode == "admin" }}>Колег призначає адміністратор</option></select>
+<span class="muted small">Після запуску не змінюється. У режимі адміністратора пропозиції працівників і затвердження керівником вимкнено; кількість колег так само 3-6, а групи, менші за поріг анонімності, у звіті приховані.</span></div>
+<div class="field"><label for="report_access_level">Рівень доступу до звіту</label>
+<select id="report_access_level" name="report_access_level">
+<option value="view" {{ "selected" if cycle.report_access_level == "view" }}>Лише перегляд у порталі</option>
+<option value="share" {{ "selected" if cycle.report_access_level in (None, "share") }}>Перегляд і передавання (за замовчуванням)</option>
+<option value="full" {{ "selected" if cycle.report_access_level == "full" }}>Перегляд, передавання й експорт</option></select>
+<span class="muted small">Лише звужує те, що вже дозволяють налаштування звіту вище. Після запуску не змінюється; діє на перегляд звіту.</span></div>
 <label class="switch"><div><b>HR бачить коментарі</b><div class="muted small">За замовчуванням вимкнено: HR бачить звіти без коментарів.</div></div>
 <input type="checkbox" name="hr_sees_comments" value="1" {{ "checked" if cycle.hr_sees_comments }}></label>
 <label class="switch"><div><b>Вільний текст (коментарі)</b><div class="muted small">За замовчуванням вимкнено. Увімкнено: у формі є поля коментарів до питань, позначених «+ відкрите питання». Окремий коментар може видати автора за змістом чи стилем, а коментар єдиного призначеного керівника й самооцінки показується окремо. Вимкнено: полів немає, а відповідь із текстом коментаря не приймається.</div></div>
@@ -70,9 +81,15 @@
 {% if pmsg %}<div class="note {{ pmsg[0] }}">{{ pmsg[1] }}</div>{% endif %}
 <div class="row"><span class="chip {{ 'ok' if people else '' }}">{{ people|length }} працівників у циклі</span>
 <span class="chip">керівник береться з довідника</span><span class="chip">Оцінка керівника: прямі підлеглі</span>
-<button class="btn sm right" type="button" disabled title="не в POC">Додати гостя (не в POC)</button></div>
+</div>
 <h3 class="mt12">Як обираються колеги для оцінки</h3>
-<div class="note">Працівник пропонує колег, керівник затверджує (екран «Обрати колег для оцінки»). Інші способи вибору (адмін, лише керівник, апрув призначеної людини) не в цьому POC.</div>
+<div class="note">{% if cycle.reviewer_mode == "admin" %}Колег призначає адміністратор на екрані «Обрати колег для оцінки»; пропозиції працівників і затвердження керівником вимкнено.{% else %}Працівник пропонує колег, керівник затверджує (екран «Обрати колег для оцінки»).{% endif %} Режим обирається в кроці «Налаштування» і після запуску не змінюється. Інші способи вибору (лише керівник, апрув призначеної людини) не в цьому POC.</div>
+{% if editable and people %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/guest" class="row mt12">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<select name="reviewee" aria-label="Кого оцінюватимуть">{% for p in people %}<option value="{{ p.work_email }}">{{ p.display_name }}</option>{% endfor %}</select>
+<select name="reviewer" aria-label="Додатковий рецензент">{% for g in guests %}<option value="{{ g.work_email }}">{{ g.display_name }}</option>{% endfor %}</select>
+<button class="btn sm" type="submit" {{ "disabled" if not guests }}>Додати рецензента</button>
+<span class="muted small">Лише людина з довідника, якої немає в згенерованому списку; зовнішніх адрес немає.</span></form>{% endif %}
 {% if editable %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/participants" class="row mt12">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="generate">
 <button class="btn primary" type="submit">{{ "Додати відсутніх із довідника" if people else "Згенерувати з довідника" }}</button>
