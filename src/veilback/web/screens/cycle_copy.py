@@ -15,6 +15,8 @@ from veilback.web.security import csrf_token
 
 SUFFIX = " (копія)"
 PREFIX = "/app/admin/cycles/{cycle_id}"
+TEXT_LABELS = {"title": "Коротка назва", "note": "Примітка", "text_self": "Для самооцінки",
+               "text_manager": "Для керівника", "text_report": "Для підлеглих"}
 ONE_SOURCE = "Вставте текст або виберіть файл: щось одне."
 
 
@@ -111,11 +113,14 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
             existing = await run_in_threadpool(cycles.list_questions, conn, cycle_id)
             if refusal := coverage_refusal([*existing, *items]):
                 errors = [refusal]
+            elif not cycle["free_text"] and any(not q.get("scored", True) for q in items):
+                errors = [repo_copy.OPEN_NEEDS_TEXT]
         if errors:
             return await run_in_threadpool(questions_page, request, conn, cycle, 400, errors=errors, text=text)
         known = {q["text"] for q in await run_in_threadpool(cycles.list_questions, conn, cycle_id)}
         return await run_in_threadpool(
             questions_page, request, conn, cycle, items=items, payload=question_file.dump_json(items),
+            texts=TEXT_LABELS,
             known=known, dropped=not cycle["free_text"] and any(q["has_comment"] for q in items))
 
     @app.post(PREFIX + "/questions/add")

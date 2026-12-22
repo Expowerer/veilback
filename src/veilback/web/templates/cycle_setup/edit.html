@@ -35,15 +35,17 @@
 <tr><td>{{ loop.index }}</td>
 <td><input type="text" name="q_text" maxlength="500" value="{{ r.text }}">
 <div class="small" role="group" aria-label="Хто відповідає на питання {{ loop.index }}"><span class="muted">Хто відповідає:</span>
-{% set i = loop.index0 %}{% for role, label in roles.items() %}<label><input type="checkbox" name="role_{{ role }}" value="{{ i }}" {{ "checked" if role in r.roles }}> {{ label }}</label> {% endfor %}</div></td>
-<td><span class="chip brand">Шкала 1-5</span> <label class="small"><input type="checkbox" name="comment" value="{{ loop.index0 }}" {{ "checked" if r.has_comment }}> + відкрите питання</label></td>
+{% set i = loop.index0 %}{% for role, label in roles.items() %}<label><input type="checkbox" name="role_{{ role }}" value="{{ i }}" {{ "checked" if role in r.roles }}> {{ label }}</label> {% endfor %}</div>
+{% include "cycle_setup/_question_wording.html" %}</td>
+<td>{% if r.scored is defined and not r.scored %}<input type="hidden" name="unscored" value="{{ loop.index0 }}"><span class="chip brand">Відкрите питання (без оцінки)</span>{% else %}<span class="chip brand">Шкала 1-5</span> <label class="small"><input type="checkbox" name="comment" value="{{ loop.index0 }}" {{ "checked" if r.has_comment }}> + відкрите питання</label>{% endif %}</td>
 <td class="acts">{% if editable %}
 <button class="btn sm" type="submit" name="action" value="up:{{ loop.index0 }}" {{ "disabled" if loop.first }}>↑</button>
 <button class="btn sm" type="submit" name="action" value="down:{{ loop.index0 }}" {{ "disabled" if loop.last }}>↓</button>
 <button class="btn sm" type="submit" name="action" value="remove:{{ loop.index0 }}">Видалити</button>{% endif %}</td></tr>
 {% else %}<tr><td colspan="4" class="muted">Питань ще немає.</td></tr>{% endfor %}
 </table></div></fieldset>
-{% if editable %}<div class="row mt12"><span class="muted small">Додати:</span><button class="btn sm" type="submit" name="action" value="add">Шкала</button></div>{% endif %}</div>
+{% if editable %}<div class="row mt12"><span class="muted small">Додати:</span><button class="btn sm" type="submit" name="action" value="add">Шкала</button><button class="btn sm" type="submit" name="action" value="add_open">Відкрите питання</button></div>{% endif %}
+{% if not cycle.free_text and rows|selectattr("scored", "defined")|rejectattr("scored")|list %}<div class="note warn" id="open-needs-text">У циклі є відкриті питання. Щоб зберегти й запустити цикл, увімкніть «Вільний текст (коментарі)» у кроці «Налаштування».</div>{% endif %}</div>
 <div class="row"><button class="btn" type="button" data-go="t">Назад</button><button class="btn primary" type="button" data-go="p">Далі: учасники</button></div></div>
 
 <div data-pane="s" data-group="bw"><div class="card"><h2>Налаштування</h2>

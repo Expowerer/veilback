@@ -2,13 +2,16 @@
 named here travel. Nothing about answers, keys, counts, dates, reports, audit or the launch is ever read."""
 from veilback.web import repo_cycles, repo_nominate
 
+OPEN_NEEDS_TEXT = ("Є відкрите питання, на яке відповідають лише текстом. Спершу увімкніть «Вільний текст (коментарі)» "
+                   "у налаштуваннях циклу.")
 PEOPLE = ("none", "reviewed", "peers")  # default first
 
 # Every column of the three setup tables is in exactly one list: a new column fails a test until somebody decides.
 COPIED = {
     "cycle": ("manager_report_view", "hr_sees_comments", "ai_paraphrase", "free_text", "reviewer_mode",
               "report_access_level", "cycle_type", "peer_approver"),
-    "cycle_question": ("position", "question_id", "text", "has_comment", "roles"),
+    "cycle_question": ("position", "question_id", "text", "has_comment", "roles", "title", "note", "text_self", "text_manager",
+                       "text_report", "scored"),
     "participant": ("reviewee", "reviewer", "role", "approved", "nominated_by"),
 }
 NOT_COPIED = {
@@ -99,12 +102,17 @@ def add_questions(conn, cycle_id, items, check) -> tuple[str, str | None]:
         if row is None or row["status"] != "draft":
             return "not_draft", None
         old = repo_cycles.list_questions(conn, cycle_id)
+        if not row["free_text"] and any(not q.get("scored", True) for q in items):
+            return "refused", OPEN_NEEDS_TEXT
         new = [{**q, "has_comment": q["has_comment"] and row["free_text"]} for q in items]
         if refusal := check([*old, *new]):
             return "refused", refusal
         start = max((q["position"] for q in old), default=0)
         for pos, q in enumerate(new, start + 1):
-            conn.execute("INSERT INTO cycle_question (cycle_id, position, question_id, text, has_comment, roles) "
-                         "VALUES (%s, %s, %s, %s, %s, %s)",
-                         (cycle_id, pos, f"q{pos}", q["text"], q["has_comment"], list(q["roles"])))
+            conn.execute("INSERT INTO cycle_question (cycle_id, position, question_id, text, has_comment, roles, title, "
+                         "note, text_self, text_manager, text_report, scored) "
+                         "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                         (cycle_id, pos, f"q{pos}", q["text"], q["has_comment"], list(q["roles"]), q.get("title"),
+                          q.get("note"), q.get("text_self"), q.get("text_manager"), q.get("text_report"),
+                          q.get("scored", True)))
     return "ok", None

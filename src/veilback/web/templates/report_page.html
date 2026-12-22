@@ -1,5 +1,6 @@
 {% extends "report_base.html" %}
 {% from "_icons.html" import icon %}
+{% import "_wording.html" as w %}
 {% macro score(c) -%}
 {%- if c.shown -%}<span class="chip {{ c.cls }}">{{ c.text }}</span>
 {%- if c.band %} <span class="chip band">{{ c.band }}</span>{% endif -%}
@@ -32,7 +33,7 @@
 <details class="sec" open><summary><span class="ico">{{ icon("chart") }}</span>Порівняння оцінок</summary><div class="body"><div class="tablewrap"><table>
 <tr><th>Тема</th><th>Середнє</th>{% for g in view.group_titles %}<th>{{ view.group_titles[g] }}{{ nchip(g, view) }}</th>{% endfor %}</tr>
 {% for r in view.rows %}
-<tr><td>{{ r.n }}. {{ r.text }}</td><td>{{ score(r.average) }}</td>
+<tr><td>{{ r.n }}. {{ w.title_text(r) }}{{ w.extra(r) }}</td><td>{{ score(r.average) }}</td>
 {% for g in view.group_titles %}<td>{{ score(r.cells[g]) }}</td>{% endfor %}</tr>
 {% endfor %}
 <tr class="total"><td>Загалом</td><td>{{ score(view.total.average) }}
@@ -64,7 +65,8 @@
 <details class="sec" open><summary><span class="ico">{{ icon("people") }}</span>Відгуки за компетенціями</summary><div class="body">
 <div class="note">Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо.</div>
 {% for q in view.comments %}
-<details class="sec inner"{{ " open" if loop.index <= 2 }}><summary>{{ q.text }}</summary><div class="body">
+<details class="sec inner"{{ " open" if loop.index <= 2 or q.open }}><summary>{{ w.title_text(q) }}{% if q.open %} <span class="chip">Відкрите питання</span>{% endif %}</summary><div class="body">
+{% if q.open %}{{ w.extra(q) }}{% endif %}
 {% for b in q.blocks %}<h3>{{ b.title }}{% if b.group == "self" %}{% elif b.single %} <span class="chip">{% if b.n %}n={{ b.n }}, {% endif %}не анонімно</span>{% elif b.n %} <span class="chip">n={{ b.n }}</span>{% endif %}</h3>
 {% if b.themes %}<div class="ai-themes"><p class="muted small">{{ b.themes.label }}</p>{% for t in b.themes["items"] %}<div class="theme"><b>{{ t.title }}</b>: {{ t.summary }} <span class="chip">коментарів: {{ t.count }}</span></div>{% endfor %}</div>{% endif %}
 {% if b.hidden %}<div class="theme hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)</div>

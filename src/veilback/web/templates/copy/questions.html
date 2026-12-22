@@ -9,7 +9,8 @@
 <div class="card"><h2>Перевірте перед додаванням</h2>
 {% if dropped %}<div class="note warn">Вільний текст у циклі вимкнено, тому поля коментарів не буде додано.</div>{% endif %}
 <div class="tablewrap"><table><tr><th>Питання</th><th>Коментар</th><th>Хто відповідає</th></tr>
-{% for q in items %}<tr><td>{{ q.text }}{% if q.text in known %} <span class="chip warn">таке вже є в циклі</span>{% endif %}</td>
+{% for q in items %}<tr><td>{{ q.text }}{% if q.text in known %} <span class="chip warn">таке вже є в циклі</span>{% endif %}{% if q.scored is false %} <span class="chip">Відкрите питання (без оцінки)</span>{% endif %}
+{% for key, label in texts.items() if q[key] %}<div class="muted small">{{ label }}: {{ q[key] }}</div>{% endfor %}</td>
 <td>{{ "так" if q.has_comment else "ні" }}</td>
 <td>{% for r in q.roles %}{{ roles[r] }}{{ ", " if not loop.last }}{% endfor %}</td></tr>{% endfor %}</table></div>
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/questions/add">
@@ -23,7 +24,7 @@
 <textarea id="q-text" name="text" rows="8">{{ text or "" }}</textarea></div>
 <div class="field"><label for="q-file">Або файл .json чи .csv (UTF-8, до {{ max_kb }} КБ)</label>
 <input id="q-file" type="file" name="file" accept=".json,.csv"></div>
-<p class="muted small">CSV: перший рядок <code>text,scale,comment,roles</code> (обовʼязковий лише text). scale: 1-5. comment: так або ні. roles: self, manager, peer, report через пробіл; порожньо означає всі.</p>
+<p class="muted small">CSV: перший рядок <code>text,scale,comment,roles</code> (обовʼязковий лише text). scale: 1-5 або open (відкрите питання, лише текст). comment: так або ні. roles: self, manager, peer, report через пробіл; порожньо означає всі. Необовʼязкові стовпці: title, note, text_self, text_manager, text_report (назва, примітка, формулювання для ролей).</p>
 <button class="btn primary" type="submit">Переглянути</button>
 </form>
 {% endif %}

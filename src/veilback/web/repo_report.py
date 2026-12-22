@@ -80,7 +80,8 @@ def acknowledge(conn, cycle_id, email) -> bool:
 
 def get_questions(conn, cycle_id):
     return conn.execute(
-        "SELECT question_id, text FROM cycle_question WHERE cycle_id = %s ORDER BY position", (cycle_id,)
+        "SELECT question_id, text, roles, title, note, text_self, text_manager, text_report, scored "
+        "FROM cycle_question WHERE cycle_id = %s ORDER BY position", (cycle_id,)
     ).fetchall()
 
 

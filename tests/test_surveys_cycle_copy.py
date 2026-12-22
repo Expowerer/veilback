@@ -73,10 +73,12 @@ def source_cycle(admin, web, status="released"):
                            ("cat@x.test", "bob@x.test"), ("dan@x.test", None), ("gone@x.test", None)):
         person(admin, email, manager)
     cid = admin.execute("INSERT INTO cycle (name) VALUES ('TEST source') RETURNING id").fetchone()[0]
-    assert repo_cycles.save_draft(web, cid, "TEST source", "full", True, None, [("A?", True), ("B?", False)],
+    assert repo_cycles.save_draft(web, cid, "TEST source", "full", True, None, [("A?", True), ("B?", True)],
                                   ai_paraphrase=True, free_text=True, reviewer_mode="approver",
                                   report_access_level="view", cycle_type="annual", peer_approver="dan@x.test",
-                                  question_roles=[["self", "manager"], ALL])
+                                  question_roles=[["self", "manager"], ALL],
+                                  extras=[{"title": "T", "note": "n", "text_self": "s", "text_manager": "m",
+                                           "text_report": "r"}, {"scored": False}])
     for who in ("ann@x.test", "bob@x.test", "gone@x.test"):
         admin.execute("INSERT INTO participant VALUES (%s, %s, %s, 'self', true)", (cid, who, who))
     admin.execute("INSERT INTO participant VALUES (%s, 'ann@x.test', 'dan@x.test', 'manager', true)", (cid,))  # override
@@ -96,6 +98,34 @@ def source_cycle(admin, web, status="released"):
 def test_every_column_of_the_setup_tables_is_decided():
     for table in ("cycle", "cycle_question", "participant"):
         assert not set(repo_copy.COPIED[table]) & set(repo_copy.NOT_COPIED[table])
+
+
+OPEN_AND_WORDED = [
+    {"text": "Перше?", "has_comment": False, "roles": ALL, "title": "Т", "note": "н", "text_self": "Я?",
+     "text_manager": "Підлеглий?", "text_report": "Керівник?"},
+    {"text": "Відкрите?", "has_comment": True, "roles": ALL, "scored": False}]
+
+
+def test_role_wordings_and_open_questions_travel_through_json_and_csv():
+    assert qf.parse_json(qf.dump_json(OPEN_AND_WORDED)) == (OPEN_AND_WORDED, [])
+    csv_text = ("text,scale,title,note,text_self,text_manager,text_report\nПерше?,1-5,Т,н,Я?,Підлеглий?,Керівник?\n"
+                "Відкрите?,open,,,,,\n")
+    assert qf.parse_csv(csv_text) == (OPEN_AND_WORDED, [])
+    assert set(qf.EXTRA_TEXTS.items()) == set(cycle_setup.EXTRA_TEXTS.items())
+    for bad, message in (({"title": "x" * 101}, "title: до 100"), ({"note": 5}, "note має бути текстом"),
+                         ({"text_self": "a\u0000b"}, "службові символи"), ({"scale": 5}, "шкала")):
+        assert message in qf.parse_json(qf.json.dumps({"questions": [{"text": "a", **bad}]}))[1][0]
+
+
+@db
+def test_an_open_question_is_added_only_where_free_text_is_on(conns):  # noqa: F811
+    admin, web, _ = conns
+    cid = admin.execute("INSERT INTO cycle (name) VALUES ('TEST open') RETURNING id").fetchone()[0]
+    add = lambda: repo_copy.add_questions(web, cid, OPEN_AND_WORDED, lambda rows: None)  # noqa: E731
+    assert add() == ("refused", repo_copy.OPEN_NEEDS_TEXT) and repo_cycles.list_questions(web, cid) == []
+    admin.execute("UPDATE cycle SET free_text = true WHERE id = %s", (cid,))
+    assert add() == ("ok", None)
+    assert qf.parse_json(qf.dump_json(repo_cycles.list_questions(web, cid))) == (OPEN_AND_WORDED, [])
 
 
 @db

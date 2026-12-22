@@ -15,8 +15,8 @@ def latest_cycle(conn, cycle_id=None):
 
 
 def load(conn, cycle_id):
-    questions = conn.execute("SELECT question_id, text FROM cycle_question WHERE cycle_id = %s ORDER BY position",
-                             (cycle_id,)).fetchall()
+    questions = conn.execute("SELECT question_id, COALESCE(title, text) AS text FROM cycle_question "
+                             "WHERE cycle_id = %s AND scored ORDER BY position", (cycle_id,)).fetchall()
     reports = conn.execute(
         """SELECT r.department, r.payload, r.calibrated
              FROM report r JOIN cycle c ON c.id = r.cycle_id

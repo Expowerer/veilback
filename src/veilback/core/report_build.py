@@ -32,7 +32,9 @@ def _cell(c: Cell) -> dict[str, Any]:
     if not c.shown:
         # A1: a hidden group says only "hidden"; a cell whose question was not asked also says that
         return {"shown": False} if c.asked else {"shown": False, "asked": False}
-    out: dict[str, Any] = {"shown": True, "mean": c.mean}
+    out: dict[str, Any] = {"shown": True}
+    if c.mean is not None:  # an open question's cell has a count and no figure
+        out["mean"] = c.mean
     if c.n is not None:
         out["n"] = c.n
     if c.band is not None:
@@ -46,6 +48,7 @@ def _question(q: QuestionResult) -> dict[str, Any]:
         "groups": {g: _cell(c) for g, c in q.groups.items()},
         "average": _cell(q.average),
         "comments": {g: list(cs) for g, cs in q.comments.items()},
+        **({"open": True} if q.open else {}),
     }
 
 
@@ -93,6 +96,7 @@ def build_reports(
     reissues: Mapping[tuple[str, str], int] | None = None,
     free_text: bool = True,
     question_roles: Mapping[str, Collection[str]] | None = None,
+    unscored: Collection[str] = (),
 ) -> BuildResult:
     """J3 + J6 + J8 + J4. `questions` is the cycle form's order; `manager_counts` maps reviewee to the number of
     ASSIGNED managers (a reviewee not in the map has none); `assigned` maps (reviewee, role) to the assigned count and
@@ -132,6 +136,7 @@ def build_reports(
                 reissues={role: n for (who, role), n in (reissues or {}).items() if who == reviewee},
                 allow_comments=free_text,
                 question_roles=question_roles,
+                unscored=unscored,
             )
         )
         for reviewee in sorted(by_reviewee)
