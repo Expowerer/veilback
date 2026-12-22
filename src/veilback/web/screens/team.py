@@ -1,10 +1,12 @@
 """Team screen "Моя команда" (approved mock team.html): the direct reports of the signed-in manager (directory
 `manager_email`), their RELEASED 360 reports as group averages only (R2: the page never shows a comment), and the
 peer nominations waiting for the manager's decision (N4; the buttons post to the nomination screen's routes).
+In approver mode the pending lists go to the cycle's approver instead of the manager.
 A person with no direct reports sees an empty state."""
 from fastapi import Depends, Request
 
 from veilback.web import repo_nominate, repo_team
+from veilback.web.screens.nominate import is_approver
 from veilback.web.screens.report import _cell
 from veilback.web.screens import shell
 from veilback.web.screens.shell import templates
@@ -42,10 +44,21 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
     @app.get("/app/team")
     def team_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         people = trepo.direct_reports(conn, email)
-        cycle = nrepo.pick_cycle(conn) if people else None
+        cycle = nrepo.pick_cycle(conn)
+        me = email.lower()
+        approver_mode = bool(cycle) and cycle.get("reviewer_mode") == "approver"
+        approver = bool(cycle) and is_approver(cycle, me)
+        if not people and not approver:
+            cycle = None
         pending = []
         if cycle is not None:
-            names = {p["email"]: p["display_name"] for p in people}
+            if not approver_mode:
+                names = {p["email"]: p["display_name"] for p in people}
+            elif approver:  # every list but their own, direct reports or not
+                names = {r["work_email"]: r["display_name"]
+                         for r in nrepo.reviewees(conn, cycle["id"], None) if r["work_email"] != me}
+            else:  # the manager does not decide in this mode
+                names = {}
             rows = nrepo.list_nominations(conn, cycle["id"], list(names))
             for n in [n for n in rows if not n["approved"]]:
                 pending.append({"who": names[n["reviewee"]], "colleague": n["name"], "reviewee": n["reviewee"],
@@ -54,4 +67,4 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
         reports_cycle = next((p["cycle_name"] for p in people if p["cycle_name"]), None)  # the reports come from their own cycle
         return templates.TemplateResponse(request, "team.html", {
             "csrf": csrf_token(request), "reports": reports, "pending": pending, "cycle": cycle,
-            "reports_cycle": reports_cycle, "nominations_cycle": (cycle or {}).get("name"), "count": len(people), "test_mode": test_mode})
+            "reports_cycle": reports_cycle, "approver": approver, "approver_mode": approver_mode,"nominations_cycle": (cycle or {}).get("name"), "count": len(people), "test_mode": test_mode})

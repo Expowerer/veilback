@@ -10,7 +10,9 @@ from fastapi.testclient import TestClient
 from veilback.web import repo_nominate
 from veilback.web.screens import nominate
 from veilback.web.web import create_app
+from test_pulse_migrations import ADMIN_URL, admin, cycle, dbname  # noqa: F401  (fixtures and seeds)
 from test_surveys_cycle_setup import SETTINGS, FakeRepo
+from test_surveys_guards import web_conn
 from test_surveys_web_shell import STATE, FakeMsal
 
 CID = uuid.uuid4()
@@ -182,3 +184,107 @@ def test_n6_draft_removal_still_works(env, monkeypatch):  # rule: N6
 def test_admin_picks_is_only_the_explicit_admin_mode():  # lane S
     assert nominate.admin_picks({"reviewer_mode": "admin"})
     assert not nominate.admin_picks({"reviewer_mode": "employee"}) and not nominate.admin_picks({})
+
+
+def _mode(monkeypatch, mode, approver=None):
+    monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: {
+        "id": CID, "name": "Test cycle", "status": "launched", "closes_at": None, "reviewer_mode": mode,
+        "peer_approver": approver})
+
+
+def test_manager_mode_refuses_a_self_proposal_and_stores_the_managers_add_as_approved(env, monkeypatch):
+    client, fake, sign_in = env
+    _mode(monkeypatch, "manager")
+    token = sign_in("dan@x.test")
+    data = {"cycle": str(CID), "colleague": "cat@x.test"}
+    assert client.post("/app/nominate/add", data={**data, "csrf": token}).status_code == 403 and fake.rows == []
+    page = client.get("/app/nominate").text
+    assert 'action="/app/nominate/add"' not in page and "колег додає керівник" in page
+    assert "Пропонувати самому в цьому циклі не потрібно" in page
+    token = sign_in("mia@x.test")
+    assert client.post("/app/nominate/add", data={**data, "reviewee": "dan@x.test", "csrf": token}).status_code == 303
+    assert fake.rows == [{"reviewee": "dan@x.test", "reviewer": "cat@x.test", "approved": True,
+                          "nominated_by": "mia@x.test"}]
+
+
+def test_approver_mode_routes(env, monkeypatch):
+    client, fake, sign_in = env
+    _mode(monkeypatch, "approver", "zed@x.test")
+    token = sign_in("dan@x.test")
+    assert client.post("/app/nominate/add", data={"cycle": str(CID), "colleague": "cat@x.test",
+                                                  "csrf": token}).status_code == 303
+    assert fake.rows[0]["approved"] is False
+    decide = {"cycle": str(CID), "reviewee": "dan@x.test", "reviewer": "cat@x.test", "action": "approve"}
+    token = sign_in("mia@x.test")  # dan's directory manager: neither approves, removes nor adds
+    for action in ("approve", "remove"):
+        assert client.post("/app/nominate/decide", data={**decide, "action": action, "csrf": token}).status_code == 403
+    assert client.post("/app/nominate/add", data={"cycle": str(CID), "colleague": "bob@x.test",
+                                                  "reviewee": "dan@x.test", "csrf": token}).status_code == 403
+    assert not fake.decided and len(fake.rows) == 1
+    assert "Cat C" not in client.get("/app/nominate").text.split("<datalist")[0]
+    token = sign_in("zed@x.test")
+    page = client.get("/app/nominate").text
+    assert "Списки на затвердження" in page and ">Затвердити<" in page and "Додати колегу для" not in page
+    assert client.post("/app/nominate/decide", data={**decide, "csrf": token}).status_code == 303
+    assert client.post("/app/nominate/decide", data={**decide, "reviewee": "zed@x.test", "csrf": token}).status_code == 403
+    token = sign_in("ann@x.test")
+    assert client.post("/app/nominate/decide", data={**decide, "csrf": token}).status_code == 303
+    assert len(fake.decided) == 2
+
+
+def test_approver_mode_label_for_an_admins_add():
+    row = {"approved": True, "nominated_by": "ann@x.test", "reviewee": "bob@x.test"}
+    assert nominate.status_of(row, "approver")[1] == "Додано адміністратором"
+
+
+# --- the approver rule in SQL (real Postgres)
+needs_pg = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
+
+
+def _with_mode_columns(admin):
+    """Migration 0064 (another lane) adds these; only when it is not in the tree yet."""
+    if admin.execute("SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'cycle' "
+                     "AND column_name = 'peer_approver'").fetchone() is None:
+        admin.execute("ALTER TABLE cycle ADD COLUMN peer_approver text")
+        admin.execute("ALTER TABLE cycle DROP CONSTRAINT cycle_reviewer_mode_check")
+        admin.execute("ALTER TABLE cycle ADD CONSTRAINT cycle_reviewer_mode_check "
+                      "CHECK (reviewer_mode IN ('employee', 'admin', 'manager', 'approver'))")
+
+
+@needs_pg
+def test_sql_in_approver_mode_only_the_approver_or_an_admin_decides(admin, dbname):  # noqa: F811  # rule: N4
+    _with_mode_columns(admin)
+    cid = cycle(admin, kind="360")
+    admin.execute("UPDATE cycle SET reviewer_mode = 'approver', peer_approver = 'Boss@x.test' WHERE id = %s", (cid,))
+    admin.execute("INSERT INTO directory (work_email, display_name, manager_email) VALUES "
+                  "('a@x.test', 'A', 'mgr@x.test'), ('boss@x.test', 'Boss', 'mgr@x.test')")
+    for reviewee in ("a@x.test", "boss@x.test"):
+        for peer in ("p@x.test", "q@x.test"):
+            admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) "
+                          "VALUES (%s, %s, %s, 'peer', false)", (cid, reviewee, peer))
+    with web_conn(dbname) as web:
+        assert repo_nominate.pick_cycle(web, cid)["peer_approver"] == "Boss@x.test"
+        for fn in (repo_nominate.approve, repo_nominate.remove):
+            assert not fn(web, cid, "a@x.test", "p@x.test", "mgr@x.test", False)  # the directory manager
+            assert not fn(web, cid, "boss@x.test", "p@x.test", "mgr@x.test", False)
+        assert not repo_nominate.approve(web, cid, "boss@x.test", "p@x.test", "boss@x.test", False)  # own list
+        assert repo_nominate.approve(web, cid, "a@x.test", "p@x.test", "boss@x.test", False)
+        assert repo_nominate.remove(web, cid, "a@x.test", "q@x.test", "boss@x.test", False)
+        assert repo_nominate.approve(web, cid, "boss@x.test", "p@x.test", "adm@x.test", True)
+        admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role) VALUES (%s, 'a@x.test', 'm@x.test', "
+                      "'manager')", (cid,))
+        admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) "
+                      "VALUES (%s, 'a@x.test', 'm@x.test', 'peer', false)", (cid,))
+        assert not repo_nominate.approve(web, cid, "a@x.test", "m@x.test", "boss@x.test", False)  # W4 still refuses
+
+
+@needs_pg
+def test_sql_in_employee_mode_the_directory_manager_still_decides(admin, dbname):  # noqa: F811  # rule: N4
+    _with_mode_columns(admin)
+    cid = cycle(admin, kind="360")
+    admin.execute("INSERT INTO directory (work_email, display_name, manager_email) VALUES ('emp@x.test', 'E', 'mgr@x.test')")
+    admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) "
+                  "VALUES (%s, 'emp@x.test', 'p@x.test', 'peer', false)", (cid,))
+    with web_conn(dbname) as web:
+        assert not repo_nominate.approve(web, cid, "emp@x.test", "p@x.test", "other@x.test", False)
+        assert repo_nominate.approve(web, cid, "emp@x.test", "p@x.test", "mgr@x.test", False)
