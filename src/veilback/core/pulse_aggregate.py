@@ -181,6 +181,22 @@ def suppress_segments(
     return out
 
 
+def uniformity_hides(scores_by_label: Mapping[str, Sequence[int | None]], scale: str, *, k_seg: int = K_SEG) -> bool:
+    """True when `suppress_segments` would hide something of this question because answers are uniform at one end, not for
+    size alone. The pattern of hidden labels would then tell which cell answered uniformly, so the caller publishes no
+    breakdown at all. A cell of k_seg or more is uniform, or the remainder that size alone hides is."""
+    k = _k(k_seg, K_SEG)
+    valid = {lab: [s for s in sc if s is not None] for lab, sc in scores_by_label.items()}
+    shown = {lab for lab, v in valid.items() if len(v) >= k}
+    if any(_uniform_extreme(valid[lab], scale) for lab in shown):
+        return True
+    while True:
+        rest = [s for lab, v in valid.items() if lab not in shown for s in v]
+        if not rest or len(rest) >= k or not shown:
+            return len(rest) >= k and _uniform_extreme(rest, scale)
+        shown.remove(min(shown, key=lambda lab: (len(valid[lab]), lab)))
+
+
 def segment_trend_allowed(
     prev: SegmentCell | None, cur: SegmentCell | None, *, k_seg: int = K_SEG, k_delta: int = K_DELTA
 ) -> bool:

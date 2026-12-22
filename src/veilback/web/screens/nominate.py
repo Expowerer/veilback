@@ -178,7 +178,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         if error is None:
             ok = await run_in_threadpool(nrepo.add_peer, conn, cycle["id"], reviewee, colleague, me,
                                          by_manager or admin_picks(cycle) or mode == "manager",
-                                         MAX_PEERS)
+                                         MAX_PEERS, mode)
             if not ok:
                 raise HTTPException(status_code=409, detail="cannot add")  # N6: closed, not in the cycle, or raced
             return RedirectResponse(f"/app/nominate?cycle={cycle['id']}&saved=1", status_code=303)

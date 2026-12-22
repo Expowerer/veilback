@@ -51,16 +51,19 @@ process refuses to start with it. A wave launched without it behaves as before i
 A cell is hidden when:
 
 - it has fewer than 5 answers;
-- its figure shows that everyone answered the same at one end (mean 1.0 or 5.0, eNPS +100 or -100);
 - it is needed to protect other hidden cells: what is hidden together (total minus shown) must be nothing, or at least 5
-  answers whose figure does not show the previous point; otherwise the smallest shown cell is hidden too, and so on.
+  answers; otherwise the smallest shown cell is hidden too, and so on.
 
 If any department has more counted answers than it has people, every department cell of the wave is hidden; the total
-stays. No departments are written for an abandoned wave. There is no trend by department. The department rows of a
+stays. The same happens when, for any question, a department would be hidden because its answers are uniform at one end
+rather than because of size alone: which departments are hidden would itself tell who answered uniformly. No departments are written for an abandoned wave. There is no trend by department. The department rows of a
 result are kept like the total; the person-to-department rows are destroyed with the roster.
 
 Known limits:
 
+- The department label is self-declared. A few colluding people who send one department's label with scores they know
+  can work out the one other answer in that department.
+- One extra label in a fully answered department (more answers than people) hides the whole breakdown.
 - **The department is what the browser says.** A changed browser can send another department of the frame. As long as
   that department's count stays within its headcount, nobody can detect it.
 - In a group of 5, each member, knowing their own answer, learns the average of the other 4.

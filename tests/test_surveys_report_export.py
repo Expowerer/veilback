@@ -206,3 +206,10 @@ def test_db_the_web_role_may_write_the_export_audit_row_for_a_360_cycle(monkeypa
     finally:
         with psycopg.connect(PG, autocommit=True) as admin:
             admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+
+
+@pytest.mark.parametrize("text,out", [
+    ("a;=1+1", "a;'=1+1"), ("a, =1", "a, '=1"), ("a\n+1", "a\n'+1"), ("a\t@x", "a\t'@x"), ("a;\uff1d1", "a;'\uff1d1"),
+    ("=1;=2", "'=1;'=2"), ("a-b = c; d", "a-b = c; d"), (None, "")])
+def test_a_formula_after_a_separator_inside_a_text_is_neutralised(text, out):
+    assert report_export.safe(text) == out

@@ -44,7 +44,8 @@ These are known and tracked for a later release:
    follows the person (unlock share, «Код циклу», the leaver check and warning, the admin-grant hold).
 2. **Participant and report-access overrides are matched by e-mail.** Participant rows and per-report access
    overrides carry an address, not a person key. An address that is reused by another person can match rows
-   that belong to the previous holder of that address until HR removes them.
+   that belong to the previous holder of that address until HR removes them. The named peer approver of a cycle is
+   stored by address too.
 3. **No independent cryptographic review.** The protocol (blind-signature ballots, HPKE answers, Shamir-split
    result key) and its implementations have not been reviewed by an independent cryptographer. Treat this
    release as unaudited.

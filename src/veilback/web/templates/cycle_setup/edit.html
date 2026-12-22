@@ -99,6 +99,7 @@
 </div>
 <h3 class="mt12">Як обираються колеги для оцінки</h3>
 <div class="note">{% if cycle.reviewer_mode == "admin" %}Колег призначає адміністратор на екрані «Обрати колег для оцінки»; пропозиції працівників і затвердження керівником вимкнено.{% elif cycle.reviewer_mode == "manager" %}Колег обирає керівник (екран «Обрати колег для оцінки»); працівники себе не пропонують.{% elif cycle.reviewer_mode == "approver" %}Працівник пропонує колег, затверджує призначена людина (екран «Обрати колег для оцінки»).{% else %}Працівник пропонує колег, керівник затверджує (екран «Обрати колег для оцінки»).{% endif %} Режим обирається в кроці «Налаштування» і після запуску не змінюється.</div>
+{% if kept_peers %}<div class="note warn">Уже є затверджені колеги. Зміна режиму їх не скидає: перегляньте списки на екрані «Обрати колег для оцінки».</div>{% endif %}
 {% if editable and people %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/guest" class="row mt12" data-needs-saved>
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <select name="reviewee" aria-label="Кого оцінюватимуть">{% for p in people %}<option value="{{ p.work_email }}">{{ p.display_name }}</option>{% endfor %}</select>

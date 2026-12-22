@@ -56,13 +56,15 @@ def holds_fixed_role(conn, cycle_id, reviewee, reviewer) -> bool:
                         (cycle_id, reviewee.lower(), reviewer.lower())).fetchone() is not None
 
 
-def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_peers) -> bool:
+def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_peers, mode=None) -> bool:
     """One statement: only into an open cycle, only for a person who has a `self` row, never past `max_peers`,
-    never a duplicate, never someone who holds a manager/report row for the reviewee (W4). False = nothing inserted."""
+    never a duplicate, never someone who holds a manager/report row for the reviewee (W4). With `mode`, only while the
+    cycle still has that reviewer_mode (the caller decided `approved` by it). False = nothing inserted."""
     row = conn.execute(
         """INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, nominated_by)
            SELECT c.id, %(rv)s, %(rr)s, 'peer', %(ap)s, %(by)s FROM cycle c
             WHERE c.id = %(cid)s AND c.status IN ('draft', 'launched')
+              AND (%(mode)s::text IS NULL OR c.reviewer_mode = %(mode)s)
               AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = c.id AND s.role = 'self'
                            AND lower(s.reviewee) = %(rv)s)
               AND (SELECT count(*) FROM participant q WHERE q.cycle_id = c.id AND q.role = 'peer'
@@ -71,7 +73,7 @@ def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_pee
                                AND lower(f.reviewee) = %(rv)s AND lower(f.reviewer) = %(rr)s)
            ON CONFLICT DO NOTHING RETURNING 1""",
         {"cid": cycle_id, "rv": reviewee.lower(), "rr": reviewer.lower(), "ap": approved,
-         "by": nominated_by.lower(), "mx": max_peers}).fetchone()
+         "by": nominated_by.lower(), "mx": max_peers, "mode": mode}).fetchone()
     return row is not None
 
 

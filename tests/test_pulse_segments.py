@@ -144,6 +144,18 @@ def test_job_more_ballots_than_a_headcount_hides_every_department(admin, agg):  
 
 
 @needs_db
+def test_job_one_uniform_department_in_one_question_hides_every_department(admin, agg):  # noqa: F811
+    frame = {"A": 5, "B": 6, "C": 9}
+    mixed = of("A", 5) + of("B", 6) + of("C", 9)
+    w = SegWave(admin, frame, mixed)
+    job.run(agg, w.cid, w.shares)
+    assert all(shown for shown, _ in rows(admin, w.cid).values())
+    w = SegWave(admin, frame, [(lab, e, 5 if lab == "A" else p) for lab, e, p in mixed])  # A: everyone 5 on `pride` only
+    job.run(agg, w.cid, w.shares)
+    assert rows(admin, w.cid) == {lab: (False, None) for lab in frame}
+
+
+@needs_db
 def test_job_rejects_a_ballot_without_a_frame_label(admin, agg):  # noqa: F811
     w = SegWave(admin, {"A": 12, "B": 8}, of("A", 11) + of(None, 1))
     assert job.run(agg, w.cid, w.shares)["rejected"] == 1

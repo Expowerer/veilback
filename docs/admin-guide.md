@@ -85,6 +85,9 @@ shows respondents what the manager and HR will see.
 
 ### Reviewer selection mode
 
+Changing the mode of a draft does not reset peers that are already approved; the setup page warns about them. Check the
+lists before launch.
+
 - **Employee proposes, manager approves** (default): each participant proposes 3 to 6 peers on «Обрати колег
   для оцінки». Their directory manager approves, removes or adds peers. The admin sees every list and can do
   the same for anyone.
@@ -124,7 +127,7 @@ A launch that is refused writes nothing:
 | Reason | Message |
 |---|---|
 | real mode, setting off | «Реальні цикли вимкнено в налаштуваннях сервера» |
-| test mode, the name does not start with `TEST` | «Лише для тестових циклів у POC» |
+| test mode, the name does not start with `TEST` | «Лише для тестових циклів» |
 | not 3 different holders (2 or 3 on dev) | «Потрібно три різні тримачі ключа.» / «Потрібно два різні тримачі ключа.» |
 | a holder is a cycle admin | «Адміністратор опитувань не може бути тримачем ключа: …» |
 | a holder is not in the directory, lacks the right or has no active key | «Серед обраних є людина, яку не можна призначити тримачем…» |
@@ -133,6 +136,7 @@ A launch that is refused writes nothing:
 | the cycle has no question | «У циклі немає жодного питання…» |
 | real cycle with outside AI on | «У циклі ввімкнено обробку коментарів зовнішнім ШІ…» |
 | real cycle with no approved participant | «У циклі немає жодного затвердженого учасника…» |
+| the named peer approver has left the directory | «Людини, яка затверджує колег, уже немає в довіднику…» |
 | a stored holder key fails its integrity check | «Ключі тримачів не пройшли перевірку цілісності. Запуск скасовано.» (names no holder) |
 | the cycle changed while the keys were made | «Налаштування циклу змінилися під час запуску…» |
 | another cycle action held the lock too long | «Зараз виконується інша дія з циклами…» |

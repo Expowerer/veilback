@@ -68,6 +68,11 @@ class FakeCycles:
     def list_people(self, conn, cid):
         return list(self.people)
 
+    approved_peers = False
+
+    def has_approved_peers(self, conn, cid):
+        return self.approved_peers
+
     def directory_options(self, conn):
         return [{"work_email": "m@x.test", "display_name": "Mia"}]
 
@@ -404,6 +409,12 @@ def test_manager_and_approver_modes_round_trip_and_approver_is_checked(client, m
     assert (cycles.cycles[cid]["reviewer_mode"], cycles.cycles[cid]["peer_approver"]) == ("approver", "m@x.test")
     page = client.get(url).text
     assert re.search(r'value="approver" selected', page) and re.search(r'value="m@x.test" selected', page)
+    kept = "Уже є затверджені колеги"
+    assert kept not in page
+    cycles.approved_peers = True
+    assert kept in client.get(url).text
+    client.post(url, data=data)  # manager mode: nothing to warn about
+    assert kept not in client.get(url).text
 
 
 def test_question_roles_round_trip_and_both_coverage_checks(client, msal, cycles):

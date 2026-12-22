@@ -70,7 +70,7 @@ class FakeNom:
     def list_nominations(self, conn, cid, emails):
         return [dict(r, name=r["reviewer"], department=None) for r in self.rows if r["reviewee"] in emails]
 
-    def add_peer(self, conn, cid, reviewee, reviewer, by, approved, mx):
+    def add_peer(self, conn, cid, reviewee, reviewer, by, approved, mx, mode=None):
         self.rows.append({"reviewee": reviewee, "reviewer": reviewer, "approved": approved, "nominated_by": by})
         return True
 
@@ -288,3 +288,16 @@ def test_sql_in_employee_mode_the_directory_manager_still_decides(admin, dbname)
     with web_conn(dbname) as web:
         assert not repo_nominate.approve(web, cid, "emp@x.test", "p@x.test", "other@x.test", False)
         assert repo_nominate.approve(web, cid, "emp@x.test", "p@x.test", "mgr@x.test", False)
+
+
+@needs_pg
+def test_sql_a_peer_is_added_only_while_the_cycle_keeps_the_mode_the_route_saw(admin, dbname):  # noqa: F811
+    _with_mode_columns(admin)
+    cid = cycle(admin, kind="360")
+    admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) "
+                  "VALUES (%s, 'emp@x.test', 'emp@x.test', 'self', true)", (cid,))
+    admin.execute("UPDATE cycle SET reviewer_mode = 'approver', peer_approver = 'boss@x.test' WHERE id = %s", (cid,))
+    with web_conn(dbname) as web:
+        add = lambda peer, **kw: repo_nominate.add_peer(web, cid, "emp@x.test", peer, "mgr@x.test", True, 6, **kw)  # noqa: E731
+        assert not add("p@x.test", mode="employee")
+        assert add("p@x.test", mode="approver") and add("q@x.test")

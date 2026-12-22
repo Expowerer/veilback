@@ -21,7 +21,7 @@ import psycopg
 
 from veilback.core import db_guard
 from veilback.core.hpke import HpkeError, decrypt_answer
-from veilback.core.pulse_aggregate import K_TOTAL, aggregate_wave, suppress_segments
+from veilback.core.pulse_aggregate import K_TOTAL, aggregate_wave, suppress_segments, uniformity_hides
 from veilback.core.pulse_schema import PulseSchemaError, SCALES, SEG_DIM, parse_pulse_answer, pulse_target_commit
 from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret
 from veilback.jobs.aggregate_destroy import (
@@ -47,17 +47,19 @@ def _total_payload(result) -> dict:
 def _segment_cells(result, frame: dict[str, int], valid: list) -> dict[str, list[dict]]:
     """Label -> the shown question cells of that label. `frame` = label -> headcount, `valid` = (answers, label) per counted
     ballot. Only questions whose total is shown are broken down. A label with more ballots than people hides the whole
-    dimension (the label is what the browser says): every label keeps an empty list."""
+    dimension (the label is what the browser says): every label keeps an empty list. So does a question whose breakdown
+    would be hidden for uniform answers: which labels are hidden would itself show who answered uniformly."""
     cells: dict[str, list[dict]] = {lab: [] for lab in frame}
     by_label: dict[str, list] = {lab: [] for lab in frame}
     for answers, lab in valid:
         by_label[lab].append(answers)
     if any(len(by_label[lab]) > headcount for lab, headcount in frame.items()):
         return cells
-    for q in result.questions:
-        if not q.shown:
-            continue
-        scores = {lab: [a.get(q.code) for a in ballots] for lab, ballots in by_label.items()}
+    asked = [(q, {lab: [a.get(q.code) for a in ballots] for lab, ballots in by_label.items()})
+             for q in result.questions if q.shown]
+    if any(uniformity_hides(scores, q.scale) for q, scores in asked):
+        return cells
+    for q, scores in asked:
         for lab, cell in suppress_segments(scores, q.scale).items():
             if cell.shown:
                 cells[lab].append({"code": q.code, "n": cell.n, "score": int(cell.score) if q.scale == "nps11" else cell.score})

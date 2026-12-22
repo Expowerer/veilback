@@ -139,6 +139,11 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             return None
         return "Оберіть із довідника людину, яка затверджуватиме колег."
 
+    def approved_peers_warning(conn, cycle) -> bool:
+        """A draft switched to `approver` keeps the peers approved before; the page says so."""
+        return (cycle["status"] == "draft" and cycle["reviewer_mode"] == "approver"
+                and cycles.has_approved_peers(conn, cycle["id"]))
+
     def page(request, name, status_code=200, **ctx):
         return templates.TemplateResponse(request, f"cycle_setup/{name}", {"csrf": csrf_token(request), "dev_launch": dev_launch,
                                           "test_keys_on": testkeys.enabled_on(app), "no_anonymity": testkeys.NO_ANONYMITY,
@@ -164,7 +169,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         people = cycles.list_people(conn, cycle_id)
         return page(request, "edit.html", cycle=cycle, rows=cycles.list_questions(conn, cycle_id),
                     editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
-                    ai_allowed=ai_allowed(),
+                    ai_allowed=ai_allowed(), kept_peers=approved_peers_warning(conn, cycle),
                     closes_value=closes_input(cycle["closes_at"]), people=people,
                     managers=cycles.directory_options(conn) if people else [],
                     approvers=cycles.directory_options(conn) if cycle["status"] == "draft" else [],
@@ -261,6 +266,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                  "peer_approver": values["peer_approver"]}
         return page(request, "edit.html", 400 if error else 200, cycle=shown, rows=rows, editable=True,
                     error=error, saved=None, unsaved=True, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
+                    kept_peers=await run_in_threadpool(approved_peers_warning, conn, shown),
                     people=(people := await run_in_threadpool(cycles.list_people, conn, cycle_id)),
                     managers=await run_in_threadpool(cycles.directory_options, conn) if people else [],
                     approvers=await run_in_threadpool(cycles.directory_options, conn),

@@ -92,6 +92,11 @@ def count_people(conn, cycle_id) -> int:
                         (cycle_id,)).fetchone()["n"]
 
 
+def has_approved_peers(conn, cycle_id) -> bool:
+    return conn.execute("SELECT 1 FROM participant WHERE cycle_id = %s AND role = 'peer' AND approved LIMIT 1",
+                        (cycle_id,)).fetchone() is not None
+
+
 def directory_options(conn):
     return conn.execute("SELECT work_email, display_name FROM directory ORDER BY display_name, work_email").fetchall()
 

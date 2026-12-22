@@ -10,6 +10,7 @@ from veilback.core.pulse_aggregate import (
     segment_trend_allowed,
     suppress_segments,
     trend_total,
+    uniformity_hides,
 )
 
 QS = {"enps": "nps11", "q1": "agree5"}
@@ -142,3 +143,33 @@ def test_p3_segment_trend_gate():
     assert segment_trend_allowed(cell(8), cell(11))  # delta == k_delta
     assert not segment_trend_allowed(cell(4), cell(4)) and not segment_trend_allowed(cell(8), SegmentCell("x", False))
     assert not segment_trend_allowed(None, cell(8))
+
+
+def test_a_uniform_cell_or_size_only_remainder_is_reported():
+    mixed = [3, 4, 3, 4, 3]
+    assert not uniformity_hides({"a": mixed, "b": mixed + [2], "c": mixed + [2] * 4}, "agree5")
+    assert uniformity_hides({"a": [5] * 5, "b": mixed + [2], "c": mixed + [2] * 4}, "agree5")
+    assert uniformity_hides({"a": [9] * 5, "b": [9, 3, 8, 9, 3, 1]}, "nps11")
+    # two cells too small on their own, together 5 uniform answers: only the remainder is uniform
+    assert uniformity_hides({"a": mixed + [4], "b": [5] * 3, "c": [5] * 2, "d": mixed + [4, 2]}, "agree5")
+    # fewer than 5 uniform answers in all are hidden for size, together with a mixed cell
+    assert not uniformity_hides({"a": mixed, "b": [5] * 2, "c": mixed + [2] * 4}, "agree5")
+    assert not uniformity_hides({"a": [5] * 3}, "agree5") and not uniformity_hides({}, "agree5")
+
+
+@pytest.mark.parametrize("scale,lo,hi", [("agree5", 1, 5), ("nps11", 0, 10)])
+def test_what_is_published_hides_cells_for_size_only(scale, lo, hi):
+    """When nothing is reported, the hidden labels follow from the cell sizes: other answers of the same sizes hide the same."""
+    rng, seen = random.Random(7), {True: 0, False: 0}
+    mid = [3, 4] if scale == "agree5" else [9, 3]
+    for _ in range(4000):
+        scores = {}
+        for i in range(rng.randint(1, 6)):
+            one = rng.choice([lo, hi, None, None, None, None])
+            scores[f"s{i}"] = [one if one is not None else rng.randint(lo, hi) for _ in range(rng.randint(0, 12))]
+        by_size = suppress_segments({lab: [mid[j % 2] for j in range(len(v))] for lab, v in scores.items()}, scale)
+        same = {k for k, c in suppress_segments(scores, scale).items() if c.shown} == {k for k, c in by_size.items() if c.shown}
+        reported = uniformity_hides(scores, scale)
+        seen[reported] += 1
+        assert reported or same
+    assert min(seen.values()) > 200

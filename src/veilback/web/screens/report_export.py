@@ -22,12 +22,15 @@ NOT_ANONYMOUS = "не анонімно"
 KINDS = {"ai": "перефразовано ШІ", "quote": "цитата (ШІ недоступний)"}
 # a spreadsheet reads a cell that starts with one of these as a formula (the last four: full-width = + - @)
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r", "\n", "\uff1d", "\uff0b", "\uff0d", "\uff20")
+# the same inside a text, after a separator or line break: a spreadsheet that splits the cell there would run the rest
+FORMULA_INSIDE = re.compile("([,;\t\r\n] *)(?=[=+\\-@\uff1d\uff0b\uff0d\uff20])")
 PRINT_CSS = '<link rel="stylesheet" href="/app/static/css/report_print.css">'
 
 
 def safe(value) -> str:
     text = "" if value is None else str(value)
-    return "'" + text if text.startswith(FORMULA_START) else text
+    lead = "'" if text.startswith(FORMULA_START) else ""
+    return lead + FORMULA_INSIDE.sub(r"\1'", text)
 
 
 def number(text) -> str:

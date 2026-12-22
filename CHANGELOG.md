@@ -21,10 +21,13 @@ encrypts answers is unchanged. None of this has had an independent review (see S
 Pulse
 
 - Results by department, off by default (`SURVEYS_PULSE_SEGMENTS=1`, test and dev only). A department shows from 5
-  answers. Limits: docs/pulse.md.
+  answers. If a figure would show that a whole department gave the same answer at one end, the wave has no breakdown.
+  Limits: docs/pulse.md.
 
 Fixes
 
+- Launch is refused when the named peer approver has left the directory.
+- CSV exports also neutralise a formula that starts after a separator inside a text.
 - Cycle setup no longer drops typed but unsaved questions when a participant button is pressed.
 - «Результати циклу» has a cycle switcher. «Обрати колег для оцінки» shows an empty page instead of an error when there
   is no open cycle.

@@ -20,6 +20,7 @@ from veilback.web import holders as holders_repo, repo_cycles, repo_pulse, testk
 from veilback.web.demo import pulse as geometry
 from veilback.web.screens.launch import signer_key_bits
 from veilback.web.screens.progress import band, percent
+from veilback.web.screens.report_export import safe
 from veilback.web.screens.shell import templates
 from veilback.web.settings import pulse_segments_enabled
 from veilback.web.security import csrf_token
@@ -31,11 +32,6 @@ REAL_OFF = "У реальному режимі пульс вимкнено: хв
 
 
 HIDDEN_CELL = "приховано"
-
-
-def csv_text(value: str) -> str:
-    """A directory value in a CSV cell, never read as a formula by a spreadsheet."""
-    return "'" + value if value.startswith(("=", "+", "-", "@", "\t", "\r")) else value
 
 
 def issued_label(wave) -> str:
@@ -218,7 +214,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                     continue
                 for label, cells in by_department:
                     n, score = cells.get(q.code, (HIDDEN_CELL, ""))
-                    w.writerow([wave["wave_no"], q.code, csv_text(label), n, score])
+                    w.writerow([wave["wave_no"], q.code, safe(label), n, score])
         holders.audit(conn, cycle_id, "pulse_export", email, "csv")
         return Response(out.getvalue(), media_type="text/csv; charset=utf-8", headers={
             "Content-Disposition": f'attachment; filename="pulse-wave-{wave["wave_no"]}.csv"', "Cache-Control": "no-store"})

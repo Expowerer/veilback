@@ -56,6 +56,9 @@ Pulse results by department (off by default, test and dev only; [pulse.md](pulse
 
 - The department travels inside the encrypted answer and is what the browser says; a false one that stays within the
   department's headcount cannot be detected.
+- The label is self-declared: a few colluding people who send a department's label with known scores can work out the
+  one other answer in it.
+- One extra label in a fully answered department hides the whole breakdown.
 - A member of a group of 5 learns the average of the other 4.
 - Comparing two waves by hand can show the answer of a person who moved between departments.
 - Until aggregation the web role can see who took a ballot in a department, not what they answered.
