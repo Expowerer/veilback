@@ -20,6 +20,7 @@ GROUPS = ("self", "manager", "peer", "report")  # A7 fixed group order
 GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}
 BAND_TITLES = {"agree": "оцінки збігаються", "mixed": "думки різняться", "split": "думки розділились"}
 RADAR_SIZE, RADAR_R = 320, 110
+THEME_LABELS = {"ai": "Теми сформовано ШІ", "sample": "Зразок тем для тесту (не ШІ)"}
 
 
 ACCESS_LEVELS = {  # cycle.report_access_level (migration 0050, lane S): title + what it does to the report view
@@ -103,6 +104,17 @@ def radar(rows):
     return {"size": RADAR_SIZE, "c": c, "rings": rings, "spokes": spokes, "labels": labels, "series": series}
 
 
+def _themes(question, group):
+    """The published AI themes of one group, or None; anything malformed is left out."""
+    block = question.get("themes")
+    block = block.get(group) if isinstance(block, dict) else None
+    if not isinstance(block, dict) or block.get("src") not in ("ai", "sample") or not isinstance(block.get("items"), list):
+        return None
+    items = [t for t in block["items"] if isinstance(t, dict) and isinstance(t.get("title"), str)
+             and isinstance(t.get("summary"), str) and type(t.get("count")) is int]
+    return {"label": THEME_LABELS[block["src"]], "items": items} if items else None
+
+
 def build_view(payload, questions, include_comments, assigned=None):
     """Published payload + the cycle form -> everything the template shows. `questions` = [(id, text)] in
     form order. Comments are included only when `include_comments` (R2/R3); otherwise they never reach the page."""
@@ -119,13 +131,14 @@ def build_view(payload, questions, include_comments, assigned=None):
             items = [s for s in raw_comments.get(g, []) if isinstance(s, str)]  # published order: shuffled once (A6)
             marks = (q.get("comment_src") or {}).get(g) if isinstance(q.get("comment_src"), dict) else None
             marks = marks if isinstance(marks, list) and len(marks) == len(items) else []  # P3: "ai" | "quote"
-            kinds = [marks[i] if marks and marks[i] in ("ai", "quote") else None for i in range(len(items))]
+            kinds = [marks[i] if marks and marks[i] in ("ai", "quote", "sample") else None for i in range(len(items))]
             cell = row["cells"][g]
             if items or (not cell["shown"] and g != "self" and not cell.get("none") and cell.get("asked", True)):  # a hidden group says only "hidden" (A1/A6)
                 # A3: a lone assigned manager's comment can exist while the score is blank (cell hidden)
                 single = cell["single"] if cell["shown"] else (g in ("self", "manager") and bool(items))
                 blocks.append({"group": g, "title": GROUP_TITLES[g], "texts": items, "hidden": not items,
                                "entries": [{"text": t, "kind": k} for t, k in zip(items, kinds)], "ai": "ai" in kinds, "single": single,
+                               "themes": _themes(q, g) if items else None,
                                "n": cell.get("n")})
         if include_comments and any(b["texts"] for b in blocks):
             comments.append({"n": i, "text": row["text"], "blocks": blocks})

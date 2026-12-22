@@ -19,7 +19,7 @@ AUDIT_ACTION = "report_export"  # migration 0067
 TOO_FEW = "Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)"
 NOT_ASKED = "не питали"
 NOT_ANONYMOUS = "не анонімно"
-KINDS = {"ai": "перефразовано ШІ", "quote": "цитата (ШІ недоступний)"}
+KINDS = {"ai": "перефразовано ШІ", "quote": "цитата (ШІ недоступний)", "sample": "зразок (не ШІ)"}
 # a spreadsheet reads a cell that starts with one of these as a formula (the last four: full-width = + - @)
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r", "\n", "\uff1d", "\uff0b", "\uff0d", "\uff20")
 # the same inside a text, after a separator or line break: a spreadsheet that splits the cell there would run the rest
@@ -90,6 +90,10 @@ def rows_of(ctx):
             if b["hidden"]:
                 yield [q["text"], block_title(b), TOO_FEW]
                 continue
+            themes = b.get("themes")
+            for t in themes["items"] if themes else []:
+                yield [q["text"], block_title(b), f"{t['title']}. {t['summary']}",
+                       f"{themes['label']}; коментарів у темі: {t['count']}"]
             single = NOT_ANONYMOUS if b["single"] and b["group"] != "self" else ""
             for entry in b["entries"]:
                 marks = ", ".join(m for m in (single, KINDS.get(entry["kind"], "")) if m)

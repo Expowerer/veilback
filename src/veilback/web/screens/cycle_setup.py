@@ -1,5 +1,6 @@
 """Cycle setup screen (RULES C1-C3): list cycles, create a draft, edit name + the two visibility settings
 (R2/R3) + the ordered question list, only while the cycle is a draft. Launch is a later unit (key ceremony)."""
+import os
 import uuid
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -13,6 +14,7 @@ from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 from veilback.core.cycle_kind import step_refusal
 from veilback.core.run_mode import mode_for
+from veilback.jobs import ai_themes
 from veilback.web.screens.nominate import MAX_PEERS
 
 SCOPE = "surveys_admin"
@@ -113,7 +115,9 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     P3: the AI paraphrase switch works only in test mode until the CEO confirms the key. `test_mode=None` reads
     what pulse.register stored in app.state (the same flag); web.py passes it explicitly."""
     def ai_allowed() -> bool:
-        return bool(test_mode) or bool(getattr(app.state, "pulse_demo", False))  # both = settings.test_mode
+        if bool(test_mode) or bool(getattr(app.state, "pulse_demo", False)):  # both = settings.test_mode
+            return True
+        return bool(dev_launch) and ai_themes.fake_selected(os.environ)  # dev: the sample provider only, no outside call
 
     mode = mode_for(test_mode, dev_launch)
 
