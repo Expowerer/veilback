@@ -1,0 +1,7 @@
+/* Print view of a 360 report (screens/report_export.py): paper gets the report only, no buttons and no action cards. */
+@media print{
+  .tabs,.card,form,.top-row a,.view-as-bar{display:none!important}
+  .chip,.legend .sw,svg.radar{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tr,.theme,svg.radar{break-inside:avoid}
+  .tablewrap{overflow:visible}
+}
