@@ -28,7 +28,10 @@ import { pathToFileURL } from "node:url";
 const inp = JSON.parse(readFileSync(0, "utf8"));
 const at = (p) => pathToFileURL(inp.root + "/src/veilback/web/static/" + p).href;
 register("data:text/javascript," + encodeURIComponent(`export async function resolve(s, c, n) { return s === "@hpke/common" ? { url: ${JSON.stringify(at("vendor/hpke-common-1.13.0/esm/mod.js"))}, shortCircuit: true } : n(s, c); }`));
+// a page without either form: both modules must load quietly (an unhandled rejection would end node with an error)
+globalThis.document = { getElementById: () => null };
 const pf = await import(at("js/pulse_form.js"));
+const { FlowError: pf_err } = await import(at("js/answer_form.js"));
 const { RSAPBSSA } = await import(at("vendor/blindrsa-ts-0.4.6/lib/src/index.js"));
 const un = (h) => Uint8Array.from(Buffer.from(h, "hex"));
 const b64 = (u) => Buffer.from(u).toString("base64");
@@ -38,20 +41,30 @@ const storage = { getItem: (k) => store.has(k) ? store.get(k) : null, setItem: (
   removeItem: (k) => store.delete(k), key: (i) => [...store.keys()][i], get length() { return store.size; } };
 const spki = un(inp.spki), hpke = un(inp.hpke);
 const priv = await crypto.subtle.importKey("jwk", inp.jwk, { name: "RSA-PSS", hash: "SHA-384" }, true, ["sign"]);
-const out = { bodies: [], issues: 0, js_code: await pf.pulseKeysetCode(spki, hpke) };
+const out = { bodies: [], issues: 0, blinded: [], errors: [], stored: [], js_code: await pf.pulseKeysetCode(spki, hpke) };
 const io = {
   storage, withLock: (n, fn) => fn(),
   async getJson() { return { sign: { public_key: b64(spki), fingerprint: await full(spki) }, hpke: { public_key: b64(hpke), fingerprint: await full(hpke) } }; },
   async postIssue(url, payload) { // the server: blind-sign under the key derived for the info Python computed
-    out.issues++; out.issue_keys = Object.keys(payload);
+    out.issues++; out.issue_keys = Object.keys(payload); out.blinded.push(payload.blinded);
+    if (out.issues === inp.lose_issue) throw new pf_err("network"); // signed on the server, the response is lost
     return b64(await RSAPBSSA.SHA384.PSS.Randomized().blindSign(priv, Buffer.from(payload.blinded, "base64"), un(inp.info)));
   },
-  async postSubmit(body) { out.bodies.push(JSON.parse(body)); },
+  async postSubmit(body) {
+    out.bodies.push(JSON.parse(body));
+    if (out.bodies.length === inp.lose_submit) throw new pf_err("network");
+  },
 };
 const cfg = { ns: inp.ns, cycleId: inp.cycle, rh: "rh1", receipt: true, keysUrl: "k", issueUrl: "i" };
 storage.setItem(pf.pulseCodeKey(cfg), inp.code); // the code from the announcement (Python's pulse_keyset_code)
 storage.setItem("sv-code:rh1:other-360-cycle", "x"); // a 360 entry: the pulse page must not touch it
+storage.setItem(pf.pulseKey(cfg), JSON.stringify({ inv: "x", blinded: "y" })); // left by an older build
 pf.wipeStalePulse(storage, "rh1", [inp.cycle]);
+out.old_entry = storage.getItem(pf.pulseKey(cfg));
+for (let i = 0; i < (inp.failures || 0); i++) {
+  try { await pf.runPulseSubmit(cfg, inp.items, io); } catch (e) { out.errors.push(e.code || String(e)); }
+  out.stored.push([...store.keys()].sort());
+}
 await pf.runPulseSubmit(cfg, inp.items, io);
 await pf.runPulseSubmit(cfg, inp.items, io); // already sent: no second issue, no second submit
 out.storage = Object.fromEntries(store);
@@ -105,6 +118,27 @@ def test_browser_module_builds_a_ballot_the_relay_and_the_pulse_parser_accept(tm
     assert st["sv-code:rh1:other-360-cycle"] == "x"
     with pytest.raises(relay._Refuse):  # the same body aimed at a 360 role of the wave: no such key
         relay._check(OneKeyStore(cycle, der), json.dumps({**body, "role": "peer"}).encode())
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_lost_responses_are_retried_with_the_same_ballot_and_no_secret_is_stored(tmp_path):
+    sk = bb.private_from_primes(SAFE_P, SAFE_Q)
+    der = sk.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    hpke = X25519PrivateKey.generate().public_key().public_bytes_raw()
+    cycle = "6f1d1f44-0000-4000-8000-0000000000c2"
+    out = _node(tmp_path, spki=der.hex(), hpke=hpke.hex(), jwk=safe_jwk(), info=bb.ballot_info(cycle, PULSE_TARGET, "pulse").hex(),
+                cycle=cycle, ns=protocol.namespace(), code=bb.pulse_keyset_code(der, hpke), items=[{"q": "enps", "score": 9}],
+                lose_issue=1, lose_submit=1, failures=2)
+    assert out["old_entry"] is None  # secrets an older build left in storage are dropped on load
+    assert out["errors"] == ["network", "network"]  # the issuance response, then the relay's confirmation
+    assert len(out["blinded"]) == 2 and len(set(out["blinded"])) == 1  # the same blinded message; none after the signature
+    assert len(out["bodies"]) == 2
+    first, again = out["bodies"]
+    assert all(first[f] == again[f] for f in ("message", "signature", "salt"))  # one ballot, one commitment
+    relay._check(OneKeyStore(cycle, der), json.dumps(again).encode())
+    codes = sorted([f"sv-pcode:rh1:{cycle}", "sv-code:rh1:other-360-cycle"])
+    assert out["stored"] == [codes, codes]  # between the tries nothing of the ballot is in storage
+    assert json.loads(out["storage"][f"sv-pulse:rh1:{cycle}"]) == {"sent": True}
 
 
 def test_pulse_keyset_code_is_separate_and_the_360_code_is_unchanged():

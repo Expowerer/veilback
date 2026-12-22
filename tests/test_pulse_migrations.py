@@ -109,7 +109,8 @@ def test_roster_has_no_time_or_address_column(admin):
     cols = admin.execute(
         "SELECT table_name, column_name, data_type FROM information_schema.columns "
         "WHERE table_name IN ('pulse_audience', 'pulse_issuance')").fetchall()
-    assert {c[1] for c in cols} == {"cycle_id", "person_key"}
+    assert {c[1] for c in cols} == {"cycle_id", "person_key", "blinded_hash"}  # the hash (0058): issuance only
+    assert [c[0] for c in cols if c[1] == "blinded_hash"] == ["pulse_issuance"]
     assert not [c for c in cols if "time" in c[2] or c[2] in ("date", "interval")]
     assert not [c for c in cols if "mail" in c[1] or "address" in c[1]]
 
@@ -140,6 +141,22 @@ def test_audience_frozen_at_launch_and_one_issuance_per_person(admin):
     refused(admin, "INSERT INTO pulse_issuance VALUES (%s, 'p1')", (cid,))  # P21
     refused(admin, "INSERT INTO pulse_issuance VALUES (%s, 'stranger')", (cid,))  # not in the audience
     refused(admin, "DELETE FROM pulse_issuance WHERE cycle_id = %s", (cid,))  # wave still launched
+
+
+def test_blinded_hash_is_fixed_while_launched_and_cleared_by_the_close(admin, as_role):
+    cid, other = wave(admin, status="launched"), wave(admin, status="launched")
+    for c in (cid, other):
+        admin.execute("INSERT INTO pulse_issuance VALUES (%s, 'p1', %s)", (c, b"\x01" * 32))
+    refused(admin, "INSERT INTO pulse_issuance VALUES (%s, 'p2', '\\x01')", (cid,))  # 32 bytes or nothing
+    for value in (None, b"\x02" * 32):
+        refused(admin, "UPDATE pulse_issuance SET blinded_hash = %s WHERE cycle_id = %s", (value, cid))
+    with as_role("surveys_web") as web:  # the web role has no UPDATE on the roster; the trigger does the clearing
+        web.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+    rows = "SELECT person_key, blinded_hash FROM pulse_issuance WHERE cycle_id = %s"
+    assert admin.execute(rows, (cid,)).fetchall() == [("p1", None)]  # the row stays, for the issued count
+    assert bytes(admin.execute(rows, (other,)).fetchone()[1]) == b"\x01" * 32  # another wave is not touched
+    refused(admin, "UPDATE pulse_issuance SET blinded_hash = %s WHERE cycle_id = %s", (b"\x02" * 32, cid))
+    refused(admin, "UPDATE pulse_issuance SET person_key = 'p2' WHERE cycle_id = %s", (cid,))
 
 
 def test_launch_needs_counted_audience_and_questions(admin):

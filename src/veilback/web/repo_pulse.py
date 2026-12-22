@@ -3,10 +3,10 @@ address, no time) and the result rows; it never reads a submission. Nothing here
 function returns a list of people (design P13, P14)."""
 import base64
 import binascii
+import hashlib
+import hmac
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
-
-from psycopg import errors
 
 from veilback.core import db_guard, notify, role_keys
 from veilback.core.blind_ballot import BallotError, ballot_info, pulse_keyset_code
@@ -201,14 +201,15 @@ def my_waves(conn, email):
             ORDER BY w.closes_on, c.name""", (email,)).fetchall()
 
 
-def claim_issuance(conn, cycle_id, pkey) -> bool:
-    """P21: the one issuance row of a person in the frozen audience of a launched wave. False = not in the audience (or
-    the wave is not launched); a second claim raises UniqueViolation (no re-issue)."""
+def claim_issuance(conn, cycle_id, pkey, blinded_hash) -> bool:
+    """P21: the one issuance row of a person in the frozen audience of a launched wave. True = claimed now; False = there
+    is a row already, or no right to one. A concurrent claim of the same person is waited for, not failed."""
     return conn.execute(
-        """INSERT INTO pulse_issuance (cycle_id, person_key)
-           SELECT a.cycle_id, a.person_key FROM pulse_audience a JOIN cycle c ON c.id = a.cycle_id
-            WHERE a.cycle_id = %s AND a.person_key = %s AND c.status = 'launched' AND c.kind = 'pulse'""",
-        (cycle_id, pkey)).rowcount == 1
+        """INSERT INTO pulse_issuance (cycle_id, person_key, blinded_hash)
+           SELECT a.cycle_id, a.person_key, %s FROM pulse_audience a JOIN cycle c ON c.id = a.cycle_id
+            WHERE a.cycle_id = %s AND a.person_key = %s AND c.status = 'launched' AND c.kind = 'pulse'
+           ON CONFLICT (cycle_id, person_key) DO NOTHING""",
+        (blinded_hash, cycle_id, pkey)).rowcount == 1
 
 
 def wave_keys(conn, cycle_id, email):
@@ -242,28 +243,37 @@ def launched_code(conn, cycle_id) -> str | None:
 def issue_ballot(conn, master_key, cycle_id, email, blinded_b64) -> str:
     """B2/B7/P21: one blind signature per person and wave. The issuance row and the signature are ONE transaction (a
     malformed message leaves no row). The signature is made under the key derived for cycle | `pulse` | `pulse`, so it is
-    good for this wave only. No re-issue and no retry: the roster has no column for the blinded message (P13), so a second
-    request is refused even with the same message. Returns the base64 blind signature; never logs the blinded value."""
+    good for this wave only. The row keeps the SHA-256 of the blinded message (0058) while the wave is launched: the same
+    message gets the same signature again (RSA signing is deterministic), so a lost response can be retried; any other
+    message is refused, and so is a row without a hash. Returns the base64 blind signature; never logs the blinded value."""
     if len(blinded_b64) > issuance.MAX_BODY_CHARS:
         raise issuance.BadMessage()
     try:
         blinded = base64.b64decode(blinded_b64, validate=True)
     except (binascii.Error, ValueError):
         raise issuance.BadMessage() from None
-    try:
-        with conn.transaction():
-            key = conn.execute("SELECT sign_private_key_enc FROM cycle_role_key WHERE cycle_id = %s AND role = %s",
-                               (cycle_id, PULSE_ROLE)).fetchone()
-            pkey = person_key(conn, email)
-            if key is None or key["sign_private_key_enc"] is None or pkey is None or not claim_issuance(conn, cycle_id, pkey):
+    digest = hashlib.sha256(blinded).digest()
+    with conn.transaction():
+        # The share lock makes a concurrent close wait, so its clearing of the hashes sees this row too (0058).
+        launched = conn.execute("SELECT 1 FROM cycle WHERE id = %s AND kind = 'pulse' AND status = 'launched' FOR SHARE",
+                                (cycle_id,)).fetchone()
+        key = conn.execute("SELECT sign_private_key_enc FROM cycle_role_key WHERE cycle_id = %s AND role = %s",
+                           (cycle_id, PULSE_ROLE)).fetchone()
+        pkey = person_key(conn, email)
+        if launched is None or key is None or key["sign_private_key_enc"] is None or pkey is None:
+            raise issuance.NotAllowed()
+        if not claim_issuance(conn, cycle_id, pkey, digest):
+            row = conn.execute("SELECT blinded_hash FROM pulse_issuance WHERE cycle_id = %s AND person_key = %s",
+                               (cycle_id, pkey)).fetchone()
+            if row is None:
                 raise issuance.NotAllowed()
-            try:
-                sig = role_keys.sign_blinded(key["sign_private_key_enc"], master_key, blinded,
-                                             ballot_info(str(cycle_id), PULSE_TARGET, PULSE_ROLE))
-            except BallotError:
-                raise issuance.BadMessage() from None
-    except errors.UniqueViolation:  # P21: rolled back, nothing signed
-        raise issuance.AlreadyIssued() from None
+            if row["blinded_hash"] is None or not hmac.compare_digest(bytes(row["blinded_hash"]), digest):
+                raise issuance.AlreadyIssued()
+        try:
+            sig = role_keys.sign_blinded(key["sign_private_key_enc"], master_key, blinded,
+                                         ballot_info(str(cycle_id), PULSE_TARGET, PULSE_ROLE))
+        except BallotError:
+            raise issuance.BadMessage() from None
     return base64.b64encode(sig).decode("ascii")
 
 

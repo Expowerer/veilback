@@ -372,6 +372,7 @@ function browserIo(cfg) {
 
 async function init() {
   const root = document.getElementById("af");
+  if (!root) return; // imported by pulse_form.js: that page has its own form
   const d = root.dataset;
   const cfg = {
     ns: d.ns, cycleId: d.cycleId, reviewee: d.reviewee, role: d.role, csrf: d.csrf, rh: d.rh, gen: d.gen, receipt: d.receipt === "1",

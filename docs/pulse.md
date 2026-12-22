@@ -35,6 +35,43 @@ It refuses to run when:
 - more answers are valid than ballots were issued (possible tampering);
 - more than max(2, 5%) of the answers fail the schema.
 
+## Ballot issuance and retry
+
+One person gets one signature per wave. The response that carries it can be lost on the network, so the request can be
+repeated (migration 0058):
+
+| Request | Answer |
+|---|---|
+| first one | the signature; the row in `pulse_issuance` keeps the SHA-256 of the blinded message |
+| again, same blinded message | the same signature (RSA signing is deterministic); no second row |
+| again, another blinded message | refused (409), so nobody gets signatures on two messages |
+| row issued before 0058 (no hash) | refused (409) |
+| wave no longer launched | refused (403) |
+
+Two requests of one person at the same moment are put in order by the primary key: one claims the row, the other waits
+and is then treated as a repeat.
+
+**The stored hash does not link a person to a ballot.** The blinded message is `m * r^e mod n`, where `m` is the encoded
+ballot and `r` a random factor that never leaves the browser. For every ballot in the wave some `r` gives exactly this
+blinded message, so the message, and its hash, fit all ballots equally well, even for someone who holds the signing key.
+The server saw the blinded message at issuance anyway. This would break if:
+
+- the blinding factor (or its inverse), the prepared message, its nonce or the unblinded signature were stored or logged
+  next to the person;
+- the browser's random numbers were predictable, or the signing key malformed on purpose;
+- a time or order were stored with the row and compared with arrivals at the relay.
+
+**Deletion.** A database trigger clears the hash in the transaction that takes the wave out of `launched`. The issuance
+rows follow at aggregation. As with any deleted value, database backups and logs keep it until they expire.
+
+**In the browser.** The blinded message, the blinding inverse, the signature and the salt live only in the memory of the
+open page, never in localStorage. After a network failure the person presses «Надіслати» [Send] again on the same page and
+the same message is sent. **A reload or a closed tab loses them.** If a ballot was already issued and the answer not yet
+stored, that person cannot answer this wave any more: nobody can recover the ballot, and a new one is refused. If the
+answer had reached the relay and only its confirmation was lost, it still counts. The page tells people not to reload
+until it says the answer was sent. localStorage keeps only "sent" or "failed", the checked key code and, in test waves,
+the receipt hash.
+
 ## Limited to test and dev
 
 Pulse has not had an independent security review ([SECURITY.md](../SECURITY.md), item 3). On this branch a

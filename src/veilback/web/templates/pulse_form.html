@@ -12,7 +12,7 @@
      data-receipt="{{ 1 if receipt else 0 }}" data-open='{{ open|tojson }}'>
   <div id="pf-unsupported" class="banner" hidden><div><b>Оновіть браузер.</b> Ваш браузер не підтримує шифрування X25519 (WebCrypto), тому відповідь не можна надіслати безпечно. Незашифрований запасний варіант не передбачений.</div></div>
   <div class="card">
-    {% if wave.issued %}<div class="note" id="pf-issued">Бюлетень для цього опитування вам уже видано. Якщо відповідь не надіслано з цього браузера, повторно бюлетень не видають.</div>{% endif %}
+    {% if wave.issued %}<div class="note" id="pf-issued">Бюлетень для цього опитування вам уже видано. Якщо ви не встигли надіслати відповідь і оновили або закрили сторінку, повторно бюлетень не видають.</div>{% endif %}
     <div class="small af-secure" id="pf-secure" hidden>✓ Відповідь надсилається зашифрованою</div>
     <div class="note" id="pf-ask" hidden>
       <label for="pf-code"><b>Вставте код перевірки з повідомлення про запуск</b> (потрібен один раз для цього опитування: він підтверджує, що ключі від сервера не підмінено).</label>
@@ -29,7 +29,7 @@
         <label class="small"><input type="radio" name="s-{{ q.code }}" value=""> Без відповіді</label>
       </fieldset>
       {% endfor %}
-      <div class="note">Відповідь шифрується в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання змінити її неможливо.</div>
+      <div class="note">Відповідь шифрується в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання змінити її неможливо. Не оновлюйте й не закривайте сторінку, доки не побачите «Вашу відповідь надіслано».</div>
       <div class="row"><button id="pf-send" class="btn primary" type="submit" disabled>Надіслати анонімно</button>
         <span id="pf-status" class="muted small" role="status" aria-live="polite"></span></div>
     </form>

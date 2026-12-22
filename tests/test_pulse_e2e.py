@@ -8,7 +8,9 @@ import csv
 import io
 import json
 import os
+import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from types import SimpleNamespace
 
@@ -31,7 +33,7 @@ from veilback.core.pulse_schema import PULSE_TARGET
 from veilback.core.shamir import new_secret, public_key_fingerprint, split_secret
 from veilback.jobs import aggregate_destroy, lifecycle
 from veilback.jobs import pulse_aggregate_destroy as pulse_job
-from veilback.web import relay, repo_cycles, repo_progress, repo_pulse, repo_web
+from veilback.web import issuance, relay, repo_cycles, repo_progress, repo_pulse, repo_web
 from veilback.web.screens import pulse, pulse_admin
 
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
@@ -112,6 +114,15 @@ def ballot(env, cid, email):
     return SimpleNamespace(message=b.message, sig=bb.finalize(pk, b, b64d(r.text)), hpke=hpke, blinded=b.blinded_msg)
 
 
+def post_ballot(env, cid, email, blinded):
+    return env.web.post(f"/app/pulse/answer/{cid}/ballot", content=json.dumps({"blinded": b64e(blinded)}), headers={"x-user": email})
+
+
+def fresh_blind(cid):
+    info = bb.ballot_info(cid, PULSE_TARGET, "pulse")
+    return bb.blind(SK.public_key(), bb.prepare(bb.ballot_message(cid, PULSE_TARGET, "pulse")), info)
+
+
 def body(cid, bal, scores, *, salt=None, inner_salt=None, tamper=False):
     salt = salt or os.urandom(32)
     doc = {"v": 1, "kind": "pulse", "salt": b64e(inner_salt or salt), "attempt": 0,
@@ -174,10 +185,9 @@ def test_twelve_people_answer_through_the_relay_and_the_results_page_shows_the_j
     assert f"/app/pulse/answer/{cid}#k={bb.pulse_keyset_code(*_keys(admin, cid))}" in env.web.get("/app/pulse", headers={"x-user": PEOPLE[1]}).text
 
     ballots = [ballot(env, cid, e) for e in PEOPLE]
-    # P21: a second issuance is refused, also for the very same blinded message; nothing was added
-    for again in (ballots[0].blinded, b"\x02" * len(ballots[0].blinded)):
-        r = env.web.post(f"/app/pulse/answer/{cid}/ballot", content=json.dumps({"blinded": b64e(again)}), headers=ADM)
-        assert r.status_code == 409
+    # P21: a second issuance for another blinded message is refused; nothing was added
+    r = post_ballot(env, cid, PEOPLE[0], b"\x02" * len(ballots[0].blinded))
+    assert r.status_code == 409
     assert count(admin, "pulse_issuance", cid) == 12
     assert env.web.post(f"/app/pulse/answer/{other}/ballot", content=json.dumps({"blinded": b64e(ballots[0].blinded)}),
                         headers=ADM).status_code == 403  # no pulse ballot from a 360 cycle
@@ -219,6 +229,75 @@ def test_twelve_people_answer_through_the_relay_and_the_results_page_shows_the_j
     receipt = bb.receipt_hash(bb.ballot_token(ballots[0].message))
     listed = {bytes(r[0]) for r in admin.execute("SELECT receipt_hash FROM receipt WHERE cycle_id = %s", (cid,))}
     assert len(listed) == 12 and receipt in listed  # T3: the browser's receipt is on the published list
+
+
+def test_lost_issuance_response_is_retried_and_the_answer_counts(env, admin, monkeypatch):  # noqa: F811
+    cid, shares = launch(env, monkeypatch, "Lost")
+    b = fresh_blind(cid)
+    lost = post_ballot(env, cid, PEOPLE[0], b.blinded_msg)  # signed and committed; the browser never sees this response
+    again = post_ballot(env, cid, PEOPLE[0].upper(), b.blinded_msg)
+    assert lost.status_code == again.status_code == 200 and lost.text == again.text  # the scheme signs deterministically
+    assert count(admin, "pulse_issuance", cid) == 1
+    assert post_ballot(env, cid, PEOPLE[0], fresh_blind(cid).blinded_msg).status_code == 409  # never a second message
+    assert post_ballot(env, cid, PEOPLE[0], b.blinded_msg).text == lost.text  # and the refusal changed nothing
+    # a malformed message leaves no row behind, so the person can still get a ballot
+    assert post_ballot(env, cid, PEOPLE[1], b"\x01" * 7).status_code == 400 and count(admin, "pulse_issuance", cid) == 1
+    # a row from before 0058 has no hash: refused, whatever is sent
+    admin.execute("INSERT INTO pulse_issuance (cycle_id, person_key) VALUES (%s, 'ek12')", (cid,))
+    assert post_ballot(env, cid, PEOPLE[11], b.blinded_msg).status_code == 409
+    sig = bb.finalize(SK.public_key(), b, b64d(again.text))
+    first = SimpleNamespace(message=b.message, sig=sig, hpke=bytes(_keys(admin, cid)[1]))
+    assert submit(env, body(cid, first, scores(0))) == (200, "stored")
+    for i in range(1, 10):
+        assert submit(env, body(cid, ballot(env, cid, PEOPLE[i]), scores(i))) == (200, "stored")
+    with env.connect("surveys_web") as c:
+        assert repo_cycles.close_cycle(c, cid)
+    assert admin.execute("SELECT count(*), count(blinded_hash) FROM pulse_issuance WHERE cycle_id = %s", (cid,)).fetchone() == (11, 0)
+    assert post_ballot(env, cid, PEOPLE[0], b.blinded_msg).status_code == 403  # closed: no retry either
+    env.batcher.flush_cycle(cid)
+    with env.connect("surveys_aggregate", rows=None) as agg:
+        aggregate_destroy.reshuffle(agg, cid)
+        assert pulse_job.run(agg, cid, shares) == {"received": 10, "rejected": 0, "destroyed": 10, "results": 1}
+
+
+def test_concurrent_requests_of_one_person_give_signatures_on_one_message_only(env, admin, monkeypatch):  # noqa: F811
+    cid, _ = launch(env, monkeypatch, "Race")
+
+    def race(email, messages):
+        gate = threading.Barrier(len(messages))
+
+        def one(m):
+            with env.connect("surveys_web") as c:
+                gate.wait()
+                try:
+                    return repo_pulse.issue_ballot(c, MASTER, cid, email, b64e(m))
+                except issuance.AlreadyIssued:
+                    return None
+        with ThreadPoolExecutor(len(messages)) as ex:
+            return list(ex.map(one, messages))
+
+    for n, email in enumerate(PEOPLE[:5], 1):
+        same = race(email, [fresh_blind(cid).blinded_msg] * 4)
+        assert None not in same and len(set(same)) == 1 and count(admin, "pulse_issuance", cid) == n
+    for n, email in enumerate(PEOPLE[5:10], 6):
+        got = race(email, [fresh_blind(cid).blinded_msg for _ in range(4)])
+        assert len([s for s in got if s]) == 1 and count(admin, "pulse_issuance", cid) == n
+
+
+def test_a_close_during_an_issuance_waits_and_clears_its_hash(env, admin, monkeypatch):  # noqa: F811
+    cid, _ = launch(env, monkeypatch, "Close race")
+
+    def close():
+        with env.connect("surveys_web") as c:
+            return repo_cycles.close_cycle(c, cid)
+    with ThreadPoolExecutor(1) as ex, env.connect("surveys_web") as c:
+        with c.transaction():  # the issuance has signed and claimed its row, but not committed yet
+            repo_pulse.issue_ballot(c, MASTER, cid, PEOPLE[0], b64e(fresh_blind(cid).blinded_msg))
+            closing = ex.submit(close)
+            with pytest.raises(TimeoutError):
+                closing.result(timeout=1)
+        assert closing.result(timeout=20) is True
+    assert admin.execute("SELECT blinded_hash FROM pulse_issuance WHERE cycle_id = %s", (cid,)).fetchall() == [(None,)]
 
 
 def _keys(admin, cid):  # noqa: F811
