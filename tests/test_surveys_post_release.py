@@ -67,6 +67,7 @@ def test_calibrate_route_on_a_released_cycle_saves_a_new_version_but_release_sta
     state = {"a@x.test": {"released_at": 1, "payload": {"total": {"average": {"shown": True, "mean": 4.0}}},
                           "calibrated": None}}
     monkeypatch.setattr(repo_calibrate, "list_state", lambda conn, cid: state)
+    monkeypatch.setattr(results, "result_cycles", lambda conn: [])  # the switcher: nothing to list on a fake connection
     monkeypatch.setattr(results, "latest_cycle", lambda conn, cid=None: {"id": CID, "name": "TEST x", "status": "released", "real_run": False})
     monkeypatch.setattr(results, "load", lambda conn, cid: ([], []))
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [])

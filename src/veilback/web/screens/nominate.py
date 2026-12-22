@@ -140,6 +140,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             cycle_id = uuid.UUID(cid) if cid else None
         except ValueError:
             raise HTTPException(status_code=404) from None
+        if cycle_id is None and nrepo.pick_cycle(conn, None) is None:
+            return templates.TemplateResponse(request, "nominate.html", {"csrf": csrf_token(request), "cycle": None})
         cycle, is_admin = ctx(request, conn, email, cycle_id)
         return build(request, conn, email, cycle, is_admin)
 

@@ -106,6 +106,7 @@ def test_surveys_calibrate_a_refused_save_shows_a_note_and_keeps_what_was_typed(
     cycle = {"id": CID, "name": "TEST x", "status": "closed", "real_run": False}
     monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, cid: cycle)
     monkeypatch.setattr(repo_calibrate, "list_state", lambda conn, cid: {"a@x.test": {"released_at": None, "payload": {}}})
+    monkeypatch.setattr(results, "result_cycles", lambda conn: [])  # the switcher: nothing to list on a fake connection
     monkeypatch.setattr(results, "latest_cycle", lambda conn, cid=None: dict(cycle))
     monkeypatch.setattr(results, "load", lambda conn, cid: ([], [{"reviewee": "a@x.test", "name": "Ann A", "released_at": None,
                         "payload": {}, "calibrated": None, "calibration_reason": None, "acknowledged_at": None}]))

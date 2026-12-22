@@ -37,6 +37,14 @@ def latest_cycle(conn, cycle_id=None):
             ORDER BY c.launched_at DESC NULLS LAST, c.id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
 
 
+def result_cycles(conn):
+    """Every cycle `latest_cycle` can return (closed/released with aggregated reports), newest first: the switcher."""
+    return conn.execute(
+        """SELECT c.id, c.name FROM cycle c
+            WHERE c.status IN ('closed', 'released') AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
+            ORDER BY c.launched_at DESC NULLS LAST, c.id""").fetchall()
+
+
 def load(conn, cycle_id):
     questions = conn.execute("SELECT question_id, text FROM cycle_question WHERE cycle_id = %s ORDER BY position",
                              (cycle_id,)).fetchall()
@@ -206,7 +214,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             real = {"cal": cal_rows,
                     "rel": [{"reviewee": r["reviewee"], "name": r["name"], "released": r["released_at"] is not None,
                              "acked": r.get("acknowledged_at") is not None} for r in reports]}
-        ctx = {"tabs": tabs, "tab": tab, "cycle_name": found["name"] if found else None,
+        ctx = {"tabs": tabs, "tab": tab, "cycles": result_cycles(conn), "cycle_name": found["name"] if found else None,
                "cal": real["cal"] if real else [], "rel": real["rel"] if real else [],
                "csrf": csrf_token(request), "cycle_id": found["id"] if found else None,
                "write_off": None if not real else write_off(scopes, found, mode),

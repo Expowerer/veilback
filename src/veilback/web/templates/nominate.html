@@ -25,6 +25,9 @@
 </form>
 {% endmacro %}
 {% block body %}
+{% if not cycle %}<div class="pagehead"><div><h1>Обрати колег для оцінки</h1></div></div>
+<div class="card"><p class="muted">Зараз немає циклу 360°, для якого можна обирати колег. Список зʼявиться тут, коли буде створено новий цикл.</p></div>
+{% else %}
 <div class="pagehead"><div><h1>Обрати колег для оцінки</h1><div class="muted">{{ cycle.name }} · режим «{{ mode_label }}»</div></div><div class="right row"></div></div>
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
@@ -68,5 +71,6 @@
 {% if can_add_others %}{{ add_form(g.person.work_email, "Додати колегу для " ~ g.person.display_name, loop.index) }}{% endif %}
 {% endfor %}
 </div>
+{% endif %}
 {% endif %}
 {% endblock %}
