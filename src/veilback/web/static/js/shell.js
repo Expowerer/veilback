@@ -37,6 +37,51 @@
     });
   }
 
+  // A page script or one of its imports did not load (a busy proxy, a lost connection): say so and load the page again,
+  // up to 3 times. Files that did arrive are cached, so each try asks for fewer. Never reloads over typed values.
+  var RETRIES = 3, RETRY_MS = 3000;
+  function watchScripts() {
+    if (!document.addEventListener) return;
+    var typed = false, failed = false, key = "sv-reload:" + window.location.pathname;
+    function count(n) {
+      try {
+        if (n === undefined) return Number(sessionStorage.getItem(key)) || 0;
+        if (n) sessionStorage.setItem(key, String(n)); else sessionStorage.removeItem(key);
+        return n;
+      } catch (e) { return RETRIES; } // no storage: no way to count, so no automatic reload
+    }
+    function isModule(ev) { return !!ev.target && ev.target.tagName === "SCRIPT" && ev.target.type === "module"; }
+    function show(text) {
+      var box = document.getElementById("load-failed"), page = document.querySelector("main.page");
+      if (!box) {
+        if (!page) return;
+        box = document.createElement("div");
+        box.id = "load-failed"; box.className = "note bad"; box.setAttribute("role", "alert");
+        page.insertBefore(box, page.firstChild);
+      }
+      box.textContent = text;
+    }
+    function recover() {
+      var again = count() < RETRIES && !typed;
+      show(again ? "Сторінка завантажилася не повністю. Завантажуємо ще раз…"
+        : "Сторінка завантажилася не повністю, тому кнопки не працюють. Зачекайте хвилину й оновіть сторінку.");
+      if (!again) return;
+      window.setTimeout(function () {
+        if (typed) { recover(); return; }
+        count(count() + 1);
+        window.location.reload();
+      }, RETRY_MS);
+    }
+    document.addEventListener("input", function () { typed = true; }, true);
+    document.addEventListener("error", function (ev) { // capture: resource errors do not bubble
+      if (failed || !isModule(ev)) return;
+      failed = true;
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", recover); else recover();
+    }, true);
+    document.addEventListener("load", function (ev) { if (isModule(ev) && !failed) count(0); }, true);
+  }
+  watchScripts();
+
   function init() {
   all("[data-theme-set]").forEach(function (b) {
     b.addEventListener("click", function () { setTheme(b.getAttribute("data-theme-set")); });

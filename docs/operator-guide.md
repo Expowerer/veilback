@@ -294,6 +294,13 @@ executions for these mails. The link's token is after `#` and never reaches a se
 
 ## Upgrading
 
+### To 0.1.7
+
+Install the new wheel and restart the web app. No migration.
+
+A proxy in front of the web app must allow a burst of about 60 requests per visitor address: the first visit to an answer
+form loads about 40 small files. An office behind one address needs more.
+
 ### To 0.1.6
 
 1. Back up the database.

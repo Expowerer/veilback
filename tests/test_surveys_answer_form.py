@@ -116,7 +116,7 @@ def test_script_integrity_matches_manifest_and_files(client):  # rule: F3 W5
     assert tags and all("integrity=" in t for t in tags)
     form_js = STATIC / "js" / "answer_form.js"
     want = "sha384-" + base64.b64encode(hashlib.sha384(form_js.read_bytes()).digest()).decode()
-    assert f'integrity="{want}"' in tags[0]
+    assert f'integrity="{want}"' in next(t for t in tags if "/js/answer_form.js" in t)
     imap = json.loads(re.search(r'<script type="importmap">(.*?)</script>', html, re.S).group(1))
     manifest = {f"/app/static/vendor/{lib['dir']}/{f['path']}": f["sri_sha384"]
                 for lib in MANIFEST["libs"] for f in lib["files"] if f["path"].endswith(".js")}

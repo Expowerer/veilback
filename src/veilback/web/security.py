@@ -12,6 +12,7 @@ CSP = (
 )
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 CSRF_HEADER = "x-csrf-token"
+VENDOR_PATH = "/app/static/vendor/"
 CSRF_FIELD = "csrf"
 
 
@@ -22,7 +23,10 @@ def csp_middleware(app):
         response.headers["Content-Security-Policy"] = CSP
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Cache-Control"] = "no-store"
+        # Library files sit in folders named by version and the page pins their hashes, so the browser may keep them.
+        # Without this one form page asks for ~40 files on every visit, enough to hit a proxy's request limit.
+        cacheable = request.url.path.startswith(VENDOR_PATH) and response.status_code in (200, 304)
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if cacheable else "no-store"
         return response
 
 

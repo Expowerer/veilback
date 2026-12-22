@@ -57,7 +57,7 @@
       <p class="muted">У цьому циклі ще немає запитань.</p>
       {% endfor %}
       <div class="note">Текст обробляється в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання змінити відповідь буде неможливо.</div>
-      <div class="row"><button id="af-send" class="btn primary" type="submit"{% if review.done or closed or not questions %} disabled{% endif %}>Надіслати анонімно</button>
+      <div class="row"><button id="af-send" class="btn primary" type="submit" disabled>{# answer_form.js turns it on; without the script the browser would put the answers in the address #}Надіслати анонімно</button>
         <button id="af-code-reset" class="btn sm" type="button" hidden>Перевірити код заново</button>
         <button id="af-discard" class="btn sm" type="button" hidden>Скасувати цю спробу</button>
         <span id="af-status" class="muted small" role="status" aria-live="polite">{% if review.done %}Ви вже надіслали цю відповідь.{% endif %}</span></div>

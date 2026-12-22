@@ -5,8 +5,9 @@
 <link rel="stylesheet" href="/app/static/css/surveys.css">
 {% if brand.extra_css %}<link rel="stylesheet" href="{{ brand.extra_css }}">{% endif %}
 {% block css %}{% endblock %}
-{% block head %}{% endblock %}
+{# Before the page's own scripts: it watches whether they load. #}
 <script src="/app/static/js/shell.js" integrity="{{ shell_js_sri }}"></script>
+{% block head %}{% endblock %}
 </head>
 <body><div class="app">
 <aside class="side" id="side"><a class="logo" href="/app/">{% if brand.logo_img %}<img src="{{ brand.logo_img }}" alt="{{ brand.logo_alt }}">{% endif %}<span>{{ brand.logo_text }}</span></a>
