@@ -13,7 +13,8 @@ MAX_ATTEMPTS = 5  # X6: one-shot events retry up to 5 times
 
 LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL = (
     "launched", "deadline_near", "closed", "report_released", "reminder_manual")
-KINDS = (LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL)
+REPORT_SHARED = "report_shared"  # to the reviewee when their manager shares the report (0072)
+KINDS = (LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL, REPORT_SHARED)
 REMINDER_KINDS = (DEADLINE_NEAR, REMINDER_MANUAL)  # sent at the slot, never retried past it, deleted at close
 ONE_SHOT_SLOT = "once"
 DEADLINE_DAYS = (2, 1)  # T-2 and T-1
@@ -100,6 +101,9 @@ _TEXTS = {
              "Опитування «{cycle}» завершено, нові відповіді більше не приймаються. Дякуємо за участь:\n{link}"),
     REPORT_RELEASED: ("Ваш звіт за опитуванням «{cycle}» доступний",
                       "Ваш звіт за опитуванням «{cycle}» доступний на порталі опитувань:\n{link}"),
+    REPORT_SHARED: ("Вашим звітом за опитуванням «{cycle}» поділилися",
+                    "Ваш керівник відкрив іншій людині доступ до оцінок з вашого звіту за опитуванням «{cycle}». Хто має "
+                    "доступ і з якої дати, видно на сторінці звіту, там же доступ можна забрати:\n{link}"),
 }
 
 

@@ -7,7 +7,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from veilback.web import repo_report, testkeys
+from veilback.web import repo_report, repo_share, testkeys
 from veilback.web.screens.report import access, build_view
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
@@ -77,6 +77,8 @@ class FakeReports:
                             lambda conn, cid: [{"question_id": i, "text": t} for i, t in QUESTIONS])
         monkeypatch.setattr(repo_report, "list_visible", lambda conn, email, hr: [])
         monkeypatch.setattr(repo_report, "assigned_roles", lambda conn, cid, rev: self.assigned)
+        monkeypatch.setattr(repo_share, "section", lambda conn, email, cid, rev: None)  # SQL: test_surveys_report_share
+        monkeypatch.setattr(repo_share, "shared_with_me", lambda conn, email: [])
 
 
 def open_report(monkeypatch, email, owner=None, **kw):

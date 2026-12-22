@@ -7,10 +7,10 @@ import math
 import uuid
 from urllib.parse import quote
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, Form, HTTPException, Path, Request
 from fastapi.responses import RedirectResponse
 
-from veilback.web import testkeys
+from veilback.web import repo_share, testkeys
 from veilback.web.screens.receipt import receipt_context
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -29,6 +29,11 @@ ACCESS_LEVELS = {  # cycle.report_access_level (migration 0050, lane S): title +
     "full": ("Перегляд, передавання й експорт", "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. "
                      "Додаткових обмежень понад них немає."),
 }
+
+
+SHARE_MESSAGES = {  # ?share=<code>: a fixed text only, the address bar cannot put words on the page
+    "ok": "Доступ відкрито.", "withdrawn": "Доступ забрано.", "already": "Ця людина вже має доступ від вас.",
+    "recipient": "Цій людині не можна передати звіт. Виберіть іншу людину зі списку."}
 
 
 def access(is_own, is_manager, scopes, view, hr_sees_comments, level="share"):
@@ -148,7 +153,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
     @app.get("/app/reports")
     def report_list(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         is_hr = HR_SCOPE in repo.get_scopes(conn, email)
-        return page(request, "report_list.html", reports=report_repo.list_visible(conn, email, is_hr))
+        return page(request, "report_list.html", reports=report_repo.list_visible(conn, email, is_hr),
+                    shared=repo_share.shared_with_me(conn, email))
 
     @app.post("/app/reports/{cycle_id}/{reviewee}/ack")
     def report_ack(cycle_id: uuid.UUID, reviewee: str, email: str = Depends(signed_in_email),
@@ -182,5 +188,42 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         return page(request, "report_page.html", report=report, comments_allowed=right["comments"], cal=cal,
                     no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
                     own=own, **receipt_context(request, email),
+                    share=repo_share.section(conn, email, cycle_id, report["reviewee"]) if own or manager else None,
+                    share_message=SHARE_MESSAGES.get(request.query_params.get("share")),
                     view=build_view(report["payload"], questions, right["comments"],
                                     report_repo.assigned_roles(conn, cycle_id, report["reviewee"])))
+
+    @app.post("/app/reports/{cycle_id}/{reviewee}/share")
+    def share_report(cycle_id: uuid.UUID, reviewee: str, recipient: str = Form(""),
+                     email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """The reviewee or their approved manager, level share / full: decided by the database (0072), 403 otherwise."""
+        result = repo_share.share(conn, email, cycle_id, reviewee, recipient.strip())
+        if result not in SHARE_MESSAGES:
+            raise HTTPException(status_code=403, detail="not allowed")
+        return RedirectResponse(f"/app/reports/{cycle_id}/{quote(reviewee)}?share={result}", status_code=303)
+
+    @app.post("/app/reports/{cycle_id}/{reviewee}/share/{share_id}/withdraw")
+    def share_withdraw(cycle_id: uuid.UUID, reviewee: str, share_id: int = Path(ge=1, le=2**63 - 1),
+                       email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """The giver or the person the report is about. The share id alone decides; the path only says where to go back."""
+        if not repo_share.withdraw(conn, email, share_id):
+            raise HTTPException(status_code=403, detail="not allowed")
+        return RedirectResponse(f"/app/reports/{cycle_id}/{quote(reviewee)}?share=withdrawn", status_code=303)
+
+    @app.get("/app/shared/{share_id}")
+    def shared_report(request: Request, share_id: int = Path(ge=1, le=2**63 - 1),
+                      email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """The recipient: figures without comments, no export, no forms. One audit row per view."""
+        real = request.session.get("email") if request.session.get("view_as") else None
+        live = repo_share.open_shared(conn, real or email, share_id, email if real else None)
+        report = report_repo.get_report(conn, live["cycle_id"], live["reviewee"]) if live else None
+        if report is None:
+            raise HTTPException(status_code=403, detail="not allowed")
+        cycle_id = live["cycle_id"]
+        questions = [(q["question_id"], q["text"]) for q in report_repo.get_questions(conn, cycle_id)]
+        view = build_view(report["payload"], questions, False,
+                          report_repo.assigned_roles(conn, cycle_id, report["reviewee"]))
+        return page(request, "report_page.html", report={k: v for k, v in report.items() if k != "payload"},
+                    comments_allowed=False, cal=calibrated_view(report.get("calibrated")), view=view, own=False,
+                    no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,
+                    shared_until=live["expires_at"])
