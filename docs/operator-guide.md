@@ -12,6 +12,7 @@ schedulers belong to your deployment. This guide lists what each process needs a
 | directory + grants sync | `python -m veilback.jobs.directory_sync`, scheduled | `surveys_sync` |
 | notification sender | `python -m veilback.jobs.notify_sender`, scheduled | `surveys_notify` |
 | reshuffle, unlock worker, aggregation | `python -m veilback.jobs.aggregate_destroy` / `veilback.jobs.unlock_worker`, by hand per cycle | `surveys_aggregate` |
+| abandon a real cycle whose holders are gone | `python -m veilback.jobs.lifecycle`, by hand, rare | `surveys_aggregate` |
 | retention purge | `python -m veilback.jobs.retention_purge`, scheduled | `surveys_retention` |
 | migrations | `python -m veilback.jobs.apply_migrations`, per upgrade | the database owner |
 
@@ -35,13 +36,15 @@ explicit value, stop the process from starting. The web log's first line states 
 | Purpose | the only mode for real answers | local demo with made-up data | dev database with real sign-in; all answers are test data |
 | Sign-in | company identity provider | pick a user from a list, no identity provider | company identity provider; only people holding some `surveys_*` grant may sign in |
 | Test cycle | none | name starts with `TEST` | every cycle |
-| Launch, close, unlock window, calibrate, publish, receipts | refused | test cycles | every cycle |
+| Launch | 360 cycles, only with `SURVEYS_REAL_CYCLES=1` | test cycles | every cycle |
+| Ballots, close, unlock window, calibrate, publish, receipts | cycles launched as real | test cycles, never a real one | every cycle except a real one |
+| Pulse launch | refused | test waves | every wave |
 | 2-of-2 holders at launch | no | no | yes |
 | Dev fake fill on «Прогрес» | no | no | yes |
 | Demo data (heatmap with no cycle) | no | yes | no |
 | View-as («Переглянути як…» [View as]) | never | with the allowlist + `SURVEYS_ALLOW_IMPERSONATION=1` | same |
 | Outside-AI paraphrase switch in the cycle builder | disabled | enabled | disabled |
-| Default signing key size | 4096 bits | 2048 | 2048 |
+| Default signing key size | 2048 bits | 2048 | 2048 |
 | Start-up checks | - | refuses if anything looks like prod: an env-name variable says prod, `SURVEYS_BASE_URL` is not localhost, `SURVEYS_ENTRA_CLIENT_SECRET` is set, or the database is not `surveys_dev` | refuses unless the database is `surveys_dev` and no env-name variable says prod |
 
 Test mode adds a red banner «ТЕСТОВИЙ РЕЖИМ…» [TEST MODE] to every page. The env-name variables checked are
@@ -63,10 +66,12 @@ check to their own database URL.
 | `SURVEYS_VIEW_AS_ADMINS` | empty | comma-separated addresses allowed to use view-as; refused at start unless test/dev mode and `SURVEYS_ALLOW_IMPERSONATION=1` |
 | `SURVEYS_ALLOW_IMPERSONATION` | off | `1` lets view-as exist (test/dev only) |
 | `SURVEYS_TEST_KEYS` | off | `1` offers [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) on TEST cycles: no anonymity; test/dev only, a real-mode process refuses to start |
-| `SURVEYS_PULSE_REAL_LAUNCH` | off | `1` lets real mode launch a pulse wave; leave off ([pulse.md](pulse.md#limited-to-test-and-dev)) |
+| `SURVEYS_REAL_CYCLES` | off | `1` lets real mode launch real 360 cycles. Gates the launch only. The process refuses to start with it in test or dev mode, without `SURVEYS_MASTER_KEY`, or when the database URL names `surveys_dev` or no database. See [Real cycles](#real-cycles) |
+| `SURVEYS_ANNOUNCE_PLACE` | empty | plain text: where the key holders post the cycle code, for example the name of an all-staff channel. Set the same value for the web app and the notification sender |
+| `SURVEYS_PULSE_REAL_LAUNCH` | off | retired: `1` in real mode refuses to start ([pulse.md](pulse.md#limited-to-test-and-dev)) |
 | `SURVEYS_SYNC_MAX_AGE_SECONDS` | 86400 | a directory or grants copy older than this (or never synced) refuses every privileged action; must be positive |
 | `SURVEYS_MASTER_KEY` | unset | encrypts the cycle signing keys and stamps holder keys; unset means ballot issuance, launch and holder-key verification answer 503 |
-| `SURVEYS_SIGNER_KEY_BITS` | 4096 real, 2048 test/dev | signing key size, a multiple of 16 from 2048 to 8192; launch makes four keys inside the request, and pure-Python generation of 4096-bit keys takes minutes |
+| `SURVEYS_SIGNER_KEY_BITS` | 2048 | signing key size, a multiple of 16 from 2048 to 8192. Launch makes four keys inside the request (see [Real cycles](#real-cycles)). Larger keys take far longer; 4096 bits has not been timed and is not advised |
 | `SURVEYS_EXPECTED_DB` | required (may be unset only with `SURVEYS_TEST_MODE=1`) | every connection checks `current_database()` against it and refuses otherwise |
 | `SURVEYS_ADAPTERS_MODULE` | the neutral defaults | host adapters, see above |
 
@@ -85,7 +90,8 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_NOTIFY_MODE` | notification sender | `off` | `off` queues and sends nothing; other values come from your notifier. `live` is lowered to `allowlist` on any database not named `surveys` |
 | `SURVEYS_NOTIFY_APP_URL` | notification sender | required unless `off` | the link in every mail |
 | `SURVEYS_NOTIFY_WEBHOOK_URL`, `SURVEYS_NOTIFY_WEBHOOK_SECRET`, `SURVEYS_NOTIFY_ALLOWLIST` | notification sender | empty | passed to your notifier |
-| `SURVEYS_AGGREGATE_DATABASE_URL` | reshuffle, unlock worker, aggregation | required | as `surveys_aggregate` |
+| `SURVEYS_ANNOUNCE_PLACE` | notification sender | empty | named in the launch mail of a real cycle |
+| `SURVEYS_AGGREGATE_DATABASE_URL` | reshuffle, unlock worker, aggregation, abandon | required | as `surveys_aggregate` |
 | `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI |
 | `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 300, 150000 | hard cap per run |
 | `DEPLOYED_IMAGE_SHA` | unlock worker | `unknown` | the version string shown to holders on the unlock card |
@@ -93,7 +99,23 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_RETENTION_*_DAYS` | retention purge | see [Retention purge](#retention-purge) | periods |
 | `SURVEYS_OWNER_DATABASE_URL`, `SURVEYS_OWNER_ROLE` | migrations | required, the database owner | who may run DDL |
 
-On real data, a comment that the AI did not reword is dropped. Verbatim quotes are kept only on test data.
+A real cycle cannot launch with outside AI on, so its comments are shown word for word. On other real data with
+AI on, a comment that the AI did not reword is dropped.
+
+## Real cycles
+
+Off by default. Before you turn `SURVEYS_REAL_CYCLES=1` on, read [SECURITY.md](../SECURITY.md): there has been no
+independent security review.
+
+- **Proxy timeouts.** Launch creates four signing keys while the browser's request waits. At 2048 bits it took 50 to
+  76 seconds on one PC. Every proxy in front of the web app needs a read timeout well above that. If a launch page
+  ends in a timeout, reload it before pressing the button again.
+- **The verification code.** The key holders post it ([key-holder-guide.md](key-holder-guide.md#the-cycle-code)).
+  Agree on the place beforehand and set `SURVEYS_ANNOUNCE_PLACE`. The link has the form
+  `<base>/app/reviews#c=<cycle id>&k=<code>`. Before the first real cycle, check that your mail or chat tool keeps
+  the part after `#` when it rewrites links.
+- **Turning the setting off** blocks new real launches only. Cycles already launched can still be answered, closed,
+  opened and published.
 
 ## Database roles and why they are split
 
@@ -150,8 +172,9 @@ The employee's own flows keep working: forms, ballots, nominations, team, trust,
 3. The admin opens the window on «Відкриття результатів». The card shows the command with the window id.
 4. Run `DEPLOYED_IMAGE_SHA=<version> python -m veilback.jobs.unlock_worker --window <window id>`. Options:
    `--k` (group threshold, default 3), `--poll-seconds` (5), `--third-wait-seconds` (30).
-5. At start, the worker abandons every closed cycle that can never be opened (two leak reports or two holders
-   gone) and prints that. It then prints the window fingerprint. Send it to the holders outside the app,
+5. At start, the worker abandons every closed cycle that can never be opened (two leak reports, or two holders
+   gone on a cycle that is not real) and prints that. A real cycle with two holders gone is only reported and stays
+   closed ([below](#a-real-cycle-whose-holders-are-gone)). The worker then prints the window fingerprint. Send it to the holders outside the app,
    with the version string.
 6. The worker waits for shares. Exit codes:
    - 0: reports built and raw answers destroyed;
@@ -163,6 +186,21 @@ The employee's own flows keep working: forms, ballots, nominations, team, trust,
 `aggregate_destroy --cycle <id> --k 3` with two shares on stdin is the same aggregation without the browser
 ceremony. It needs the raw shares, which the holder pages never reveal. Exit codes: 3 conflicting answers
 (possible tampering), 4 too many answers fail the schema (more than max(2, 5%)), 1 other.
+
+### A real cycle whose holders are gone
+
+When two holders of a closed real cycle are not in the directory copy, the unlock worker prints the cycle id and
+destroys nothing. Check the directory and its sync first: if the people come back, the cycle can be opened as
+usual. To abandon it for good (the answers are destroyed unread):
+
+`python -m veilback.jobs.lifecycle --abandon <cycle id> --operator <your work email>`
+
+It needs `SURVEYS_AGGREGATE_DATABASE_URL` and `SURVEYS_EXPECTED_DB`. Exit codes: 0 done (prints the counts), 1
+refused or failed, 2 database URL not set. It refuses any cycle that is not a real, closed one waiting for this
+confirmation. The e-mail is stored in the audit journal as typed; only its shape is checked.
+
+No command abandons a cycle whose holders are still in the directory but have lost their key files. It stays
+closed.
 
 ### Retention purge
 
@@ -191,6 +229,7 @@ Each row shows «працює» [working] or «потребує уваги» [ne
 
 | Row | Needs attention when |
 |---|---|
+| «Реальні цикли» [Real cycles] | never; it shows «увімкнено» [on] or «вимкнено» [off] |
 | «База даних» [Database] | never; it shows the response time of `SELECT 1` (if the database is down the page does not load) |
 | «Версія пакета» [Package version] | never; it shows the installed `veilback` version |
 | «Черга сповіщень» [Notification queue] | at least one mail is in status `failed` (gave up after 5 tries, or a reminder past its day) |
@@ -232,6 +271,22 @@ PYTHONPATH=src python -m pytest -q tests
 - Without the database tier the suite takes about a minute; one measured run took 52 s on a developer laptop
   (581 passed, 44 skipped).
 - Never point the variables at a server that holds real data.
+
+## Upgrading
+
+### To 0.1.4
+
+1. Back up the database.
+2. If your database does not have migration 0052 yet, check for duplicate released reports. 0052 adds a unique
+   constraint and fails on them:
+   `SELECT cycle_id, reviewee_person, count(*) FROM report WHERE reviewee_person IS NOT NULL GROUP BY 1, 2 HAVING count(*) > 1;`
+   It must return no row.
+3. Remove `SURVEYS_PULSE_REAL_LAUNCH` from real-mode processes; they refuse to start with `1`.
+4. Install the new wheel, then apply the migrations (0049 to 0062) before the new web app and jobs serve anything.
+   The new code reads columns that the migrations add.
+5. Restart web, relay and the scheduled jobs.
+
+Cycles launched before this upgrade are not marked as real. Real mode refuses every later step on them.
 
 ## Upgrading by a pinned wheel
 

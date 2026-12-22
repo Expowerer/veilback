@@ -17,15 +17,27 @@ On «Обрати колег для оцінки» [Choose peers to review], pic
 months. Your manager approves, removes or adds names. In some cycles the administrator picks colleagues
 instead, and this page tells you so.
 
-## 3. Fill in a form
+## 3. Real cycle: open the link with the code first
+
+In a real cycle the key holders post one link for all staff. **Open it before you answer**, in the browser you will
+answer from. You may open it before you sign in. The browser keeps the code, and the form checks it for you. The
+portal and its mail never send this code. Use the post of the key holders, not a link someone sends only to you.
+
+- **What the code proves:** your browser got the same keys for this cycle as the holders saw. Nobody gave you
+  special keys to recognise your answer.
+- **What it does not prove:** that the form's program on the server is honest, or anything else about the server.
+- **If you get two different codes, or the form says the keys do not match the code: stop and tell HR.** Nothing
+  is sent in that case. Press «Перевірити код заново» [Check the code again] only after HR confirms the right code.
+
+## 4. Fill in a form
 
 You may have several forms: a self review, a review of your manager, reviews of colleagues and, if you manage
 people, of your direct reports.
 
 1. Press «Заповнити» [Fill in] next to a form.
-2. **Only on a real cycle:** the first time in a cycle, the form asks you to paste a verification code from
-   the launch e-mail or message («Вставте код перевірки…»). It proves that nobody swapped the keys to
-   recognise you. Paste it and press «Перевірити» [Check]. Test cycles fill it in for you.
+2. **Only on a real cycle:** if you did not open the holders' link in this browser, the form asks for the code
+   («Потрібен код циклу…»). Open the link, or paste the code from that post and press «Перевірити» [Check]. You
+   need it once per cycle. Test cycles fill it in for you.
 3. For each question pick 1 to 5, from «Зовсім не погоджуюсь» [Strongly disagree] to «Повністю погоджуюсь»
    [Strongly agree], or «Не можу оцінити» [Cannot rate].
 4. If the cycle allows comments, some questions have an optional box for an example.
@@ -41,7 +53,7 @@ If the page says «Цикл закрито» [Cycle closed], the deadline has pa
 If something went wrong after sending (for example the browser crashed), contact HR. HR can give you one new
 access to that form. HR never learns whether you had already answered.
 
-## 4. What happens to your answer
+## 5. What happens to your answer
 
 - Before sending, your browser gets a one-time permission to answer. The server signs it without seeing it,
   so it cannot tell which permission is yours.
@@ -50,7 +62,7 @@ access to that form. HR never learns whether you had already answered.
 - Nobody can read answers while the cycle runs. After it closes, two of three appointed key holders together
   open the results. Then the individual answers are deleted, and only summaries remain.
 
-## 5. Your receipt (test cycles only)
+## 6. Your receipt
 
 After the results are counted, the home page shows «Перевірити квитанцію моєї відповіді» [Check the receipt of
 my answer]. It works only in the same browser you answered from.
@@ -59,9 +71,7 @@ my answer]. It works only in the same browser you answered from.
 - **It does not prove:** that your answer itself was counted. Receipts also exist for rejected or replaced
   answers, and a batch of answers can be lost (such losses are counted).
 
-On real cycles this check is not offered.
-
-## 6. Your report
+## 7. Your report
 
 When HR publishes your report, it appears under «Мій звіт» [My report].
 
@@ -89,6 +99,9 @@ When HR publishes your report, it appears under «Мій звіт» [My report].
   administrators can see who finished their forms. It does not know what you answered.
 - Database **backups** can still hold raw answers for a while after they are deleted. The trust page says how
   long.
+- Whoever fully controls the server could change the program the portal sends to your browser.
+- Two key holders together could open the answers before they are deleted.
+- The progress figure is coarse, but someone watching it can see the moment it moves to the next step.
 - The way this works has not yet been checked by an independent expert.
 
 More detail: «Як захищена анонімність» [How anonymity is protected] in the menu, and [anonymity.md](anonymity.md).

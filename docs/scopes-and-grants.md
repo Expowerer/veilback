@@ -39,6 +39,8 @@ Refusals:
 | | «Відкриття результатів»: leak warnings | 403 |
 | `surveys_exec` | «Теплова карта й 9-box»: counts only | 403 |
 | `surveys_key_holder` | «Ключ тримача» [Key holder key]: create, verify, rotate, report a leak | 403 |
+| | «Код циклу» [Cycle code]: own launched cycles, record that the code was posted | 403 |
+| | being offered and accepted as a holder at a 360 launch | not listed |
 | | «Відкриття результатів»: own cycles, confirm a key share | 403 |
 | `surveys_ninebox` | nothing: only a placeholder route (`/app/screen/ninebox`) that returns a fixed JSON stub. The 9-box is opened by `surveys_hr` and `surveys_exec` | - |
 
@@ -100,8 +102,8 @@ age.
 - a grant whose address now belongs to a different person than the one it was first copied for. The grant
   keeps the old person, matches nobody, and is counted as "withheld" in the job's output until the host
   drops and re-issues it;
-- `surveys_admin` for anyone who is a key holder of a cycle that is launched or closed and not yet
-  aggregated. The row is skipped and remembered. It is copied by the first sync after that cycle is
+- `surveys_admin` for anyone who is a key holder (matched by address or by person) of a cycle that is launched or
+  closed and not yet aggregated. The row is skipped and remembered. It is copied by the first sync after that cycle is
   aggregated;
 - a directory result with nobody in it: the run is refused and the old copy stays;
 - people whose address is shared by several active records, or whose record has no id. They get no
@@ -131,7 +133,7 @@ After the host has added or removed a grant:
 - **Key holder** loses `surveys_key_holder`: they can no longer open the holder pages, so they cannot confirm
   in an unlock window. Their part of the key stays. The other two holders can still open the results, and
   restoring the scope restores access. Losing the scope does not count as "gone": only leaving the directory
-  does (two holders gone abandons the cycle; see [key-holder-guide.md](key-holder-guide.md#if-a-holder-leaves)).
+  does (two holders gone abandons a test cycle; a real one waits for the operator; see [key-holder-guide.md](key-holder-guide.md#if-a-holder-leaves)).
 - **Key holder gains `surveys_admin`** while one of their cycles is open: the sync does not copy that admin
   grant until the cycle is aggregated.
 - **HR**: calibration and publication wait for someone with `surveys_hr`. Published reports are unaffected.
@@ -143,11 +145,11 @@ After the host has added or removed a grant:
 - **Holder is never admin.** A `surveys_admin` cannot register a holder key, is not offered as a holder, is
   refused at launch (by the app and by a database trigger) and cannot confirm in an unlock window. The sync
   holds back a new admin grant for an open cycle's holder.
-- **Run mode.** In real mode, launch, close, the unlock window, calibration, publication and receipts are
-  refused whatever scopes a person holds. View-as, test sign-in, demo data, fake fill and 2-of-2 holders
-  exist only in test or dev mode ([operator-guide.md](operator-guide.md#run-modes)).
+- **Run mode.** In real mode, launch needs `SURVEYS_REAL_CYCLES=1`, and close, the unlock window, calibration,
+  publication and receipts work only on cycles launched as real, whatever scopes a person holds. View-as, test
+  sign-in, demo data, fake fill and 2-of-2 holders exist only in test or dev mode ([operator-guide.md](operator-guide.md#run-modes)).
 - **Test-cycle gates.** In test mode those steps work only for cycles named `TEST…`; in dev mode for every
-  cycle.
+  cycle. Neither mode acts on a real cycle.
 - **View-as cannot write.** While viewing as someone, every state-changing request is refused («Лише для
   читання» [Read only]) and only test cycles are visible. The viewer's own current scopes are re-checked on
   every request.
@@ -167,7 +169,7 @@ After the host has added or removed a grant:
 | «Система» | the age of the directory and grants copies |
 | test sign-in page (test mode) | every directory person with their roles |
 | view-as (test / dev, if enabled) | the app as another person sees it |
-| launch page | the people with an active holder key who are not admins |
+| launch page | the people with an active holder key and the key-holder right who are not admins |
 
 There is no screen that lists all grants. Nor do any of these show:
 

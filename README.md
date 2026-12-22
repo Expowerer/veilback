@@ -10,7 +10,8 @@ admin can switch off.
 - **Split keys** (Shamir 2-of-3): no single person, including the administrator, can open results alone.
 - **Thresholds**: results show only when enough people answered.
 
-Product lines: **Veilback 360** (360° review cycles) and pulse / eNPS waves (test and dev run modes).
+Product lines: **Veilback 360** (360° review cycles) and pulse / eNPS waves (test and dev run modes). Real 360
+cycles are off until the operator turns them on. There has been no independent security review.
 
 Status: v0.1.4, early release. Extracted from a running deployment; this repository is the single source of
 the core. Known limitations: [SECURITY.md](SECURITY.md).

@@ -20,18 +20,19 @@ Security limits and how to report a vulnerability: [SECURITY.md](../SECURITY.md)
 
 ## Read this first: what this release can do
 
-In this release, launch, close, the unlock window, calibration and publication only work for **test
-cycles**. A test cycle is:
+A **360 cycle** can run for real, from launch to published reports, when the process runs in **real** mode and the
+operator has set `SURVEYS_REAL_CYCLES=1` (off by default). Its holders post a verification code for respondents.
+
+**Test cycles** run without that setting:
 
 - in **test** run mode: a cycle whose name starts with `TEST`;
 - in **dev** run mode: every cycle (on dev all answers are test data).
 
 In test and dev mode, [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) can replace the key
-holders, with no anonymity. In **real** run mode these steps refuse with «Лише для тестових циклів у POC» [Test cycles only in the POC].
-In real mode you can create and set up draft cycles, register holder keys, nominate peers and use the
-screens that only read data. You cannot run a real cycle from start to finish. The protocol has not had an
-independent security review ([SECURITY.md](../SECURITY.md), item 3). The run modes are described in
-[operator-guide.md](operator-guide.md#run-modes).
+holders, with no anonymity. **Pulse** waves run only in test and dev mode.
+
+The protocol has not had an independent security review ([SECURITY.md](../SECURITY.md), item 3). Read the limits
+there before a real cycle. The run modes are described in [operator-guide.md](operator-guide.md#run-modes).
 
 ## The flow on one page
 
@@ -42,6 +43,7 @@ independent security review ([SECURITY.md](../SECURITY.md), item 3). The run mod
 | 2 | admin | create a cycle, add questions, participants and settings | «Цикли» [Cycles] | draft |
 | 3 | employees, managers (or the admin) | pick peers; managers approve | «Обрати колег для оцінки» [Choose peers to review] | draft |
 | 4 | admin | pick 3 key holders and launch | «Запуск: …» [Launch] | launched |
+| 4a | the 3 holders (real cycle) | compare the cycle code, post one link for all staff, press «Код оголошено» [Code announced] | «Код циклу» [Cycle code] | launched |
 | 5 | respondents | sign in, open each form, answer, send | «Мої оцінювання» [My reviews] | launched |
 | 6 | admin / HR | watch progress, queue reminders, help with lost ballots | «Прогрес» [Progress], «Допомога учасникам» [Participant support] | launched |
 | 7 | admin | close the cycle | «Закрити цикл» [Close cycle] | closed |
@@ -62,11 +64,11 @@ The cycle list shows these statuses: «Чернетка» (draft), «Актив�
 | From | To | What moves it | Who |
 |---|---|---|---|
 | (none) | draft | «Створити цикл» [Create cycle] | admin |
-| draft | launched | «Запустити тестовий цикл» [Launch test cycle] with 3 holders (2 allowed on dev) | admin |
+| draft | launched | «Запустити реальний цикл» [Launch real cycle] or «Запустити тестовий цикл» [Launch test cycle], with 3 holders (2 allowed on dev) | admin |
 | launched | closed | «Закрити цикл»; the cycle's signing private keys are deleted in the same step | admin |
 | closed | closed, aggregated | the unlock worker run: reports written, raw answers destroyed | 2 key holders + operator |
 | closed | released | «Опублікувати весь цикл» [Publish the whole cycle]; publishing one person at a time leaves the cycle `closed` | HR |
-| closed | abandoned | automatic when the unlock worker starts and two holders reported a leak or two holders have left; no button exists | system |
+| closed | abandoned | automatic when the unlock worker starts and two holders reported a leak, or two holders have left a test cycle; on a real cycle with two holders gone, a command; no button exists | system, or the operator |
 
 Notes:
 
