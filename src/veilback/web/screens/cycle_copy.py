@@ -9,6 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 
 from veilback.core import question_file
+from veilback.i18n import tr
 from veilback.jobs import ai_themes
 from veilback.web.once import Once
 from veilback.web import repo_copy
@@ -31,10 +32,10 @@ def default_name(name: str) -> str:
 def coverage_refusal(rows: list[dict]) -> str | None:
     """The combined list obeys the rules of the setup form: not too long, every role has a question."""
     if len(rows) > MAX_QUESTIONS:
-        return f"Разом із наявними питань більше ніж {MAX_QUESTIONS}."
+        return tr("Разом із наявними питань більше ніж {n}.", n=MAX_QUESTIONS)
     asked = {role for r in rows for role in r["roles"]}
-    if missing := [label for role, label in ROLES.items() if role not in asked]:
-        return f"Кожна роль повинна мати хоча б одне питання. Без питань: {', '.join(missing)}."
+    if missing := [tr(label) for role, label in ROLES.items() if role not in asked]:
+        return tr("Кожна роль повинна мати хоча б одне питання. Без питань: {roles}.", roles=", ".join(missing))
     return None
 
 
@@ -64,7 +65,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         return cycle
 
     def page(request, template, status_code=200, **ctx):
-        return templates.TemplateResponse(request, f"copy/{template}", {"csrf": csrf_token(request), "roles": ROLES,
+        return templates.TemplateResponse(request, f"copy/{template}", {"csrf": csrf_token(request), "roles": {k: tr(v) for k, v in ROLES.items()},
                                                                     "error": None, **ctx}, status_code=status_code)
 
     @app.get(PREFIX + "/copy")
@@ -80,7 +81,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         people = form.get("people") if form.get("people") in copies.PEOPLE else copies.PEOPLE[0]
         if not name or len(name) > MAX_NAME:
             return page(request, "copy.html", 400, cycle=cycle, name=name, people=people,
-                        error=f"Назва обовʼязкова, до {MAX_NAME} символів.")
+                        error=tr("Назва обовʼязкова, до {n} символів.", n=MAX_NAME))
         actor = request.session["email"]
         done = await run_in_threadpool(once, (actor, "copy", cycle_id, name, people),
                                        partial(copies.copy_cycle, conn, cycle_id, name, people, actor, MAX_PEERS,
@@ -114,7 +115,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         if upload is not None and not isinstance(upload, str) and upload.filename:
             data, filename = await upload.read(question_file.MAX_BYTES + 1), upload.filename
         if bool(filename) == bool(text.strip()):
-            items, errors = [], [ONE_SOURCE]
+            items, errors = [], [tr(ONE_SOURCE)]
         elif filename:
             items, errors = question_file.parse_file(filename, data)
         else:
@@ -128,7 +129,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         known = {q["text"] for q in await run_in_threadpool(cycles.list_questions, conn, cycle_id)}
         return await run_in_threadpool(
             questions_page, request, conn, cycle, items=items, payload=question_file.dump_json(items),
-            texts=TEXT_LABELS,
+            texts={k: tr(v) for k, v in TEXT_LABELS.items()},
             known=known, dropped=not cycle["free_text"] and any(q["has_comment"] for q in items),
             has_open=any(not q.get("scored", True) for q in items))
 
@@ -174,7 +175,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         enable = form.get("enable") == "1"
         errors, ask_text = [], False
         if not items:
-            errors = ["Позначте хоча б одне питання."]
+            errors = [tr("Позначте хоча б одне питання.")]
         elif not cycle["free_text"] and not enable and any(q["has_comment"] for q in items):
             ask_text = True  # a comment or an open question needs the free text: ask, do not drop it
         else:

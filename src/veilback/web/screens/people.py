@@ -9,6 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.core import people as outlook
+from veilback.i18n import tr
 from veilback.web import repo_cycles, repo_people
 
 SCOPE = "surveys_admin"
@@ -31,7 +32,7 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
     for d in directory:
         counts[d["department"]] = counts.get(d["department"], 0) + 1
     needle = outlook.normal(state.get("dq", ""))
-    departments = [{"value": name, "label": name or "Без відділу", "n": n, "shown": needle in outlook.normal(name or "Без відділу")}
+    departments = [{"value": name, "label": name or tr("Без відділу"), "n": n, "shown": needle in outlook.normal(name or tr("Без відділу"))}
                    for name, n in sorted(counts.items(), key=lambda kv: (not kv[0], kv[0].lower()))]
     tq, tdep = outlook.normal(state.get("tq", "")), state.get("tdep")
     status, n = (params or {}).get("m"), (params or {}).get("n", "")
@@ -47,7 +48,7 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
             "ticked_departments": state.get("departments", []), "q": state.get("q", ""), "found": state.get("found"),
             "chosen": chosen, "unknown": state.get("unknown", []), "ambiguous": state.get("ambiguous", []),
             "list_text": state.get("list_text", ""), "editing": state.get("editing"), "confirm": state.get("confirm"),
-            "note": state.get("note") or ((msg[0], msg[1].format(n=n if n.isdigit() else "0")) if msg else None)}
+            "note": state.get("note") or ((msg[0], tr(msg[1], n=n if n.isdigit() else "0")) if msg else None)}
 
 
 def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
@@ -120,7 +121,7 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
             names = {d["email"]: d["name"] for d in directory}
             return ask(action="remove_reviewer", role=role, reviewee=reviewee.lower(), reviewer=reviewer.lower(),
                        reviewee_name=names.get(reviewee.lower(), reviewee),
-                       reviewer_name=names.get(reviewer.lower(), reviewer), title=outlook.GROUP_TITLES.get(role, ""))
+                       reviewer_name=names.get(reviewer.lower(), reviewer), title=tr(outlook.GROUP_TITLES[role]) if role in outlook.GROUP_TITLES else "")
 
         action = form.get("action") or ("remove_person" if "one" in form else "")
         confirmed = form.get("confirm") == "1"
@@ -148,7 +149,7 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
                 ticks = [t.lower() for t in (form.getlist("tick") or (form.get("ticks") or "").split())]
                 ticks = [t for t in dict.fromkeys(ticks) if t in reviewed]
             if not ticks:
-                state["note"] = ("warn", "Нікого не позначено.")
+                state["note"] = ("warn", tr("Нікого не позначено."))
                 return page()
             if not confirmed:
                 return ask(action=action, ticks=ticks, names=sorted(reviewed[t] for t in ticks))
@@ -173,7 +174,7 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
             state["open"] = "block"
             picked = outlook.block(directory, lower("head"), form.get("with_head") == "1")
             if not picked:
-                state["note"] = ("warn", "Оберіть керівника блоку.")
+                state["note"] = ("warn", tr("Оберіть керівника блоку."))
         elif action in ("departments", "dep_remove", "dep_search", "dep_all", "dep_none"):
             state.update(open="departments", dq=(form.get("dq") or "").strip()[:100],
                          departments=form.getlist("department"))
@@ -189,7 +190,7 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
             names = set(state.pop("departments"))
             picked = [d["email"] for d in directory if d["department"] in names]
             if not picked:
-                state["note"] = ("warn", "Позначте хоча б один відділ.")
+                state["note"] = ("warn", tr("Позначте хоча б один відділ."))
         elif action in ("search", "named", "list"):
             state.update(open="people", q=(form.get("q") or "").strip()[:100])
             if action == "search":
@@ -201,7 +202,7 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
             else:
                 text = form.get("text") or ""
                 if len(text) > outlook.MAX_LIST_CHARS:
-                    state["note"] = ("warn", "Список задовгий: додайте його частинами.")
+                    state["note"] = ("warn", tr("Список задовгий: додайте його частинами."))
                     return page()
                 picked, state["unknown"], state["ambiguous"] = outlook.match_list(directory, text)
                 if state["unknown"] or state["ambiguous"]:

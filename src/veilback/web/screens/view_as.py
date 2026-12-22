@@ -9,6 +9,7 @@ from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from veilback.i18n import tr
 from veilback.web import dev_gate
 from veilback.web.screens.shell import templates
 from veilback.web.security import SAFE_METHODS
@@ -21,7 +22,7 @@ class ViewAsReadOnly(StarletteHTTPException):
     """403 with the Ukrainian note; the page handler shows `detail` as the page text."""
 
     def __init__(self, who):
-        super().__init__(status_code=403, detail=f"Перегляд як {who} лише для читання. Вийдіть з перегляду, щоб щось змінити.")
+        super().__init__(status_code=403, detail=tr("Перегляд як {who} лише для читання. Вийдіть з перегляду, щоб щось змінити.", who=who))
 
 
 def who_label(request) -> str:
@@ -47,10 +48,11 @@ def restrict_to_test_cycles(conn) -> None:
 
 
 def bar_html(name, email, csrf) -> str:
-    return ('<div class="view-as-bar" role="status">Ви переглядаєте як <b>%s</b> (%s) · '
+    return ('<div class="view-as-bar" role="status">%s <b>%s</b> (%s) · '
             '<form method="post" action="/app/view-as/stop"><input type="hidden" name="csrf" value="%s">'
-            '<button type="submit">Вийти з перегляду</button></form></div>'
-            % (html.escape(name), html.escape(email), html.escape(csrf)))
+            '<button type="submit">%s</button></form></div>'
+            % (html.escape(tr("Ви переглядаєте як")), html.escape(name), html.escape(email), html.escape(csrf),
+               html.escape(tr("Вийти з перегляду"))))
 
 
 def inject_bar(page: str, name, email, csrf) -> str:
@@ -98,7 +100,7 @@ def register(app, repo, get_conn, test_mode: bool, settings=None) -> None:
         real_admin(request, conn)
         people = []
         if q.strip():
-            people = [dict(r, roles=[ROLE_LABELS.get(s, s) for s in r["scopes"]]) for r in repo.search_directory(conn, q)]
+            people = [dict(r, roles=[tr(ROLE_LABELS.get(s, s)) for s in r["scopes"]]) for r in repo.search_directory(conn, q)]
         return templates.TemplateResponse(request, "view_as.html", {
             "q": q, "people": people, "viewing": request.session.get("view_as")})
 

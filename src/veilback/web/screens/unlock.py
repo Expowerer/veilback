@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from veilback.core.cycle_kind import step_refusal
 from veilback.core.run_mode import mode_for
 from veilback.core.shamir import display_fingerprint
+from veilback.i18n import tr
 from veilback.web import holders as holders_repo, labels, repo_cycles, repo_unlock, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.screens.shell import templates
@@ -83,7 +84,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         return cycle
 
     def refusal(e):
-        return JSONResponse({"error": e.message}, status_code=e.status)
+        return JSONResponse({"error": tr(e.message)}, status_code=e.status)
 
     def waiting(item) -> bool:
         w = item["window"]
@@ -158,10 +159,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         if mode != "real" and not refused and not any(i["can_confirm"] for i in items) and any(map(waiting, items)):
             refresh = REFRESH_SECONDS
         return templates.TemplateResponse(request, "unlock.html", {
-            "csrf": csrf_token(request), "items": items, "is_admin": is_admin, "refused": refused, "email": email, "leaks": leaks,
+            "csrf": csrf_token(request), "items": items, "is_admin": is_admin, "refused": tr(refused) if refused else refused, "email": email, "leaks": leaks,
             "importmap": importmap, "unlock_js_sri": js_sri, "dev_launch": dev_launch, "real_mode": mode == "real",
-            "no_anonymity": testkeys.NO_ANONYMITY, "system_holder": testkeys.SYSTEM_HOLDER, "test_keys_on": test_keys,
-            "refresh": refresh, "results_text": labels.RESULTS, "can_calibrate": HR_SCOPE in scopes},
+            "no_anonymity": tr(testkeys.NO_ANONYMITY), "system_holder": tr(testkeys.SYSTEM_HOLDER), "test_keys_on": test_keys,
+            "refresh": refresh, "results_text": {code: tr(text) for code, text in labels.RESULTS.items()}, "can_calibrate": HR_SCOPE in scopes},
             status_code=status)
 
     @app.get("/app/unlock")
@@ -225,7 +226,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
             return refusal(e)
         row = await run_in_threadpool(unlock.holder_window_data, conn, cycle_id, email)
         if row is None:
-            return JSONResponse({"error": "Для вас немає відкритого вікна з ключем службової програми розблокування."}, status_code=404)
+            return JSONResponse({"error": tr("Для вас немає відкритого вікна з ключем службової програми розблокування.")}, status_code=404)
         return {"cycle_id": str(cycle_id), "window_id": str(row["window_id"]), "idx": row["idx"],
                 "worker_public_key_b64": base64.b64encode(bytes(row["worker_public_key"])).decode(),
                 "wrapped_share_b64": base64.b64encode(bytes(row["wrapped"])).decode(),
@@ -244,7 +245,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
             await run_in_threadpool(cycle_or_refuse, conn, cycle_id)
             await run_in_threadpool(unlock.add_share, conn, cycle_id, window_id, email, ct)
         except json.JSONDecodeError:
-            return JSONResponse({"error": "Некоректний запит."}, status_code=400)
+            return JSONResponse({"error": tr("Некоректний запит.")}, status_code=400)
         except holders_repo.Refused as e:
             return refusal(e)
         return {"ok": True}

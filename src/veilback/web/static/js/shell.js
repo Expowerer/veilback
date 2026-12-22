@@ -40,6 +40,11 @@
   // A page script or one of its imports did not load (a busy proxy, a lost connection): say so and load the page again,
   // up to 3 times. Files that did arrive are cached, so each try asks for fewer. Never reloads over typed values.
   var RETRIES = 3, RETRY_MS = 3000;
+  var EN = !!document.documentElement && document.documentElement.lang === "en";
+  var RELOADING = EN ? "The page did not load completely. Loading it again…"
+    : "Сторінка завантажилася не повністю. Завантажуємо ще раз…";
+  var BROKEN = EN ? "The page did not load completely, so the buttons do not work. Wait a minute and refresh the page."
+    : "Сторінка завантажилася не повністю, тому кнопки не працюють. Зачекайте хвилину й оновіть сторінку.";
   function watchScripts() {
     if (!document.addEventListener) return;
     var typed = false, failed = false, key = "sv-reload:" + window.location.pathname;
@@ -63,8 +68,7 @@
     }
     function recover() {
       var again = count() < RETRIES && !typed;
-      show(again ? "Сторінка завантажилася не повністю. Завантажуємо ще раз…"
-        : "Сторінка завантажилася не повністю, тому кнопки не працюють. Зачекайте хвилину й оновіть сторінку.");
+      show(again ? RELOADING : BROKEN);
       if (!again) return;
       window.setTimeout(function () {
         if (typed) { recover(); return; }

@@ -9,6 +9,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
+from veilback.i18n import tr
 from veilback.web import repo_reissue as repo_reissue_default
 from veilback.web.screens.answer_form import ROLE_TITLES
 from veilback.web.screens.shell import templates
@@ -48,7 +49,8 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
         return templates.TemplateResponse(request, "support.html", {
             "csrf": csrf_token(request), "cycles": cycles, "cycle": chosen, "q": q, "rows": rows,
             "searched": bool(q), "blank": "q" in request.query_params and not q, "wave": wave,
-            "flash": FLASH.get(msg), "role_titles": ROLE_TITLES})
+            "flash": (FLASH[msg][0], tr(FLASH[msg][1])) if msg in FLASH else None,
+            "role_titles": {role: tr(title) for role, title in ROLE_TITLES.items()}})
 
     async def read(request):
         form = await request.form()

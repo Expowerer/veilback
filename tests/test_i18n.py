@@ -44,6 +44,7 @@ def test_every_tr_text_has_an_english_text_with_the_same_values():
     used = set()
     for path in ROOT.parent.rglob("*.py"):
         used |= {json.loads('"' + m.replace("\\'", "'") + '"') for m in re.findall(r'\btr\(\s*"((?:[^"\\]|\\.)*)"', path.read_text(encoding="utf-8"))}
+    used.discard("Додано: {n}")  # the example in tr()'s own docstring
     catalog = i18n.code_catalog()
     assert sorted(t for t in used if i18n.CYRILLIC.search(t) and t not in catalog) == []
     for key, text in catalog.items():
@@ -58,3 +59,10 @@ def test_the_cookie_switches_the_page_and_an_unknown_value_is_ukrainian(client):
     assert '<html lang="en">' in page and 'data-lang-set="uk"' in page
     client.cookies.set("sv-lang", "xx", path="/app")
     assert '<html lang="uk">' in client.get("/app/").text
+
+
+def test_a_text_has_one_english_wording_in_all_code_catalogs():
+    seen = {}
+    for path in sorted((ROOT / "locale" / "en" / "py").glob("*.json")):
+        for key, text in json.loads(path.read_text(encoding="utf-8")).items():
+            assert seen.setdefault(key, text) == text, (path.name, key)

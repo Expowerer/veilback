@@ -20,6 +20,7 @@ from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 from veilback.core.cycle_kind import step_refusal
 from veilback.core.run_mode import mode_for
+from veilback.i18n import tr
 
 PREFIX = "/app/pulse"
 ANSWER = PREFIX + "/answer"
@@ -56,7 +57,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, pulse=repo_pulse, 
         for w in pulse.my_waves(conn, email):
             waves.append({**w, "href": answer_href(pulse, conn, w["cycle_id"], email, codes_in_links)})
         return templates.TemplateResponse(request, "pulse_mine.html", {
-            "waves": waves, "no_anonymity": testkeys.NO_ANONYMITY})
+            "waves": waves, "no_anonymity": tr(testkeys.NO_ANONYMITY)})
 
     @app.get(ANSWER + "/{cycle_id}")
     def pulse_form(cycle_id: uuid.UUID, request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
@@ -69,7 +70,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, pulse=repo_pulse, 
             "scale": range(0, 11), "five": range(1, 6), "importmap": importmap, "form_js_sri": pf_sri,
             "csrf": csrf_token(request), "rhash": reviewer_hash(email),
             "open": [str(w["cycle_id"]) for w in pulse.my_waves(conn, email)],
-            "no_anonymity": testkeys.NO_ANONYMITY if wave.get("test_keys") else None,  # the flag alone decides the warning
+            "no_anonymity": tr(testkeys.NO_ANONYMITY) if wave.get("test_keys") else None,  # the flag alone decides the warning
             "receipt": receipts_apply(test_mode, wave["name"], dev_launch),
             "seg_label": pulse.my_seg_label(conn, cycle_id, email), "seg_dim": wave.get("seg_dim") or "department"})
 

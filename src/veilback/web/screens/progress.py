@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from veilback.i18n import tr
 from veilback.web import dev_fake_fill, repo_progress
 from veilback.web.screens import shell
 from veilback.web.screens.shell import templates
@@ -61,7 +62,7 @@ def build(rows, exact: bool = False) -> dict:
         if exact:
             person.update(pct=pct, label=f"{pct}%", wcls=f"w{100 if pct == 100 else min(95, 5 * round(pct / 5))}",
                           full=state == "done", issued=r["issued"], assigned=assigned,
-                          chip=CLOSED_STATUS[state][0], status=CLOSED_STATUS[state][1])
+                          chip=CLOSED_STATUS[state][0], status=tr(CLOSED_STATUS[state][1]))
         people.append(person)
     total = sum(r["assigned"] for r in rows)
     done_all = sum(r["done"] for r in rows)
@@ -78,15 +79,15 @@ def build(rows, exact: bool = False) -> dict:
 
 def deadline_line(closes_at, now=None, status=None) -> str | None:
     if status in ("closed", "released"):
-        return "Завершено"
+        return tr("Завершено")
     if closes_at is None:
         return None
     now = now or datetime.now(timezone.utc)
     days = (closes_at.date() - now.date()).days
     when = closes_at.strftime("%d.%m.%Y")
     if days > 0:
-        return f"Дедлайн {when} · {days} дн. до завершення"
-    return f"Дедлайн {when}" + (" · сьогодні" if days == 0 else " · минув")
+        return tr("Дедлайн {when} · {days} дн. до завершення", when=when, days=days)
+    return tr("Дедлайн {when}", when=when) + (tr(" · сьогодні") if days == 0 else tr(" · минув"))
 
 
 def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=False, connect=None):

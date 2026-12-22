@@ -12,6 +12,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from veilback.core import holder_pop
+from veilback.i18n import tr
 from veilback.web import holders as holders_repo
 from veilback.web.screens.shell import SHELL_JS, templates  # APP_DIR of the shell = this package's parent
 from veilback.web.screens.unlock import unlock_import_map  # the page imports the vendored HPKE: same map, same CSP hash
@@ -56,9 +57,9 @@ def register(app, repo, get_conn, signed_in_email, holders=holders_repo, master_
         try:
             pub, fp = holders.parse_registration(await request.json())
         except holders_repo.Refused as e:
-            return JSONResponse({"error": e.message}, status_code=e.status)
+            return JSONResponse({"error": tr(e.message)}, status_code=e.status)
         except ValueError:
-            return JSONResponse({"error": "Некоректний запит."}, status_code=400)
+            return JSONResponse({"error": tr("Некоректний запит.")}, status_code=400)
         holders.register_pending(conn, email, pub, fp)
         return {"fingerprint": fp, "display": holders.display_fp(fp)}
 
@@ -67,14 +68,14 @@ def register(app, repo, get_conn, signed_in_email, holders=holders_repo, master_
         """K3 proof of possession, step 1: a challenge sealed (HPKE) to the pending key's public key. Only the file that
         holds the matching private key can open it."""
         if master_key is None:
-            return JSONResponse({"error": "Підтвердження ключа не налаштовано."}, status_code=503)
+            return JSONResponse({"error": tr("Підтвердження ключа не налаштовано.")}, status_code=503)
         try:
             fp = (await request.json()).get("fingerprint")
         except (ValueError, AttributeError):
-            return JSONResponse({"error": "Некоректний запит."}, status_code=400)
+            return JSONResponse({"error": tr("Некоректний запит.")}, status_code=400)
         pub = holders.pending_public_key(conn, email, fp) if isinstance(fp, str) else None
         if pub is None:
-            return JSONResponse({"error": "Немає ключа, що очікує перевірки."}, status_code=409)
+            return JSONResponse({"error": tr("Немає ключа, що очікує перевірки.")}, status_code=409)
         token, sealed = holder_pop.issue(master_key, email, pub, fp, int(time.time()))
         return {"token_b64": base64.b64encode(token).decode(), "sealed_b64": base64.b64encode(sealed).decode()}
 
@@ -84,26 +85,26 @@ def register(app, repo, get_conn, signed_in_email, holders=holders_repo, master_
         and returned it. Only a pending key of this person whose challenge is returned intact and unexpired becomes
         active; it is stamped with the master-key MAC; no master key = 503."""
         if master_key is None:
-            return JSONResponse({"error": "Підтвердження ключа не налаштовано."}, status_code=503)
+            return JSONResponse({"error": tr("Підтвердження ключа не налаштовано.")}, status_code=503)
         try:
             body = await request.json()
             fp = body.get("fingerprint")
             token, response = holders.parse_proof(body)
         except holders_repo.Refused as e:
-            return JSONResponse({"error": e.message}, status_code=e.status)
+            return JSONResponse({"error": tr(e.message)}, status_code=e.status)
         except (ValueError, AttributeError):
-            return JSONResponse({"error": "Некоректний запит."}, status_code=400)
+            return JSONResponse({"error": tr("Некоректний запит.")}, status_code=400)
         if not isinstance(fp, str) or not holder_pop.check(master_key, email, fp, token, response, int(time.time())):
-            return JSONResponse({"error": "Підтвердження не пройдено: файл ключа не відкрив запит, або запит прострочено."},
+            return JSONResponse({"error": tr("Підтвердження не пройдено: файл ключа не відкрив запит, або запит прострочено.")},
                                 status_code=409)
         if not holders.verify_key(conn, email, fp, master_key):
-            return JSONResponse({"error": "Немає ключа, що очікує перевірки."}, status_code=409)
+            return JSONResponse({"error": tr("Немає ключа, що очікує перевірки.")}, status_code=409)
         return {"ok": True}
 
     @app.post("/app/holder/key/revoke")
     def revoke(email: str = Depends(signed_in_email), conn=Depends(holder)):
         """K8 «report leak»: retire every live key; the holder registers a new one."""
         if master_key is None:
-            return JSONResponse({"error": "Підтвердження ключа не налаштовано."}, status_code=503)
+            return JSONResponse({"error": tr("Підтвердження ключа не налаштовано.")}, status_code=503)
         holders.revoke_keys(conn, email, master_key)
         return RedirectResponse("/app/holder/key", status_code=303)

@@ -3,6 +3,10 @@
    This is NOT independent verification: the server that serves this script serves the scripts it checks. No inline
    handlers, no third-party code (CSP, W5). */
 (function () {
+  var EN = typeof document !== "undefined" && !!document.documentElement && document.documentElement.lang === "en";
+  var UK_TEXT = { ok: "збігається", differs: "НЕ збігається", failed: "не вдалося перевірити", noCrypto: "браузер без SubtleCrypto" };
+  var EN_TEXT = { ok: "matches", differs: "does NOT match", failed: "could not check", noCrypto: "browser without SubtleCrypto" };
+  var TEXT = EN ? EN_TEXT : UK_TEXT;
   function hex(buf) {
     return Array.prototype.map.call(new Uint8Array(buf), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
   }
@@ -21,9 +25,9 @@
       .then(function (digest) {
         var got = hex(digest);
         out.textContent = got;
-        if (got === expected) { setState(row, "збігається", "chip ok"); } else { setState(row, "НЕ збігається", "chip warn"); }
+        if (got === expected) { setState(row, TEXT.ok, "chip ok"); } else { setState(row, TEXT.differs, "chip warn"); }
       })
-      .catch(function () { out.textContent = "-"; setState(row, "не вдалося перевірити", "chip warn"); });
+      .catch(function () { out.textContent = "-"; setState(row, TEXT.failed, "chip warn"); });
   }
   function init() {
     var box = document.querySelector("[data-fingerprint]");
@@ -34,7 +38,7 @@
       table.hidden = false;
       if (!window.crypto || !window.crypto.subtle) {
         Array.prototype.forEach.call(box.querySelectorAll("[data-fp-file]"), function (row) {
-          setState(row, "браузер без SubtleCrypto", "chip warn");
+          setState(row, TEXT.noCrypto, "chip warn");
         });
         return;
       }

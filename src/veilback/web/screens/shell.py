@@ -74,8 +74,8 @@ def nav_groups(scopes, path):
                 continue
             seen.add((label, href))
             on = any(path == p if p in EXACT else path.startswith(p) for p in prefixes)
-            rows.append({"label": label, "href": href, "icon": icon, "on": on})
-        out.append({"title": title, "items": rows})
+            rows.append({"label": i18n.tr(label), "href": href, "icon": icon, "on": on})
+        out.append({"title": i18n.tr(title), "items": rows})
     return out
 
 

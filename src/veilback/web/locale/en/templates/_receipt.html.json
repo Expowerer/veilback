@@ -1,10 +1,10 @@
 {
- "Перевірити квитанцію моєї відповіді": "",
- "тест · аудит безпеки ще не пройдено": "",
- "Перевірити квитанцію": "",
- "З іншого пристрою перевірити не можна: доказ зберігається лише в цьому браузері. Браузер завантажує весь список квитанцій циклу й порівнює сам, сервер не знає, яку саме ви перевіряєте.": "",
- "Що це доводить:": "",
- "ваш дозвіл прийнято, і його враховано в підрахунку. Відповідь спершу потрапляє в буфер, а в підрахунок іде разом з усім пакетом.": "",
- "Чого не доводить:": "",
- "що саму відповідь зараховано. Квитанція є і для відхиленої чи заміненої відповіді. Пакет відповідей може бути втрачено, такі випадки рахуються. Квитанція не показує, як відповідь зважено, і не може показати саму відповідь, бо звʼязку між вами й відповіддю немає навмисно. Після успішної перевірки доказ видаляється з браузера.": ""
+ "Перевірити квитанцію моєї відповіді": "Check the receipt of my answer",
+ "тест · аудит безпеки ще не пройдено": "test · security audit not passed yet",
+ "Перевірити квитанцію": "Check the receipt",
+ "З іншого пристрою перевірити не можна: доказ зберігається лише в цьому браузері. Браузер завантажує весь список квитанцій циклу й порівнює сам, сервер не знає, яку саме ви перевіряєте.": "It cannot be checked from another device: the proof is kept only in this browser. The browser downloads the whole list of the cycle’s receipts and compares them itself, the server does not know which one you are checking.",
+ "Що це доводить:": "What this proves:",
+ "ваш дозвіл прийнято, і його враховано в підрахунку. Відповідь спершу потрапляє в буфер, а в підрахунок іде разом з усім пакетом.": "your permit was accepted and it was counted in the tally. The answer first goes into a buffer and enters the tally together with the whole batch.",
+ "Чого не доводить:": "What it does not prove:",
+ "що саму відповідь зараховано. Квитанція є і для відхиленої чи заміненої відповіді. Пакет відповідей може бути втрачено, такі випадки рахуються. Квитанція не показує, як відповідь зважено, і не може показати саму відповідь, бо звʼязку між вами й відповіддю немає навмисно. Після успішної перевірки доказ видаляється з браузера.": "that the answer itself was counted. A receipt exists for a rejected or replaced answer too. A batch of answers can be lost, such cases are counted. The receipt does not show how the answer was weighted, and cannot show the answer itself, because on purpose there is no link between you and the answer. After a successful check the proof is removed from the browser."
 }

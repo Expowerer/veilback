@@ -29,7 +29,16 @@ export function checkCycle(storage, rh, held, answer) {
   return { state: missing.length ? "missing" : "found", found: found.length, missing: missing.length };
 }
 
-export const TEXT = {
+const EN = typeof document !== "undefined" && document.documentElement?.lang === "en";
+
+export const TEXT = EN ? {
+  none: "There are no saved proofs on this device. It cannot be checked from another device: the proof is kept only in this browser.",
+  found1: "✓ Your permit was counted in the tally. This does not prove that the answer itself was counted.",
+  pending: "Not tallied yet: the cycle is not closed or its answers are not processed yet. Check later.",
+  missing: "The permit was not found among the counted ones. A batch of answers may have been lost. Contact HR. The proof was not removed from this browser.",
+  refused: "The check for this cycle is not available now.",
+  error: "Could not get the list. Try again.",
+} : {
   none: "На цьому пристрої немає збережених доказів. З іншого пристрою перевірити не можна: доказ зберігається лише в цьому браузері.",
   found1: "✓ Ваш дозвіл враховано в підрахунку. Це не доводить, що саму відповідь зараховано.",
   pending: "Ще не підраховано: цикл ще не закрито або його відповіді ще не опрацьовано. Перевірте пізніше.",
@@ -37,9 +46,11 @@ export const TEXT = {
   refused: "Перевірка для цього циклу зараз недоступна.",
   error: "Не вдалося отримати список. Спробуйте ще раз.",
 };
-const foundText = (n) => (n === 1 ? TEXT.found1 : `✓ ${n} ваших дозволів враховано в підрахунку. Це не доводить, що самі відповіді зараховано.`);
+const foundText = (n) => (n === 1 ? TEXT.found1 : EN ? `✓ ${n} of your permits were counted in the tally. This does not prove that the answers themselves were counted.`
+  : `✓ ${n} ваших дозволів враховано в підрахунку. Це не доводить, що самі відповіді зараховано.`);
 /** Mixed result: the person must see both numbers (found ones were removed from the browser, missing ones stay). */
-export const mixedText = (found, missing) => `Знайдено: ${found}, не знайдено: ${missing}. ${TEXT.missing}`;
+export const mixedText = (found, missing) => (EN ? `Found: ${found}, not found: ${missing}. ${TEXT.missing}`
+  : `Знайдено: ${found}, не знайдено: ${missing}. ${TEXT.missing}`);
 
 async function run(root) {
   const out = document.getElementById("rc-result");

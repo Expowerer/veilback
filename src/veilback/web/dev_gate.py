@@ -7,6 +7,8 @@ was last synced successfully longer ago than the configured maximum age, or neve
 import re
 import uuid
 
+from veilback.i18n import tr
+
 DENIED_MESSAGE = "Доступ до тестування на dev лише для учасників тесту"
 SYNC_TYPES = ("directory", "grants")
 # Routes that stay open to a grant holder when the copies are stale: the employee's own flows, incl. ballot issuance.
@@ -33,8 +35,8 @@ def stale_message(settings, repo, conn):
     bad = [t for t in SYNC_TYPES if ages.get(t) is None or ages[t] > limit]
     if not bad:
         return None
-    return ("Дані прав доступу застаріли або ще не синхронізовані (" + ", ".join(bad) + "); "
-            "привілейовані дії тимчасово недоступні.")
+    return tr("Дані прав доступу застаріли або ще не синхронізовані ({types}); привілейовані дії тимчасово недоступні.",
+              types=", ".join(bad))
 
 
 # the report list and one report with its print view, export and acknowledgement

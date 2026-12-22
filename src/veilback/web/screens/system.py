@@ -8,6 +8,7 @@ from importlib import metadata
 
 from fastapi import Depends, HTTPException, Request
 
+from veilback.i18n import tr
 from veilback.web.screens.shell import templates
 
 ADMIN_SCOPE = "surveys_admin"
@@ -18,7 +19,7 @@ def package_version() -> str:
     try:
         return metadata.version("veilback")
     except metadata.PackageNotFoundError:
-        return "невідома"
+        return tr("невідома")
 
 
 def outbox_counts(conn) -> dict:
@@ -33,11 +34,11 @@ def outbox_counts(conn) -> dict:
 def age_label(seconds: float) -> str:
     minutes = int(seconds // 60)
     if minutes < 1:
-        return "щойно"
+        return tr("щойно")
     if minutes < 120:
-        return f"{minutes} хв тому"
+        return tr("{n} хв тому", n=minutes)
     hours = minutes // 60
-    return f"{hours} год тому" if hours < 48 else f"{hours // 24} дн. тому"
+    return tr("{n} год тому", n=hours) if hours < 48 else tr("{n} дн. тому", n=hours // 24)
 
 def cycle_counts(conn):
     """Total / active (launched) / finished (closed, released) / draft cycles."""
@@ -53,30 +54,31 @@ def cycle_counts(conn):
 def real_cycles_row(mode, real_cycles) -> dict:
     """The deployment switch for real launches: a setting, not a health check, so it has its own chip."""
     if mode != "real":
-        return {"name": "Реальні цикли", "ok": True, "chip": "вимкнено", "detail": "тестовий режим: реальні цикли неможливі"}
-    return {"name": "Реальні цикли", "ok": True, "chip": "увімкнено" if real_cycles else "вимкнено",
-            "detail": "запуск дозволено в налаштуваннях сервера" if real_cycles else
-                      "запуск вимкнено в налаштуваннях сервера; уже запущені реальні цикли можна завершити"}
+        return {"name": tr("Реальні цикли"), "ok": True, "chip": tr("вимкнено"),
+                "detail": tr("тестовий режим: реальні цикли неможливі")}
+    return {"name": tr("Реальні цикли"), "ok": True, "chip": tr("увімкнено") if real_cycles else tr("вимкнено"),
+            "detail": tr("запуск дозволено в налаштуваннях сервера") if real_cycles else
+                      tr("запуск вимкнено в налаштуваннях сервера; уже запущені реальні цикли можна завершити")}
 
 
 def health_rows(conn, repo, max_age_seconds):
     t0 = time.perf_counter()
     conn.execute("SELECT 1").fetchone()
     ms = max(1, round((time.perf_counter() - t0) * 1000))
-    rows = [{"name": "База даних", "ok": True, "detail": f"час відповіді {ms} мс"},
-            {"name": "Версія пакета", "ok": True, "detail": package_version()}]
+    rows = [{"name": tr("База даних"), "ok": True, "detail": tr("час відповіді {ms} мс", ms=ms)},
+            {"name": tr("Версія пакета"), "ok": True, "detail": package_version()}]
     box = outbox_counts(conn)
-    rows.append({"name": "Черга сповіщень", "ok": box["failed"] == 0,
-                 "detail": f"{box['pending']} у черзі, {box['failed']} із помилкою"})
+    rows.append({"name": tr("Черга сповіщень"), "ok": box["failed"] == 0,
+                 "detail": tr("{pending} у черзі, {failed} із помилкою", pending=box["pending"], failed=box["failed"])})
     ages = repo.sync_ages(conn)
     for key, name in SYNCS:
         age = ages.get(key)
         if age is None:
-            rows.append({"name": name, "ok": False, "detail": "ще не синхронізовано"})
+            rows.append({"name": tr(name), "ok": False, "detail": tr("ще не синхронізовано")})
         else:
             fresh = age <= max_age_seconds
-            rows.append({"name": name, "ok": fresh,
-                         "detail": f"остання синхронізація {age_label(age)}" + ("" if fresh else ", копія застаріла")})
+            rows.append({"name": tr(name), "ok": fresh,
+                         "detail": tr("остання синхронізація {age}", age=age_label(age)) + ("" if fresh else tr(", копія застаріла"))})
     return rows
 
 

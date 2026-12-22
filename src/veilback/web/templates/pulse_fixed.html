@@ -1,2 +1,2 @@
-<div class="note">Пороги фіксовані й не редагуються: {% for name, value in thresholds %}{{ threshold_labels.get(name, name) }}: <b>{{ value }}</b>{{ ", " if not loop.last }}{% endfor %}. Результат за хвилю показується, лише якщо відповіло щонайменше {{ thresholds[0][1] }} людей; хвиля з меншою кількістю знищується непрочитаною.</div>
+<div class="note">Пороги фіксовані й не редагуються: {% for name, value in thresholds %}{{ tr(threshold_labels.get(name, name)) }}: <b>{{ value }}</b>{{ ", " if not loop.last }}{% endfor %}. Результат за хвилю показується, лише якщо відповіло щонайменше {{ thresholds[0][1] }} людей; хвиля з меншою кількістю знищується непрочитаною.</div>
 <div class="muted small">Розбивку результатів і відкрите питання обирають під час створення хвилі.</div>

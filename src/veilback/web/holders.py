@@ -11,6 +11,7 @@ import psycopg
 from veilback.core import cycle_kind, db_guard, launch_plan, shamir, wiring
 from veilback.core.cycle_kind import is_test_cycle
 from veilback.core.run_mode import REAL
+from veilback.i18n import tr
 
 
 NOT_DRAFT = "Цикл уже не чернетка."
@@ -116,7 +117,7 @@ def check_launch(cycle, test_mode, holder_emails, active, admins=frozenset(), al
         raise Refused("Потрібно два різні тримачі ключа." if allow_two else "Потрібно три різні тримачі ключа.", 400)
     bad = [e for e in emails if e in admins]
     if bad:
-        raise Refused("Адміністратор опитувань не може бути тримачем ключа: " + ", ".join(bad) + ".", 400)
+        raise Refused(tr("Адміністратор опитувань не може бути тримачем ключа: {names}.", names=", ".join(bad)), 400)
     if any(e not in active for e in emails):  # no usable key, no holder right, or no longer in the directory
         raise Refused(NOT_A_HOLDER, 400)
     return [active[e] for e in emails]

@@ -10,6 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.core.run_mode import REAL, mode_for
+from veilback.i18n import tr
 from veilback.web import holders as holders_repo, launch_jobs, repo_cycles, testkeys
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -56,6 +57,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         return conn
 
     def page(request, status_code=200, **ctx):
+        for name in ("error", "refused", "no_anonymity", "system_holder"):  # stored texts, translated as they are shown
+            if ctx.get(name):
+                ctx[name] = tr(ctx[name])
         return templates.TemplateResponse(request, "launch.html", {"csrf": csrf_token(request), "real": mode == REAL, "dev_launch": dev_launch,
                                                                     "error": None, **ctx}, status_code=status_code)
 

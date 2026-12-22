@@ -11,6 +11,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
+from veilback.i18n import tr
 from veilback.web import repo_calibrate, repo_report
 from veilback.web.screens.heatmap import HEAT_SCOPES
 from veilback.web.screens.report import ACCESS_LEVELS, _cell
@@ -80,7 +81,7 @@ def unanswered_rows(people):
     """Calibration rows for reviewees without a report: all cells hidden, a visible «немає відповідей» note, so that
     "release all" is not silently partial. Not part of the calibration state (no report to calibrate or release)."""
     hidden = {"shown": False}
-    return [{"reviewee": p["reviewee"], "locked": False, "name": f"{p['name']} ({NO_ANSWERS})", "calc_value": None,
+    return [{"reviewee": p["reviewee"], "locked": False, "name": f"{p['name']} ({tr(NO_ANSWERS)})", "calc_value": None,
              "self": hidden, "manager": hidden, "peer": hidden, "calc": hidden, "calibrated": None, "reason": ""}
             for p in people]
 
@@ -136,7 +137,7 @@ def parse_calibration(form, state):
         if row["calc_value"] is not None and f"{value:.1f}" == row["calc_value"]:
             items.append((row["reviewee"], None, None))  # equal to the calculated one = no calibration
         elif not reason or len(reason) > MAX_REASON:
-            raise ValueError(f"{row['name']}: потрібна причина зміни (до {MAX_REASON} символів)")
+            raise ValueError(tr("{name}: потрібна причина зміни (до {n} символів)", name=row["name"], n=MAX_REASON))
         else:
             items.append((row["reviewee"], value, reason))
     return items
@@ -146,9 +147,9 @@ def _value(row, raw):
     try:
         value = Decimal(raw).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
     except InvalidOperation:
-        raise ValueError(f"{row['name']}: оцінка має бути числом від 1 до 5")
+        raise ValueError(tr("{name}: оцінка має бути числом від 1 до 5", name=row["name"]))
     if not Decimal(1) <= value <= Decimal(5):
-        raise ValueError(f"{row['name']}: оцінка має бути від 1 до 5")
+        raise ValueError(tr("{name}: оцінка має бути від 1 до 5", name=row["name"]))
     return value
 
 
@@ -158,7 +159,7 @@ def _locked_item(row, raw, reason):
     if f"{value:.1f}" == (row.get("calibrated") or row["calc_value"]):
         return []
     if not reason or len(reason) > MAX_REASON:
-        raise ValueError(f"{row['name']}: потрібна причина зміни після публікації (до {MAX_REASON} символів)")
+        raise ValueError(tr("{name}: потрібна причина зміни після публікації (до {n} символів)", name=row["name"], n=MAX_REASON))
     back_to_calc = row["calc_value"] is not None and f"{value:.1f}" == row["calc_value"]
     return [(row["reviewee"], None if back_to_calc else value, reason)]
 
@@ -179,11 +180,11 @@ def _calc_value(payload):
 def write_off(scopes, cycle, mode):
     """V1/V6: why the calibrate/release controls are off (None = on). V6 is the same `step_refusal` the POST routes use."""
     if WRITE_SCOPE not in scopes:
-        return "лише HR (surveys_hr)"
+        return tr("лише HR (surveys_hr)")
     if refusal := step_refusal(cycle, mode):
-        return refusal
+        return tr(refusal)
     if cycle.get("status") != "closed":
-        return "цикл уже опубліковано, повторна публікація і відкликання не передбачені"
+        return tr("цикл уже опубліковано, повторна публікація і відкликання не передбачені")
     return None
 
 
@@ -192,8 +193,8 @@ def access_card(cycle):
     older settings it narrows. A value outside the known three is shown as the narrowest one, as `report.access` treats it."""
     level = cycle.get("report_access_level", "share")
     title, text = ACCESS_LEVELS.get(level) or ACCESS_LEVELS["view"]
-    return {"title": title, "text": text,
-            "manager": "повний" if cycle.get("manager_report_view") == "full" else "стислий",
+    return {"title": tr(title), "text": tr(text),
+            "manager": tr("повний") if cycle.get("manager_report_view") == "full" else tr("стислий"),
             "hr_comments": cycle.get("hr_sees_comments") is True}
 
 
@@ -212,7 +213,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
 
     def render_results(request, conn, email, tab, cycle, error=None, entered=None, status=200):
         scopes = repo.get_scopes(conn, email)
-        tabs = [(key, title) for key, title, allowed in TABS if scopes & allowed]
+        tabs = [(key, tr(title)) for key, title, allowed in TABS if scopes & allowed]
         if not tabs:
             raise HTTPException(status_code=403, detail="not allowed")
         if tab == "cal" and WRITE_SCOPE not in scopes:  # R3: unreleased totals are for HR only
@@ -259,7 +260,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         if cycle is None:
             raise HTTPException(status_code=404)
         if refusal := step_refusal(cycle, mode):
-            raise HTTPException(status_code=409, detail=refusal)
+            raise HTTPException(status_code=409, detail=tr(refusal))
         if cycle["status"] != "closed" and not (recalibration and cycle["status"] == "released"):
             raise HTTPException(status_code=409, detail="the cycle is not closed")
         return cycle
@@ -283,7 +284,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         try:
             await run_in_threadpool(repo_calibrate.save_calibration, conn, cycle_id, email, items)
         except repo_calibrate.ReasonNeeded:  # before NotClosed, its base class: the cycle IS closed here
-            return await run_in_threadpool(render_results, request, conn, email, "cal", cycle_id, REASON_NEEDED, form, 409)
+            return await run_in_threadpool(render_results, request, conn, email, "cal", cycle_id, tr(REASON_NEEDED), form, 409)
         except repo_calibrate.NotClosed:
             raise HTTPException(status_code=409, detail="the cycle is not closed")
         return back(cycle_id, "cal")

@@ -16,6 +16,7 @@ from veilback.core.blind_ballot import BallotError, ballot_info, pulse_keyset_co
 from veilback.core.pulse_aggregate import K_DELTA, K_SEG, K_THEME, K_TOTAL, Agree, Enps, QuestionTotal, WaveResult
 from veilback.core.directory import TENURE_BANDS
 from veilback.core.pulse_schema import PULSE_TARGET, SEG_DIM, SEG_DIMS, TEXT_SCALE
+from veilback.i18n import tr
 from veilback.web import issuance, repo_people
 from veilback.web.holders import audit
 
@@ -78,11 +79,11 @@ def parse_close_date(raw, today: date, real: bool = True) -> date:
     try:
         d = date.fromisoformat(str(raw).strip())
     except ValueError:
-        raise Refused("Вкажіть дату закриття.", 400) from None
+        raise Refused(tr("Вкажіть дату закриття."), 400) from None
     first = earliest_close(today, real)
     if d < first:
-        why = f"Опитування має бути відкрите щонайменше {MIN_OPEN_WORKDAYS} робочі дні" if real else "Дата закриття має бути в майбутньому"
-        raise Refused(f"{why}: найраніша дата {first:%d.%m.%Y}.", 400)
+        why = tr("Опитування має бути відкрите щонайменше {days} робочі дні", days=MIN_OPEN_WORKDAYS) if real else tr("Дата закриття має бути в майбутньому")
+        raise Refused(tr("{why}: найраніша дата {day}.", why=why, day=f"{first:%d.%m.%Y}"), 400)
     return d
 
 
@@ -121,10 +122,10 @@ def person_key(conn, email):
 
 def create_series(conn, name, template_code, created_by) -> str:
     if template_code not in CATALOGUE:
-        raise Refused("Оберіть шаблон із каталогу.", 400)
+        raise Refused(tr("Оберіть шаблон із каталогу."), 400)
     name = (name or "").strip()
     if not 1 <= len(name) <= 200:
-        raise Refused("Вкажіть назву (до 200 символів).", 400)
+        raise Refused(tr("Вкажіть назву (до 200 символів)."), 400)
     return conn.execute("INSERT INTO pulse_series (name, template_code, created_by) VALUES (%s, %s, %s) RETURNING id",
                         (name, template_code, created_by)).fetchone()["id"]
 
@@ -173,29 +174,29 @@ def audience_picks(conn, kind, departments=(), people_list="") -> list[str]:
     """The stored picks of a chosen audience: department labels, or person keys of the pasted addresses / full names.
     A name is never guessed: what matches nobody or several people is listed back and nothing is saved."""
     if kind not in AUDIENCES:
-        raise Refused("Оберіть, кого опитати.", 400)
+        raise Refused(tr("Оберіть, кого опитати."), 400)
     if kind == "all":
         return []
     if kind == "departments":
         picks = sorted(set(departments) & {d["label"] for d in department_counts(conn)})
         if not picks:
-            raise Refused("Оберіть хоча б один відділ.", 400)
+            raise Refused(tr("Оберіть хоча б один відділ."), 400)
         return picks
     if len(people_list) > people_rules.MAX_LIST_CHARS:
-        raise Refused("Список задовгий.", 400)
+        raise Refused(tr("Список задовгий."), 400)
     found, unknown, ambiguous = people_rules.match_list(repo_people.directory(conn), people_list)
     if unknown or ambiguous:
         parts = []
         if unknown:
-            parts.append("не знайдено: " + "; ".join(unknown[:MAX_SHOWN_UNMATCHED]))
+            parts.append(tr("не знайдено: {names}", names="; ".join(unknown[:MAX_SHOWN_UNMATCHED])))
         if ambiguous:
-            parts.append("кілька людей з таким імʼям, впишіть адресу: " + "; ".join(
-                f"{a['line']} ({', '.join(p['email'] for p in a['people'])})" for a in ambiguous[:MAX_SHOWN_UNMATCHED]))
-        raise Refused("Список не збережено, " + ". ".join(parts) + ".", 400)
+            parts.append(tr("кілька людей з таким імʼям, впишіть адресу: {names}", names="; ".join(
+                f"{a['line']} ({', '.join(p['email'] for p in a['people'])})" for a in ambiguous[:MAX_SHOWN_UNMATCHED])))
+        raise Refused(tr("Список не збережено, {problems}.", problems=". ".join(parts)), 400)
     rows = conn.execute("SELECT person_key FROM directory WHERE lower(work_email) = ANY(%s) AND person_key IS NOT NULL",
                         (found,)).fetchall()
     if not rows:
-        raise Refused("Впишіть людей, яких опитати.", 400)
+        raise Refused(tr("Впишіть людей, яких опитати."), 400)
     return sorted({r["person_key"] for r in rows})
 
 
@@ -211,17 +212,17 @@ def draft_wave(conn, series_id, name, closes_on: date, dimension=SEG_DIM, open_q
     cycle rule needs in test mode."""
     name = (name or "").strip()
     if not 1 <= len(name) <= 200:
-        raise Refused("Вкажіть назву хвилі (до 200 символів).", 400)
+        raise Refused(tr("Вкажіть назву хвилі (до 200 символів)."), 400)
     if dimension not in DIMENSIONS:
-        raise Refused("Оберіть розбивку результатів зі списку.", 400)
+        raise Refused(tr("Оберіть розбивку результатів зі списку."), 400)
     closes_at = datetime(closes_on.year, closes_on.month, closes_on.day, 23, 59, tzinfo=ZoneInfo("Europe/Kyiv"))
     with conn.transaction():
         s = conn.execute("SELECT template_code FROM pulse_series WHERE id = %s FOR UPDATE", (series_id,)).fetchone()
         if s is None:
-            raise Refused("Серії немає.", 404)
+            raise Refused(tr("Серії немає."), 404)
         if conn.execute("SELECT 1 FROM pulse_wave w JOIN cycle c ON c.id = w.cycle_id WHERE w.series_id = %s "
                         "AND c.status IN ('draft', 'launched')", (series_id,)).fetchone():
-            raise Refused("У серії вже є відкрита хвиля: закрийте її перед новою.")
+            raise Refused(tr("У серії вже є відкрита хвиля: закрийте її перед новою."))
         no = conn.execute("SELECT coalesce(max(wave_no), 0) + 1 AS n FROM pulse_wave WHERE series_id = %s",
                           (series_id,)).fetchone()["n"]
         cid = conn.execute("INSERT INTO cycle (name, kind, closes_at) VALUES (%s, 'pulse', %s) RETURNING id",
@@ -250,15 +251,15 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, sign
     their audience row, and the headcount per label in the frame; a wave created with no dimension gets neither."""
     seen = _wave_row(conn, cycle_id)
     if seen is None or seen["status"] != "draft":
-        raise Refused("Хвиля вже не чернетка.")
+        raise Refused(tr("Хвиля вже не чернетка."))
     k = signing_key or role_keys.generate_role_key(master_key, bits)
     with conn.transaction():
         db_guard.take_transition_lock(conn)
         row = _wave_row(conn, cycle_id, " FOR UPDATE")
         if row is None or row["status"] != "draft":
-            raise Refused("Хвиля вже не чернетка.")
+            raise Refused(tr("Хвиля вже не чернетка."))
         if row != seen:  # renamed meanwhile: the name is what the screen's admission read
-            raise Refused("Хвиля змінилася під час запуску. Перевірте її і запустіть ще раз.")
+            raise Refused(tr("Хвиля змінилася під час запуску. Перевірте її і запустіть ще раз."))
         w = conn.execute("SELECT seg_dim, audience_kind FROM pulse_wave WHERE cycle_id = %s", (cycle_id,)).fetchone()
         dim, asked = w["seg_dim"], w["audience_kind"]
         segments = segments and dim != NONE_DIM
@@ -273,7 +274,7 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, sign
             "OR (%s = 'people' AND person_key IN (SELECT value FROM pulse_audience_pick WHERE cycle_id = %s)))",
             (cycle_id, *label_args, asked, asked, NO_DEPARTMENT, cycle_id, asked, cycle_id)).rowcount
         if n < K_TOTAL:
-            raise Refused(f"В аудиторії {n} людей: потрібно щонайменше {K_TOTAL}, інакше результат не буде показано.", 400)
+            raise Refused(tr("В аудиторії {n} людей: потрібно щонайменше {k}, інакше результат не буде показано.", n=n, k=K_TOTAL), 400)
         conn.execute("UPDATE pulse_wave SET audience_count = %s WHERE cycle_id = %s", (n, cycle_id))
         if asked == "people":  # the frozen audience is the one record from here on
             conn.execute("DELETE FROM pulse_audience_pick WHERE cycle_id = %s", (cycle_id,))
@@ -314,23 +315,21 @@ def _mark_launched(conn, cycle_id) -> None:
 
 def overlap_message(found: list[dict]) -> str:
     """`found`: the rows of pulse_breakdown_conflicts. Series and dimension names only."""
-    waves = ", ".join(dict.fromkeys(f"«{w['series']}» (розбивка «{DIMENSIONS[w['dim']]}»)" for w in found))
+    waves = ", ".join(dict.fromkeys(tr("«{series}» (розбивка «{dim}»)", series=w["series"], dim=tr(DIMENSIONS[w["dim"]])) for w in found))
     dims = {w["dim"] for w in found}
-    same = f"з такою самою розбивкою («{DIMENSIONS[dims.pop()]}») або " if len(dims) == 1 else ""
+    same = tr("з такою самою розбивкою («{dim}») або ", dim=tr(DIMENSIONS[dims.pop()])) if len(dims) == 1 else ""
     day = max(date.fromisoformat(str(w["free_on"])) for w in found)
-    closed = " (ті хвилі також мають бути закриті)" if any(w["is_open"] for w in found) else ""
-    return (f"Ці самі люди вже є в хвилі з іншою розбивкою: {waves}. Два різні розрізи тих самих людей можна відняти "
-            f"один від одного й дізнатися відповіді малої групи. Видаліть цю чернетку й створіть нову {same}без розбивки, "
-            f"або зачекайте до {day:%d.%m.%Y}{closed}.")
+    closed = tr(" (ті хвилі також мають бути закриті)") if any(w["is_open"] for w in found) else ""
+    return tr("Ці самі люди вже є в хвилі з іншою розбивкою: {waves}. Два різні розрізи тих самих людей можна відняти один від одного й дізнатися відповіді малої групи. Видаліть цю чернетку й створіть нову {same}без розбивки, або зачекайте до {day}{closed}.",
+              waves=waves, same=same, day=f"{day:%d.%m.%Y}", closed=closed)
 
 
 def audience_message(found: list[dict]) -> str:
     """`found`: the rows of pulse_audience_conflicts. Series names only."""
-    waves = ", ".join(dict.fromkeys(f"«{w['series']}»" for w in found))
+    waves = ", ".join(dict.fromkeys(tr("«{series}»", series=w["series"]) for w in found))
     day = max(date.fromisoformat(str(w["free_on"])) for w in found)
-    return (f"Склад людей майже такий самий, як у хвилі {waves}: різниця менша за {K_SEG} людей. Віднявши один результат від "
-            f"іншого, можна дізнатися їхні відповіді. Оберіть тих самих людей або змініть склад щонайменше на {K_SEG}, "
-            f"чи зачекайте до {day:%d.%m.%Y}.")
+    return tr("Склад людей майже такий самий, як у хвилі {waves}: різниця менша за {k} людей. Віднявши один результат від іншого, можна дізнатися їхні відповіді. Оберіть тих самих людей або змініть склад щонайменше на {k}, чи зачекайте до {day}.",
+              waves=waves, k=K_SEG, day=f"{day:%d.%m.%Y}")
 
 
 def overlap_warning(conn, cycle_id) -> str | None:

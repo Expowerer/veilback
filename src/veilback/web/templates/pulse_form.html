@@ -27,14 +27,14 @@
       {% for q in questions %}
       {% if q.scale == "text" %}
       <fieldset class="q" data-text="{{ q.code }}">
-        <legend class="t">{{ loop.index }}. {{ texts[q.code].format(org=brand.org_acc) }} <span class="muted small">(необовʼязково)</span></legend>
+        <legend class="t">{{ loop.index }}. {{ tr(texts[q.code]).format(org=tr(brand.org_acc)) }} <span class="muted small">(необовʼязково)</span></legend>
         <div class="note warn" id="pf-text-warn">Стиль і зміст тексту можуть видати автора: не пишіть імен і подробиць, за якими вас можна впізнати. Тексти показуються без оцінок і без поділу на групи, лише якщо їх написали щонайменше 10 людей; інакше їх знищують непрочитаними.</div>
         <textarea id="pf-text" rows="4" maxlength="500" autocomplete="off" spellcheck="false" aria-describedby="pf-text-warn"></textarea>
         <div class="muted small">До 500 символів.</div>
       </fieldset>
       {% else %}
       <fieldset class="q" data-q="{{ q.code }}">
-        <legend class="t">{{ loop.index }}. {{ texts[q.code].format(org=brand.org_acc) }}</legend>
+        <legend class="t">{{ loop.index }}. {{ tr(texts[q.code]).format(org=tr(brand.org_acc)) }}</legend>
         <div class="scale pulse-scale {{ 'nps' if q.scale == 'nps11' else 'five' }}">
           {% for i in (scale if q.scale == 'nps11' else five) %}<label><input type="radio" name="s-{{ q.code }}" value="{{ i }}"><b>{{ i }}</b></label>{% endfor %}
         </div>

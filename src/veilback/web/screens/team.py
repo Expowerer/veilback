@@ -5,6 +5,7 @@ In approver mode the pending lists go to the cycle's approver instead of the man
 A person with no direct reports sees an empty state."""
 from fastapi import Depends, Request
 
+from veilback.i18n import tr
 from veilback.web import repo_nominate, repo_team
 from veilback.web.screens.nominate import is_approver
 from veilback.web.screens.report import _cell
@@ -17,7 +18,7 @@ MONTHS = ("січня", "лютого", "березня", "квітня", "тр�
 
 
 def date_label(d) -> str:
-    return f"{d.day} {MONTHS[d.month - 1]}"
+    return f"{d.day} {tr(MONTHS[d.month - 1])}"
 
 
 def initials(name: str) -> str:

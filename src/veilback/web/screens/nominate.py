@@ -9,6 +9,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
+from veilback.i18n import tr
 from veilback.web import repo_nominate
 from veilback.web.screens.answer_form import closes_label
 from veilback.web.screens import shell
@@ -24,25 +25,25 @@ def resolve_colleague(text: str, people: list[dict], me: str) -> tuple[str | Non
     (case-insensitive, must be unique); never yourself."""
     text = (text or "").strip().lower()
     if not text:
-        return None, "Оберіть колегу зі списку."
+        return None, tr("Оберіть колегу зі списку.")
     hits = [p["work_email"].lower() for p in people
             if p["work_email"].lower() == text or p["display_name"].strip().lower() == text]
     hits = sorted(set(hits))
     if not hits:
-        return None, "Такої людини немає в довіднику."
+        return None, tr("Такої людини немає в довіднику.")
     if len(hits) > 1:
-        return None, "Імені відповідає кілька людей: введіть робочу пошту."
+        return None, tr("Імені відповідає кілька людей: введіть робочу пошту.")
     if hits[0] == me.lower():
-        return None, "Себе пропонувати не потрібно."
+        return None, tr("Себе пропонувати не потрібно.")
     return hits[0], None
 
 
 def check_add(colleague: str, current: list[str]) -> str | None:
     """N2: no duplicates, at most MAX_PEERS."""
     if colleague in current:
-        return "Цю людину вже запропоновано."
+        return tr("Цю людину вже запропоновано.")
     if len(current) >= MAX_PEERS:
-        return f"Не більше {MAX_PEERS} колег."
+        return tr("Не більше {n} колег.", n=MAX_PEERS)
     return None
 
 
@@ -86,11 +87,11 @@ def may_decide(cycle: dict, me: str, reviewee: str, action: str, is_admin: bool)
 def status_of(row: dict, mode: str | None = None) -> tuple[str, str]:
     """(chip class, label) of one nomination, N3."""
     if not row["approved"]:
-        return "warn", "Очікує рішення"
+        return "warn", tr("Очікує рішення")
     if row["nominated_by"] and row["nominated_by"].lower() != row["reviewee"].lower():
         # approver mode: only an admin can add for someone else
-        return "brand", "Додано адміністратором" if mode == "approver" else "Додано керівником"
-    return "ok", "Затверджено"
+        return "brand", tr("Додано адміністратором") if mode == "approver" else tr("Додано керівником")
+    return "ok", tr("Затверджено")
 
 
 def initials(name: str) -> str:
@@ -141,8 +142,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         return templates.TemplateResponse(request, "nominate.html", {
             "csrf": csrf_token(request), "cycle": cycle, "person": person, "in_cycle": in_cycle, "own_decide": own_decide,
             "switcher": switcher(conn, me, is_admin),
-            "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": ADMIN_ONLY,
-            "mode": mode, "mode_label": MODE_LABELS[mode], "approver": approver,
+            "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
+            "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,
             "approver_name": (approver_row or {}).get("display_name"),
             "can_add_own": mode != "manager" or is_admin, "can_add_others": mode != "approver" or is_admin,
             "closes": closes_label(cycle["closes_at"]), "min_peers": MIN_PEERS, "max_peers": MAX_PEERS, "error": error, "me": me, "initials": initials, "saved": request.query_params.get("saved")}, status_code=status_code)
@@ -191,7 +192,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             current = [r["reviewer"] for r in await run_in_threadpool(nrepo.list_nominations, conn, cycle["id"], [reviewee])]
             error = check_add(colleague, current)
         if error is None and await run_in_threadpool(nrepo.holds_fixed_role, conn, cycle["id"], reviewee, colleague):
-            error = PEER_CONFLICT  # W4
+            error = tr(PEER_CONFLICT)  # W4
         if error is None:
             ok = await run_in_threadpool(nrepo.add_peer, conn, cycle["id"], reviewee, colleague, me,
                                          by_manager or admin_picks(cycle) or mode == "manager",
@@ -219,7 +220,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             raise HTTPException(status_code=403, detail="not allowed")
         if action == "approve" and await run_in_threadpool(nrepo.holds_fixed_role, conn, cycle["id"], reviewee_in,
                                                            reviewer_in):
-            return await run_in_threadpool(build, request, conn, email, cycle, is_admin, PEER_CONFLICT, 400)  # W4
+            return await run_in_threadpool(build, request, conn, email, cycle, is_admin, tr(PEER_CONFLICT), 400)  # W4
         fn = nrepo.approve if action == "approve" else nrepo.remove
         try:
             ok = await run_in_threadpool(fn, conn, cycle["id"], reviewee_in, reviewer_in, email, is_admin)
@@ -227,7 +228,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             ok = False
         if not ok and action == "remove" and cycle["status"] == "launched":
             # N6: one fixed answer, whether or not the peer has a ballot; the row stays
-            return await run_in_threadpool(build, request, conn, email, cycle, is_admin, REMOVE_FIXED, 400)
+            return await run_in_threadpool(build, request, conn, email, cycle, is_admin, tr(REMOVE_FIXED), 400)
         if not ok:
             raise HTTPException(status_code=403, detail="not allowed")  # not your report / already gone / cycle closed
         return RedirectResponse(f"/app/nominate?cycle={cycle['id']}&saved=1", status_code=303)

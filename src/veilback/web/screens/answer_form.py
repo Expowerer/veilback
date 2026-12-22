@@ -17,6 +17,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import Depends, HTTPException, Request
 
 from veilback.web import repo_cycles, repo_web
+from veilback.i18n import tr
+from veilback.web.labels import Translated
 from veilback.web.testkeys import NO_ANONYMITY
 from veilback.web.security import CSP, csrf_token
 from veilback.core.blind_ballot import ROLES, keyset_code
@@ -25,10 +27,10 @@ from veilback.core.run_mode import mode_for
 
 STATIC = pathlib.Path(__file__).resolve().parent.parent / "static"
 FORM_PREFIX = "/app/reviews"
-ROLE_TITLES = {
+ROLE_TITLES = Translated({
     "self": "Самооцінка", "manager": "Оцінка підлеглого", "peer": "Оцінка колеги",
     "report": "Оцінка керівника",
-}
+})
 SCALE = ("Зовсім не погоджуюсь", "Скоріше не погоджуюсь", "Нейтрально", "Скоріше погоджуюсь", "Повністю погоджуюсь")
 K_MIN = 3
 _handle_secret: bytes = b""  # set by register(); keys the opaque form handles (N4)
@@ -103,8 +105,8 @@ PASS_ON = {  # cycle.share_announced (migration 0079): what the respondent is to
 
 
 def level_text(level, share_announced) -> str:
-    text = LEVEL_TEXTS.get(level, LEVEL_TEXTS["view"])
-    return f"{text} {PASS_ON[bool(share_announced)]}" if level in ("share", "full") else text
+    text = tr(LEVEL_TEXTS.get(level, LEVEL_TEXTS["view"]))
+    return f"{text} {tr(PASS_ON[bool(share_announced)])}" if level in ("share", "full") else text
 
 
 def auto_closes(review, mode) -> bool:
@@ -119,8 +121,8 @@ def r4_texts(manager_report_view, hr_sees_comments, level="share") -> dict:
     if level not in ("share", "full"):
         manager_report_view, hr_sees_comments = "summary", False
     return {
-        "manager": ("повну версію звіту" if manager_report_view == "full" else "скорочену версію звіту (підсумок)"),
-        "hr": ("звіти разом із коментарями" if hr_sees_comments else "звіти без коментарів"),
+        "manager": tr("повну версію звіту") if manager_report_view == "full" else tr("скорочену версію звіту (підсумок)"),
+        "hr": tr("звіти разом із коментарями") if hr_sees_comments else tr("звіти без коментарів"),
     }
 
 
@@ -179,7 +181,7 @@ def closes_label(closes_at) -> str | None:
     if closes_at is None:
         return None
     try:
-        return closes_at.astimezone(ZoneInfo("Europe/Kyiv")).strftime("%d.%m.%Y %H:%M (Київ)")
+        return tr("{when} (Київ)", when=closes_at.astimezone(ZoneInfo("Europe/Kyiv")).strftime("%d.%m.%Y %H:%M"))
     except ZoneInfoNotFoundError:
         return closes_at.astimezone(timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
 
@@ -273,7 +275,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
                       auto_close=auto_closes(review, mode),
                       rhash=reviewer_hash(email), open_rows=open_rows,
                       receipt=step_refusal({"name": review["cycle_name"], "real_run": review["real_run"]}, mode) is None,  # T7
-                      questions=get_questions(conn, cycle_id, role), scale=SCALE, k_min=K_MIN, importmap=importmap,
+                      questions=get_questions(conn, cycle_id, role), scale=[tr(x) for x in SCALE], k_min=K_MIN, importmap=importmap,
                       form_js_sri=form_js_sri, r4=r4_texts(review["manager_report_view"], review["hr_sees_comments"], level),
                       level_text=level_text(level, review.get("share_announced", True)),
-                      no_anonymity=NO_ANONYMITY if review.get("test_keys") else None)  # test keys (migration 0057)
+                      no_anonymity=tr(NO_ANONYMITY) if review.get("test_keys") else None)  # test keys (migration 0057)

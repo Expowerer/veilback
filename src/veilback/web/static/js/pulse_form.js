@@ -138,7 +138,7 @@ async function submitLocked(cfg, items, io) {
 }
 
 // --- browser wiring (not run under node)
-const MESSAGES = {
+const UK_MESSAGES = {
   "keys-mismatch": "Не вдалося перевірити захист опитування — нічого не надіслано. Повідомте HR.",
   "need-code": "Спершу вставте код ключів із повідомлення про запуск.",
   "network": "Немає звʼязку із сервером. Натисніть «Надіслати» ще раз. Не закривайте цю вкладку: бюлетень зберігається лише в ній. Після оновлення сторінки позначте відповіді знову.",
@@ -150,6 +150,22 @@ const MESSAGES = {
   "busy": "Ця відповідь уже надсилається в іншій вкладці.",
   "code-format": "Код має містити 64 шістнадцяткові символи (пробіли можна лишити).",
 };
+
+const EN_MESSAGES = {
+  "keys-mismatch": "Could not verify the protection of the survey — nothing was sent. Tell HR.",
+  "need-code": "First paste the key code from the launch message.",
+  "network": "No connection to the server. Press “Send” again. Do not close this tab: the ballot is kept only there. After the page reloads, mark your answers again.",
+  "server": "The server is temporarily unavailable. Press “Send” again in a minute. Do not close this tab: the ballot is kept only there. After the page reloads, mark your answers again.",
+  "not-allowed": "There is no permission for this survey, or it is already closed. Refresh the page.",
+  "already-issued": "A ballot for this survey has already been issued, it is not issued again. If you started in another tab, finish there.",
+  "bad-signature": "Could not confirm the ballot. Nothing was sent. Tell HR.",
+  "not-accepted": "The answer was not accepted. A pulse ballot is not issued again.",
+  "busy": "This answer is already being sent in another tab.",
+  "code-format": "The code must contain 64 hexadecimal characters (spaces may stay).",
+};
+const EN = typeof document !== "undefined" && document.documentElement?.lang === "en"; // tests stub `document`
+const MESSAGES = EN ? EN_MESSAGES : UK_MESSAGES;
+const SENT = EN ? "Your answer has been sent." : "Вашу відповідь надіслано.";
 
 function browserIo(cfg) {
   const net = async (p) => { try { return await p; } catch { throw new FlowError("network"); } };
@@ -205,7 +221,7 @@ async function init() {
   wipeStaleBallots(io.session, cfg.rh, open);
   const st = load(io.storage, pulseKey(cfg));
   if (st.sent || st.failed) io.session.removeItem(pulseKey(cfg));
-  if (st.sent) { lock(true); send.disabled = true; say("Вашу відповідь надіслано."); return; }
+  if (st.sent) { lock(true); send.disabled = true; say(SENT); return; }
   if (!(await x25519Supported())) { // F3: no fallback
     document.getElementById("pf-unsupported").hidden = false;
     form.hidden = true;
@@ -242,10 +258,10 @@ async function init() {
       return { q: fs.dataset.q, score: picked && picked.value !== "" ? Number(picked.value) : null }; // blank = null
     });
     cfg.text = document.getElementById("pf-text")?.value.trim() || null;
-    send.disabled = true; lock(true); say("Надсилаємо…");
+    send.disabled = true; lock(true); say(EN ? "Sending…" : "Надсилаємо…");
     try {
       await runPulseSubmit(cfg, items, io);
-      say("Вашу відповідь надіслано.");
+      say(SENT);
     } catch (e) {
       say(MESSAGES[e.code] || MESSAGES.server, "err");
       if (e.code === "network" || e.code === "server" || e.code === "busy") { send.disabled = false; lock(false); }
