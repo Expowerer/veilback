@@ -106,8 +106,8 @@ def is_pass(conn, pass_hash) -> bool:
 
 
 def use_pass(conn, pass_hash):
-    """One use of the test link: it is cleared by the same statement that admits."""
-    return conn.execute(f"UPDATE external_reviewer e SET pass_hash = NULL WHERE e.pass_hash = %s AND {_USABLE} "
+    """One use of the test link: it is cleared by the same statement that admits, with any mailed code (0079)."""
+    return conn.execute(f"UPDATE external_reviewer e SET pass_hash = NULL, code_hash = NULL WHERE e.pass_hash = %s AND {_USABLE} "
                         "RETURNING e.id, e.cycle_id", (pass_hash,)).fetchone()
 
 
@@ -161,4 +161,4 @@ def session_row(conn, guest_id, cycle_id):
 
 
 def consent(conn, guest_id) -> None:
-    conn.execute("UPDATE external_reviewer SET consent_at = COALESCE(consent_at, now()) WHERE id = %s", (guest_id,))
+    conn.execute("UPDATE external_reviewer SET consent_at = COALESCE(consent_at, current_date) WHERE id = %s", (guest_id,))

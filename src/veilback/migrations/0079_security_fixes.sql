@@ -50,3 +50,49 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
        AND EXISTS (SELECT 1 FROM directory d WHERE d.person_key = r.reviewee_person)
      LIMIT 1
 $$;
+
+-- 2. A guest's row must not time their ballot (0069). Consent keeps the day only. The code times are removed when the
+--    code is used (or the invitation withdrawn) and when the cycle leaves 'launched', with the code mail rows, which
+--    carry the same times next to the same address.
+--    The 30-codes total, 5 tries and 10 minutes are untouched. The hourly window (5 codes) must not restart on a sign-in,
+--    so its start is not removed but rounded UP to a full hour: it then lasts 1-2 hours, never less. The one-minute gap
+--    between two codes ends with a sign-in (only the mailbox owner can do that; the hourly limit still holds).
+ALTER TABLE external_reviewer ALTER COLUMN consent_at TYPE date USING (consent_at AT TIME ZONE 'UTC')::date;
+
+CREATE FUNCTION external_reviewer_code_used() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+    NEW.code_sent_at := NULL;
+    NEW.code_expires_at := NULL;
+    NEW.code_window_at := date_trunc('hour', NEW.code_window_at + interval '1 hour' - interval '1 microsecond');
+    DELETE FROM notify_outbox WHERE cycle_id = NEW.cycle_id AND recipient = NEW.email AND kind = 'guest_code';
+    RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION external_reviewer_code_used() FROM PUBLIC;
+CREATE TRIGGER external_reviewer_code_used BEFORE UPDATE OF code_hash ON external_reviewer
+    FOR EACH ROW WHEN (OLD.code_hash IS NOT NULL AND NEW.code_hash IS NULL)
+    EXECUTE FUNCTION external_reviewer_code_used();
+
+CREATE FUNCTION cycle_forget_guest_code_times() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, public, pg_temp AS $$
+BEGIN
+    -- two statements: the first may fire the trigger above, which rounds the window start the second one removes
+    UPDATE external_reviewer SET code_hash = NULL, code_sent_at = NULL, code_expires_at = NULL WHERE cycle_id = NEW.id;
+    UPDATE external_reviewer SET code_window_at = NULL, code_window_count = 0 WHERE cycle_id = NEW.id;
+    DELETE FROM notify_outbox WHERE cycle_id = NEW.id AND kind = 'guest_code';
+    RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION cycle_forget_guest_code_times() FROM PUBLIC;
+CREATE TRIGGER cycle_forget_guest_code_times AFTER UPDATE OF status ON cycle
+    FOR EACH ROW WHEN (OLD.status = 'launched' AND NEW.status <> 'launched')
+    EXECUTE FUNCTION cycle_forget_guest_code_times();
+
+-- Rows written before this migration.
+UPDATE external_reviewer e SET code_hash = NULL, code_sent_at = NULL, code_expires_at = NULL,
+       code_window_at = NULL, code_window_count = 0
+  FROM cycle c WHERE c.id = e.cycle_id AND c.status NOT IN ('draft', 'launched');
+UPDATE external_reviewer SET code_sent_at = NULL, code_expires_at = NULL,
+       code_window_at = date_trunc('hour', code_window_at + interval '1 hour' - interval '1 microsecond')
+ WHERE code_hash IS NULL;
+DELETE FROM notify_outbox n USING external_reviewer e
+ WHERE n.cycle_id = e.cycle_id AND n.recipient = e.email AND n.kind = 'guest_code' AND e.code_hash IS NULL;

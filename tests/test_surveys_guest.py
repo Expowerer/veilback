@@ -473,3 +473,39 @@ def test_a_guest_counts_as_one_peer_toward_the_threshold(env, dbname, monkeypatc
     payload = env.admin.execute("SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()[0]
     cell = payload["questions"][0]["groups"]["peer"]
     assert (cell["shown"], cell.get("n")) == ((True, 3) if shown else (False, None)), cell
+
+
+def times(env):
+    return env.admin.execute("SELECT code_sent_at, code_expires_at, code_window_at, code_window_count, code_total "
+                             "FROM external_reviewer").fetchone()
+
+
+@db
+def test_no_code_or_consent_time_stays_next_to_the_guests_address(env):  # migration 0079
+    admin = staff(real_app(env))
+    cid = draft_with_peers(env)
+    assert invite(admin, cid).status_code == 200
+    env.admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
+    gid = env.admin.execute("SELECT id FROM external_reviewer").fetchone()[0]
+    who = {"id": gid, "cycle_id": cid}
+
+    for n in range(repo_guest.CODES_PER_HOUR):  # five sign-ins in a row: the hourly limit survives each one
+        assert repo_guest.new_code(env.web, who, b"h" * 32, "1", f"u{n}")
+        assert repo_guest.try_code(env.web, gid, b"h" * 32)
+        sent, expires, window, count, total = times(env)
+        assert (sent, expires, count, total) == (None, None, n + 1, n + 1)
+        assert (window.minute, window.second, window.microsecond) == (0, 0, 0)
+        assert window > dt.datetime.now(dt.timezone.utc)
+        assert not outbox(env, "guest_code")
+    assert not repo_guest.new_code(env.web, who, b"h" * 32, "1", "over")
+
+    repo_guest.consent(env.web, gid)
+    assert type(env.admin.execute("SELECT consent_at FROM external_reviewer").fetchone()[0]) is dt.date
+
+    env.admin.execute("UPDATE external_reviewer SET code_window_at = NULL")
+    assert repo_guest.new_code(env.web, who, b"h" * 32, "1", "unused")
+    assert None not in times(env)[:3] and outbox(env, "guest_code")
+    env.web.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+    assert times(env)[:4] == (None, None, None, 0)
+    assert not outbox(env, "guest_code")
+
