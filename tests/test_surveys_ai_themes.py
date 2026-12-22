@@ -199,3 +199,14 @@ def test_the_page_and_the_print_view_show_themes_to_a_viewer_with_comments_only(
         assert "Теми сформовано ШІ" in text and "Тема-унікальна" in text
     client, url, _, _ = signed_in(monkeypatch, "mgr@x.test", view="summary", mutate=themed)
     assert "Тема-унікальна" not in client.get(url).text
+
+
+def test_dev_run_mode_makes_no_outside_call_even_with_real_keys(monkeypatch, caplog):
+    monkeypatch.setattr(ap.urllib.request, "urlopen", lambda *a, **k: pytest.fail("outside call in dev mode"))
+    pp = ap.make_paraphraser("key", openrouter_key="key", env={"SURVEYS_RUN_MODE": "dev"})
+    assert pp.client is None and pp.stopped == "no_key" and not pp.themes
+    assert [r.getMessage() for r in caplog.records if "sample provider" in r.getMessage()] == [
+        "ai paraphrase: dev run mode uses only the sample provider, the configured key is not used"]
+    payload = {"questions": [{"comments": {"peer": ["один коментар", "другий"]}}], "total": {}}
+    pp.apply(payload)
+    assert pp.calls == 0 and payload["questions"][0]["comment_src"] == {"peer": ["quote", "quote"]}

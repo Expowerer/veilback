@@ -257,6 +257,7 @@ def make_paraphraser(api_key: str | None, *, max_calls: int = DEFAULT_MAX_CALLS,
     """OpenRouter when its key is set, else Anthropic. No key and no injected client = a Paraphraser that falls
     back for every comment (never fails the job). `real_data` = drop instead of quote on fallback.
     Real run mode: a configured outside-AI key is refused (RunModeError), never silently used.
+    Dev run mode: a configured key is ignored (one log line), no outside call and no AI texts without the sample provider.
     SURVEYS_AI_PROVIDER=fake (test / dev only) wins over every key: sample answers, no outside call; real data gets none.
     Themes: only for test data in test / dev mode."""
     env = os.environ if env is None else env
@@ -265,7 +266,10 @@ def make_paraphraser(api_key: str | None, *, max_calls: int = DEFAULT_MAX_CALLS,
         client = None if real_data else ai_themes.FakeClient()
         api_key = openrouter_key = None
     if client is None and (openrouter_key or api_key):
-        require_mode((TEST, DEV), env, what="outside-AI paraphrase")
+        if require_mode((TEST, DEV), env, what="outside-AI paraphrase") == DEV:
+            # dev may hold live names and texts: only the sample provider, whatever key is configured
+            log.warning("ai paraphrase: dev run mode uses only the sample provider, the configured key is not used")
+            api_key = openrouter_key = None
     if client is None and openrouter_key:
         client = OpenRouterClient(openrouter_key, model=openrouter_model or OPENROUTER_MODEL)
     elif client is None and api_key:
