@@ -147,6 +147,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
                 "candidates": holders.list_candidates(conn) if draft else [], "dev_launch": dev_launch,
                 "issued": None if draft else issued_label(wave),
                 "real_off": mode == "real", "test_mode": test_mode, "segments_on": segments,
+                "overlap": pulse.overlap_warning(conn, wave["cycle_id"]) if draft and segments and mode != "real" else None,
                 "code": pulse.launched_code(conn, wave["cycle_id"]) if wave["status"] == "launched" else None,
                 "frozen": [{**dict(h), "fp": holders.display_fp(h["fingerprint"])}
                            for h in holders.list_cycle_holders(conn, wave["cycle_id"])] if wave["status"] != "draft" else [], **extra}
