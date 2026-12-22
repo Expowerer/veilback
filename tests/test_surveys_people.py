@@ -40,8 +40,8 @@ def seed(admin):
         admin.execute("INSERT INTO directory (work_email, display_name, person_key, manager_email, department) "
                       "VALUES (%s, %s, %s, %s, %s)", (email, NAMES.get(email, "Колега " + email[1:4]), "pk-" + email,
                                                       managers.get(email), departments.get(email, "Розробка")))
-    # the dev gate lets in only people with some surveys_* grant: O and N need one to sign in on dev
-    for email, scopes in {Y: ("surveys_admin", "surveys_hr"), O: ("surveys_tester",), N: ("surveys_tester",)}.items():
+    # the dev gate lets in only people with some surveys_* grant: O and N need one to sign in on dev (ninebox opens nothing)
+    for email, scopes in {Y: ("surveys_admin", "surveys_hr"), O: ("surveys_ninebox",), N: ("surveys_ninebox",)}.items():
         for scope in scopes:
             admin.execute("INSERT INTO directory_grant (email, scope, person_key) VALUES (%s, %s, %s)", (email, scope, "pk-" + email))
     for kind in ("directory", "grants"):
