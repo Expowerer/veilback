@@ -286,7 +286,9 @@ def needed_keys(conn, email) -> list:
                   EXISTS (SELECT 1 FROM holder_key k WHERE k.email = h.email AND k.fingerprint = h.fingerprint
                              AND k.verified_at IS NOT NULL AND k.revoked_at IS NULL AND k.superseded_at IS NULL) AS current
              FROM cycle_holder h JOIN cycle c ON c.id = h.cycle_id
-            WHERE h.email = lower(%s) AND c.status IN ('launched', 'closed') AND """ + IN_DIRECTORY + " ORDER BY c.name",
+            WHERE h.email = lower(%s) AND c.status IN ('launched', 'closed')
+              AND NOT EXISTS (SELECT 1 FROM unlock_window u WHERE u.cycle_id = c.id AND u.status = 'done')  -- opened: no file needed
+              AND """ + IN_DIRECTORY + " ORDER BY c.name",
         (email,)).fetchall()
 
 

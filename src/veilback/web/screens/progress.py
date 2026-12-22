@@ -9,7 +9,7 @@ from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from veilback.i18n import tr
-from veilback.web import dev_fake_fill, repo_progress
+from veilback.web import dev_fake_fill, labels, repo_progress
 from veilback.web.screens import shell
 from veilback.web.screens.shell import templates
 from veilback.core.rounding import round_half_up
@@ -80,6 +80,8 @@ def build(rows, exact: bool = False) -> dict:
 def deadline_line(closes_at, now=None, status=None) -> str | None:
     if status in ("closed", "released"):
         return tr("Завершено")
+    if status == "abandoned":
+        return None  # the chip and the note say it
     if closes_at is None:
         return None
     now = now or datetime.now(timezone.utc)
@@ -88,6 +90,11 @@ def deadline_line(closes_at, now=None, status=None) -> str | None:
     if days > 0:
         return tr("Дедлайн {when} · {days} дн. до завершення", when=when, days=days)
     return tr("Дедлайн {when}", when=when) + (tr(" · сьогодні") if days == 0 else tr(" · минув"))
+
+
+def cycles_link(request) -> bool:
+    """The cycle list is for the admin only; HR reads this page without it."""
+    return "surveys_admin" in getattr(request.state, "scopes", ())
 
 
 def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=False, connect=None):
@@ -109,7 +116,7 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
     def latest(request: Request, conn=Depends(admin)):
         cycles = repo_progress.list_cycles(conn)
         if not cycles:  # nothing has started yet: the empty page
-            return templates.TemplateResponse(request, "progress.html", {"cycle": None, "cycles": []})
+            return templates.TemplateResponse(request, "progress.html", {"cycle": None, "cycles": [], "cycles_link": cycles_link(request)})
         return RedirectResponse(f"/app/admin/progress/{cycles[0]['id']}", status_code=303)
 
     @app.get("/app/admin/progress/{cycle_id}")
@@ -117,7 +124,8 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
         cycle, cycles = cycle_360(conn, cycle_id)
         data = build(repo_progress.reviewer_rows(conn, cycle_id), exact=cycle["status"] != "launched")  # N8
         return templates.TemplateResponse(request, "progress.html", {
-            "cycle": cycle, "cycles": cycles,
+            "cycle": cycle, "cycles": [dict(c, status_label=labels.status_chip(c["status"])[1]) for c in cycles],
+            "status": labels.status_chip(cycle["status"]), "cycles_link": cycles_link(request),
             "deadline": deadline_line(cycle["closes_at"], status=cycle["status"]),
             "dev_fill": dev_launch and cycle["status"] == "launched", "shares": dev_fake_fill.SHARES,
             "default_share": dev_fake_fill.DEFAULT_SHARE,

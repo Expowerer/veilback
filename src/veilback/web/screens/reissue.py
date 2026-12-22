@@ -40,7 +40,8 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
              conn=Depends(hr)):
         cycles = repo_reissue.list_launched(conn)
         chosen = next((c for c in cycles if str(c["id"]) == cycle), cycles[0] if cycles else None)
-        q = q.strip()[:200]
+        gone = bool(cycle) and chosen is not None and str(chosen["id"]) != cycle  # closed meanwhile: never search another one
+        q = "" if gone else q.strip()[:200]
         if q and request.session.get("view_as"):  # W7.3: a lookup writes a cycle_audit row (L4), so none while viewing
             raise ViewAsReadOnly(who_label(request))
         wave = chosen is not None and dict(chosen).get("kind") == "pulse"
@@ -48,7 +49,7 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
         rows = find(conn, chosen["id"], q, email) if chosen is not None and q else []  # audited
         return templates.TemplateResponse(request, "support.html", {
             "csrf": csrf_token(request), "cycles": cycles, "cycle": chosen, "q": q, "rows": rows,
-            "searched": bool(q), "blank": "q" in request.query_params and not q, "wave": wave,
+            "searched": bool(q), "blank": "q" in request.query_params and not q and not gone, "gone": gone, "wave": wave,
             "flash": (FLASH[msg][0], tr(FLASH[msg][1])) if msg in FLASH else None,
             "role_titles": {role: tr(title) for role, title in ROLE_TITLES.items()}})
 

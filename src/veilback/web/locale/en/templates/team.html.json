@@ -21,5 +21,6 @@
  "Затвердити": "Approve",
  "Відхилити": "Reject",
  "Номінацій, що чекають рішення, немає.": "There are no nominations waiting for a decision.",
- "Оцінки колег і підлеглих показуються лише як середні по групі. Окремих відповідей колег і підлеглих у системі не існує.": "Peer and direct report scores are shown only as group averages. Individual answers of peers and direct reports do not exist in the system."
+ "Оцінки колег і підлеглих показуються лише як середні по групі. Окремих відповідей колег і підлеглих у системі не існує.": "Peer and direct report scores are shown only as group averages. Individual answers of peers and direct reports do not exist in the system.",
+ "Звіту немає": "No report"
 }

@@ -98,5 +98,7 @@
  "Рядок {n}: зіпсований CSV.": "Line {n}: broken CSV.",
  "Потрібен файл .json або .csv.": "A .json or .csv file is needed.",
  "Файл має бути в кодуванні UTF-8.": "The file must be UTF-8 encoded.",
- "Додано: {n}": "Added: {n}"
+ "Додано: {n}": "Added: {n}",
+ "Скасовується": "Being cancelled",
+ "Дедлайн уже минув: змініть його в налаштуваннях циклу.": "The deadline has already passed: change it in the cycle settings."
 }

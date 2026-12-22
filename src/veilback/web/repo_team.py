@@ -3,18 +3,21 @@
 of that reviewee (R2) (the same test as `repo_report.is_manager_of`), so a link on this page never 403s; the
 payload leaves SQL only for a RELEASED report (an unreleased one is "not released", R2)."""
 
+from veilback.web.repo_report import ACKNOWLEDGED
+
 
 def direct_reports(conn, email):
     return conn.execute(
         """SELECT lower(d.work_email) AS email, d.display_name,
                   x.cycle_id, x.cycle_name, COALESCE(x.released, false) AS released, x.released_at,
-                  x.acknowledged_at, x.payload
+                  x.acknowledged_at, x.payload, x.calibrated
              FROM directory d
              LEFT JOIN LATERAL (
                   SELECT c.id AS cycle_id, c.name AS cycle_name,
                          (c.status IN ('closed', 'released') AND r.released_at IS NOT NULL) AS released,
-                         r.released_at, r.acknowledged_at,
-                         CASE WHEN c.status IN ('closed', 'released') AND r.released_at IS NOT NULL THEN r.payload END AS payload
+                         r.released_at, """ + ACKNOWLEDGED + """ AS acknowledged_at,
+                         CASE WHEN c.status IN ('closed', 'released') AND r.released_at IS NOT NULL THEN r.payload END AS payload,
+                         CASE WHEN c.status IN ('closed', 'released') AND r.released_at IS NOT NULL THEN r.calibrated END AS calibrated
                     FROM report r JOIN cycle c ON c.id = r.cycle_id
                    WHERE lower(r.reviewee) = lower(d.work_email)
                      AND r.access_manager = lower(%s) AND NOT r.reviewee_left

@@ -27,6 +27,7 @@
 <p class="muted small">Натисніть лише тоді, коли посилання вже опубліковано, а інші тримачі підтвердили код. Скасувати позначку не можна.</p>
 <button class="btn" type="submit">Код оголошено</button></form>{% endif %}
 </div>
+{% else %}<div class="card"><p class="muted">Зараз немає запущеного циклу, де вас призначено тримачем ключа.</p></div>
 {% endfor %}
 </div>
 {% endblock %}

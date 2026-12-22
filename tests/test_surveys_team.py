@@ -36,7 +36,8 @@ def client(monkeypatch, email, team, test_mode=False):
     monkeypatch.setattr(repo_team, "direct_reports", lambda conn, e: team if e == "mgr@x.test" else [])
     monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: {"id": CID, "name": "TEST H2 2026"})
     monkeypatch.setattr(repo_nominate, "list_nominations", lambda conn, cid, emails: NOMS)
-    monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [])  # one cycle: the pick_cycle fallback
+    monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [
+        {"status": "launched", "leads": True, **repo_nominate.pick_cycle(conn)}])
     repo = FakeRepo()
     repo.scopes = {"mgr@x.test": set(), "eve@x.test": set()}
     if test_mode:

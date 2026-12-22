@@ -146,7 +146,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
             errors = [refusal] if refusal else []
         if errors:
             return await run_in_threadpool(questions_page, request, conn, cycle, 400, errors=errors)
-        return RedirectResponse(f"/app/admin/cycles/{cycle_id}/questions?added={len(items)}", status_code=303)
+        return RedirectResponse(f"/app/admin/cycles/{cycle_id}?added={len(items)}&step=f", status_code=303)
 
     def from_page(request, conn, cycle, source_id, status_code=200, **ctx):
         """«Додати з попереднього циклу»: the other 360 cycles that have questions, and the chosen one's list."""

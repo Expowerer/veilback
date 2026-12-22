@@ -19,11 +19,14 @@
 <ul class="timeline">{% for h in frozen %}<li><span class="dot">{{ h.idx }}</span><div><b>{{ h.name }}</b><div class="muted small">відбиток <code>{{ h.fp }}</code></div>{% if h.left %}<div class="note warn left-warning">Немає в довіднику: доступу не має. Результати циклу відкриваються двома, що лишилися.</div>{% endif %}</div></li>
 {% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul></div>
 {% endif %}
+{% if cycle.status == "launched" %}<div class="row next-step"><a class="btn primary" href="/app/admin/progress/{{ cycle.id }}">Далі: прогрес циклу</a></div>{% endif %}
 {% elif launching %}
 <div class="card" id="launching"><h2>Запуск триває</h2><p>Система створює ключі. Це може тривати кілька хвилин.</p>
 <p class="muted">Нічого не натискайте: сторінка оновлюється сама й покаже, коли цикл запущено. Її можна закрити, запуск продовжиться.</p></div>
 {% else %}
 <div class="note" id="people-check"><a href="/app/admin/cycles/{{ cycle.id }}/people">Перевірте учасників і пороги перед запуском</a>: скільки людей оцінюють і які групи будуть приховані.</div>
+{% set blocked = no_questions or (ready and not ready.rows) %}
+{% if no_questions %}<div class="note bad" id="no-questions">У циклі немає питань: спочатку додайте їх у кроці «Питання». Запуск неможливий.</div>{% endif %}
 {% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх у кроці «Учасники». Запуск неможливий.</div>
 {% elif ready and (ready.thin or ready.pending) %}<div class="note warn" id="unfinished"><b>Ще не завершено. Запустити можна, але перевірте:</b>
 {% for label, names in (("Менше 3 затверджених колег", ready.thin), ("Пропозиції колег ще не затверджені", ready.pending)) %}{% if names %}<div>{{ label }} ({{ names|length }}): {{ names[:20]|join(", ") }}{% if names|length > 20 %} та ще {{ names|length - 20 }}{% endif %}.</div>{% endif %}{% endfor %}</div>{% endif %}
@@ -33,7 +36,7 @@
 <p class="muted">Три частини ключа створює і зберігає система; тримачів обирати не потрібно. {{ open_steps }} Лише для тестових циклів. Це незворотно.</p>
 <p class="muted small">{{ wait_note }}</p>
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-busy-submit data-busy-note="launch-busy-tk" data-busy-text="{{ busy_text }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="test_keys" value="1">
-<button class="btn primary" type="submit">Запустити тестовий цикл із ключами системи</button><div class="note warn" id="launch-busy-tk" role="status" hidden></div></form></div>
+<button class="btn primary" type="submit"{% if blocked %} disabled{% endif %}>Запустити тестовий цикл із ключами системи</button><div class="note warn" id="launch-busy-tk" role="status" hidden></div></form></div>
 <details class="card" id="real-holders"><summary>Запуск зі справжніми тримачами ключа (троє людей)</summary>
 {% else %}
 <div class="card">{% endif %}<h2>Тримачі ключа</h2>
@@ -45,6 +48,6 @@
 {% for c in candidates %}<option value="{{ c.email }}">{{ c.name }} ({{ c.email }})</option>{% endfor %}</select></div>{% endfor %}
 <div class="note">Запуск створює ключі підпису ролей і ключ відповідей, ділить його, шифрує частини й блокує налаштування циклу. Це незворотно.</div>
 <p class="muted small">{{ wait_note }}</p>
-<button class="btn primary" type="submit"{% if candidates|length < need %} disabled title="Потрібно {{ need }} активні ключі"{% endif %}>{{ "Запустити реальний цикл" if real else "Запустити тестовий цикл" }}</button><div class="note warn" id="launch-busy" role="status" hidden></div></form>{% if test_keys_option %}</details>{% else %}</div>{% endif %}
+<button class="btn primary" type="submit"{% if candidates|length < need %} disabled title="Потрібно {{ need }} активні ключі"{% elif blocked %} disabled{% endif %}>{{ "Запустити реальний цикл" if real else "Запустити тестовий цикл" }}</button><div class="note warn" id="launch-busy" role="status" hidden></div></form>{% if test_keys_option %}</details>{% else %}</div>{% endif %}
 {% endif %}
 {% endblock %}

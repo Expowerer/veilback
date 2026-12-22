@@ -47,5 +47,7 @@
  "Потрібно": "You need",
  "активні ключі": "active keys",
  "Запустити реальний цикл": "Launch a real cycle",
- "Запустити тестовий цикл": "Launch a test cycle"
+ "Запустити тестовий цикл": "Launch a test cycle",
+ "У циклі немає питань: спочатку додайте їх у кроці «Питання». Запуск неможливий.": "The cycle has no questions: first add them in the “Questions” step. Launch is not possible.",
+ "Далі: прогрес циклу": "Next: cycle progress"
 }

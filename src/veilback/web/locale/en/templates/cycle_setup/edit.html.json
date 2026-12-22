@@ -58,7 +58,6 @@
  "Колег обирає керівник": "The manager chooses the peers",
  "Працівник пропонує, затверджує призначена людина": "The employee suggests, an appointed person approves",
  "Колег призначає адміністратор": "An administrator assigns the peers",
- "Після запуску не змінюється. Коли колег обирає керівник, працівники себе не пропонують. У режимі адміністратора пропозиції працівників і затвердження керівником вимкнено. У всіх режимах кількість колег 3-6, а групи, менші за поріг анонімності, у звіті приховані.": "Cannot be changed after launch. When the manager chooses the peers, employees do not suggest any. In administrator mode, employee suggestions and manager approval are off. In all modes there are 3-6 peers, and groups smaller than the anonymity threshold are hidden in the report.",
  "Хто затверджує колег (лише коли затверджує призначена людина)": "Who approves peers (only when an appointed person approves)",
  "— не обрано —": "— not chosen —",
  "Людина з довідника. Власний список колег вона не затверджує: це робить адміністратор.": "A person from the directory. They do not approve their own list of peers: an administrator does that.",
@@ -70,7 +69,6 @@
  "HR бачить коментарі": "HR sees comments",
  "За замовчуванням вимкнено: HR бачить звіти без коментарів.": "Off by default: HR sees reports without comments.",
  "Вільний текст (коментарі)": "Free text (comments)",
- "За замовчуванням вимкнено. Увімкнено: у формі є поля коментарів до питань, позначених «+ відкрите питання». Окремий коментар може видати автора за змістом чи стилем, а коментар єдиного призначеного керівника й самооцінки показується окремо. Вимкнено: полів немає, а відповідь із текстом коментаря не приймається.": "Off by default. On: the form has comment fields for the questions marked “+ open question”. A single comment can reveal its author by content or style, and the comment of the only assigned manager and of the self-review is shown separately. Off: there are no fields, and an answer with comment text is not accepted.",
  "Зовнішній ШІ для перефразування коментарів": "External AI to rephrase comments",
  "За замовчуванням вимкнено; потребує вільного тексту. Увімкнено: тексти коментарів надсилаються зовнішньому сервісу ШІ, який переписує їх нейтрально й без імен; зберігається лише переписаний текст. Якщо ШІ недоступний, у тестових циклах лишаються перемішані цитати, у справжніх коментар не показується. У тестових циклах, якщо в групі щонайменше 5 переписаних коментарів до питання, ШІ також складає з них короткі теми.": "Off by default; requires free text. On: comment texts are sent to an external AI service, which rewrites them neutrally and without names; only the rewritten text is stored. If the AI is unavailable, test cycles keep shuffled quotes and real cycles do not show the comment. In test cycles, if a group has at least 5 rewritten comments on a question, the AI also makes short themes from them.",
  "Недоступно, поки не підтверджено умови обробки даних.": "Unavailable until the data processing terms are confirmed.",
@@ -109,5 +107,9 @@
  "Працівник пропонує колег, керівник затверджує (екран «Обрати колег для оцінки»).": "The employee suggests peers, the manager approves (“Choose peers for your review” screen).",
  "Режим обирається в кроці «Налаштування» і після запуску не змінюється.": "The mode is chosen at the “Settings” step and cannot be changed after launch.",
  "Уже є затверджені колеги. Зміна режиму їх не скидає: перегляньте списки на екрані «Обрати колег для оцінки».": "Some peers are already approved. Changing the mode does not reset them: check the lists on the “Choose peers for your review” screen.",
- "Далі: налаштування": "Next: settings"
+ "Далі: налаштування": "Next: settings",
+ "За замовчуванням вимкнено. Увімкнено: у формі є поля коментарів до питань типу «Оцінка 1–5 з коментарем» і «Відкрите питання». Окремий коментар може видати автора за змістом чи стилем, а коментар єдиного призначеного керівника й самооцінки показується окремо. Вимкнено: полів немає, а відповідь із текстом коментаря не приймається.": "Off by default. On: the form has comment fields for questions of the types “Score 1–5 with a comment” and “Open question”. A single comment can reveal its author by content or style, and the comment of the only assigned manager and of the self-review is shown separately. Off: there are no fields, and an answer with comment text is not accepted.",
+ "Після запуску не змінюється. Коли колег обирає керівник, працівники себе не пропонують. У режимі адміністратора пропозиції працівників і затвердження керівником вимкнено. У всіх режимах можна додати до 6 колег; групи, менші за поріг анонімності, у звіті приховані.": "Cannot be changed after launch. When the manager chooses the peers, employees do not suggest any. In administrator mode, employee suggestions and manager approval are off. In all modes up to 6 peers can be added; groups smaller than the anonymity threshold are hidden in the report.",
+ "Скасування циклу вже замовлено: відповіді буде знищено непрочитаними.": "The cycle is already being cancelled: the answers will be destroyed unread.",
+ "Закрити назавжди: відкрити знову не можна": "Close for good: it cannot be opened again"
 }

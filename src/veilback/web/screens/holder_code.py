@@ -78,9 +78,7 @@ def register(app, repo, get_conn, signed_in_email, *, cycles_repo, base_url):
             raise HTTPException(status_code=403, detail="not allowed")
         mine = {s["cycle_id"]: s for s in list_seats(conn, email)
                 if cycle_kind.step_refusal(s, request.app.state.run_mode) is None}
-        if not mine:
-            raise HTTPException(status_code=403, detail="not allowed")
-        return mine
+        return mine  # none: the page says so, every action needs a seat
 
     def seat(cycle_id: uuid.UUID, mine: dict = Depends(seats)) -> dict:
         if cycle_id not in mine:

@@ -9,7 +9,7 @@
 <div class="card"><h2>Звіти команди{% if reports_cycle %} · {{ reports_cycle }}{% endif %}</h2><div class="tablewrap"><table>
 <tr><th>Працівник</th><th>Звіт</th><th>Середнє</th><th>Ознайомлення</th><th></th></tr>
 {% for r in reports %}<tr><td><div class="row"><span class="avatar">{{ r.initials }}</span><b>{{ r.name }}</b></div></td>
-<td>{% if r.released %}Опубліковано {{ r.released_on }}{% else %}Ще не опубліковано (калібрування){% endif %}</td>
+<td>{% if r.released %}Опубліковано {{ r.released_on }}{% elif r.waiting %}Ще не опубліковано (калібрування){% else %}Звіту немає{% endif %}{% if r.cycle and not reports_cycle %}<div class="muted small">{{ r.cycle }}</div>{% endif %}</td>
 <td>{% if r.avg %}<span class="chip {{ r.avg.cls }}">{{ r.avg.text }}</span>{% else %}-{% endif %}</td>
 <td>{% if not r.released %}-{% elif r.ack %}<span class="chip ok">Ознайомлено {{ r.ack }}</span>{% else %}<span class="chip warn">Очікує</span>{% endif %}</td>
 <td>{% if r.link %}<a class="btn sm" href="{{ r.link }}">Відкрити звіт</a>{% endif %}</td></tr>

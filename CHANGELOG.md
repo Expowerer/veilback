@@ -7,7 +7,17 @@
   a guest's mail has both languages. What people typed (cycle names, questions, comments) is not translated.
 - The peers page says which cycle is a draft and which is running. It no longer names a cycle to people who have nothing to
   do in it, or a draft whose peers the admin assigns.
-- New migration: 0082 (the saved language).
+- New stage «Вибір колег» between the draft and the launch. A draft is now seen by admins only; an admin opens peer choice
+  when the people and the settings are ready, and can close it again. Where the admin picks the peers, people first see
+  the cycle at launch.
+- Results: an admin without the HR right gets the tab they may open, not a refusal; a cycle published one report at a time
+  has a button that finishes the publication; a person without a report cannot be calibrated; statuses in the switcher.
+- My team: the calibrated score (as on the report), «no report» for people who have none, each report's own cycle.
+- Progress: the status of each cycle, and a note on a cancelled one.
+- A report corrected after its person acknowledged it asks for a new acknowledgement.
+- Setup: the cycle's status and a pending cancellation are shown, closing needs a tick, launch refuses a past deadline and
+  says when there are no questions. Unlock: published cycles leave the list, pulse waves are marked, no button that cannot work.
+- New migrations: 0082 (the saved language), 0083 (peer choice open).
 
 ## v0.1.9 (2026-12-22)
 

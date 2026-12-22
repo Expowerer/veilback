@@ -3,6 +3,9 @@ read is the `report.payload` the aggregate job published (A1-A8): never an answe
 Every predicate is scoped by the signed-in PERSON: the address is only used to look the person up, and the report
 side is compared by `person_key` recorded at release (rename keeps access; a reused address gets none)."""
 
+# An acknowledgement of an older version does not count: a corrected report asks again. For a query with `report r`.
+ACKNOWLEDGED = ("CASE WHEN r.corrected_at IS NULL OR r.acknowledged_at > r.corrected_at "
+                "THEN r.acknowledged_at END")
 ME = "(SELECT d.person_key FROM directory d WHERE lower(d.work_email) = lower(%s))"  # the signed-in person
 
 
@@ -56,7 +59,8 @@ def get_report(conn, cycle_id, reviewee):
     """A released report with the cycle's locked R2/R3 settings, or None (not released counts as missing)."""
     return conn.execute(
         """SELECT c.id AS cycle_id, c.name AS cycle_name, c.manager_report_view, c.hr_sees_comments, c.report_access_level,
-                  r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.acknowledged_at, r.payload,
+                  r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
+                  """ + ACKNOWLEDGED + """ AS acknowledged_at,
                   r.calibrated, r.calibration_reason, r.version, r.corrected_at, r.reviewee_left
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
@@ -76,13 +80,13 @@ def assigned_roles(conn, cycle_id, reviewee) -> dict:
 
 
 def acknowledge(conn, cycle_id, email) -> bool:
-    """E1/E2: stamp the person's OWN released report once. False = nothing changed (already acknowledged, not
+    """E1/E2: stamp the person's OWN released report, once per version. False = nothing changed (already acknowledged, not
     released, or no such report). The predicate is scoped by the signed-in email, never by a posted reviewee."""
     cur = conn.execute(
         """UPDATE report r SET acknowledged_at = now()
             FROM cycle c
            WHERE c.id = r.cycle_id AND c.status IN ('closed', 'released') AND r.released_at IS NOT NULL
-             AND r.acknowledged_at IS NULL AND r.cycle_id = %s AND r.reviewee_person = """ + ME,
+             AND (r.acknowledged_at IS NULL OR r.acknowledged_at <= r.corrected_at) AND r.cycle_id = %s AND r.reviewee_person = """ + ME,
         (cycle_id, email),
     )
     return cur.rowcount == 1
@@ -98,7 +102,7 @@ def get_questions(conn, cycle_id):
 def list_visible(conn, email, is_hr: bool):
     """Released reports this person may open: their own, their direct reports' (approved manager), or all (HR)."""
     return conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, r.reviewee, r.released_at, r.acknowledged_at, r.reviewee_left,
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, r.reviewee, r.released_at, """ + ACKNOWLEDGED + """ AS acknowledged_at, r.reviewee_left,
                   COALESCE(d.display_name, r.reviewee) AS reviewee_name
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)

@@ -72,7 +72,7 @@ def get_scopes(conn, email) -> set:
 def list_my_cycles(conn, email):
     """Launched cycles this person takes part in, as reviewer or reviewee (W3). Names only."""
     return conn.execute(
-        """SELECT DISTINCT c.id, c.name, c.test_keys
+        """SELECT DISTINCT c.id, c.name, c.test_keys, c.closes_at
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
             WHERE c.status = 'launched'
               AND (lower(p.reviewer) = lower(%s) OR lower(p.reviewee) = lower(%s))

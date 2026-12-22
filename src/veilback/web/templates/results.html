@@ -3,9 +3,9 @@
 {% macro scorechip(c) %}{% if c.shown %}<span class="chip {{ c.cls }}">{{ c.text }}</span>{% else %}<span class="muted" title="прихована група">-</span>{% endif %}{% endmacro %}
 {% block body %}
 <div class="pagehead"><div><div class="crumb">Цикли ›</div>
-<h1>Результати{% if cycle_name %}: {{ cycle_name }}{% endif %}</h1>
-<div class="muted">{% if cycle_name %}Дані агреговано, сирі відповіді знищено{% else %}Результати зʼявляються лише після закриття циклу та їх відкриття{% endif %}</div></div><div class="right row">{% if heat_link %}<a class="btn sm" href="/app/heatmap{% if recalibrating %}?cycle={{ cycle_id }}{% endif %}">Теплова карта й 9-box</a>{% endif %}</div></div>
-{% if cycles|length > 1 or (cycles and not cycle_name) %}<div class="row" role="group" aria-label="Цикл"><span class="muted small">Цикл:</span>{% for c in cycles %}<a class="btn sm{% if c.id == cycle_id %} primary{% endif %}" href="/app/results?tab={{ tab }}&amp;cycle={{ c.id }}"{% if c.id == cycle_id %} aria-current="true"{% endif %}>{{ c.name }}</a>{% endfor %}</div>{% endif %}
+<h1>Результати{% if cycle_name %}: {{ cycle_name }}{% endif %}</h1>{% if status and status[1] %} <span class="chip {{ status[0] }}">{{ status[1] }}</span>{% endif %}
+<div class="muted">{% if cycle_name %}Дані агреговано, сирі відповіді знищено{% else %}Результати зʼявляються лише після закриття циклу та їх відкриття{% endif %}</div></div><div class="right row">{% if heat_link and recalibrating %}<a class="btn sm" href="/app/heatmap?cycle={{ cycle_id }}">Теплова карта й 9-box</a>{% endif %}</div></div>
+{% if cycles|length > 1 or (cycles and not cycle_name) %}<div class="row" role="group" aria-label="Цикл"><span class="muted small">Цикл:</span>{% for c in cycles %}<a class="btn sm{% if c.id == cycle_id %} primary{% endif %}" href="/app/results?tab={{ tab }}&amp;cycle={{ c.id }}"{% if c.id == cycle_id %} aria-current="true"{% endif %}>{{ c.name }}{% if c.status_label %} · {{ c.status_label }}{% endif %}</a>{% endfor %}</div>{% endif %}
 {% if not cycle_name %}<div class="card"><p class="muted">{{ "Для вибраного циклу агрегованих результатів немає." if cycles else "Агрегованих циклів ще немає." }}</p></div>
 {% else %}
 <div class="tabs">{% for key, title in tabs %}<a href="/app/results?tab={{ key }}&amp;cycle={{ cycle_id }}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
@@ -13,28 +13,29 @@
 {% if tab == "cal" %}
 <div class="card"><h2>Калібрування оцінок</h2>
 <p class="muted">HR разом із керівниками вирівнює оцінки між командами до публікації. Змінена оцінка потребує причини.</p>
-{% if recalibrating %}<div class="note">Цикл опубліковано. Можна лише перекалібрувати: кожна зміна створює нову версію звіту (стара зберігається), потребує причини, записується в журнал, а працівник бачить позначку «оновлено». Відкликати публікацію не можна.</div>{% endif %}
+{% if recalibrating %}<div class="note">Цикл опубліковано. Можна лише перекалібрувати: кожна зміна створює нову версію звіту (стара зберігається), потребує причини, записується в журнал, а працівник бачить позначку «оновлено» й має ознайомитися ще раз. Відкликати публікацію не можна.</div>{% endif %}
 {% if error %}<div class="note bad" id="save-error">Не збережено: {{ error }}.</div>{% endif %}
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
 {% if cal_off %}<div class="note warn">Редагування вимкнено: {{ cal_off }}.</div>{% endif %}
 <form method="post" action="/app/results/calibrate"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}">
 <div class="tablewrap"><table><tr><th>Працівник</th><th>Самооцінка</th><th>Керівник</th><th>Колеги</th><th>Розрахована</th><th>Після калібрування</th><th>Причина зміни</th></tr>
-{% for p in cal %}{% set off = cal_off %}<tr><td><b>{{ p.name }}</b>{% if p.locked %}<div class="muted small">опубліковано: зміна створить нову версію і потребує причини</div>{% endif %}</td><td>{{ scorechip(p.self) }}</td><td>{{ scorechip(p.manager) }}</td><td>{{ scorechip(p.peer) }}</td><td>{{ scorechip(p.calc) }}</td>
-<td>{% if off %}<select disabled title="{{ cal_off }}"><option>{{ p.calibrated or (p.calc.text if p.calc.shown else "-") }}</option></select>
+{% for p in cal %}{% set off = cal_off or ("Немає звіту: калібрувати нічого" if p.no_report) %}<tr><td><b>{{ p.name }}</b>{% if p.locked %}<div class="muted small">опубліковано: зміна створить нову версію і потребує причини</div>{% endif %}</td><td>{{ scorechip(p.self) }}</td><td>{{ scorechip(p.manager) }}</td><td>{{ scorechip(p.peer) }}</td><td>{{ scorechip(p.calc) }}</td>
+<td>{% if off %}<select disabled title="{{ off }}"><option>{{ p.calibrated or (p.calc.text if p.calc.shown else "-") }}</option></select>
 {% else %}<select name="c:{{ p.reviewee }}" aria-label="Калібрована оцінка"><option value="">без змін</option>{% for i in range(10, 51) %}{% set v = "%.1f"|format(i / 10) %}<option value="{{ v }}"{% if v == p.calibrated %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>{% endif %}</td>
-<td>{% if off %}<input type="text" disabled title="{{ cal_off }}" value="{{ p.reason }}" placeholder="-">
+<td>{% if off %}<input type="text" disabled title="{{ off }}" value="{{ p.reason }}" placeholder="-">
 {% else %}<input type="text" name="w:{{ p.reviewee }}" maxlength="200" value="{{ p.reason }}" placeholder="{{ 'обовʼязково для кожної зміни' if p.locked else 'обовʼязково, якщо оцінка змінена' }}" aria-label="Причина зміни">{% endif %}</td></tr>
 {% else %}<tr><td colspan="7" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
 <div class="row"><button class="btn primary" type="submit"{% if cal_off %} disabled title="{{ cal_off }}"{% endif %}>{{ "Зберегти перекалібрування" if recalibrating else "Зберегти калібрування" }}</button></div></form>
 <div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle_id }}">Далі: публікація звітів</a></div></div>
 
 {% else %}
+{% set waiting = rel|rejectattr("released")|list|length %}
 <div class="grid2"><div class="card"><h2>Публікація звітів</h2>
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
 {% if write_off %}<div class="note warn">Публікація вимкнена: {{ write_off }}.</div>{% endif %}
 <form method="post" action="/app/results/release" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="all" value="1">
-<button class="btn primary" type="submit"{% if write_off %} disabled title="{{ write_off }}"{% endif %}>Опублікувати весь цикл ({{ rel|rejectattr("released")|list|length }})</button>
-<span class="muted small">або по одному:</span></form>
+<button class="btn primary" type="submit"{% if write_off %} disabled title="{{ write_off }}"{% endif %}>{% if rel and not recalibrating and not waiting %}Завершити публікацію циклу{% else %}Опублікувати весь цикл ({{ waiting }}){% endif %}</button>
+{% if waiting %}<span class="muted small">або по одному:</span>{% elif rel and not recalibrating %}<span class="muted small">Усі звіти вже опубліковано по одному. Після завершення цикл зʼявиться на тепловій карті й у 9-box.</span>{% endif %}</form>
 <div class="tablewrap"><table><tr><th></th><th>Працівник</th><th>Статус</th><th></th></tr>
 {% for p in rel %}<tr><td><input type="checkbox" disabled{% if p.released %} checked{% endif %}></td><td>{{ p.name }}</td>
 <td>{% if p.acked %}<span class="chip ok">Ознайомлено</span>{% elif p.released %}<span class="chip ok">Опубліковано</span>{% else %}<span class="chip">Ще не опубліковано</span>{% endif %}

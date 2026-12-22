@@ -18,7 +18,8 @@ COPIED = {
 NOT_COPIED = {
     # id, name, kind and status are the new draft's own; the rest belongs to the source run
     "cycle": ("id", "name", "kind", "status", "launched_at", "closes_at", "test_keys", "real_run",
-              "share_announced"),  # a new draft: true by default (0079)
+              "share_announced",  # a new draft: true by default (0079)
+              "peers_open"),  # a new draft starts closed to people (0083)
     "cycle_question": ("cycle_id",),
     "participant": ("cycle_id", "done"),
 }

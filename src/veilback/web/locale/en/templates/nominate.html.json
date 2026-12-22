@@ -42,5 +42,10 @@
  "менше": "fewer than",
  "колег": "peers",
  "Додати колегу для": "Add a peer for",
- "Цикл ще не запущено. Колег обирають до запуску: після запуску затвердженого колегу прибрати не можна.": "The cycle has not been launched yet. Peers are chosen before launch: after launch an approved peer cannot be removed."
+ "Цикл ще не запущено. Колег обирають до запуску: після запуску затвердженого колегу прибрати не можна.": "The cycle has not been launched yet. Peers are chosen before launch: after launch an approved peer cannot be removed.",
+ "Вибір колег відкрито: учасники й керівники бачать цей цикл. Лист їм не надсилається.": "Peer choice is open: participants and managers see this cycle. No mail is sent to them.",
+ "Закрити вибір колег": "Close peer choice",
+ "Цю чернетку бачать лише адміністратори. Коли люди й налаштування готові, відкрийте вибір колег. Лист людям не надсилається.": "Only administrators see this draft. When the people and the settings are ready, open peer choice. No mail is sent to people.",
+ "Відкрити вибір колег": "Open peer choice",
+ "Цю чернетку бачать лише адміністратори. Люди побачать цикл після запуску.": "Only administrators see this draft. People will see the cycle after launch."
 }

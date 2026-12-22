@@ -60,7 +60,6 @@
  "оператор": "operator",
  "адміністратор": "administrator",
  "(4 × 4 символи), оберіть файл ключа й введіть парольну фразу. Браузер розшифрує вашу частину ключа, перевірить її й надішле зашифровану для ключа службової програми.": "(4 × 4 characters), choose your key file and enter the passphrase. The browser decrypts your key share, checks it and sends it encrypted to the unlock service’s key.",
- "Відбиток вікна (від оператора)": "Window fingerprint (from the operator)",
  "Файл ключа": "Key file",
  "Парольна фраза": "Passphrase",
  "Перевірити частину ключа": "Check the key share",
@@ -70,5 +69,9 @@
  "Немає закритих": "There are no closed",
  "тестових": "test",
  "циклів": "cycles",
- ", де вас призначено тримачем ключа": ", where you are appointed as a key holder"
+ ", де вас призначено тримачем ключа": ", where you are appointed as a key holder",
+ "(пульс)": "(pulse)",
+ "Відбиток вікна": "Window fingerprint",
+ "Калібрує й публікує HR.": "HR calibrates and publishes.",
+ "Тестові ключі вимкнено в налаштуваннях сервера, тому відкрити результати цього циклу зараз не можна.": "Test keys are turned off in the server settings, so the results of this cycle cannot be opened now."
 }

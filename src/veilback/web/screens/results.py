@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 
 from veilback.i18n import tr
 from veilback.web import repo_calibrate, repo_report
+from veilback.web.labels import status_chip
 from veilback.web.screens.heatmap import HEAT_SCOPES
 from veilback.web.screens.report import ACCESS_LEVELS, _cell
 from veilback.web.screens.shell import templates
@@ -41,7 +42,7 @@ def latest_cycle(conn, cycle_id=None):
 def result_cycles(conn):
     """Every cycle `latest_cycle` can return (closed/released with aggregated reports), newest first: the switcher."""
     return conn.execute(
-        """SELECT c.id, c.name FROM cycle c
+        """SELECT c.id, c.name, c.status FROM cycle c
             WHERE c.status IN ('closed', 'released') AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
             ORDER BY c.launched_at DESC NULLS LAST, c.id""").fetchall()
 
@@ -51,7 +52,7 @@ def load(conn, cycle_id):
                              (cycle_id,)).fetchall()
     reports = conn.execute(
         """SELECT r.reviewee, COALESCE(d.display_name, r.reviewee) AS name, d.department, r.released_at, r.payload,
-                  r.calibrated, r.calibration_reason, r.acknowledged_at, r.access_manager, lower(d.manager_email) AS dir_manager,
+                  r.calibrated, r.calibration_reason, """ + repo_report.ACKNOWLEDGED + """ AS acknowledged_at, r.access_manager, lower(d.manager_email) AS dir_manager,
                   (SELECT o.manager_email FROM report_access_override o
                     WHERE o.cycle_id = r.cycle_id AND o.reviewee = lower(r.reviewee)) AS override_manager,
                   (SELECT m.display_name FROM directory m WHERE lower(m.work_email) = COALESCE(
@@ -82,7 +83,7 @@ def unanswered_rows(people):
     "release all" is not silently partial. Not part of the calibration state (no report to calibrate or release)."""
     hidden = {"shown": False}
     return [{"reviewee": p["reviewee"], "locked": False, "name": f"{p['name']} ({tr(NO_ANSWERS)})", "calc_value": None,
-             "self": hidden, "manager": hidden, "peer": hidden, "calc": hidden, "calibrated": None, "reason": ""}
+             "self": hidden, "manager": hidden, "peer": hidden, "calc": hidden, "calibrated": None, "reason": "", "no_report": True}
             for p in people]
 
 
@@ -216,6 +217,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         tabs = [(key, tr(title)) for key, title, allowed in TABS if scopes & allowed]
         if not tabs:
             raise HTTPException(status_code=403, detail="not allowed")
+        if tab is None:  # the menu link: the first tab this person may open
+            tab = "cal" if WRITE_SCOPE in scopes else tabs[0][0]
         if tab == "cal" and WRITE_SCOPE not in scopes:  # R3: unreleased totals are for HR only
             raise HTTPException(status_code=403, detail="not allowed")
         tab = tab if tab in dict(tabs) else tabs[0][0]
@@ -235,7 +238,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         for row in (real or {}).get("cal", []):  # the refusal of a calibration names the person, not the address
             if error and error.startswith(f"{row['reviewee']}:"):
                 error = row["name"] + error[len(row["reviewee"]):]
-        ctx = {"tabs": tabs, "tab": tab, "cycles": result_cycles(conn), "cycle_name": found["name"] if found else None,
+        ctx = {"tabs": tabs, "tab": tab, "cycles": [dict(c, status_label=status_chip(c.get("status"))[1]) for c in result_cycles(conn)],
+               "status": status_chip(found.get("status")) if found else None, "cycle_name": found["name"] if found else None,
                "cal": real["cal"] if real else [], "rel": real["rel"] if real else [],
                "csrf": csrf_token(request), "cycle_id": found["id"] if found else None,
                "write_off": None if not real else write_off(scopes, found, mode),
@@ -247,7 +251,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         return templates.TemplateResponse(request, "results.html", ctx, status_code=status)
 
     @app.get("/app/results")
-    def results_page(request: Request, tab: str = "cal", cycle: uuid.UUID | None = None,
+    def results_page(request: Request, tab: str | None = None, cycle: uuid.UUID | None = None,
                      email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         return render_results(request, conn, email, tab, cycle)
 

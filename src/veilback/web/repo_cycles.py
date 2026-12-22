@@ -8,6 +8,8 @@ from veilback.web.repo_guest import list_guests as list_external  # noqa: F401  
 def list_cycles(conn):
     return conn.execute(
         """SELECT c.id, c.name, c.status, c.kind, c.real_run, c.manager_report_view, c.hr_sees_comments, c.cycle_type,
+                  c.reviewer_mode, c.peers_open,
+                  EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = c.id) AS cancelling,
                   (SELECT count(*) FROM cycle_question q WHERE q.cycle_id = c.id)::integer AS question_count
              FROM cycle c WHERE c.kind = '360' ORDER BY c.name, c.id"""  # pulse waves live on the pulse pages only
     ).fetchall()
@@ -21,7 +23,8 @@ def create_draft(conn, name) -> str:
 def get_cycle(conn, cycle_id):
     return conn.execute(
         "SELECT id, name, status, kind, real_run, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at, "
-        "reviewer_mode, report_access_level, test_keys, cycle_type, peer_approver FROM cycle WHERE id = %s",
+        "reviewer_mode, report_access_level, test_keys, cycle_type, peer_approver, peers_open, "
+        "EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = cycle.id) AS cancelling FROM cycle WHERE id = %s",
         (cycle_id,)
     ).fetchone()
 

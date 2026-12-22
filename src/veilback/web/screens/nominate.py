@@ -62,6 +62,11 @@ def admin_picks(cycle: dict) -> bool:
     return cycle.get("reviewer_mode") == "admin"
 
 
+def preparing(cycle: dict) -> bool:
+    """A draft only admins may see: peer choice is not open yet (0083), or the admin picks the peers there."""
+    return cycle["status"] == "draft" and (admin_picks(cycle) or not cycle.get("peers_open"))
+
+
 MODE_LABELS = {"employee": "працівник пропонує, керівник затверджує", "admin": "колег призначає адміністратор",
                "manager": "колег додає керівник", "approver": "працівник пропонує, затверджує призначена людина"}
 
@@ -102,16 +107,16 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
     """Mounts the routes. `repo` = the web repo (grant copy); `nrepo` = SQL of this screen (fakes in unit tests)."""
 
     def shown_cycles(conn, me, is_admin):
-        """The open cycles this person has something to do in; an admin, all. A draft where the admin picks the peers is
-        nobody else's business yet, so its name is not shown."""
+        """The open cycles this person has something to do in; an admin, all. A draft the admin is still preparing is
+        not named to anybody else."""
         return [c for c in nrepo.open_cycles(conn, me)
                 if is_admin or ((c.get("takes_part") or c.get("to_decide") or c.get("leads"))
-                                and not (admin_picks(c) and c["status"] == "draft"))]
+                                and not preparing(c))]
 
     def switcher(conn, me, is_admin):
         """The cycles to switch between, each with its status; one cycle needs no switcher."""
         cycles = shown_cycles(conn, me, is_admin)
-        return [dict(c, status_label=labels.status_chip(c["status"])[1]) for c in cycles] if len(cycles) > 1 else []
+        return [dict(c, status_label=labels.cycle_chip(c)[1]) for c in cycles] if len(cycles) > 1 else []
 
     def ctx(request, conn, email, cycle_id=None):
         """Everything the page needs, or an HTTP error. Rights: any signed-in person for their own list (N1), their
@@ -120,6 +125,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         if cycle is None:
             raise HTTPException(status_code=404, detail="no open cycle")
         is_admin = ADMIN_SCOPE in repo.get_scopes(conn, email)
+        if not is_admin and preparing(cycle):  # as if it did not exist, reads and writes alike
+            raise HTTPException(status_code=404, detail="no open cycle")
         return cycle, is_admin
 
     def build(request, conn, email, cycle, is_admin, error=None, status_code=200):
@@ -149,7 +156,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             "csrf": csrf_token(request), "cycle": cycle, "person": person, "in_cycle": in_cycle, "own_decide": own_decide,
             "switcher": switcher(conn, me, is_admin),
             "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
-            "status": labels.status_chip(cycle["status"]), "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,
+            "status": labels.cycle_chip(cycle), "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,
             "approver_name": (approver_row or {}).get("display_name"),
             "can_add_own": mode != "manager" or is_admin, "can_add_others": mode != "approver" or is_admin,
             "closes": closes_label(cycle["closes_at"]), "min_peers": MIN_PEERS, "max_peers": MAX_PEERS, "error": error, "me": me, "initials": initials, "saved": request.query_params.get("saved")}, status_code=status_code)
@@ -168,6 +175,20 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             cycle_id = chosen["id"]
         cycle, is_admin = ctx(request, conn, email, cycle_id)
         return build(request, conn, email, cycle, is_admin)
+
+    @app.post("/app/nominate/open")
+    async def open_choice(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """0083: the admin's button «Відкрити вибір колег» and the way back. No mail goes out."""
+        form = await request.form()
+        try:
+            cycle_id = uuid.UUID(form.get("cycle") or "")
+        except ValueError:
+            raise HTTPException(status_code=404) from None
+        if ADMIN_SCOPE not in await run_in_threadpool(repo.get_scopes, conn, email):
+            raise HTTPException(status_code=403, detail="not allowed")
+        if not await run_in_threadpool(nrepo.set_peers_open, conn, cycle_id, email, form.get("open") == "1"):
+            raise HTTPException(status_code=409, detail="the cycle is not a draft")
+        return RedirectResponse(f"/app/nominate?cycle={cycle_id}&saved=1", status_code=303)
 
     @app.post("/app/nominate/add")
     async def add(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):

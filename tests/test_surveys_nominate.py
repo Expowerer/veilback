@@ -178,7 +178,7 @@ def test_n6_launched_removal_answers_the_same_with_or_without_a_ballot(env, monk
 def test_n6_draft_removal_still_works(env, monkeypatch):  # rule: N6
     client, fake, sign_in = env
     monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: {
-        "id": CID, "name": "Draft", "status": "draft", "closes_at": None})
+        "id": CID, "name": "Draft", "status": "draft", "closes_at": None, "peers_open": True})
     token = sign_in("mia@x.test")
     r = client.post("/app/nominate/decide", data={"cycle": str(CID), "reviewee": "dan@x.test",
                                                   "reviewer": "cat@x.test", "action": "remove", "csrf": token})
@@ -314,7 +314,8 @@ def _cycle(name, **over):
 
 @pytest.mark.parametrize("cycle", [
     _cycle("Foreign cycle"),  # nothing to do in it
-    _cycle("Admin draft", status="draft", reviewer_mode="admin", takes_part=True)])  # the admin is still preparing it
+    _cycle("Admin draft", status="draft", reviewer_mode="admin", peers_open=True, takes_part=True),  # the admin picks the peers
+    _cycle("Early draft", status="draft", takes_part=True)])  # peer choice is not open yet
 def test_a_cycle_that_is_not_the_persons_business_is_not_named(env, monkeypatch, cycle):
     client, _fake, sign_in = env
     monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [cycle])
@@ -325,10 +326,47 @@ def test_a_cycle_that_is_not_the_persons_business_is_not_named(env, monkeypatch,
 
 def test_the_switcher_and_the_heading_say_which_cycle_is_a_draft(env, monkeypatch):
     client, _fake, sign_in = env
-    draft = _cycle("New cycle", status="draft", takes_part=True)
+    draft = _cycle("New cycle", status="draft", peers_open=True, takes_part=True)
     monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [_cycle("Old cycle", takes_part=True), draft])
     monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: draft)
     sign_in("bob@x.test")
     page = client.get("/app/nominate").text
-    assert "Old cycle · Активний" in page and "New cycle · Чернетка" in page
+    assert "Old cycle · Активний" in page and "New cycle · Вибір колег" in page
     assert "Цикл ще не запущено" in page and "до запуску" in page
+
+
+def test_a_draft_is_closed_to_people_until_an_admin_opens_peer_choice(env, monkeypatch):
+    client, fake, sign_in = env
+    draft = _cycle("Early draft", status="draft", takes_part=True, peers_open=False)
+    monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: draft)
+    monkeypatch.setattr(repo_nominate, "open_cycles", lambda conn, me: [draft])
+    calls = []
+    monkeypatch.setattr(repo_nominate, "set_peers_open", lambda conn, cid, who, value: calls.append((cid, who, value)) or True)
+    token = sign_in("bob@x.test")
+    assert client.get(f"/app/nominate?cycle={CID}").status_code == 404
+    assert client.post("/app/nominate/add", data={"cycle": str(CID), "colleague": "cat@x.test", "csrf": token}).status_code == 404
+    assert client.post("/app/nominate/open", data={"cycle": str(CID), "open": "1", "csrf": token}).status_code == 403
+    assert fake.rows == [] and calls == []
+    token = sign_in("ann@x.test")  # the admin
+    page = client.get(f"/app/nominate?cycle={CID}").text
+    assert "Чернетка" in page and "Відкрити вибір колег" in page
+    r = client.post("/app/nominate/open", data={"cycle": str(CID), "open": "1", "csrf": token})
+    assert r.status_code == 303 and calls == [(CID, "ann@x.test", True)]
+    draft["peers_open"] = True
+    assert "Закрити вибір колег" in client.get(f"/app/nominate?cycle={CID}").text
+    sign_in("bob@x.test")
+    page = client.get("/app/nominate").text
+    assert "Early draft" in page and "Вибір колег" in page and "Закрити вибір колег" not in page
+
+
+@pytest.mark.skipif(not ADMIN_URL, reason="needs a scratch PostgreSQL")
+def test_opening_peer_choice_works_only_in_a_draft_where_people_choose(admin, dbname):  # noqa: F811
+    with web_conn(dbname) as web:
+        cid = admin.execute("INSERT INTO cycle (name) VALUES ('TEST stage') RETURNING id").fetchone()[0]
+        for value in (True, True, False):
+            assert repo_nominate.set_peers_open(web, cid, "ann@x.test", value)
+            assert repo_nominate.pick_cycle(web, cid)["peers_open"] is value
+        assert admin.execute("SELECT detail FROM cycle_audit WHERE cycle_id = %s ORDER BY id", (cid,)).fetchall() == [
+            ("peer choice opened",), ("peer choice closed",)]  # the repeated click wrote nothing
+        admin.execute("UPDATE cycle SET reviewer_mode = 'admin' WHERE id = %s", (cid,))
+        assert not repo_nominate.set_peers_open(web, cid, "ann@x.test", True)

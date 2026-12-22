@@ -1,7 +1,6 @@
 {
  "Акаунт ·": "Account ·",
  "Акаунт": "Account",
- "Так воно виглядає у верхньому куті для кожного працівника.": "This is how it looks in the top corner for every employee.",
  "Ролі": "Roles",
  "Працівник": "Employee",
  "Тема": "Theme",
@@ -12,5 +11,6 @@
  "Як захищена анонімність": "How anonymity is protected",
  "Переглянути як…": "View as…",
  "лише тест, лише читання": "test only, read only",
- "Вийти": "Sign out"
+ "Вийти": "Sign out",
+ "Ваші ролі, тема й вихід.": "Your roles, theme and sign-out."
 }

@@ -12,7 +12,7 @@
 {% for l in leaks %}<div class="note bad leak-warning">Витік ключа: у циклі «{{ l.name }}» повідомлено про витік файлу ключа ({{ l.reports }} з 3 тримачів). Другий звіт іншого тримача залишить цикл без розкриття: відповіді буде знищено нечитаними.</div>{% endfor %}
 <div id="unlock-root" data-ns="{{ protocol_namespace }}" data-csrf="{{ csrf }}">
 {% for it in items %}{% set w = it.window %}
-<div class="card unlock-cycle" data-cycle="{{ it.cycle.id }}"><h2>{{ it.cycle.name }}
+<div class="card unlock-cycle" data-cycle="{{ it.cycle.id }}"><h2>{{ it.cycle.name }}{% if it.cycle.kind == "pulse" %} (пульс){% endif %}
 {% if w and w.status == 'open' %}<span class="chip ok">вікно відкрито до {{ w.expires_at.strftime("%d.%m.%Y %H:%M UTC") }}</span>
 {% elif w %}<span class="chip later">{{ {'expired': 'вікно минуло', 'cancelled': 'вікно скасовано', 'done': 'результати відкрито', 'refused': 'відмовлено'}[w.status] }}</span>
 {% else %}<span class="chip warn">вікна немає</span>{% endif %}</h2>
@@ -38,9 +38,11 @@
 <form method="post" action="/app/unlock/{{ it.cycle.id }}/cancel"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Скасувати вікно</button></form>
 {% if one_button and confirmed < it.n %}<form method="post" action="/app/unlock/{{ it.cycle.id }}/test-keys"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Відкрити результати</button></form>{% endif %}
 {% elif w and w.status == 'done' %}<div class="note ok">Результати відкрито. Нового вікна для цього циклу не буде.</div>
-<div class="row next-step">{% if it.cycle.kind == 'pulse' %}<a class="btn primary" href="/app/pulse/waves/{{ it.cycle.id }}">Далі: підсумки хвилі</a>{% else %}{% if can_calibrate %}<a class="btn primary" href="/app/results?tab=cal&amp;cycle={{ it.cycle.id }}">Далі: калібрування</a>{% endif %}<a class="btn" href="/app/results?tab=rel&amp;cycle={{ it.cycle.id }}">Далі: публікація звітів</a>{% endif %}</div>
+<div class="row next-step">{% if it.cycle.kind == 'pulse' %}<a class="btn primary" href="/app/pulse/waves/{{ it.cycle.id }}">Далі: підсумки хвилі</a>{% else %}{% if can_calibrate %}<a class="btn primary" href="/app/results?tab=cal&amp;cycle={{ it.cycle.id }}">Далі: калібрування</a>{% endif %}<a class="btn" href="/app/results?tab=rel&amp;cycle={{ it.cycle.id }}">Далі: публікація звітів</a>{% if not can_calibrate %}<span class="muted small">Калібрує й публікує HR.</span>{% endif %}{% endif %}</div>
 {% elif not it.flushed %}<div class="note warn awaiting-relay">Цикл закрито: останні відповіді ще передаються. Зачекайте.</div>
 {% elif one_button %}<form method="post" action="/app/unlock/{{ it.cycle.id }}/test-keys"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Відкрити результати</button></form>
+{% elif it.system_keys %}<div class="note warn keys-off">Тестові ключі вимкнено в налаштуваннях сервера, тому відкрити результати цього циклу зараз не можна.</div>
+{% elif gone and it.n - gone < 2 %}{# too few holders left: the note above says so, a window could never finish #}
 {% elif not it.reshuffled %}{% if real_mode %}<div class="note warn awaiting-step">Очікує службового кроку перед відкриттям результатів. Оператор перемішує відповіді циклу (службова команда, див. інструкцію встановлення); після цього тут з’явиться кнопка відкриття вікна.</div>{% else %}<div class="note warn preparing">Відповіді готуються до відкриття. Зачекайте: тут з’явиться кнопка відкриття вікна.</div>{% endif %}
 {% else %}
 <form method="post" action="/app/unlock/{{ it.cycle.id }}/open"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Відкрити вікно доступу до результатів</button></form>
@@ -48,7 +50,7 @@
 {% elif it.can_confirm %}
 <div class="unlock-form" data-cycle="{{ it.cycle.id }}">
 <p class="muted">Введіть відбиток вікна, який вам передав {{ 'оператор' if real_mode else 'адміністратор' }} (4 × 4 символи), оберіть файл ключа й введіть парольну фразу. Браузер розшифрує вашу частину ключа, перевірить її й надішле зашифровану для ключа службової програми.</p>
-<div class="field"><label>Відбиток вікна (від оператора)<input class="u-code" type="text" autocomplete="off" placeholder="ab12 cd34 ef56 7890"></label></div>
+<div class="field"><label>Відбиток вікна<input class="u-code" type="text" autocomplete="off" placeholder="ab12 cd34 ef56 7890"></label></div>
 <div class="field"><label>Файл ключа<input class="u-file" type="file" accept="application/json,.json"></label></div>
 <div class="field"><label>Парольна фраза<input class="u-pass" type="password" autocomplete="current-password"></label></div>
 <button class="btn primary u-check" type="button">Перевірити частину ключа</button>

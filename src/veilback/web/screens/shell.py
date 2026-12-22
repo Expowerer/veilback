@@ -70,12 +70,13 @@ def nav_groups(scopes, path):
             continue
         rows = []
         for label, href, prefixes, icon in items:
-            if (label, href) in seen:
-                continue
+            if (label, href) in seen or (href == "/app/holder/key" and "surveys_admin" in scopes):
+                continue  # U3: an admin cannot hold a key, the page refuses them
             seen.add((label, href))
             on = any(path == p if p in EXACT else path.startswith(p) for p in prefixes)
             rows.append({"label": i18n.tr(label), "href": href, "icon": icon, "on": on})
-        out.append({"title": i18n.tr(title), "items": rows})
+        if rows:
+            out.append({"title": i18n.tr(title), "items": rows})
     return out
 
 

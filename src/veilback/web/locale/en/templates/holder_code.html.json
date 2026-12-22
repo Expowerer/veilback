@@ -21,5 +21,6 @@
  "Скопіювати посилання": "Copy the link",
  "код оголошено": "code announced",
  "Натисніть лише тоді, коли посилання вже опубліковано, а інші тримачі підтвердили код. Скасувати позначку не можна.": "Press only when the link is already posted and the other key holders have confirmed the code. The mark cannot be removed.",
- "Код оголошено": "Code announced"
+ "Код оголошено": "Code announced",
+ "Зараз немає запущеного циклу, де вас призначено тримачем ключа.": "There is no launched cycle where you are a key holder now."
 }

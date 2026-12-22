@@ -296,10 +296,11 @@ executions for these mails. The link's token is after `#` and never reaches a se
 
 ### To 0.1.10
 
-One migration, `0082_person_language.sql`: apply it before the new app (and the notification sender) starts. It adds the
+Two migrations, `0082_person_language.sql` and `0083_peer_choice_open.sql`: apply them before the new app (and the notification sender) starts. 0082 adds the
 saved interface language per person (person key and `uk` or `en`, no time). A signed-in person's choice of UA/EN is kept
 with their account, and mails to them are sent in it; without a saved choice they are Ukrainian. Mails to outside
-reviewers carry both languages. Then install the wheel and restart web, relay and jobs.
+reviewers carry both languages. 0083 hides a draft from everybody but admins until one of them opens peer choice
+(a draft where people have already proposed peers stays open). Then install the wheel and restart web, relay and jobs.
 
 ### To 0.1.9
 

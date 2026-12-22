@@ -22,7 +22,7 @@
 {% for w in waves %}<tr><td><b>{{ w.name }}</b></td><td><span class="chip brand">Пульс</span></td><td class="muted small">відкрито до {{ w.closes_on|ua_date }}</td>
 <td><a class="btn sm primary" href="{{ w.href }}" aria-label="Відповісти: {{ w.name }}">Відповісти</a></td></tr>{% endfor %}
 </table></div>
-{% if cycles %}<p class="muted small mt12">Ваші цикли: {% for c in cycles %}{{ c.name }}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}</div>
+{% if cycles %}<p class="muted small mt12">Ваші цикли: {% for c in cycles %}{{ c.name }}{% if c.closes_at %} (до {{ c.closes_at|ua_date }}){% endif %}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}</div>
 {% if tasks|selectattr("done")|list %}
 <div class="card"><h2>Надіслані форми</h2><p class="muted small">Подану форму неможливо відкрити чи змінити: на сервері немає звʼязку між вами й відповіддю.</p>
 <div class="tablewrap"><table><tr><th>Форма</th><th>Тип</th><th>Цикл</th><th>Статус</th></tr>

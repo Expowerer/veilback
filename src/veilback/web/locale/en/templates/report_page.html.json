@@ -1,7 +1,6 @@
 {
  "Це питання не ставили цій групі": "This question was not asked of this group",
  "немає": "none",
- "Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)": "Not enough answers to show this anonymously (at least 3 are needed)",
  "Одна людина, не анонімно": "One person, not anonymous",
  "Звіт ·": "Report ·",
  "Назад": "Back",
@@ -70,5 +69,6 @@
  "Закінчився": "Expired",
  "Не діє": "Not active",
  "Кому": "To",
- "Виберіть людину": "Choose a person"
+ "Виберіть людину": "Choose a person",
+ "Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3, інколи більше)": "Not enough answers to show this anonymously (at least 3, sometimes more are needed)"
 }

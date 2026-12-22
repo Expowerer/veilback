@@ -31,5 +31,6 @@
  "Скасувати хвилю": "Cancel wave",
  "Скасувати цикл": "Cancel cycle",
  "Видалити чернетку": "Delete draft",
- "Чернетку з питаннями та учасниками буде видалено назавжди.": "The draft with its questions and participants will be deleted forever."
+ "Чернетку з питаннями та учасниками буде видалено назавжди.": "The draft with its questions and participants will be deleted forever.",
+ "Результати вже відкрито, тому дедлайн змінити й цикл скасувати не можна.": "The results are already open, so the deadline cannot be changed and the cycle cannot be cancelled."
 }

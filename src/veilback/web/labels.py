@@ -78,6 +78,15 @@ def status_chip(status) -> tuple[str, str]:
     return STATUS.get(status, ("", status))
 
 
+def cycle_chip(cycle) -> tuple[str, str]:
+    """The status of a 360 cycle; a draft open for choosing peers (0083) is a stage of its own."""
+    if cycle["status"] == "draft" and cycle.get("peers_open") and cycle.get("reviewer_mode") != "admin":
+        return "brand", tr("Вибір колег")
+    if cycle["status"] in ("launched", "closed") and cycle.get("cancelling"):
+        return "bad", tr("Скасовується")
+    return status_chip(cycle["status"])
+
+
 def ua_date(value) -> str:
     """dd.mm.yyyy from a date, datetime or ISO text; anything else unchanged."""
     if isinstance(value, str):
@@ -89,5 +98,5 @@ def ua_date(value) -> str:
 
 
 def install(env) -> None:
-    env.globals.update(status_chip=status_chip, scale_labels=SCALES, threshold_labels=THRESHOLDS)
+    env.globals.update(status_chip=status_chip, cycle_chip=cycle_chip, scale_labels=SCALES, threshold_labels=THRESHOLDS)
     env.filters.update(ua_date=ua_date, result_text=lambda m: RESULTS.get(m, m))

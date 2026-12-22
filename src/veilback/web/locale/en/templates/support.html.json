@@ -21,5 +21,6 @@
  "Один раз на рядок. Спершу хай людина спробує «файл відновлення» у формі.": "Once per row. First let the person try the «recovery file» in the form.",
  "Дати повторний доступ до форми": "Give access to the form again",
  "За цією адресою в циклі «": "For this address, in the cycle «",
- "Повторна видача: лише одна на рядок, лише поки форму не виконано; якщо дію не можна виконати, ви побачите той самий результат. Якщо перша спроба усе ж дійшла, людина може мати дві відповіді; звіт це враховує (поріг k + r).": "Repeat issue: only one per row, only while the form is not done; if the action cannot be performed, you will see the same result. If the first attempt did arrive after all, the person may have two answers; the report takes this into account (threshold k + r)."
+ "Повторна видача: лише одна на рядок, лише поки форму не виконано; якщо дію не можна виконати, ви побачите той самий результат. Якщо перша спроба усе ж дійшла, людина може мати дві відповіді; звіт це враховує (поріг k + r).": "Repeat issue: only one per row, only while the form is not done; if the action cannot be performed, you will see the same result. If the first attempt did arrive after all, the person may have two answers; the report takes this into account (threshold k + r).",
+ "Цикл, який ви відкрили, уже не приймає відповідей. Оберіть цикл і знайдіть людину ще раз.": "The cycle you opened no longer accepts answers. Choose a cycle and find the person again."
 }

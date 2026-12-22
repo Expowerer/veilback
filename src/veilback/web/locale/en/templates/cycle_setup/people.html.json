@@ -37,5 +37,7 @@
  "Змінити керівника:": "Change manager:",
  "Змінити": "Change",
  "· менше": "· fewer than",
- "Нікого не знайдено.": "Nobody found."
+ "Нікого не знайдено.": "Nobody found.",
+ "Вибір колег відкрито: люди вже бачать цей цикл.": "Peer choice is open: people already see this cycle.",
+ "Там само ви відкриваєте вибір колег: до того люди цей цикл не бачать.": "You also open peer choice there: until then people do not see this cycle."
 }

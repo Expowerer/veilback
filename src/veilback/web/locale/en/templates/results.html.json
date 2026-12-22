@@ -12,7 +12,6 @@
  "Агрегованих циклів ще немає.": "There are no aggregated cycles yet.",
  "Калібрування оцінок": "Score calibration",
  "HR разом із керівниками вирівнює оцінки між командами до публікації. Змінена оцінка потребує причини.": "HR together with managers evens out scores between teams before publishing. A changed score needs a reason.",
- "Цикл опубліковано. Можна лише перекалібрувати: кожна зміна створює нову версію звіту (стара зберігається), потребує причини, записується в журнал, а працівник бачить позначку «оновлено». Відкликати публікацію не можна.": "The cycle is published. You can only recalibrate: each change creates a new version of the report (the old one is kept), needs a reason and is logged, and the employee sees the mark «updated». Publishing cannot be withdrawn.",
  "Не збережено:": "Not saved:",
  "Збережено.": "Saved.",
  "Редагування вимкнено:": "Editing is off:",
@@ -56,5 +55,9 @@
  "бачить": "sees",
  "не бачить": "does not see",
  "коментарі. Рівень задається в чернетці циклу й після запуску не змінюється; він лише звужує, а не розширює ці налаштування.": "comments. The level is set in the cycle draft and does not change after launch; it only narrows these settings, never widens them.",
- "Жоден рівень не відкриває окремі відповіді: їх після агрегації знищено.": "No level opens individual answers: they are destroyed after aggregation."
+ "Жоден рівень не відкриває окремі відповіді: їх після агрегації знищено.": "No level opens individual answers: they are destroyed after aggregation.",
+ "Немає звіту: калібрувати нічого": "No report: nothing to calibrate",
+ "Завершити публікацію циклу": "Finish publishing the cycle",
+ "Усі звіти вже опубліковано по одному. Після завершення цикл зʼявиться на тепловій карті й у 9-box.": "All reports are already published one by one. After you finish, the cycle appears on the heatmap and in the 9-box.",
+ "Цикл опубліковано. Можна лише перекалібрувати: кожна зміна створює нову версію звіту (стара зберігається), потребує причини, записується в журнал, а працівник бачить позначку «оновлено» й має ознайомитися ще раз. Відкликати публікацію не можна.": "The cycle is published. You can only recalibrate: each change creates a new version of the report (the old one is kept), needs a reason and is logged, and the employee sees the mark «updated». Publishing cannot be withdrawn."
 }
