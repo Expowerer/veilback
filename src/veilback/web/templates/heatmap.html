@@ -5,7 +5,8 @@
 <div class="pagehead"><div><div class="crumb">Керівництво ›</div>
 <h1>Теплова карта й 9-box{% if cycle_name %}: {{ cycle_name }}{% endif %}</h1>
 <div class="muted">Лише цикл, опублікований повністю{% if real_cycle %}; дані агреговано, сирі відповіді знищено{% endif %}</div></div><div class="right row"></div></div>
-<div class="tabs">{% for key, title in tabs %}<a href="/app/heatmap?tab={{ key }}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
+{% if cycles|length > 1 or (cycles and not cycle_id) %}<div class="row" role="group" aria-label="Цикл"><span class="muted small">Цикл:</span>{% for c in cycles %}<a class="btn sm{% if c.id == cycle_id %} primary{% endif %}" href="/app/heatmap?tab={{ tab }}&amp;cycle={{ c.id }}"{% if c.id == cycle_id %} aria-current="true"{% endif %}>{{ c.name }}</a>{% endfor %}</div>{% endif %}
+<div class="tabs">{% for key, title in tabs %}<a href="/app/heatmap?tab={{ key }}{% if cycle_id %}&amp;cycle={{ cycle_id }}{% endif %}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
 {% if tab == "nb" %}
 <div class="card"><h2>9-box: результат і потенціал</h2>
 <p class="muted">Результат бере каліброване значення, а якщо його немає, розраховану загальну оцінку; потенціал задає HR. Лише цикл, опублікований повністю. Імена бачить лише HR; Керівництво бачить кількості, а клітинку, де менше ніж k={{ k }} осіб, приховано («замало даних»); якщо таку клітинку можна було б вирахувати з підсумків, приховано й сусідні в рядку. Людина без заданого потенціалу в сітці не враховується.</p>

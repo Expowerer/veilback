@@ -14,6 +14,15 @@ def latest_cycle(conn, cycle_id=None):
             ORDER BY c.launched_at DESC NULLS LAST, c.id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
 
 
+def released_cycles(conn):
+    """The cycles the page can show, newest first: the same condition and order as `latest_cycle`."""
+    return conn.execute(
+        """SELECT c.id, c.name FROM cycle c
+            WHERE c.status = 'released'
+              AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id AND r.released_at IS NOT NULL)
+            ORDER BY c.launched_at DESC NULLS LAST, c.id""").fetchall()
+
+
 def load(conn, cycle_id):
     questions = conn.execute("SELECT question_id, COALESCE(title, text) AS text FROM cycle_question "
                              "WHERE cycle_id = %s AND scored ORDER BY position", (cycle_id,)).fetchall()

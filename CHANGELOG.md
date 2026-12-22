@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.9 (2026-12-22)
+
+- Heatmap and 9-box: choose the cycle. The page always showed the latest fully published one, and changing the tab lost a
+  cycle opened by link. The link from the results page opens the same cycle once it is fully published.
+- The receipt check moved from the top of the own report to its end.
+- The «publish the whole cycle» button counts only the reports that are not published yet.
+
 ## v0.1.8 (2026-12-22)
 
 - Launching a cycle or a pulse wave no longer ends in a proxy's time-out page. Making the keys can take minutes; after 10

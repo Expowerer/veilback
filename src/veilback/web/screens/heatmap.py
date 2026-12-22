@@ -202,6 +202,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap
         ctx = {"tabs": TABS, "tab": tab, "cycle_name": found["name"] if found else (demo.CYCLE_NAME if test_mode else None),
                "heat": heat, "heat_head": head, "demo": demo_heat_on, "k": K_MIN,
                "nine": nine, "perf": perf, "real_cycle": bool(found), "is_hr": is_hr, "csrf": csrf_token(request),
+               "cycles": repo_heatmap.released_cycles(conn),
                "cycle_id": found["id"] if found else None, "people": nine_rows if is_hr else [],
                "potentials": [(key, POTENTIAL_TITLES[key]) for key in NINE_POTENTIAL], "potential_titles": POTENTIAL_TITLES,
                "result_titles": ("Результат: високий", "середній", "низький")}
