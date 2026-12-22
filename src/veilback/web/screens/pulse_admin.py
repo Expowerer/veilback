@@ -112,7 +112,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
             raise HTTPException(status_code=404)
         results = pulse.series_results(conn, series_id)
         qs = pulse.CATALOGUE[series["template_code"]]["questions"]
-        return {"series": series, "waves": pulse.list_waves(conn, series_id), "min_close": pulse.min_close_date(today()),
+        return {"series": series, "waves": pulse.list_waves(conn, series_id), "min_close": pulse.earliest_close(today(), mode == "real"), "real_mode": mode == "real",
                 "options": mode != "real", "segments_on": segments, "test_mode": test_mode,
                 "trends": [{"code": c, "scale": s, "points": trend_total(results, c)} for c, s in qs], **extra}
 
@@ -124,7 +124,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
     async def draft_wave(series_id: uuid.UUID, request: Request, conn=Depends(admin)):
         form = await request.form()
         try:
-            closes_on = pulse.parse_close_date(form.get("closes_on"), today())
+            closes_on = pulse.parse_close_date(form.get("closes_on"), today(), mode == "real")
             dimension = form.get("dimension") or "none"  # no choice offered or made: no breakdown
             open_question = form.get("open_question") == "1"
             if mode == "real" and (open_question or dimension != "none"):  # both are test and dev only

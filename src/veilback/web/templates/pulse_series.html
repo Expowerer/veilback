@@ -13,7 +13,7 @@
 <form method="post" action="/app/pulse/series/{{ series.id }}/waves"><input type="hidden" name="csrf" value="{{ csrf }}">
 <div class="card pulse-top"><h2>Нова хвиля</h2>
 <div class="grid2"><div class="field"><label for="name">Назва хвилі{% if test_mode %} (у тестовому режимі починається з TEST){% endif %}</label><input id="name" name="name" type="text" maxlength="200" required></div>
-<div class="field"><label for="closes_on">Закрити (не раніше {{ min_close|ua_date }}: щонайменше 3 робочі дні)</label><input id="closes_on" name="closes_on" type="date" min="{{ min_close }}" required></div></div>
+<div class="field"><label for="closes_on">Закрити (не раніше {{ min_close|ua_date }}{% if real_mode %}: щонайменше 3 робочі дні{% endif %})</label><input id="closes_on" name="closes_on" type="date" min="{{ min_close }}" required></div></div>
 {% if options %}
 {% if segments_on %}<div class="field"><label for="dimension">Розбивка результатів (одна на хвилю)</label><select id="dimension" name="dimension">{% for code, title in p.DIMENSIONS.items() %}<option value="{{ code }}">{{ title }}</option>{% endfor %}</select></div>{% endif %}
 <div class="row"><label><input type="checkbox" name="open_question" value="1"> Додати відкрите питання: «{{ p.QUESTION_TEXT["open"] }}» (до 500 символів, необовʼязкове для відповіді)</label></div>

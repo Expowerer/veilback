@@ -62,7 +62,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         cycle = cycle_or_404(conn, cycle_id)
         return page(request, "manage.html", status_code, error, cycle=cycle,
                     allowed=mode != "real" and not cycle["real_run"], closes_value=closes_input(cycle["closes_at"]),
-                    min_close=repo_pulse.min_close_date(today()))
+                    min_close=repo_pulse.earliest_close(today(), mode == "real"))
 
     def series_page(request, conn, series_id, status_code=200, error=None):
         return page(request, "manage_series.html", status_code, error, series=series_or_404(conn, series_id),
@@ -106,9 +106,9 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         if not isinstance(got, tuple):
             return got
         cycle, form = got
-        if cycle["kind"] == "pulse":  # a date; the wave keeps its rule of at least 3 working days ahead
+        if cycle["kind"] == "pulse":  # a date, by the same earliest-date rule as a new wave
             try:
-                day = repo_pulse.parse_close_date(form.get("closes_on"), today())
+                day = repo_pulse.parse_close_date(form.get("closes_on"), today(), mode == "real")
             except repo_pulse.Refused as e:
                 return await run_in_threadpool(cycle_page, request, conn, cycle_id, e.status, e.message)
             closes = parse_closes_at(f"{day.isoformat()}T23:59")

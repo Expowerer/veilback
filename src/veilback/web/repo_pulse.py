@@ -61,14 +61,21 @@ def min_close_date(today: date, n: int = MIN_OPEN_WORKDAYS) -> date:
     return d
 
 
-def parse_close_date(raw, today: date) -> date:
-    """P19: a YYYY-MM-DD date at least 3 working days ahead."""
+def earliest_close(today: date, real: bool = True) -> date:
+    """P19: at least 3 working days ahead for real answers; a test or dev wave may close from tomorrow."""
+    return min_close_date(today) if real else today + timedelta(days=1)
+
+
+def parse_close_date(raw, today: date, real: bool = True) -> date:
+    """P19: a YYYY-MM-DD date not before `earliest_close`."""
     try:
         d = date.fromisoformat(str(raw).strip())
     except ValueError:
         raise Refused("Вкажіть дату закриття.", 400) from None
-    if d < min_close_date(today):
-        raise Refused(f"Опитування має бути відкрите щонайменше {MIN_OPEN_WORKDAYS} робочі дні: найраніша дата {min_close_date(today):%d.%m.%Y}.", 400)
+    first = earliest_close(today, real)
+    if d < first:
+        why = f"Опитування має бути відкрите щонайменше {MIN_OPEN_WORKDAYS} робочі дні" if real else "Дата закриття має бути в майбутньому"
+        raise Refused(f"{why}: найраніша дата {first:%d.%m.%Y}.", 400)
     return d
 
 

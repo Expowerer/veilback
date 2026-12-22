@@ -128,3 +128,11 @@ def test_the_real_launch_setting_refuses_to_start_in_real_mode():
     load_settings(env)
     with pytest.raises(RuntimeError, match="SURVEYS_PULSE_REAL_LAUNCH=1 refused"):
         load_settings({**env, "SURVEYS_PULSE_REAL_LAUNCH": "1"})
+
+
+def test_a_test_or_dev_wave_may_close_from_tomorrow_a_real_one_keeps_three_working_days():
+    tue = date(2026, 12, 22)
+    assert repo_pulse.parse_close_date("2026-12-23", tue, real=False) == date(2026, 12, 23)
+    for raw, real in (("2026-12-22", False), ("2026-12-24", True)):
+        with pytest.raises(repo_pulse.Refused):
+            repo_pulse.parse_close_date(raw, tue, real=real)
