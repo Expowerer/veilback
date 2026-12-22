@@ -1,0 +1,94 @@
+# Respondent guide
+
+For every employee who is asked to give feedback. No technical knowledge needed.
+
+## 1. Sign in
+
+1. Open the survey address your company gave you.
+2. Press «Увійти через корпоративний акаунт» [Sign in with your company account] and sign in as usual.
+3. You land on «Вітаємо» [Welcome]. It lists «Форми до заповнення» [Forms to fill in].
+
+If you see «Your account is not in the directory.», your name is not in the company directory copy yet. Ask
+HR.
+
+## 2. Choose colleagues (if your cycle asks you to)
+
+On «Обрати колег для оцінки» [Choose peers to review], pick 3 to 6 people you worked with over the last 6
+months. Your manager approves, removes or adds names. In some cycles the administrator picks colleagues
+instead, and this page tells you so.
+
+## 3. Fill in a form
+
+You may have several forms: a self review, a review of your manager, reviews of colleagues and, if you manage
+people, of your direct reports.
+
+1. Press «Заповнити» [Fill in] next to a form.
+2. **Only on a real cycle:** the first time in a cycle, the form asks you to paste a verification code from
+   the launch e-mail or message («Вставте код перевірки…»). It proves that nobody swapped the keys to
+   recognise you. Paste it and press «Перевірити» [Check]. Test cycles fill it in for you.
+3. For each question pick 1 to 5, from «Зовсім не погоджуюсь» [Strongly disagree] to «Повністю погоджуюсь»
+   [Strongly agree], or «Не можу оцінити» [Cannot rate].
+4. If the cycle allows comments, some questions have an optional box for an example.
+5. The page shows what your manager and HR will see. Read it before you answer.
+6. Press «Надіслати анонімно» [Send anonymously].
+7. You see «Надіслано ✓» [Sent]. You cannot change or open an answer after sending.
+
+If the page says «Оновіть браузер» [Update your browser], your browser cannot encrypt the answer. Use a
+current Chrome, Edge, Firefox or Safari. There is no unencrypted way to send.
+
+If the page says «Цикл закрито» [Cycle closed], the deadline has passed and answers are no longer accepted.
+
+If something went wrong after sending (for example the browser crashed), contact HR. HR can give you one new
+access to that form. HR never learns whether you had already answered.
+
+## 4. What happens to your answer
+
+- Before sending, your browser gets a one-time permission to answer. The server signs it without seeing it,
+  so it cannot tell which permission is yours.
+- Your answer is locked (encrypted) in your browser before it leaves.
+- It goes to a separate service that receives answers without your login cookie.
+- Nobody can read answers while the cycle runs. After it closes, two of three appointed key holders together
+  open the results. Then the individual answers are deleted, and only summaries remain.
+
+## 5. Your receipt (test cycles only)
+
+After the results are counted, the home page shows «Перевірити квитанцію моєї відповіді» [Check the receipt of
+my answer]. It works only in the same browser you answered from.
+
+- **It shows:** your permission was used and was in the set that was counted.
+- **It does not prove:** that your answer itself was counted. Receipts also exist for rejected or replaced
+  answers, and a batch of answers can be lost (such losses are counted).
+
+On real cycles this check is not offered.
+
+## 6. Your report
+
+When HR publishes your report, it appears under «Мій звіт» [My report].
+
+- Press «Ознайомився» [I have read it] when you have read it. Your manager and HR see only that you did, and
+  the date.
+- If HR changes a published score, you see «оновлено» [updated] with the date.
+
+## What is protected
+
+- Nobody, in any role, can see which answer is yours.
+- Colleagues' and direct reports' answers are shown only as a group of at least 3 people.
+- Answers are deleted after the results are counted.
+
+## What is not protected
+
+- Your **self review** is shown on its own, as your self review.
+- If you are someone's **only** manager, your review is shown on its own, as the manager's review.
+- **Comments** (when a cycle allows them) are shown word for word, unless a cycle uses AI rewording. Your
+  wording or an example can give you away. Write only what you are comfortable being recognised by.
+- **Small groups**: if everyone in a group of three gives the same score, anyone who knows who was in the group
+  knows what each person gave.
+- **Your browser** keeps traces: the receipt and a stored attempt stay in the browser, and its history shows
+  that you opened the survey. On a shared computer use a private window, or clear the site data afterwards.
+- The system knows **that** you took part (that you got a permission), and after the cycle closes HR and
+  administrators can see who finished their forms. It does not know what you answered.
+- Database **backups** can still hold raw answers for a while after they are deleted. The trust page says how
+  long.
+- The way this works has not yet been checked by an independent expert.
+
+More detail: «Як захищена анонімність» [How anonymity is protected] in the menu, and [anonymity.md](anonymity.md).
