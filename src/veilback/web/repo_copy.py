@@ -94,19 +94,24 @@ def _copy_people(conn, source_id, cid, with_peers, actor, max_peers, result):
                                f"{result['skipped_peers']} peers skipped")[:200]))
 
 
-def add_questions(conn, cycle_id, items, check) -> tuple[str, str | None]:
+def add_questions(conn, cycle_id, items, check, enable_text=False) -> tuple[str, str | None]:
     """Append to the question list of a DRAFT cycle in one transaction. `check(all_rows)` sees the combined list and
-    returns a refusal or None. Returns ('ok', None) | ('not_draft', None) | ('refused', message)."""
+    returns a refusal or None. `enable_text` switches the cycle's free text on, only if the questions are added and
+    one of them needs it. Returns ('ok', None) | ('not_draft', None) | ('refused', message)."""
     with conn.transaction():
         row = conn.execute("SELECT status, free_text FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
         if row is None or row["status"] != "draft":
             return "not_draft", None
         old = repo_cycles.list_questions(conn, cycle_id)
-        if not row["free_text"] and any(not q.get("scored", True) for q in items):
+        switch = bool(enable_text) and not row["free_text"] and any(q["has_comment"] for q in items)
+        free_text = row["free_text"] or switch
+        if not free_text and any(not q.get("scored", True) for q in items):
             return "refused", OPEN_NEEDS_TEXT
-        new = [{**q, "has_comment": q["has_comment"] and row["free_text"]} for q in items]
+        new = [{**q, "has_comment": q["has_comment"] and free_text} for q in items]
         if refusal := check([*old, *new]):
             return "refused", refusal
+        if switch:
+            conn.execute("UPDATE cycle SET free_text = true WHERE id = %s", (cycle_id,))
         start = max((q["position"] for q in old), default=0)
         for pos, q in enumerate(new, start + 1):
             conn.execute("INSERT INTO cycle_question (cycle_id, position, question_id, text, has_comment, roles, title, "

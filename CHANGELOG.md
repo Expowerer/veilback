@@ -10,7 +10,8 @@ signs and encrypts answers is unchanged. None of this has had an independent rev
 
 - Participants: the whole company, a manager's branch, departments, named people or a pasted list; remove people from a
   draft; groups that will stay hidden are marked before launch.
-- Questions: own wording per role, a short title and a hint; open questions without a score.
+- Questions step: three question types, errors in the row they belong to, questions from a previous cycle or a pasted list.
+  Own wording per role, a short title and a hint; open questions without a score.
 - Copy a cycle as a draft. Load and export a question set as text, CSV or JSON.
 - Pass a published report to a named person: figures without comments, 90 days, can be withdrawn, audited.
 - AI themes: when at least 5 paraphrased comments exist, up to 4 short themes with counts.
@@ -26,7 +27,9 @@ Test and dev run modes only
 Pulse
 
 - One breakdown per wave: department, location or length of service. One optional open question, shown from 10 texts.
-@@PULSE2@@
+- Audience of a wave: the whole company, departments or named people. Invitations and reminders. HR can re-issue a lost
+  ballot once. A test button fills in for those who did not answer.
+- Two waves with different breakdowns over the same people do not launch within 30 days of each other.
 
 Checking the form code
 

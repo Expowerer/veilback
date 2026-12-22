@@ -3,6 +3,13 @@
 label.switch{cursor:pointer}
 .row.top{margin-top:12px}
 
+/* step «Форми» */
+table.questions td{vertical-align:top}
+table.questions tr.q-bad input[name=q_text]{border-color:var(--bad)}
+table.questions select{min-width:13em}
+details.add-q>summary{list-style:none;cursor:pointer}
+details.add-q[open]>.row{margin-top:6px}
+
 /* step «Учасники» */
 #people-flow .who{margin-bottom:8px}
 #people-flow .who>summary{flex-wrap:wrap}

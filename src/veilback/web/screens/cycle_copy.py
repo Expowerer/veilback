@@ -123,28 +123,70 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
             existing = await run_in_threadpool(cycles.list_questions, conn, cycle_id)
             if refusal := coverage_refusal([*existing, *items]):
                 errors = [refusal]
-            elif not cycle["free_text"] and any(not q.get("scored", True) for q in items):
-                errors = [repo_copy.OPEN_NEEDS_TEXT]
         if errors:
             return await run_in_threadpool(questions_page, request, conn, cycle, 400, errors=errors, text=text)
         known = {q["text"] for q in await run_in_threadpool(cycles.list_questions, conn, cycle_id)}
         return await run_in_threadpool(
             questions_page, request, conn, cycle, items=items, payload=question_file.dump_json(items),
             texts=TEXT_LABELS,
-            known=known, dropped=not cycle["free_text"] and any(q["has_comment"] for q in items))
+            known=known, dropped=not cycle["free_text"] and any(q["has_comment"] for q in items),
+            has_open=any(not q.get("scored", True) for q in items))
 
     @app.post(PREFIX + "/questions/add")
     async def add(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
         cycle = await run_in_threadpool(draft_360, conn, cycle_id)
-        items, errors = question_file.parse_json(str((await request.form()).get("payload") or ""))  # checked again
+        form = await request.form()
+        items, errors = question_file.parse_json(str(form.get("payload") or ""))  # checked again
         if not errors:
-            result, refusal = await run_in_threadpool(copies.add_questions, conn, cycle_id, items, coverage_refusal)
+            result, refusal = await run_in_threadpool(copies.add_questions, conn, cycle_id, items, coverage_refusal,
+                                                      form.get("enable") == "1")
             if result == "not_draft":
                 raise HTTPException(status_code=409, detail="the cycle is not a draft")
             errors = [refusal] if refusal else []
         if errors:
             return await run_in_threadpool(questions_page, request, conn, cycle, 400, errors=errors)
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}/questions?added={len(items)}", status_code=303)
+
+    def from_page(request, conn, cycle, source_id, status_code=200, **ctx):
+        """«Додати з попереднього циклу»: the other 360 cycles that have questions, and the chosen one's list."""
+        sources = [c for c in cycles.list_cycles(conn) if c["id"] != cycle["id"] and c["question_count"]]
+        source = next((c for c in sources if str(c["id"]) == source_id), None)
+        return page(request, "from.html", status_code, cycle=cycle, sources=sources, source=source,
+                    questions=cycles.list_questions(conn, source["id"]) if source else [],
+                    known={q["text"] for q in cycles.list_questions(conn, cycle["id"])},
+                    max_questions=MAX_QUESTIONS, **{"ticked": set(), "ask_text": False, **ctx})
+
+    @app.get(PREFIX + "/questions/from")
+    def from_form(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        return from_page(request, conn, draft_360(conn, cycle_id), request.query_params.get("source"))
+
+    @app.post(PREFIX + "/questions/from")
+    async def from_add(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        cycle = await run_in_threadpool(draft_360, conn, cycle_id)
+        form = await request.form()
+        source_id, ticked = str(form.get("source") or ""), set(form.getlist("pick"))
+        sources = await run_in_threadpool(cycles.list_cycles, conn)  # 360 cycles only
+        source = next((c for c in sources if str(c["id"]) == source_id and c["id"] != cycle_id), None)
+        if source is None:
+            raise HTTPException(status_code=404)
+        items = [dict(q) for q in await run_in_threadpool(cycles.list_questions, conn, source["id"])
+                 if str(q["position"]) in ticked]
+        enable = form.get("enable") == "1"
+        errors, ask_text = [], False
+        if not items:
+            errors = ["Позначте хоча б одне питання."]
+        elif not cycle["free_text"] and not enable and any(q["has_comment"] for q in items):
+            ask_text = True  # a comment or an open question needs the free text: ask, do not drop it
+        else:
+            result, refusal = await run_in_threadpool(copies.add_questions, conn, cycle_id, items, coverage_refusal,
+                                                      enable)
+            if result == "not_draft":
+                raise HTTPException(status_code=409, detail="the cycle is not a draft")
+            errors = [refusal] if refusal else []
+        if errors or ask_text:
+            return await run_in_threadpool(partial(from_page, request, conn, cycle, source_id, 400, errors=errors,
+                                                   ticked=ticked, ask_text=ask_text))
+        return RedirectResponse(f"/app/admin/cycles/{cycle_id}?added={len(items)}&step=f", status_code=303)
 
     @app.get(PREFIX + "/questions.json")
     def export(cycle_id: uuid.UUID, conn=Depends(admin)):

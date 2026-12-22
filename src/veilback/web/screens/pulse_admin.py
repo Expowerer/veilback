@@ -143,7 +143,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
             kept = {"audience": form.get("audience") or "all", "departments": form.getlist("department"),
                     "people_list": form.get("people_list") or ""}
             return page(request, "pulse_series.html", conn, e.status,
-                        **series_ctx(conn, series_id, error=e.message, form=kept))
+                        **series_ctx(conn, series_id, error=e.message, form=kept, typed=dict(form)))
         return RedirectResponse(f"{PREFIX}/waves/{cid}", status_code=303)
 
     def wave_ctx(conn, wave, **extra):

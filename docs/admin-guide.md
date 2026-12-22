@@ -19,18 +19,21 @@ Screen: «Цикли» [Cycles], `/app/admin/cycles`.
    [Draft].
 
 The builder steps are «1 · Тип» [Type], «2 · Форми» [Forms], «3 · Учасники» [Participants] and
-«4 · Налаштування» [Settings]. Changes in steps 1, 2 and 4 are kept only when you press «Зберегти» [Save] in
-step 4. Step 3 saves each action at once, but only when nothing is waiting to be saved:
+«4 · Налаштування» [Settings]. Changes in steps 1, 2 and 4 are kept when you press «Далі» [Next] or «Зберегти» [Save]. Step 3 saves each action at once, but only when nothing is waiting to be saved:
 otherwise the page asks you to press «Зберегти» first.
 
 ## 2. Questions (step 2, «Форми»)
 
-1. Press «Шкала» [Scale] to add a question. Every question uses the same 1-5 scale. Under each question tick who
-   answers it («Хто відповідає»); every role needs at least one question.
-2. Type the text (up to 500 characters). Use ↑ ↓ to reorder and «Видалити» [Delete] to remove.
-3. Tick «+ відкрите питання» [+ open question] to give the question a comment box. The box appears only if
-   free text is on (step 4).
-4. Up to 60 questions. Empty rows are dropped on save.
+1. Press «+ Додати питання» [Add a question] and pick a type: «Оцінка 1–5» [Score 1-5], «Оцінка 1–5 з коментарем» [Score
+   with a comment] or «Відкрите питання» [Open question, no score]. The type can be changed later in the row.
+2. Type the text (up to 500 characters) and tick who answers it («Хто відповідає»); every role needs at least one
+   question. Under «Інші формулювання для ролей» [Other wordings for roles] a question can have its own text for the self
+   review, the manager and direct reports. It stays one question in the report.
+3. Comments and open questions need free text (step 4). If it is off, the page offers to switch it on with one press.
+4. «Додати з попереднього циклу» [Add from a previous cycle] and «Вставити списком» [Paste a list] bring in ready questions.
+   Both save the draft first.
+5. Up to 60 questions. An empty question or a rule that is not met is marked in its row, and nothing is saved until it is
+   fixed. Two questions with the same text only give a warning.
 
 A cycle with no question cannot be launched.
 

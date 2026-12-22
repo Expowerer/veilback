@@ -177,9 +177,10 @@ def test_c2_save_keeps_question_order_comment_flag_and_settings(client, msal, cy
     cid = cycles.add("c1")
     token = sign_in(client, msal)
     data = {"csrf": token, "name": "Renamed", "manager_report_view": "full", "hr_sees_comments": "1",
-            "q_text": ["Third?", "", "First?", "Second?"], "comment": ["2"], "free_text": "1", "action": "save"}
+            "q_text": ["Third?", "First?", "Second?"], "q_type": ["score", "comment", "score"], "free_text": "1",
+            "action": "save"}
     assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
-    assert cycles.questions[cid] == [("Third?", False), ("First?", True), ("Second?", False)]  # blank dropped
+    assert cycles.questions[cid] == [("Third?", False), ("First?", True), ("Second?", False)]
     assert cycles.cycles[cid]["name"] == "Renamed"
     assert (cycles.cycles[cid]["manager_report_view"], cycles.cycles[cid]["hr_sees_comments"]) == ("full", True)
     # an unknown view falls back to the R2 default, an absent checkbox is off (R3)
@@ -336,15 +337,20 @@ def test_c11_dev_flag_closes_a_launched_test_cycle_with_real_sign_in(cycles, msa
     assert closed == [str(real), str(test)]
 
 
-def test_free_text_and_ai_default_off_and_off_means_no_comment_fields_saved(client, msal, cycles):  # product rule: opt-in
+def test_free_text_and_ai_default_off_and_a_conflict_is_refused_not_dropped(client, msal, cycles):  # product rule: opt-in
     cid = cycles.add("c1")
     token = sign_in(client, msal)
     page = client.get(f"/app/admin/cycles/{cid}").text
     assert re.search(r'name="free_text"(?![^>]*checked)', page) and not re.search(r'name="ai_paraphrase"[^>]*checked', page)
     client.app.state.pulse_demo = True
-    data = {"csrf": token, "name": "n", "q_text": ["A?", "B?"], "comment": ["0", "1"], "ai_paraphrase": "1", "action": "save"}
-    assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
-    assert cycles.questions[cid] == [("A?", False), ("B?", False)]  # free text off: the comment flags are dropped
+    data = {"csrf": token, "name": "n", "q_text": ["A?", "B?"], "q_type": ["comment", "comment"], "ai_paraphrase": "1",
+            "action": "save"}
+    r = client.post(f"/app/admin/cycles/{cid}", data=data)
+    assert r.status_code == 400 and cycles.questions[cid] == []  # nothing saved, nothing silently dropped
+    assert "Коментар — це вільний текст" in r.text and "Зовнішній ШІ працює лише з вільним текстом" in r.text
+    plain = {**data, "q_type": ["score", "score"]}
+    del plain["ai_paraphrase"]
+    assert client.post(f"/app/admin/cycles/{cid}", data=plain).status_code == 303
     assert cycles.cycles[cid]["free_text"] is False and cycles.cycles[cid]["ai_paraphrase"] is False  # AI needs free text
 
 
