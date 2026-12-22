@@ -7,12 +7,16 @@ SURVEYS_RUN_MODE = real | test | dev (unset = real).
   dev   real sign-in on the dev database, every cycle is test data (dev launch, fake fill, 2-of-2 holders).
 Legacy aliases: SURVEYS_TEST_MODE=1 means test, SURVEYS_DEV_TEST_LAUNCH=1 means dev. An alias that contradicts the
 explicit value (or the other alias) refuses to start. A cycle's name or a flag never turns a test/dev process into a
-real one: the mode is read from the environment at start, nowhere else. Pure: no I/O, no personal data in messages."""
+real one: the mode is read from the environment at start, nowhere else.
+SURVEYS_REAL_CYCLES=1 (default off, real mode only) lets the web app LAUNCH a real cycle; every later step follows the stored
+`cycle.real_run` (core/cycle_kind.py). Pure: no I/O, no personal data in messages."""
 import os
 
 ENV_RUN_MODE = "SURVEYS_RUN_MODE"
 ENV_TEST_MODE = "SURVEYS_TEST_MODE"  # legacy alias: "1" = test
 ENV_DEV_TEST_LAUNCH = "SURVEYS_DEV_TEST_LAUNCH"  # legacy alias: "1" = dev
+
+ENV_REAL_CYCLES = "SURVEYS_REAL_CYCLES"  # "1" = real cycles may be launched; real mode only, default off
 
 REAL, TEST, DEV = "real", "test", "dev"
 MODES = (REAL, TEST, DEV)
@@ -43,6 +47,15 @@ def run_mode(env=None) -> str:
     return explicit
 
 
+def real_cycles_enabled(env=None) -> bool:
+    """The deployment switch for launching real cycles. On in a test/dev process = refuse to start."""
+    env = os.environ if env is None else env
+    if env.get(ENV_REAL_CYCLES) != "1":
+        return False
+    require_mode((REAL,), env, f"{ENV_REAL_CYCLES}=1")
+    return True
+
+
 def mode_for(test_mode: bool, dev_flag: bool) -> str:
     """The mode of an already-built Settings (test_mode / dev_test_launch)."""
     if test_mode and dev_flag:
@@ -57,10 +70,10 @@ def require_mode(allowed, env=None, what="this feature") -> str:
     return mode
 
 
-def startup_line(mode: str) -> str:
-    """One log line: the effective mode and which dev/test features are off. No personal data."""
+def startup_line(mode: str, real_cycles: bool = False) -> str:
+    """One log line: the effective mode, which dev/test features are off and whether real cycles may launch. No personal data."""
     if mode == REAL:
-        return f"run mode: real; off: {', '.join(DEV_TEST_FEATURES)}"
+        return f"run mode: real; off: {', '.join(DEV_TEST_FEATURES)}; real cycle launch: {'on' if real_cycles else 'off'}"
     on = ("demo data and test sign-in, view-as, outside-AI paraphrase" if mode == TEST
           else "dev fake fill, dev launch shortcuts, 2-of-2 holders, view-as, outside-AI paraphrase")
     return f"run mode: {mode}; NOT a real-cycle mode; dev/test features on: {on}"

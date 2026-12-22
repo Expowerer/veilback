@@ -104,9 +104,10 @@ def test_a_stored_payload_comes_back_as_the_core_result_and_shows_only_shown_cel
     assert not [c for c in cells if c[0] == "impact"]  # 2 answers < k: hidden, no cell
 
 
-def test_real_launch_setting_is_off_by_default():
+def test_the_real_launch_setting_refuses_to_start_in_real_mode():
     env = {"SURVEYS_WEB_DATABASE_URL": "postgresql://w@h/surveys", "SURVEYS_SESSION_SECRET": "s", "SURVEYS_BASE_URL": "https://x",
            "SURVEYS_ENTRA_TENANT_ID": "00000000-0000-0000-0000-000000000001", "SURVEYS_ENTRA_CLIENT_ID": "c",
            "SURVEYS_ENTRA_CLIENT_SECRET": "s"}
-    assert load_settings(env).pulse_real_launch is False
-    assert load_settings({**env, "SURVEYS_PULSE_REAL_LAUNCH": "1"}).pulse_real_launch is True
+    load_settings(env)
+    with pytest.raises(RuntimeError, match="SURVEYS_PULSE_REAL_LAUNCH=1 refused"):
+        load_settings({**env, "SURVEYS_PULSE_REAL_LAUNCH": "1"})

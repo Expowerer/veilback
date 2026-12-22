@@ -2,6 +2,8 @@
 (`veilback.web.db`), reads grants only from the synced copy (W4), imports nothing from the host application (W1)."""
 import base64
 import hashlib
+import importlib
+import importlib.util
 import json
 import os
 import re
@@ -17,8 +19,8 @@ from starlette.middleware.sessions import SessionMiddleware
 
 import logging
 
-from veilback.core import db_guard
-from veilback.core.run_mode import mode_for, run_mode, startup_line
+from veilback.core import cycle_kind, db_guard
+from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
 from veilback.web import auth, db, dev_gate, issuance, repo_cycles, repo_report, repo_web
 from veilback.web.screens import account, answer_form, cycle_setup, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import shell
@@ -108,6 +110,15 @@ def wants_page(request: Request) -> bool:
     return "text/html" in request.headers.get("accept", "") and not request.url.path.startswith("/b/")
 
 
+HOLDER_CODE_SCREEN = "veilback.web.screens.holder_code"
+
+
+def holder_code_screen():
+    """The holder page «Код циклу», or None while the package does not contain it: no module = no route. A module that is
+    there but does not import raises, so a broken screen is never skipped silently."""
+    return importlib.import_module(HOLDER_CODE_SCREEN) if importlib.util.find_spec(HOLDER_CODE_SCREEN) else None
+
+
 def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, master_key=None,
                cycles_repo=repo_cycles) -> FastAPI:
     """`connect()` returns a context manager yielding a connection (default: the real surveys_web connection).
@@ -115,7 +126,9 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     connect = connect or (lambda: db.connect(settings.database_url))
     test_mode = settings.test_mode
     mode = mode_for(test_mode, settings.dev_test_launch)  # both on = refuse to build the app
-    logging.getLogger("surveys.web").info(startup_line(mode))
+    if settings.real_cycles and (mode != REAL or master_key is None):
+        raise RunModeError("real cycles need real mode and the master key")
+    logging.getLogger("surveys.web").info(startup_line(mode, settings.real_cycles))
     if not test_mode:  # test mode has no Entra; building the client would also call out
         msal_app = msal_app or auth.build_msal_app(
             settings.entra_client_id, settings.entra_tenant_id, settings.entra_client_secret)
@@ -134,7 +147,10 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
                   dependencies=[Depends(require_csrf), Depends(view_as.refuse_writes)])
     app.state.view_as_admins = view_as_admins
-    app.state.run_mode = mode
+    # What every screen may read at request time (request.app.state), set before any screen registers:
+    app.state.run_mode = mode  # with core/cycle_kind.py: launch_refusal(cycle, run_mode, real_cycles), step_refusal(cycle, run_mode)
+    app.state.real_cycles = settings.real_cycles  # gates LAUNCH only
+    app.state.announce_place = settings.announce_place  # where the holders post the cycle code
     app.add_middleware(  # W2
         SessionMiddleware, secret_key=settings.session_secret, session_cookie=SESSION_COOKIE_NAME,
         path=SESSION_COOKIE_PATH, same_site="lax", https_only=not test_mode,  # test mode: http://localhost tunnel
@@ -360,6 +376,10 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             raise HTTPException(status_code=400, detail="bad request")
         if role not in ROLES:
             raise HTTPException(status_code=403, detail="not allowed")
+        # A cycle this process may not run gets no ballot, whoever launched it (e.g. real_run=false in real mode).
+        cycle = await run_in_threadpool(cycles_repo.get_cycle, conn, cycle_id)
+        if cycle is None or cycle_kind.step_refusal(cycle, mode):
+            raise HTTPException(status_code=403, detail="not allowed")
         body = body.strip()
         try:
             sig = await run_in_threadpool(
@@ -379,7 +399,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
     trust.register(app, get_conn, signed_in_email)  # anonymity-page
     nominate.register(app, repo, get_conn, signed_in_email)  # N1-N7
-    system.register(app, repo, get_conn, signed_in_email, test_mode, settings.sync_max_age_seconds)  # Система (surveys_admin)
+    system.register(app, repo, get_conn, signed_in_email, test_mode, settings.sync_max_age_seconds,
+                    mode, settings.real_cycles)  # Система (surveys_admin)
     account.register(app, repo, get_conn, signed_in_email)  # Меню акаунта
     if view_as_admins:
         view_as.register(app, repo, get_conn, test_mode, settings)  # «Переглянути як…» (dev / test mode only)
@@ -391,6 +412,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     heatmap.register(app, repo, get_conn, signed_in_email, test_mode)  # M: exec heatmap + 9-box
     results.register(app, repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)  # results: heatmap, 9-box, calibration, release
     holder_keys.register(app, repo, get_conn, signed_in_email, master_key=master_key)  # K2, K3, K8: holder key page
+    if (code := holder_code_screen()) is not None:  # «Код циклу»: the seated holder's code page, once it exists
+        code.register(app, repo, get_conn, signed_in_email, cycles_repo=cycles_repo, base_url=settings.base_url)
     launch.register(app, repo, get_conn, signed_in_email, test_mode, master_key, cycles_repo, dev_launch=settings.dev_test_launch,
                     test_keys=settings.test_keys)  # K4, K7 launch + K9 reminders
     receipt.register(app, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # T: receipt list (test mode only)
@@ -406,8 +429,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
 
     pulse.register(app, repo, get_conn, signed_in_email, test_mode, master_key=master_key,
                    dev_launch=settings.dev_test_launch)  # pulse respondent screens: form, keys, ballot issuance
-    pulse_admin.register(app, repo, get_conn, signed_in_email, test_mode, master_key, settings.dev_test_launch,
-                         settings.pulse_real_launch)  # pulse builder, launch, close, results, CSV
+    pulse_admin.register(app, repo, get_conn, signed_in_email, test_mode, master_key, settings.dev_test_launch)  # pulse builder, launch, close, results, CSV
     answer_form.register(app, get_conn, signed_in_email, templates, test_mode, settings.session_secret,
                          dev_launch=settings.dev_test_launch)  # F1-F5
     signin_ballot.register(app, get_conn, signed_in_email, templates, test_mode, dev_launch=settings.dev_test_launch)  # sign-in + ballot state

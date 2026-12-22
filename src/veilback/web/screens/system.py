@@ -50,6 +50,15 @@ def cycle_counts(conn):
     return {k: int(row[k]) for k in ("total", "active", "finished", "draft")}
 
 
+def real_cycles_row(mode, real_cycles) -> dict:
+    """The deployment switch for real launches: a setting, not a health check, so it has its own chip."""
+    if mode != "real":
+        return {"name": "Реальні цикли", "ok": True, "chip": "вимкнено", "detail": "тестовий режим: реальні цикли неможливі"}
+    return {"name": "Реальні цикли", "ok": True, "chip": "увімкнено" if real_cycles else "вимкнено",
+            "detail": "запуск дозволено в налаштуваннях сервера" if real_cycles else
+                      "запуск вимкнено в налаштуваннях сервера; уже запущені реальні цикли можна завершити"}
+
+
 def health_rows(conn, repo, max_age_seconds):
     t0 = time.perf_counter()
     conn.execute("SELECT 1").fetchone()
@@ -71,10 +80,12 @@ def health_rows(conn, repo, max_age_seconds):
     return rows
 
 
-def register(app, repo, get_conn, signed_in_email, test_mode, max_age_seconds=86400):
+def register(app, repo, get_conn, signed_in_email, test_mode, max_age_seconds=86400, mode="test",
+             real_cycles=False):
     @app.get("/app/system")
     def system_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         if ADMIN_SCOPE not in repo.get_scopes(conn, email):
             raise HTTPException(status_code=403, detail="not allowed")
         return templates.TemplateResponse(request, "system.html", {
-            "counts": cycle_counts(conn), "health": health_rows(conn, repo, max_age_seconds), "test_mode": test_mode})
+            "counts": cycle_counts(conn), 
+            "health": health_rows(conn, repo, max_age_seconds) + [real_cycles_row(mode, real_cycles)], "test_mode": test_mode})

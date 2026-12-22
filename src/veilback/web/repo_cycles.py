@@ -6,7 +6,7 @@ from veilback.web import repo_nominate
 
 def list_cycles(conn):
     return conn.execute(
-        """SELECT c.id, c.name, c.status, c.manager_report_view, c.hr_sees_comments,
+        """SELECT c.id, c.name, c.status, c.kind, c.real_run, c.manager_report_view, c.hr_sees_comments,
                   (SELECT count(*) FROM cycle_question q WHERE q.cycle_id = c.id)::integer AS question_count
              FROM cycle c WHERE c.kind = '360' ORDER BY c.name, c.id"""  # pulse waves live on the pulse pages only
     ).fetchall()
@@ -19,7 +19,7 @@ def create_draft(conn, name) -> str:
 
 def get_cycle(conn, cycle_id):
     return conn.execute(
-        "SELECT id, name, status, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at, "
+        "SELECT id, name, status, kind, real_run, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at, "
         "reviewer_mode, report_access_level, test_keys FROM cycle WHERE id = %s",
         (cycle_id,)
     ).fetchone()

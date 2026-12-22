@@ -72,9 +72,22 @@ def msal():
     return FakeMsal()
 
 
+class Cycles:
+    """The cycle row the issuance gate reads; SETTINGS is real mode, so only a cycle launched as real gets ballots."""
+    cycle = {"name": "Q3 360", "status": "launched", "kind": "360", "real_run": True}
+
+    def get_cycle(self, conn, cycle_id):
+        return self.cycle
+
+
 @pytest.fixture
-def client(repo, msal):
-    app = create_app(SETTINGS, connect=FakeConn, repo=repo, msal_app=msal, master_key=MASTER)
+def cycles():
+    return Cycles()
+
+
+@pytest.fixture
+def client(repo, msal, cycles):
+    app = create_app(SETTINGS, connect=FakeConn, repo=repo, msal_app=msal, master_key=MASTER, cycles_repo=cycles)
     return TestClient(app, base_url="https://surveys.test", follow_redirects=False)
 
 
@@ -134,6 +147,14 @@ def test_b8_same_blinded_message_gets_the_same_signature_another_is_refused(clie
     assert list(repo.issued.values()) == [hashlib.sha256(ballot.blinded_msg).digest()]  # a hash, not the message
     repo.issued[("ann@x.test", "bob@x.test", "peer")] = None  # a row from before migration 0009 never matches
     assert _post(client, body).status_code == 409
+
+
+@pytest.mark.parametrize("cycle", [None, {**Cycles.cycle, "real_run": False}, {**Cycles.cycle, "real_run": False, "name": "TEST x"}])
+def test_real_mode_issues_no_ballot_for_a_cycle_not_launched_as_real(client, msal, repo, cycles, cycle):
+    sign_in(client, msal)
+    cycles.cycle = cycle
+    assert _post(client, base64.b64encode(_blinded().blinded_msg)).status_code == 403
+    assert not repo.issued
 
 
 def test_d1_not_the_reviewer_or_wrong_row_is_refused(client, msal, repo):  # rule: D1
