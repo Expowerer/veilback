@@ -23,6 +23,10 @@ CYCLE_TYPES = {"annual": "Річний", "half_year": "Піврічний", "qua
 ACCESS_LEVELS = ("share", "view", "full")  # report access level, default first; locked at launch (0050)
 ROLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}  # who is asked (0065)
 MAX_QUESTIONS, MAX_TEXT, MAX_NAME = 60, 500, 200
+EXTRA_TEXTS = {"title": 100, "note": MAX_TEXT, "text_self": MAX_TEXT, "text_manager": MAX_TEXT,
+               "text_report": MAX_TEXT}  # the optional texts of one question and their lengths (0075)
+OPEN_NEEDS_TEXT = ("Відкрите питання відповідається лише текстом: увімкніть «Вільний текст (коментарі)» в "
+                   "налаштуваннях або видаліть це питання.")
 PMSG = {"ok": ("ok", "Учасників оновлено."),
         "peer": ("warn", "Частину пар не додано: одна людина вже затверджена колегою іншої (анонімність). "
                          "Приберіть колегу зі списку колег для оцінки, потім додайте керівника."),
@@ -40,6 +44,8 @@ def apply_action(rows: list[dict], action: str) -> list[dict]:
     rows = [dict(r) for r in rows]
     if verb == "add" and len(rows) < MAX_QUESTIONS:
         rows.append({"text": "", "has_comment": False, "roles": list(ROLES)})
+    elif verb == "add_open" and len(rows) < MAX_QUESTIONS:
+        rows.append({"text": "", "has_comment": True, "roles": list(ROLES), "scored": False})
     elif verb == "remove" and 0 <= i < len(rows):
         del rows[i]
     elif verb == "up" and 0 < i < len(rows):
@@ -73,6 +79,13 @@ def parse_form(form) -> dict:
     ticked = {role: set(form.getlist(f"role_{role}")) for role in ROLES}
     for i, row in enumerate(rows):  # without the marker the form had no role boxes: every role
         row["roles"] = [role for role in ROLES if str(i) in ticked[role]] if form.get("roles_form") else list(ROLES)
+    for key in EXTRA_TEXTS:  # one field per question, same order; an empty one is left out
+        for row, value in zip(rows, form.getlist(f"q_{key}")):
+            if value.strip():
+                row[key] = value.strip()
+    for i, row in enumerate(rows):
+        if str(i) in form.getlist("unscored"):
+            row.update(scored=False, has_comment=True)
     return {
         "name": (form.get("name") or "").strip(),
         "manager_report_view": view if view in VIEWS else VIEWS[0],
@@ -98,6 +111,12 @@ def validate(values: dict) -> str | None:
         return f"Назва обовʼязкова, до {MAX_NAME} символів."
     if any(len(r["text"]) > MAX_TEXT for r in values["rows"]):
         return f"Питання: до {MAX_TEXT} символів."
+    if any(len(r.get(key, "")) > limit for r in values["rows"] for key, limit in EXTRA_TEXTS.items()):
+        return f"Коротка назва: до {EXTRA_TEXTS['title']} символів; примітка й формулювання: до {MAX_TEXT}."
+    if any(not r["text"] and any(key in r for key in EXTRA_TEXTS) for r in values["rows"]):
+        return "Заповніть спільний текст питання: без нього назву, примітку й формулювання не збережено."
+    if not values.get("free_text") and any(r["text"] and not r.get("scored", True) for r in values["rows"]):
+        return OPEN_NEEDS_TEXT
     if any(not r["roles"] for r in values["rows"] if r["text"]):
         return "Для кожного питання позначте хоча б одну роль, яка на нього відповідає."
     asked = {role for r in values["rows"] if r["text"] for role in r["roles"]}
@@ -245,15 +264,16 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         rows = apply_action(values["rows"], values["action"])
         if values["action"] == "save":
             rows = [r for r in rows if r["text"]]  # blank rows are dropped on save, kept while editing
-            if not values["free_text"]:  # no free text: no question may carry a comment field
-                rows = [{**r, "has_comment": False} for r in rows]
+            if not values["free_text"]:  # no free text: no question may carry a comment field (open ones: refused)
+                rows = [{**r, "has_comment": False} if r.get("scored", True) else r for r in rows]
             error = validate(values) or await run_in_threadpool(approver_refusal, conn, values)
             if error is None:
                 ok = await run_in_threadpool(
                     cycles.save_draft, conn, cycle_id, values["name"], values["manager_report_view"],
                     values["hr_sees_comments"], values["closes_at"], [(r["text"], r["has_comment"]) for r in rows],
                     values["ai_paraphrase"], values["free_text"], values["reviewer_mode"], values["report_access_level"], values["cycle_type"],
-                    values["peer_approver"], [r["roles"] for r in rows])
+                    values["peer_approver"], [r["roles"] for r in rows],
+                    **({"extras": rows} if any("scored" in r or EXTRA_TEXTS.keys() & r.keys() for r in rows) else {}))
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
                 return RedirectResponse(f"/app/admin/cycles/{cycle_id}?saved=1", status_code=303)

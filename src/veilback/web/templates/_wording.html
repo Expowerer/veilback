@@ -1,0 +1,4 @@
+{# title, text, hint and the other roles' wordings of one question (0075) #}
+{% macro title_text(q) %}{% if q.title %}<b>{{ q.title }}.</b> {% endif %}{{ q.text }}{% endmacro %}
+{% macro extra(q) %}{% if q.note %}<div class="muted small">{{ q.note }}</div>{% endif %}
+{%- if q.others %}<details class="small"><summary>Як питання бачили інші ролі</summary>{% for role, text in q.others %}<div>{{ role }}: {{ text }}</div>{% endfor %}</details>{% endif %}{% endmacro %}

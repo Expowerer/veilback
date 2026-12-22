@@ -323,6 +323,8 @@ def _launch_row(conn, cycle_id, lock=""):
 
 APPROVER_GONE = ("Людини, яка затверджує колег, уже немає в довіднику. "
                  "Оберіть іншу в налаштуваннях циклу та запустіть ще раз.")
+OPEN_NEEDS_TEXT = ("У циклі є відкрите питання, а вільний текст вимкнено. Увімкніть «Вільний текст (коментарі)» в "
+                   "налаштуваннях циклу або видаліть відкрите питання.")
 
 
 def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, test_keys=False, real_run=False) -> None:
@@ -365,6 +367,9 @@ def _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, se
                         "(SELECT 1 FROM directory d WHERE lower(d.work_email) = lower(c.peer_approver))",
                         (cycle_id,)).fetchone():
             raise Refused(APPROVER_GONE)
+        if conn.execute("SELECT 1 FROM cycle c JOIN cycle_question q ON q.cycle_id = c.id WHERE c.id = %s "
+                        "AND NOT q.scored AND NOT c.free_text", (cycle_id,)).fetchone():  # 0075 repeats this
+            raise Refused(OPEN_NEEDS_TEXT, 400)
         if test_keys:  # fixed from here on (the 0057 trigger); the audit row is the visible record of the choice
             conn.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cycle_id,))
             audit(conn, cycle_id, "launch_test_keys", actor, "test keys: the system holds this cycle's keys, no anonymity, testing only")

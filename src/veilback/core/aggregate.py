@@ -49,6 +49,7 @@ class QuestionResult:
     groups: dict[str, Cell]
     average: Cell  # pooled over shown groups only, self excluded (A2)
     comments: dict[str, tuple[str, ...]] = field(default_factory=dict)  # shown groups only (A6)
+    open: bool = False  # an open question: comments only, no figures
 
 
 @dataclass(frozen=True)
@@ -101,6 +102,7 @@ def aggregate_report(
     reissues: Mapping[str, int] | None = None,
     allow_comments: bool = True,
     question_roles: Mapping[str, Collection[str]] | None = None,
+    unscored: Collection[str] = (),
 ) -> Report:
     """Aggregate one reviewee's answers. `questions` gives the form order (A7).
 
@@ -109,6 +111,9 @@ def aggregate_report(
 
     `question_roles` maps a question id to the roles it is asked to (absent id or None = all roles). A cell of a
     group that was not asked is NOT_ASKED; an answer from such a group is an input error.
+
+    `unscored` = the ids of the open questions: a score sent for one is dropped, it enters no average and no total,
+    and a group's comments are shown from k + r written comments (self and a lone manager: from one, A3).
 
     `allow_comments` False (a cycle with free text off) refuses any answer that carries comment text.
 
@@ -147,7 +152,7 @@ def aggregate_report(
             manager_rows[a.question_id] = manager_rows.get(a.question_id, 0) + 1
             if manager_rows[a.question_id] > manager_count + r.get("manager", 0):
                 raise ValueError(f"more manager answers than assigned managers for {a.question_id!r}")
-        if a.score is not None:  # A5: blank dropped
+        if a.score is not None and a.question_id not in unscored:  # A5: blank dropped
             if type(a.score) is not int or not 1 <= a.score <= 5:  # A4: ints only, no 4.0/True
                 raise ValueError("score must be an int 1-5 or None")
             scores.setdefault(key, []).append(a.score)
@@ -165,6 +170,19 @@ def aggregate_report(
         cells: dict[str, Cell] = {}
         pooled: list[int] = []
         shown_comments: dict[str, tuple[str, ...]] = {}
+        if qid in unscored:
+            for g in GROUPS:
+                cs = sorted(comments.get((qid, g), []))
+                if g not in asked[qid]:
+                    cells[g] = NOT_ASKED
+                elif cs and (_is_single(g, manager_count) or len(cs) >= k + r.get(g, 0)):
+                    rng.shuffle(cs)
+                    shown_comments[g] = tuple(cs)
+                    cells[g] = Cell(True, n=len(cs))
+                else:
+                    cells[g] = HIDDEN
+            results.append(QuestionResult(qid, cells, HIDDEN, shown_comments, open=True))
+            continue
         for g in GROUPS:
             if g not in asked[qid]:
                 cells[g] = NOT_ASKED

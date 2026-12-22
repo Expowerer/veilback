@@ -1,0 +1,9 @@
+{# the optional texts of one question (0075); every row renders all five fields, so their order matches q_text #}
+<details class="small"{% if r.title or r.note or r.text_self or r.text_manager or r.text_report %} open{% endif %}><summary>Інші формулювання для ролей</summary>
+<div class="muted">Усе тут необовʼязкове. Колеги читають спільний текст питання. Ролі без власного формулювання теж читають його. У звіті це одне питання.</div>
+<div class="field"><label>Для самооцінки <input type="text" name="q_text_self" maxlength="500" value="{{ r.text_self or '' }}"></label></div>
+<div class="field"><label>Для керівника <input type="text" name="q_text_manager" maxlength="500" value="{{ r.text_manager or '' }}"></label></div>
+<div class="field"><label>Для підлеглих <input type="text" name="q_text_report" maxlength="500" value="{{ r.text_report or '' }}"></label></div>
+<div class="field"><label>Коротка назва <input type="text" name="q_title" maxlength="100" value="{{ r.title or '' }}"></label></div>
+<div class="field"><label>Примітка (підказка під питанням) <input type="text" name="q_note" maxlength="500" value="{{ r.note or '' }}"></label></div>
+</details>

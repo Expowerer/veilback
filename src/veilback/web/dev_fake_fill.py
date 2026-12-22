@@ -54,9 +54,10 @@ def make_answers(rng: random.Random, questions, bias: float) -> list:
     """One answer per question: a 1-5 score around a per-reviewee level, and sometimes a canned comment."""
     out = []
     for q in questions:
-        score = max(1, min(5, round(3.4 + bias + rng.gauss(0, 0.8))))
+        scored = q.get("scored", True)
+        score = max(1, min(5, round(3.4 + bias + rng.gauss(0, 0.8)))) if scored else None
         a = {"q": q["question_id"], "score": score}
-        if q["has_comment"] and rng.random() < COMMENT_CHANCE:
+        if q["has_comment"] and (not scored or rng.random() < COMMENT_CHANCE):  # an open question is its comment
             a["comment"] = rng.choice(COMMENTS)
         out.append(a)
     return out
@@ -101,7 +102,7 @@ def _b64(raw: bytes) -> str:
 def load_context(conn, cycle_id) -> dict:
     hpke = conn.execute("SELECT hpke_public_key FROM cycle_key WHERE cycle_id = %s", (cycle_id,)).fetchone()
     keys = conn.execute("SELECT role, sign_public_key FROM cycle_role_key WHERE cycle_id = %s", (cycle_id,)).fetchall()
-    questions = conn.execute("SELECT question_id, has_comment, roles FROM cycle_question WHERE cycle_id = %s ORDER BY position",
+    questions = conn.execute("SELECT question_id, has_comment, roles, scored FROM cycle_question WHERE cycle_id = %s ORDER BY position",
                              (cycle_id,)).fetchall()
     if hpke is None or not questions or {r["role"] for r in keys} != set(blind_ballot.ROLES):
         raise RuntimeError("the cycle has no keys or questions")

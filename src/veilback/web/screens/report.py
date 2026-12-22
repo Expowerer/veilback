@@ -103,16 +103,40 @@ def radar(rows):
     return {"size": RADAR_SIZE, "c": c, "rings": rings, "spokes": spokes, "labels": labels, "series": series}
 
 
-def build_view(payload, questions, include_comments, assigned=None):
+OTHER_WORDINGS = (("text_self", "self"), ("text_manager", "manager"), ("text_report", "report"))
+
+
+def wording(meta) -> dict:
+    """The title, hint and the other roles' texts of one question (0075), for the roles it was put to."""
+    roles = meta.get("roles") or GROUPS
+    return {"title": meta.get("title"), "note": meta.get("note"),
+            "others": [(GROUP_TITLES[role], meta[key]) for key, role in OTHER_WORDINGS if meta.get(key) and role in roles]}
+
+
+def build_view(payload, questions, include_comments, assigned=None, meta=None):
     """Published payload + the cycle form -> everything the template shows. `questions` = [(id, text)] in
-    form order. Comments are included only when `include_comments` (R2/R3); otherwise they never reach the page."""
+    form order. Comments are included only when `include_comments` (R2/R3); otherwise they never reach the page.
+    `meta` = {id: the question's row} (0075): an open question has no score row and no number, only comments."""
     payload = payload if isinstance(payload, dict) else {}
     by_id = {q.get("question"): q for q in payload.get("questions", []) if isinstance(q, dict)}
     rows, comments = [], []
-    for i, (qid, text) in enumerate(questions, 1):
+    meta = meta or {}
+    for qid, text in questions:
         q = by_id.get(qid, {})
-        row = {"n": i, "text": text or qid, "cells": _cells(q.get("groups"), assigned), "average": _cell(q.get("average"), "avg")}
-        rows.append(row)
+        m = meta.get(qid, {})
+        is_open = m.get("scored") is False
+        row = {"n": None if is_open else len(rows) + 1, "text": text or qid, **wording(m),
+               "cells": _cells(q.get("groups"), assigned), "average": _cell(q.get("average"), "avg")}
+        if is_open:  # no figures: the published cell says only shown (with a count) or hidden
+            raw = q.get("groups") if isinstance(q.get("groups"), dict) else {}
+            for g, cell in row["cells"].items():
+                got = raw.get(g) if isinstance(raw.get(g), dict) else {}
+                if got.get("shown") is True:
+                    n = got.get("n")
+                    cell.update(shown=True, n=n, single=g == "self" or (g == "manager" and n == 1))
+                    cell.pop("none", None)
+        else:
+            rows.append(row)
         raw_comments = q.get("comments") if include_comments and isinstance(q.get("comments"), dict) else {}
         blocks = []
         for g in GROUPS:
@@ -127,8 +151,9 @@ def build_view(payload, questions, include_comments, assigned=None):
                 blocks.append({"group": g, "title": GROUP_TITLES[g], "texts": items, "hidden": not items,
                                "entries": [{"text": t, "kind": k} for t, k in zip(items, kinds)], "ai": "ai" in kinds, "single": single,
                                "n": cell.get("n")})
-        if include_comments and any(b["texts"] for b in blocks):
-            comments.append({"n": i, "text": row["text"], "blocks": blocks})
+        if include_comments and (any(b["texts"] for b in blocks) or (is_open and blocks)):
+            comments.append({"n": row["n"], "open": is_open, "blocks": blocks,
+                             **{k: row[k] for k in ("text", "title", "note", "others")}})
     total = payload.get("total") if isinstance(payload.get("total"), dict) else {}
     # a payload has a not-asked cell exactly when the groups' question sets differ (every role has a question)
     mixed_roles = any(c.get("asked") is False for r in rows for c in r["cells"].values())
@@ -176,11 +201,13 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                        report.get("report_access_level", "share"))
         if right is None:
             raise HTTPException(status_code=403, detail="not allowed")
-        questions = [(q["question_id"], q["text"]) for q in report_repo.get_questions(conn, cycle_id)]
+        form = report_repo.get_questions(conn, cycle_id)
+        questions = [(q["question_id"], q["text"]) for q in form]
         # V7: the calibrated value is shown to every viewer; the reason only to HR (R3), never to the person or manager
         cal = calibrated_view(report.get("calibrated"), report.get("calibration_reason") if HR_SCOPE in scopes and not own else None)
         return page(request, "report_page.html", report=report, comments_allowed=right["comments"], cal=cal,
                     no_anonymity=testkeys.NO_ANONYMITY if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
                     own=own, **receipt_context(request, email),
                     view=build_view(report["payload"], questions, right["comments"],
-                                    report_repo.assigned_roles(conn, cycle_id, report["reviewee"])))
+                                    report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
+                                    {q["question_id"]: q for q in form}))

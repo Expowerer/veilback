@@ -59,6 +59,10 @@ def block_title(block) -> str:
     return block["title"] + (f" (n={n})" if n and block["group"] != "self" else "")
 
 
+def question_text(q) -> str:
+    return f"{q['title']}: {q['text']}" if q.get("title") else q["text"]
+
+
 def rows_of(ctx):
     """The CSV rows from the report page's own template context."""
     report, view, cal = ctx["report"], ctx["view"], ctx["cal"]
@@ -73,7 +77,7 @@ def rows_of(ctx):
     yield []
     yield ["Тема", "Середнє", *(column(view, g) for g in groups)]
     for r in view["rows"]:
-        yield [f"{r['n']}. {r['text']}", score(r["average"]), *(score(r["cells"][g]) for g in groups)]
+        yield [f"{r['n']}. {question_text(r)}", score(r["average"]), *(score(r["cells"][g]) for g in groups)]
     total = view["total"]
     yield ["Загалом", score(total["average"]), *(score(total["cells"][g]) for g in groups)]
     if cal:
@@ -88,12 +92,12 @@ def rows_of(ctx):
     for q in view["comments"]:
         for b in q["blocks"]:
             if b["hidden"]:
-                yield [q["text"], block_title(b), TOO_FEW]
+                yield [question_text(q), block_title(b), TOO_FEW]
                 continue
             single = NOT_ANONYMOUS if b["single"] and b["group"] != "self" else ""
             for entry in b["entries"]:
                 marks = ", ".join(m for m in (single, KINDS.get(entry["kind"], "")) if m)
-                yield [q["text"], block_title(b), entry["text"], marks]
+                yield [question_text(q), block_title(b), entry["text"], marks]
     if not view["comments"]:
         yield ["Коментарів немає."]
 
