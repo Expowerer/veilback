@@ -5,8 +5,11 @@ import base64
 import binascii
 import hashlib
 import hmac
+import json
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
+
+import psycopg
 
 from veilback.core import db_guard, notify, role_keys
 from veilback.core.blind_ballot import BallotError, ballot_info, pulse_keyset_code
@@ -219,7 +222,7 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, sign
                      (cycle_id, k["sign_public_key"], k["sign_fingerprint"], k["sign_private_key_enc"]))
         conn.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
                      (cycle_id, keys.hpke_public_key, keys.hpke_fingerprint))
-        conn.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cycle_id,))
+        _mark_launched(conn, cycle_id)
         for idx, h in enumerate(holder_rows, 1):
             conn.execute("INSERT INTO cycle_holder (cycle_id, idx, email, public_key, fingerprint) VALUES (%s, %s, %s, %s, %s)",
                          (cycle_id, idx, h["email"], h["public_key"], h["fingerprint"]))
@@ -227,6 +230,38 @@ def launch_wave(conn, cycle_id, actor, holder_rows, master_key, bits, keys, sign
             conn.execute("INSERT INTO wrapped_share (cycle_id, idx, ciphertext) VALUES (%s, %s, %s)", (cycle_id, idx, ciphertext))
         conn.execute("INSERT INTO published_counts (cycle_id) VALUES (%s) ON CONFLICT (cycle_id) DO NOTHING", (cycle_id,))
         audit(conn, cycle_id, "pulse_launch", actor, f"{len(holder_rows)} holders, audience {n}")
+
+
+# --- two breakdowns over the same people (migration 0081)
+OVERLAP_SQLSTATE = "SV302"
+
+
+def _mark_launched(conn, cycle_id) -> None:
+    """The draft -> launched flip. The database refuses it when another breakdown of the same people is open or recent."""
+    try:
+        conn.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cycle_id,))
+    except psycopg.DatabaseError as e:
+        if e.sqlstate != OVERLAP_SQLSTATE:
+            raise
+        raise Refused(overlap_message(json.loads(e.diag.message_detail))) from None
+
+
+def overlap_message(found: list[dict]) -> str:
+    """`found`: the rows of pulse_breakdown_conflicts. Series and dimension names only."""
+    waves = ", ".join(dict.fromkeys(f"«{w['series']}» (розбивка «{DIMENSIONS[w['dim']]}»)" for w in found))
+    dims = {w["dim"] for w in found}
+    same = f"з такою самою розбивкою («{DIMENSIONS[dims.pop()]}») або " if len(dims) == 1 else ""
+    day = max(date.fromisoformat(str(w["free_on"])) for w in found)
+    closed = " (ті хвилі також мають бути закриті)" if any(w["is_open"] for w in found) else ""
+    return (f"Ці самі люди вже є в хвилі з іншою розбивкою: {waves}. Два різні розрізи тих самих людей можна відняти "
+            f"один від одного й дізнатися відповіді малої групи. Видаліть цю чернетку й створіть нову {same}без розбивки, "
+            f"або зачекайте до {day:%d.%m.%Y}{closed}.")
+
+
+def overlap_warning(conn, cycle_id) -> str | None:
+    """For the page of a draft: the refusal a launch would get now, or None. Advisory; the launch checks again."""
+    found = conn.execute("SELECT * FROM pulse_breakdown_conflicts(%s)", (cycle_id,)).fetchall()
+    return overlap_message(found) if found else None
 
 
 # --- respondent side: roster membership, the one issuance row and the blind signature (P13, P21)

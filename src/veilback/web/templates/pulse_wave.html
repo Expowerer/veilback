@@ -7,6 +7,7 @@
 {% if wave.status == "draft" %}
 {% if real_off %}<div class="note bad" id="refused">У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому та dev режимах.</div>{% endif %}
 {% if can_edit %}
+{% if overlap and not error %}<div class="note warn" id="breakdown-overlap">{{ overlap }}</div>{% endif %}
 {% if test_keys_option %}<form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/launch" class="card pulse-top" id="test-keys-card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="test_keys" value="1"><h2>Запуск із тестовими ключами</h2><div class="note bad" id="test-keys-note">{{ no_anonymity }}</div><p class="muted">Три частини ключа створює і зберігає система; тримачів обирати не потрібно. Лише для тестових хвиль. Запуск незворотний.</p><div class="row"><button class="btn primary" type="submit"{% if real_off %} disabled{% endif %}>Запустити хвилю з ключами системи</button></div></form>
 <details class="card pulse-top" id="real-holders"><summary>Запуск зі справжніми тримачами ключа (троє людей)</summary>{% endif %}
 <form method="post" action="/app/pulse/waves/{{ wave.cycle_id }}/launch" class="card pulse-top"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Запуск</h2>
