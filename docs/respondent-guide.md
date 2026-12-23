@@ -45,7 +45,9 @@ people, of your direct reports.
    A question marked «обовʼязкове» [required] needs a score, «Не можу оцінити» [cannot rate], or, when it has no
    scale, your text. The form names the ones still unanswered and sends nothing until they are filled.
 5. The page shows what your manager and HR will see. Read it before you answer.
-6. Press «Надіслати анонімно» [Send anonymously].
+6. Press «Надіслати анонімно» [Send anonymously]. If a comment is very short, gives no example or describes the person
+   instead of what they did, a hint appears under it first: change the text, or press the button again to send it as it
+   is. The check runs in your browser; nothing is sent or stored by it.
 7. You see «Надіслано ✓» [Sent].
 
 **Changing a sent answer.** Until the deadline you can open it again with «Переглянути або змінити відповідь» [See or

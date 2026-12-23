@@ -1,0 +1,17 @@
+{
+ "Цикли": "Cycles",
+ "Шаблони форм": "Form templates",
+ "Шаблон зберігає питання з типами, ролями, компетенціями та формулюваннями. Людей і налаштувань у ньому немає. Зміни в циклі не змінюють шаблон.": "A template keeps the questions with their types, roles, competencies and wordings. It holds no people and no settings. Changes to a cycle do not change the template.",
+ "Шаблон збережено.": "Template saved.",
+ "Зберегти форму як шаблон": "Save the form as a template",
+ "Назва шаблону": "Template name",
+ "Зберегти шаблон": "Save the template",
+ "Збережені шаблони": "Saved templates",
+ "Новий цикл із шаблону — це чернетка. Якщо в шаблоні є коментарі або відкриті питання, «Вільний текст (коментарі)» буде увімкнено.": "A new cycle from a template is a draft. If the template has comments or open questions, free text (comments) is switched on.",
+ "Питань:": "Questions:",
+ "Назва нового циклу": "Name of the new cycle",
+ "Створити цикл": "Create cycle",
+ "Видалити назавжди": "Delete for good",
+ "Видалити": "Delete",
+ "Шаблонів ще немає. Відкрийте цикл і на кроці «Форми» натисніть «Зробити шаблоном».": "No templates yet. Open a cycle and press “Make a template” on the Forms step."
+}

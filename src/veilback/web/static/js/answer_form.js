@@ -467,6 +467,29 @@ export function missingRequired(fields) {
   return fields.flatMap((f, i) => (f.required && (f.open ? !f.text.trim() : !f.picked) ? [i + 1] : []));
 }
 
+// --- hints on free text before sending: plain rules, run here only. Nothing is stored or sent, and the same button
+// pressed again sends the text as it is.
+const EXAMPLE_WORDS = ["наприклад", "приклад", "коли", "під час", "якось", "минул", "разу", "випадк", "for example",
+  "e.g.", "for instance", "when ", "during", "last "];
+// stems of words that describe a person, not what they did
+const PERSON_WORDS = ["лінив", "ледач", "тупий", "тупа", "дурн", "безвідповідальн", "неорганізован", "неуважн", "токсичн",
+  "агресивн", "пасивн", "некомпетентн", "конфліктн", "зарозуміл", "нахабн", "байдуж", "грубий", "груба", "молодець",
+  "lazy", "stupid", "dumb", "careless", "irresponsible", "toxic", "rude", "arrogant", "incompetent", "aggressive",
+  "passive", "useless"];
+
+/** Which hints a comment gets: "short", "example", "person". An empty text gets none. `open` = an open question,
+ *  where no example is asked for. */
+export function textHints(text, open = false) {
+  const low = String(text).toLowerCase();
+  const words = low.match(/[\p{L}\p{N}'ʼ’-]+/gu) || [];
+  if (!words.length) return [];
+  const out = [];
+  if (words.length < 4) out.push("short");
+  else if (!open && words.length < 15 && !/\d/.test(low) && !EXAMPLE_WORDS.some((w) => low.includes(w))) out.push("example");
+  if (words.some((w) => PERSON_WORDS.some((p) => w.startsWith(p)))) out.push("person");
+  return out;
+}
+
 // --- browser wiring (not run under node)
 const EN = typeof document !== "undefined" && document.documentElement?.lang === "en";
 const RESET_WARNING = EN
@@ -548,6 +571,32 @@ function browserIo(cfg) {
       if (!r.ok) throw new FlowError("server");
     },
   };
+}
+
+const HINTS = EN ? {
+  short: "Very short: add what exactly you saw.",
+  example: "No example: name a situation when it happened.",
+  person: "This is about the person, not the behaviour: write what they do and what comes of it.",
+} : {
+  short: "Дуже коротко: додайте, що саме ви бачили.",
+  example: "Немає прикладу: назвіть ситуацію, коли це було.",
+  person: "Це про людину, а не про дії: напишіть, що вона робить і що з того виходить.",
+};
+
+/** Put the hint lines under one comment box (or take them away); true = the box has a hint. */
+function showHints(fs) {
+  const box = fs.querySelector("textarea");
+  if (!box) return false;
+  const found = textHints(box.value, fs.dataset.open === "1");
+  let line = fs.querySelector(".af-hint");
+  if (!found.length) { line?.remove(); return false; }
+  if (!line) {
+    line = document.createElement("div");
+    line.className = "note warn small af-hint";
+    box.after(line);
+  }
+  line.textContent = found.map((h) => HINTS[h]).join(" ");
+  return true;
 }
 
 /** Put the kept answers back into the fields. */
@@ -684,6 +733,12 @@ async function init() {
         : "Відповідь надіслано. Нижче копія з цього браузера: змініть її й натисніть «Зберегти зміни»."));
   }
 
+  form.addEventListener("input", (ev) => { // a hint on screen follows the text; none appears while typing
+    const fs = ev.target.closest("fieldset.q");
+    if (fs?.querySelector(".af-hint")) showHints(fs);
+  });
+  let hintsSeen = ""; // the hinted texts the person has been shown; kept in memory only
+
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const sets = [...form.querySelectorAll("fieldset.q")];
@@ -695,6 +750,15 @@ async function init() {
     if (missing.length) {
       say((EN ? "Answer the required questions: " : "Дайте відповідь на обовʼязкові питання: ") + missing.join(", ") + ".", "err");
       sets[missing[0] - 1].querySelector("input, textarea")?.focus();
+      return;
+    }
+    const hinted = earlier === "sent" ? [] : sets.filter(showHints);
+    const texts = JSON.stringify(hinted.map((fs) => [fs.dataset.q, fs.querySelector("textarea").value]));
+    if (hinted.length && texts !== hintsSeen) { // shown once per text: the next press sends it as it is
+      hintsSeen = texts;
+      say(EN ? "There are hints on your text. Change it, or press the button again to send it as it is."
+        : "Є підказки до тексту. Змініть його або натисніть кнопку ще раз, щоб надіслати як є.", "err");
+      hinted[0].querySelector("textarea").focus();
       return;
     }
     const items = sets.map((fs) => {

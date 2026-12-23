@@ -1,5 +1,6 @@
 """SQL of «Копіювати цикл» and «Завантажити питання». Runs as `surveys_web`. A copy is a new DRAFT; only the columns
 named here travel. Nothing about answers, keys, counts, dates, reports, audit or the launch is ever read."""
+from veilback.core import question_file
 from veilback.i18n import tr
 from veilback.web import repo_cycles
 
@@ -136,3 +137,51 @@ def add_questions(conn, cycle_id, items, check, enable_text=False) -> tuple[str,
                           q.get("note"), q.get("text_self"), q.get("text_manager"), q.get("text_report"),
                           q.get("scored", True), q.get("competency"), q.get("required", False)))
     return "ok", None
+
+
+def list_templates(conn) -> list:
+    return conn.execute("SELECT id, name, questions, created_at FROM form_template ORDER BY name").fetchall()
+
+
+def save_template(conn, cycle_id, name, actor, check) -> tuple[str, str | None]:
+    """The cycle's questions under a name, as the question export. `check(rows)` is the rule a new draft has to pass.
+    Returns ('ok', None) | ('refused', message) | ('name_taken', None)."""
+    rows = repo_cycles.list_questions(conn, cycle_id)
+    if not rows:
+        return "refused", tr("У цьому циклі ще немає запитань.")
+    body = question_file.dump_json(rows)
+    # what is saved has to load again: an old or half-filled draft is refused here, not at the next use
+    items, errors = question_file.parse_json(body)
+    if refusal := errors[0] if errors else check(items):
+        return "refused", refusal
+    saved = conn.execute("INSERT INTO form_template (name, questions, created_by) VALUES (%s, %s, %s) "
+                         "ON CONFLICT (name) DO NOTHING RETURNING id", (name, body, actor)).fetchone()
+    return ("ok", None) if saved else ("name_taken", None)
+
+
+class _Refused(Exception):
+    pass
+
+
+def create_from_template(conn, template_id, name, check) -> tuple[str, object]:
+    """A new draft with the template's questions, in one transaction. The free text is switched on when a question
+    needs it. Returns ('ok', cycle id) | ('gone', None) | ('refused', message)."""
+    try:
+        with conn.transaction():
+            row = conn.execute("SELECT questions FROM form_template WHERE id = %s", (template_id,)).fetchone()
+            if row is None:
+                return "gone", None
+            items, errors = question_file.parse_json(row["questions"])
+            if errors:
+                raise _Refused(errors[0])
+            cycle_id = repo_cycles.create_draft(conn, name)
+            result, refusal = add_questions(conn, cycle_id, items, check, enable_text=True)
+            if result != "ok":
+                raise _Refused(refusal)
+    except _Refused as e:  # the draft is rolled back with it
+        return "refused", e.args[0]
+    return "ok", cycle_id
+
+
+def delete_template(conn, template_id) -> None:
+    conn.execute("DELETE FROM form_template WHERE id = %s", (template_id,))
