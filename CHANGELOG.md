@@ -9,6 +9,8 @@
   questions, scale and comment boxes as a reviewer sees them. No script and no send; nothing typed there is stored.
 - New page «Співробітники» for surveys_admin and surveys_hr: the directory copy (name, email, department, manager),
   the time of its last refresh and the mismatch list. Read only.
+- A person who is no longer in the directory is marked on the progress page, and their published reports are now
+  readable by HR only: the manager loses access also to a report published before they left.
 
 ## v0.1.14
 

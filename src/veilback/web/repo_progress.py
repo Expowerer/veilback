@@ -20,10 +20,12 @@ def reviewer_rows(conn, cycle_id):
     flag), how many ballots were issued to them. Counts of the person's OWN tasks, nothing about what was answered."""
     return conn.execute(
         """SELECT lower(p.reviewer) AS email, coalesce(d.display_name, p.reviewer) AS name, d.department,
+                  (d.work_email IS NULL AND NOT EXISTS (SELECT 1 FROM external_reviewer x WHERE x.cycle_id = p.cycle_id
+                       AND x.email = lower(p.reviewer))) AS left_company,  -- not an outside reviewer either
                   count(*)::integer AS assigned, (count(*) FILTER (WHERE p.done))::integer AS done,
                   (SELECT count(*) FROM issuance i
                     WHERE i.cycle_id = p.cycle_id AND lower(i.reviewer) = lower(p.reviewer))::integer AS issued
              FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewer)
             WHERE p.cycle_id = %s AND p.approved
-            GROUP BY lower(p.reviewer), p.reviewer, p.cycle_id, d.display_name, d.department
+            GROUP BY lower(p.reviewer), p.reviewer, p.cycle_id, d.work_email, d.display_name, d.department
             ORDER BY name""", (cycle_id,)).fetchall()

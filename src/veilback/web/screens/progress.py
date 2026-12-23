@@ -57,6 +57,7 @@ def build(rows, exact: bool = False) -> dict:
         pct = percent(done, assigned)
         state = "done" if assigned and done >= assigned else "none" if done == 0 else "part"
         person = {"name": r["name"], "initials": initials(r["name"]), "team": r["department"] or "-",
+                  "left": bool(r.get("left_company")),
                   "pct": None, "label": None, "wcls": None, "full": False, "issued": None, "assigned": None,
                   "chip": None, "status": None}
         if exact:

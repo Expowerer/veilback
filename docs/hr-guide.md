@@ -100,6 +100,9 @@ Groups in every report:
 - a single assigned manager is shown on their own;
 - a group with 5 or more answers also shows how far the answers agree.
 
+When the person the report is about leaves the company (no longer in the directory), only HR can open it, also a
+report published earlier: the manager loses access. The progress page marks such a person «Немає в довіднику».
+
 ## Heatmap
 
 Screen: «Теплова карта й 9-box» [Heatmap and 9-box], `/app/heatmap`. HR and executives.

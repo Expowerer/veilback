@@ -5,7 +5,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from veilback.web import repo_copy, repo_cycles
+from veilback.web import repo_copy, repo_cycles, repo_progress, repo_report
 from veilback.web.screens import cycle_setup
 from veilback.web.web import create_app
 from test_surveys_cycle_setup import SETTINGS, FakeRepo
@@ -97,3 +97,31 @@ def test_employee_list_for_admin_and_hr_only(conns, client_on_db):
         for piece in ("ann@x.test", "Boss B", "Dev", "dup@x.test", "23.12.2026 10:00"):
             assert piece in page
     assert client_on_db("ann@x.test", set()).get("/app/admin/employees").status_code == 403
+
+
+def test_after_a_person_leaves_the_manager_loses_their_report_and_progress_marks_them(conns):
+    admin, web, _ = conns
+    admin.execute("DELETE FROM directory")
+    admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES "
+                  "('m@x.test', 'M', 'k-m'), ('l@x.test', 'L', 'k-l')")
+    cid = draft(admin, "TEST left")
+    admin.execute("INSERT INTO participant VALUES (%s, 'l@x.test', 'l@x.test', 'self', true), "
+                  "(%s, 'm@x.test', 'm@x.test', 'self', true)", (cid, cid))
+    with admin.transaction():  # a published report, without the launch and release steps
+        admin.execute("SET LOCAL session_replication_role = replica")
+        admin.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (cid,))
+        admin.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at, reviewee_person, access_manager, "
+                      "access_manager_person) VALUES (%s, 'l@x.test', '{}', now(), 'k-l', 'm@x.test', 'k-m')", (cid,))
+
+    def manager_sees():
+        one = repo_report.is_manager_of(web, "m@x.test", cid, "l@x.test")
+        listed = any(r["cycle_id"] == cid for r in repo_report.list_visible(web, "m@x.test", False))
+        return one, listed
+
+    assert manager_sees() == (True, True)
+    assert [r["left_company"] for r in repo_progress.reviewer_rows(web, cid)] == [False, False]
+    admin.execute("DELETE FROM directory WHERE person_key = 'k-l'")
+    assert manager_sees() == (False, False)
+    assert any(r["cycle_id"] == cid for r in repo_report.list_visible(web, "hr@x.test", True))
+    assert {r["email"]: r["left_company"] for r in repo_progress.reviewer_rows(web, cid)} == {
+        "l@x.test": True, "m@x.test": False}
