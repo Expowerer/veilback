@@ -72,8 +72,12 @@ From the trust page:
 - The name an operator types when abandoning a real cycle is not verified.
 - The last answers are written in a batch that may be smaller than 10. On a crash, answers waiting to be
   written are lost (counted in the published figures).
-- Finished reports are not encrypted in the database. Whoever can read the database can read them, including the self
-  review, a single manager's answers and the comments.
+- Finished reports are encrypted in the database with a key kept outside it, so the database or a backup alone shows
+  no report. The web server holds that key: whoever controls it can read every report, including the self review, a
+  single manager's answers and the comments. See SECURITY.md, limitation 12.
+- Every opening of someone else's report (manager, HR, a shared link, and the lists that show several people's scores)
+  is written to the audit journal: who, when, and the report's random reference, never a name. A repeat within 10
+  minutes counts once.
 - Database backups can hold raw answers until they expire. The trust page states the period the deployment
   promises.
 - A reviewer can decline one form (not the self review), until the deadline and only before a permission to answer it

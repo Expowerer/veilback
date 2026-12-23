@@ -123,7 +123,7 @@ Tab «9-box».
   («низький / середній / високий» [low / medium / high] or «не задано» [not set]).
 - **Who sets it**: any `surveys_hr`. Executives and managers cannot.
 - **When**: only when the whole cycle is «Опубліковано», and only for a published report of someone still in
-  the company. The database repeats this check. Every set, change or clear is audited (old and new value).
+  the company. The database repeats this check. Every set, change or clear is audited (that it happened and who did it; the value itself is stored only encrypted).
 - **What HR sees**: names and counts in every cell.
 - **What executives see**: counts only. A cell with fewer than 3 people shows «замало даних» and no number.
 - **People without a potential** are not in the grid.

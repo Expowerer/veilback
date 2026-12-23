@@ -31,9 +31,11 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey  #
 
 from veilback.core import db_guard, hpke, protocol, shamir  # noqa: E402
 from veilback.core.run_mode import run_mode  # noqa: E402
+from veilback.core.report_crypto import ReportKeyError  # noqa: E402
 from veilback.jobs import aggregate_destroy as job  # noqa: E402
 from veilback.jobs import lifecycle  # noqa: E402
 from veilback.jobs import pulse_aggregate_destroy as pulse_job  # noqa: E402
+from veilback.web import report_seal  # noqa: E402
 
 ACTOR = "unlock-worker"
 REFUSED_MESSAGE = "the shares do not rebuild this cycle's key"  # U8: names no holder
@@ -237,6 +239,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"cycle {cycle_id} is a real one and two of its key holders are not in the directory: nothing was destroyed, "
                       "it stays closed. Check the directory first. To abandon it for good: python -m veilback.jobs.lifecycle "
                       f"--abandon {cycle_id} --operator <your work email>")
+            # 0095: ask for the report key BEFORE the holders are called; without it the run would only spend their shares
+            kind = conn.execute("SELECT c.kind FROM unlock_window w JOIN cycle c ON c.id = w.cycle_id WHERE w.id = %s",
+                                (str(uuid.UUID(args.window)),)).fetchone()
+            if kind is not None and kind[0] != "pulse":
+                try:
+                    report_seal.job_public_key(conn)
+                except ReportKeyError as exc:
+                    print(f"refused, nothing changed: {exc}", file=sys.stderr)
+                    return EXIT_REFUSED
             if not claim(conn, args.window):
                 print("another worker serves this window: nothing done", file=sys.stderr)
                 return EXIT_CLOSED

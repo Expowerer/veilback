@@ -22,10 +22,11 @@ from starlette.middleware.sessions import SessionMiddleware
 import logging
 
 from veilback.core import cycle_kind, db_guard
+from veilback.core.report_crypto import ReportKeyError
 from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
 from veilback import i18n
 from veilback.i18n import tr
-from veilback.web import auth, db, dev_gate, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web
+from veilback.web import auth, db, dev_gate, report_seal, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web
 from veilback.web.screens import account, add_people, answer_form, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_export, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import cycle_copy, cycle_manage, employees, people, shell
 from veilback.web.screens.shell import templates
@@ -192,6 +193,16 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         if wants_page(request):
             return refusal_page(request, 422, None)
         return await request_validation_exception_handler(request, exc)
+
+    @app.exception_handler(ReportKeyError)
+    async def report_key_missing(request: Request, exc: ReportKeyError):
+        """0095: a missing or wrong report key. Fixed page, the reason (never content or a key) goes to the log."""
+        logging.getLogger("surveys.web").error("report key: %s", exc)
+        text = tr("Звіти зараз недоступні: ключ звітів не налаштований або не той. Зверніться до адміністратора.")
+        if wants_page(request):
+            return templates.TemplateResponse(request, "error.html",
+                                              {"heading": tr("Дію не виконано"), "text": text}, status_code=503)
+        return PlainTextResponse(text, status_code=503)
 
     @app.exception_handler(StarletteHTTPException)
     async def page_errors(request: Request, exc: StarletteHTTPException):
@@ -497,6 +508,22 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     return app
 
 
+def check_report_key(settings, env=None, connect=None) -> None:
+    """0095, at start: real mode refuses to run without the report key; a key that is set must be valid and must open
+    what is stored. Its proof is recorded in the database (the aggregate job relies on it). Test / dev without a key
+    start, but every report page answers 503 and the aggregate job refuses."""
+    env = os.environ if env is None else env
+    real = not (settings.test_mode or settings.dev_test_launch)
+    if not real and not env.get(report_seal.ENV_PRIVATE):
+        logging.getLogger("surveys.web").warning("%s is not set: reports are unavailable", report_seal.ENV_PRIVATE)
+        return
+    report_seal.private_key(env)  # ReportKeyError names the variable, never its value
+    with (connect or db.connect)(settings.database_url) as conn:
+        report_seal.register_web_key(conn, env)
+
+
 def app_factory() -> FastAPI:
     """`uvicorn veilback.web.web:app_factory --factory`"""
-    return create_app(load_settings(), master_key=os.environ.get("SURVEYS_MASTER_KEY") or None)
+    settings = load_settings()
+    check_report_key(settings)
+    return create_app(settings, master_key=os.environ.get("SURVEYS_MASTER_KEY") or None)

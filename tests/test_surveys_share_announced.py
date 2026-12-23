@@ -7,6 +7,7 @@ import pytest
 from test_surveys_report_share import ANN, BOB, MGR, PG, Env, base, post
 from veilback.jobs import apply_migrations
 from veilback.web.screens import answer_form as af
+from sealed import sealed
 
 pytestmark = pytest.mark.skipif(not PG, reason="no test Postgres configured")
 
@@ -59,8 +60,10 @@ def test_only_a_draft_or_new_cycle_may_pass_its_report_on(old_env):
     env.db.execute("INSERT INTO cycle_question (cycle_id, question_id, position, text) VALUES (%s, 'q1', 1, 'Q')", (draft,))
     for status in ("launched", "closed"):
         env.db.execute("UPDATE cycle SET status = %s WHERE id = %s", (status, draft))
-    env.db.execute("INSERT INTO report (cycle_id, reviewee, payload) SELECT %s, reviewee, payload FROM report "
-                   "WHERE cycle_id = %s", (draft, launched))
+    assert env.db.execute("SELECT count(*) AS n FROM report").fetchone()["n"] == 0  # 0095 drops the test reports
+    for cid in (launched, draft):
+        env.db.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s)",
+                       (cid, ANN, sealed(env.db, cid, ANN, {})))
     env.db.execute("UPDATE report SET released_at = now()")
 
     for actor in (ANN, MGR):

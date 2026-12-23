@@ -6,7 +6,7 @@ A person with no direct reports sees an empty state."""
 from fastapi import Depends, Request
 
 from veilback.i18n import tr
-from veilback.web import repo_nominate, repo_team
+from veilback.web import repo_nominate, repo_team, repo_viewlog
 from veilback.web.screens.nominate import admin_picks, is_approver, preparing
 from veilback.web.screens.report import _cell
 from veilback.web.screens import shell
@@ -48,6 +48,10 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
     def team_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         people = trepo.direct_reports(conn, email)
         me = email.lower()
+        for cid in {p["cycle_id"] for p in people if p["released"]}:  # 0096: their averages are on this page
+            repo_viewlog.record(conn, request, email, cid,
+                                [p["email"] for p in people if p["released"] and p["cycle_id"] == cid],
+                                repo_viewlog.TEAM)
         led = [c for c in nrepo.open_cycles(conn, me) if (c.get("leads") or c.get("to_decide")) and not admin_picks(c) and not preparing(c)]
         wanted = request.query_params.get("cycle")
         cycle = next((c for c in led if str(c["id"]) == wanted), None) or \

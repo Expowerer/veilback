@@ -10,6 +10,7 @@ from psycopg.rows import dict_row
 
 from test_pulse_migrations import ADMIN_URL, admin, as_role, cycle, dbname, refused, wave  # noqa: F401  (fixtures and seeds)
 from veilback.web import repo_calibrate, repo_cycles, repo_nominate, repo_pulse
+from sealed import sealed
 
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
 
@@ -119,7 +120,9 @@ def test_nominations_never_go_to_a_pulse_wave(admin, dbname):  # noqa: F811
 def test_a_release_during_a_calibration_refuses_the_item_without_a_reason(admin, dbname):  # noqa: F811
     cid = cycle(admin, kind="360", status="closed")
     for who in ("a@x.test", "b@x.test"):
-        admin.execute("INSERT INTO report (cycle_id, reviewee, payload, calibrated, calibration_reason) VALUES (%s, %s, '{}', 3.5, 'why')", (cid, who))
+        admin.execute("INSERT INTO report (cycle_id, reviewee, payload, calibrated, calibration_reason) VALUES (%s, %s, %s, %s, %s)",
+                      (cid, who, sealed(admin, cid, who, {}), sealed(admin, cid, who, 3.5, "calibrated"),
+                       sealed(admin, cid, who, "why", "calibration_reason")))
     started = threading.Event()
 
     def clear():  # HR 1 read the form before the release: a blank cell is (None, None)

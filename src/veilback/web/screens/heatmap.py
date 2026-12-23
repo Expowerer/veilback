@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.i18n import tr
-from veilback.web import repo_heatmap
+from veilback.web import repo_heatmap, repo_viewlog
 from veilback.web.security import csrf_token
 from veilback.web.demo import results as demo
 from veilback.web.screens.report import _cell
@@ -197,6 +197,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap
             if tab == "nb":
                 nine_rows = repo_heatmap.load_nine(conn, found["id"])
                 nine = ninebox(nine_rows, with_names=is_hr, perf=perf)
+                if is_hr:  # 0096: the named grid places each person by their result
+                    repo_viewlog.record(conn, request, email, found["id"], [r["reviewee"] for r in nine_rows],
+                                        repo_viewlog.NINEBOX)
         else:
             head, heat, demo_heat_on = (demo.COMPETENCIES, demo_heat(), True) if test_mode else ([], [], False)
             perf = None

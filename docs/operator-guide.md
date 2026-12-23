@@ -73,6 +73,7 @@ check to their own database URL.
 | `SURVEYS_PULSE_REAL_LAUNCH` | off | retired: `1` in real mode refuses to start ([pulse.md](pulse.md#limited-to-test-and-dev)) |
 | `SURVEYS_SYNC_MAX_AGE_SECONDS` | 86400 | a directory or grants copy older than this (or never synced) refuses every privileged action; must be positive |
 | `SURVEYS_MASTER_KEY` | unset | encrypts the cycle signing keys and stamps holder keys; unset means ballot issuance, launch and holder-key verification answer 503 |
+| `SURVEYS_REPORT_KEY` | required in real mode | the private half of the [report key](#report-key). Web app only. Real mode refuses to start without it; a key that does not open the stored reports refuses the start too. Test/dev without it: the app starts, report pages answer 503 |
 | `SURVEYS_SIGNER_KEY_BITS` | 2048 | signing key size, a multiple of 16 from 2048 to 8192. Launch makes four keys inside the request (see [Real cycles](#real-cycles)). Larger keys take far longer; 4096 bits has not been timed and is not advised |
 | `SURVEYS_EXPECTED_DB` | required (may be unset only with `SURVEYS_TEST_MODE=1`) | every connection checks `current_database()` against it and refuses otherwise |
 | `SURVEYS_ADAPTERS_MODULE` | the neutral defaults | host adapters, see above |
@@ -94,6 +95,7 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_NOTIFY_WEBHOOK_URL`, `SURVEYS_NOTIFY_WEBHOOK_SECRET`, `SURVEYS_NOTIFY_ALLOWLIST` | notification sender | empty | passed to your notifier |
 | `SURVEYS_ANNOUNCE_PLACE` | notification sender | empty | named in the launch mail of a real cycle |
 | `SURVEYS_AGGREGATE_DATABASE_URL` | reshuffle, unlock worker, aggregation, abandon | required | as `surveys_aggregate` |
+| `SURVEYS_REPORT_PUBLIC_KEY` | unlock worker, unlock service, aggregation | required | the public half of the [report key](#report-key); without it, or when it does not belong to the key the web app last started with, nothing is aggregated or destroyed |
 | `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI |
 | `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 300, 150000 | hard cap per run |
 | `SURVEYS_AI_PROVIDER` | aggregation, unlock service | empty | `fake` (test and dev only) gives sample paraphrases and themes with no outside call, and wins over every key; empty: chosen by the keys above |
@@ -119,6 +121,29 @@ independent security review.
   the part after `#` when it rewrites links.
 - **Turning the setting off** blocks new real launches only. Cycles already launched can still be answered, closed,
   opened and published.
+
+## Report key
+
+Finished 360 reports are encrypted in the database. One key pair per deployment does it; it is not the key the
+holders use for answers, and nothing in the application ever creates it for you.
+
+1. On a machine that is not the server, run `python -m veilback.jobs.report_key --new`. It prints both halves once.
+2. Make **two offline copies** of `SURVEYS_REPORT_KEY` (the private half), kept by two named people in two places,
+   for example printed or on an encrypted USB stick in a safe. Note who holds them and where.
+3. Put `SURVEYS_REPORT_KEY` into the environment of the **web app only**, in the same secret store as
+   `SURVEYS_MASTER_KEY`. Never into the database, the repository, an image, or anything that a database backup
+   contains.
+4. Put `SURVEYS_REPORT_PUBLIC_KEY` into the environment of the unlock worker, the unlock service and aggregation.
+   It is not secret.
+5. Start the web app before any aggregation: at start it records that it holds the key, and the job checks that
+   record.
+6. Check the copies: `python -m veilback.jobs.report_key --public` reads a private key from stdin and prints its
+   public half, which must equal `SURVEYS_REPORT_PUBLIC_KEY`. Do it for each copy, offline.
+
+**A lost key cannot be recovered.** The raw answers are destroyed at aggregation, so without the private half every
+retained report is gone. **A leaked key** plus a copy of the database opens every report in that copy, also reports
+purged later, until that copy expires. There is no rotation command yet: the app refuses to start with a key other
+than the one the stored reports use.
 
 ## Database roles and why they are split
 
@@ -224,7 +249,7 @@ closed.
 
 | Class | Variable | Default days | Counted from |
 |---|---|---|---|
-| released reports (with versions, shown comments, overrides, 9-box potential) | `SURVEYS_RETENTION_REPORT_DAYS` | 1825 | release |
+| released reports (with versions, shown comments, overrides, 9-box potential, the cycle's data key with its last report) | `SURVEYS_RETENTION_REPORT_DAYS` | 1825 | release |
 | receipt lists | `SURVEYS_RETENTION_RECEIPT_DAYS` | 90 | aggregation |
 | audit journal, reminder records | `SURVEYS_RETENTION_AUDIT_DAYS` | 365 | row time |
 | participation (assignments, issuance) | `SURVEYS_RETENTION_PARTICIPATION_DAYS` | 365 | aggregation |
@@ -297,6 +322,17 @@ executions for these mails. The link's token is after `#` and never reaches a se
 ## Upgrading
 
 ### To the next version
+
+`0095_report_encryption.sql` and `0096_report_view_audit.sql`. **0095 deletes every existing report** (test reports:
+they cannot be encrypted by SQL). It refuses to run when a report of a real cycle exists. Steps, in this order:
+
+1. Make the [report key](#report-key), with its two offline copies, and set both variables.
+2. Stop the web app and the jobs. Apply the migrations.
+3. As the database owner run `VACUUM FULL report, report_version, report_potential`, so that the deleted plain rows
+   leave the data files. Backups made before this step still hold them: let them expire or delete them.
+4. Install the wheel and start the web app first, then the jobs.
+5. Check: `SELECT left(payload::text, 40) FROM report LIMIT 3` (after the first new cycle) shows only `{"v": 1, ...`.
+6. Keep a note of a test restore: a database backup restored without the key shows no report text.
 
 `0087_people_after_launch.sql`: apply it, install the wheel, restart the web app and the notification sender. It
 adds the one function that may add reviewers to a launched cycle, and lets the sender read `participant.done`, so

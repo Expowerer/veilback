@@ -3,6 +3,8 @@ read is the `report.payload` the aggregate job published (A1-A8): never an answe
 Every predicate is scoped by the signed-in PERSON: the address is only used to look the person up, and the report
 side is compared by `person_key` recorded at release (rename keeps access; a reused address gets none)."""
 
+from veilback.web import report_seal
+
 # An acknowledgement of an older version does not count: a corrected report asks again. For a query with `report r`.
 ACKNOWLEDGED = ("CASE WHEN r.corrected_at IS NULL OR r.acknowledged_at > r.corrected_at "
                 "THEN r.acknowledged_at END")
@@ -61,7 +63,7 @@ def set_access_override(conn, cycle_id, reviewee, manager_email, actor):
 
 def get_report(conn, cycle_id, reviewee):
     """A released report with the cycle's locked R2/R3 settings, or None (not released counts as missing)."""
-    return conn.execute(
+    row = conn.execute(
         """SELECT c.id AS cycle_id, c.name AS cycle_name, c.manager_report_view, c.hr_sees_comments, c.report_access_level,
                   r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
                   """ + ACKNOWLEDGED + """ AS acknowledged_at,
@@ -73,6 +75,7 @@ def get_report(conn, cycle_id, reviewee):
               AND r.cycle_id = %s AND lower(r.reviewee) = lower(%s)""",
         (cycle_id, reviewee),
     ).fetchone()
+    return report_seal.for_cycle(conn, cycle_id).open_row(row, row["reviewee"]) if row else None
 
 
 def assigned_roles(conn, cycle_id, reviewee) -> dict:
@@ -89,8 +92,8 @@ def team_reports(conn, cycle_id, reviewee, email, is_hr: bool):
     rows of (payload, known), `known` = this viewer can open that report or could before. Only a `released` cycle: the
     whole team is published at once. Leavers STAY in (unlike the heatmap): dropping one later would change the figure
     between two views and give that person's score by subtraction. No department = no team."""
-    return conn.execute(
-        """SELECT r.payload,
+    rows = conn.execute(
+        """SELECT r.reviewee, r.payload,
                   COALESCE(%s OR r.reviewee_person = """ + ME + """ OR r.access_manager_person = """ + ME + """
                            OR EXISTS (SELECT 1 FROM report_share_live s WHERE s.cycle_id = r.cycle_id
                                         AND lower(s.reviewee) = lower(r.reviewee) AND s.recipient_person = """ + ME + """),
@@ -101,6 +104,10 @@ def team_reports(conn, cycle_id, reviewee, email, is_hr: bool):
               AND c.status = 'released' AND r.released_at IS NOT NULL AND lower(r.reviewee) <> lower(t.reviewee)""",
         (is_hr, email, email, email, cycle_id, reviewee),
     ).fetchall()
+    if not rows:
+        return []
+    seal = report_seal.for_cycle(conn, cycle_id)
+    return [{"payload": seal.open(x["reviewee"], "payload", x["payload"]), "known": x["known"]} for x in rows]
 
 
 def acknowledge(conn, cycle_id, email) -> bool:

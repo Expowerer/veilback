@@ -15,6 +15,7 @@ from veilback.web.once import Once
 from veilback.web.screens import nominate, results
 from veilback.web.settings import load_settings
 from veilback.web.web import create_app
+from sealed import sealed
 
 TID = "11111111-1111-4111-8111-111111111111"
 ENV = {"SURVEYS_RUN_MODE": "dev", "SURVEYS_WEB_DATABASE_URL": "postgresql://surveys_web@127.0.0.1/surveys_dev",
@@ -344,7 +345,7 @@ def test_the_pages_speak_ukrainian_and_name_people(conns):  # noqa: F811
     assert "Ваші відповіді анонімні." in client.get("/app/").text
 
     admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
-    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, '{}')", (cid, ann))
+    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s)", (cid, ann, sealed(admin, cid, ann, {})))
     r = client.post("/app/results/calibrate",
                     data={"csrf": token(client), "cycle": str(cid), f"c:{ann}": "9", f"w:{ann}": "x"})
     assert r.status_code == 400 and "Ганна Слово: оцінка має бути" in r.text and f"{ann}: оцінка" not in r.text

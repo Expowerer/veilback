@@ -12,7 +12,7 @@ from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from veilback.i18n import tr
-from veilback.web import repo_calibrate, repo_report
+from veilback.web import report_seal, repo_calibrate, repo_report, repo_viewlog
 from veilback.web.labels import status_chip
 from veilback.web.screens.heatmap import HEAT_SCOPES
 from veilback.web.screens.report import ACCESS_LEVELS, _cell
@@ -65,6 +65,9 @@ def load(conn, cycle_id):
                     ORDER BY m.work_email LIMIT 1) AS access_name
              FROM report r LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
             WHERE r.cycle_id = %s ORDER BY name""", (cycle_id,)).fetchall()
+    if reports:
+        seal = report_seal.for_cycle(conn, cycle_id)
+        reports = [seal.open_row(r, r["reviewee"]) for r in reports]
     return questions, reports
 
 
@@ -238,6 +241,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             real = {"cal": cal_rows,
                     "rel": [{"reviewee": r["reviewee"], "name": r["name"], "released": r["released_at"] is not None,
                              "acked": r.get("acknowledged_at"), "manager": access_manager(r)} for r in reports]}
+            if tab == "cal":  # 0096: the table shows every person's scores
+                repo_viewlog.record(conn, request, email, found["id"], [r["reviewee"] for r in reports],
+                                    repo_viewlog.CALIBRATION)
         for row in (real or {}).get("cal", []):  # the refusal of a calibration names the person, not the address
             if error and error.startswith(f"{row['reviewee']}:"):
                 error = row["name"] + error[len(row["reviewee"]):]

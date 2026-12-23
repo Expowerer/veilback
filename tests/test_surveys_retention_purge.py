@@ -10,6 +10,7 @@ import pytest
 
 from veilback.core import protocol
 from veilback.jobs import apply_migrations, retention_purge as rp
+from sealed import sealed
 
 ADMIN_URL = os.environ.get("VEILBACK_TEST_PG_ADMIN_URL")
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
@@ -80,10 +81,12 @@ def seed(admin, cls, days, old):
     age = dt.timedelta(days=days) + (HOUR if old else -HOUR)
     if cls == "reports":
         c = cycle(admin)
-        admin.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, 'p@example.test', '{}', %s)", (c, NOW - age))
+        admin.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, 'p@example.test', %s, %s)",
+                      (c, sealed(admin, c, "p@example.test", {}), NOW - age))
         admin.execute("INSERT INTO report_version (cycle_id, reviewee, version, payload, released_at) "
-                      "VALUES (%s, 'p@example.test', 1, '{}', %s)", (c, NOW - age))
-        return "SELECT count(*) FROM report UNION ALL SELECT count(*) FROM report_version"
+                      "VALUES (%s, 'p@example.test', 1, %s, %s)", (c, sealed(admin, c, "p@example.test", {}), NOW - age))
+        return ("SELECT count(*) FROM report UNION ALL SELECT count(*) FROM report_version "
+                "UNION ALL SELECT count(*) FROM cycle_report_key")
     if cls == "audit":
         c = cycle(admin)
         admin.execute("INSERT INTO cycle_audit (cycle_id, action, actor, holder, at) VALUES (%s, 'abandon', 'a', 'h', %s)", (c, NOW - age))

@@ -13,6 +13,7 @@ from test_pulse_migrations import ADMIN_URL, admin, as_role, cycle, dbname  # no
 from veilback.web.screens.shell import templates
 from veilback.web.settings import load_settings
 from veilback.web.web import create_app
+from sealed import sealed
 from test_surveys_cycle_setup import FakeRepo
 from test_surveys_web_shell import SETTINGS, FakeMsal
 
@@ -66,11 +67,13 @@ def test_the_support_settings_come_from_the_environment():
 @needs_db
 def test_the_database_stamps_the_time_and_keeps_the_name_with_the_calibration(admin, as_role):  # noqa: F811
     cid = cycle(admin, kind="360", status="closed")
-    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'a@x.test', '{}')", (cid,))
+    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'a@x.test', %s)",
+                  (cid, sealed(admin, cid, "a@x.test", {})))
     q = "SELECT calibrated_by, calibrated_at FROM report WHERE cycle_id = %s"
     with as_role("surveys_web") as web:
-        web.execute("UPDATE report SET calibrated = 4, calibration_reason = 'r', calibrated_by = 'hr@x.test' WHERE cycle_id = %s",
-                    (cid,))
+        web.execute("UPDATE report SET calibrated = %s, calibration_reason = %s, calibrated_by = 'hr@x.test' WHERE cycle_id = %s",
+                    (sealed(admin, cid, "a@x.test", 4, "calibrated"),
+                     sealed(admin, cid, "a@x.test", "r", "calibration_reason"), cid))
         first = admin.execute(q, (cid,)).fetchone()
         assert first[0] == "hr@x.test" and first[1] is not None
         web.execute("UPDATE report SET calibrated_by = 'other@x.test' WHERE cycle_id = %s", (cid,))
@@ -87,7 +90,8 @@ def test_the_changed_queries_run_as_the_web_role(admin, as_role):  # noqa: F811
         web.row_factory = dict_row
         assert answer_form.get_review(web, "m@x.test", cid, "a@x.test", "manager")["manager_count"] == 1
         admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
-        admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'a@x.test', '{}')", (cid,))
+        admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'a@x.test', %s)",
+                      (cid, sealed(admin, cid, "a@x.test", {})))
         assert repo_calibrate.save_calibration(web, cid, "hr@x.test", [("a@x.test", 4, "r")]) == 1
         (row,) = results.load(web, cid)[1]
         assert row["calibrated_by"] == "hr@x.test" and row["calibrated_at"] is not None

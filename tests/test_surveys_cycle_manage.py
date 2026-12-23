@@ -16,6 +16,7 @@ from veilback.core.run_mode import mode_for
 from veilback.jobs import lifecycle
 from veilback.web import repo_manage, repo_pulse
 from veilback.web.web import create_app
+from sealed import sealed
 from test_surveys_cycle_setup import SETTINGS
 from test_surveys_testkeys import ADMIN_URL, conns, db, dbname  # noqa: F401  (fixtures)
 from test_surveys_web_shell import STATE, FakeMsal, FakeRepo
@@ -310,7 +311,8 @@ def test_cancel_refusals_in_sql(conns):  # noqa: F811
     assert repo_manage.request_cancel(web, real, "adm", real_name, "why") == "real"
     assert status(admin, real) == "launched" and keys_left(admin, real) == 1
     opened, opened_name = cycle(admin, "closed", flushed=True)
-    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'a@x.test', '{}')", (opened,))
+    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'a@x.test', %s)",
+                  (opened, sealed(admin, opened, "a@x.test", {})))
     assert repo_manage.request_cancel(web, opened, "adm", opened_name, "why") == "opened"
     opening, opening_name = cycle(admin, "closed", flushed=True)
     admin.execute("INSERT INTO cycle_reshuffled (cycle_id) VALUES (%s)", (opening,))

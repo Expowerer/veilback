@@ -13,7 +13,7 @@ from fastapi.responses import RedirectResponse
 from veilback.core import competency
 from veilback.core.team_average import team_average
 from veilback.i18n import tr
-from veilback.web import repo_share, testkeys
+from veilback.web import repo_share, repo_viewlog, testkeys
 from veilback.web.screens.receipt import receipt_context
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -304,6 +304,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                        report.get("report_access_level", "share"))
         if right is None:
             raise HTTPException(status_code=403, detail="not allowed")
+        # 0096: written before anything is shown; the person's own report is not logged
+        repo_viewlog.record(conn, request, email, cycle_id, [report["reviewee"]], repo_viewlog.PAGE)
         form = report_repo.get_questions(conn, cycle_id)
         questions = [(q["question_id"], q["text"]) for q in form]
         # V7: the calibrated value is shown to every viewer; the reason only to HR (R3), never to the person or manager
@@ -347,6 +349,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         if report is None:
             raise HTTPException(status_code=403, detail="not allowed")
         cycle_id = live["cycle_id"]
+        repo_viewlog.record(conn, request, email, cycle_id, [report["reviewee"]], repo_viewlog.SHARED)  # 0096
         form = report_repo.get_questions(conn, cycle_id)
         view = build_view(report["payload"], [(q["question_id"], q["text"]) for q in form], False,
                           report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
