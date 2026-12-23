@@ -113,8 +113,10 @@ def holds_fixed_role(conn, cycle_id, reviewee, reviewer) -> bool:
     """W4 (anonymity): the colleague already holds a manager or direct-report row for this reviewee in the cycle, so a
     peer row would put one person in two groups and the 'colleagues' group could unmask them."""
     return conn.execute("SELECT 1 FROM participant f WHERE f.cycle_id = %s AND f.role IN ('manager', 'manager2', 'report') "
-                        "AND lower(f.reviewee) = %s AND lower(f.reviewer) = %s",
-                        (cycle_id, reviewee.lower(), reviewer.lower())).fetchone() is not None
+                        "AND ((lower(f.reviewee) = %s AND lower(f.reviewer) = %s) "
+                        # the reviewee is the colleague's second manager: refused by the trigger of 0104 as well
+                        "OR (f.role = 'manager2' AND lower(f.reviewer) = %s AND lower(f.reviewee) = %s))",
+                        (cycle_id, reviewee.lower(), reviewer.lower(), reviewee.lower(), reviewer.lower())).fetchone() is not None
 
 
 def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_peers, mode=None) -> bool:

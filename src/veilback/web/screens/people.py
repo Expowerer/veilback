@@ -43,7 +43,7 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
         counts[d["department"]] = counts.get(d["department"], 0) + 1
     needle = outlook.normal(state.get("dq", ""))
     departments = [{"value": name, "label": name or tr("Без відділу"), "n": n, "shown": needle in outlook.normal(name or tr("Без відділу"))}
-                   for name, n in sorted(counts.items(), key=lambda kv: (not kv[0], kv[0].lower()))]
+                   for name, n in sorted(counts.items(), key=lambda kv: (not kv[0], outlook.name_key(kv[0])))]
     tq, tdep = outlook.normal(state.get("tq", "")), state.get("tdep")
     status, n = (params or {}).get("m"), (params or {}).get("n", "")
     msg = MESSAGES.get(status)
@@ -56,7 +56,7 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
             "types": state.get("types", list(repo_cycles.AUTO_TYPES)),
             "rows_shown": [p for p in shown["people"] if tq in outlook.normal(p["name"])
                            and (tdep is None or p["department"] == tdep)],
-            "table_departments": sorted({p["department"] for p in shown["people"]}, key=lambda d: (not d, d.lower())),
+            "table_departments": sorted({p["department"] for p in shown["people"]}, key=lambda d: (not d, outlook.name_key(d))),
             "tq": state.get("tq", ""), "tdep": tdep, "open": state.get("open", ""), "dq": state.get("dq", ""),
             "ticked_departments": state.get("departments", []), "q": state.get("q", ""), "found": state.get("found"),
             "chosen": chosen, "unknown": state.get("unknown", []), "ambiguous": state.get("ambiguous", []),

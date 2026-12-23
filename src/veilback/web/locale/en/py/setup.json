@@ -117,6 +117,7 @@
  "Одна людина не може бути двічі серед тих, хто оцінює цього працівника.": "One person cannot be twice among those who review this employee.",
  "Нова людина вже є в циклі, або обраної людини серед оцінюваних немає.": "The new person is already in the cycle, or the chosen person is not among those reviewed.",
  "У цієї людини вже є керівник у циклі: другий сховав би відповіді обох.": "This person already has a manager in the cycle: a second one would hide the answers of both.",
+ "Другий керівник і людина, якою він керує, не можуть оцінювати одне одного як колеги.": "A second manager and the person they manage cannot review each other as colleagues.",
  "Забагато колег для однієї людини.": "Too many peers for one person.",
  "Щоб підтвердити, введіть слово {word}.": "To confirm, type the word {word}.",
  "Компетенція: до {n} символів.": "Competency: up to {n} characters.",

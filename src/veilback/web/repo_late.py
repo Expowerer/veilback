@@ -27,6 +27,8 @@ def add(conn, cycle_id, reviewee, rows, new: bool, actor: str, max_peers: int, p
             if preview:
                 raise psycopg.Rollback()
     except psycopg.Error as e:  # a custom SQLSTATE has no psycopg subclass
+        if e.sqlstate == "23514" and e.diag.message_primary == "this person is the second manager":  # trigger of 0104
+            raise Refused("second") from None
         if e.sqlstate != REFUSAL_SQLSTATE:
             raise
         raise Refused(e.diag.message_detail) from None

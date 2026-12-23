@@ -22,7 +22,7 @@ body{font:14px/1.5 Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)
 .main{background-image:linear-gradient(rgba(29,29,27,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(29,29,27,.045) 1px,transparent 1px);background-size:32px 32px;background-position:-1px -1px}
 [data-theme=dark] .main{background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px)}
 a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line)}a:hover{border-bottom-color:var(--orange)}
-a.btn,a.nav,a.logo,a.item,.pills a,.tabs a,.top>a{border-bottom:0}
+a.nav,a.logo,a.item,.pills a,.tabs a,.top>a{border-bottom:0}
 h1,h2,h3{font-weight:700;letter-spacing:-.01em}h1{font-size:26px;line-height:1.2;margin:0 0 6px}h2{font-size:17px;margin:0 0 8px}h3{font-size:14px;margin:0 0 6px}
 h1::after{content:"";display:block;width:36px;height:3px;background:var(--orange);margin-top:10px;border-radius:2px}
 .row h1::after,.card h1::after{display:none}
@@ -48,6 +48,8 @@ svg.i.pl{fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round}
 .side a.nav.on{background:var(--soft);color:var(--ink);font-weight:500;border-left-color:var(--orange)}.side a.nav.on svg.i{color:var(--orange)}
 .side .later{display:flex;gap:8px;align-items:center;padding:6px 10px;color:var(--muted);opacity:.65;font-size:13.5px;cursor:not-allowed}
 .side .later em{font-style:normal;font-size:10px;border:1px solid var(--line);border-radius:8px;padding:0 6px;margin-left:auto}
+.next-step+*{margin-top:12px}
+.side #support-menu p{margin:0;padding:4px 10px}
 .side .foot{margin-top:18px;border-top:1px solid var(--line);padding-top:8px}
 .main{min-width:0;display:flex;flex-direction:column}
 .top{display:flex;align-items:center;gap:12px;padding:10px 24px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
@@ -62,7 +64,7 @@ svg.i.pl{fill:none;stroke:currentColor;stroke-width:5;stroke-linecap:round}
 
 /* components */
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--shadow)}
-.card+.card{margin-top:16px}.card.flat{box-shadow:none}
+.card+.card{margin-top:16px}.grid2>.card,.grid3>.card,.grid4>.card{margin-top:0}.card+.grid2,.card+.grid3,.card+.grid4,.grid2+.card,.grid3+.card,.grid4+.card{margin-top:16px}.card.flat{box-shadow:none}
 .chip{display:inline-flex;align-items:center;gap:5px;border-radius:8px;padding:1px 9px;font-size:12px;font-weight:500;background:var(--soft);color:var(--muted);white-space:nowrap;border:1px solid transparent}
 .chip.ok{background:var(--ok-soft);color:var(--ok)}.chip.warn{background:var(--warn-soft);color:var(--warn)}
 .chip.bad{background:var(--bad-soft);color:var(--bad)}.chip.brand{background:var(--bg);color:var(--ink);border-color:var(--line)}
@@ -106,7 +108,7 @@ details.sec>.body{padding:0 18px 18px}
 .bar{height:8px;background:var(--soft);border:1px solid var(--line);border-radius:99px;overflow:hidden;min-width:80px}.bar i{display:block;height:100%;background:var(--orange);border-radius:99px}
 .bar.ok i{background:var(--ok)}
 .field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.field label{font-weight:500;font-size:13px}
-input[type=text],input[type=date],input[type=number],select,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;transition:border-color .15s}
+input:not([type]),input[type=text],input[type=email],input[type=search],input[type=date],input[type=datetime-local],input[type=number],select,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;transition:border-color .15s}
 input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ink);box-shadow:0 0 0 3px rgba(249,60,22,.12)}
 textarea{min-height:84px;resize:vertical}
 .opt{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:10px 12px;cursor:pointer;margin-bottom:8px}

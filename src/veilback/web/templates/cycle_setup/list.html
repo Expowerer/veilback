@@ -1,13 +1,12 @@
 {% extends "cycle_setup/base.html" %}
-{% from "_icons.html" import icon %}
 {% block body %}
 <div class="pagehead"><div><h1>{{ "Архів циклів" if archive else "Цикли оцінювання" }}</h1></div>
-<div class="right row">{% if not archive %}<a class="btn" href="/app/admin/templates">Шаблони форм</a> <a class="btn primary" href="#new">{{ icon("plus") }} Створити цикл</a>{% endif %}</div></div>
+<div class="right row">{% if not archive %}<a class="btn" href="/app/admin/templates">Шаблони форм</a>{% endif %}</div></div>
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 {% set view_q = "view=archive&" if archive else "" %}
 <nav class="row wrap" id="type-filter" aria-label="Тип циклу"><a class="chip{{ ' brand' if not type_filter }}" href="/app/admin/cycles{{ '?view=archive' if archive }}">Усі типи</a>
 {% for value, label in cycle_types.items() %}<a class="chip{{ ' brand' if type_filter == value }}" href="/app/admin/cycles?{{ view_q }}type={{ value }}">{{ label }}</a>{% endfor %}
-{% if archive %}<a id="to-list" href="/app/admin/cycles">← До списку циклів</a>{% else %}<a id="to-archive" href="/app/admin/cycles?view=archive">Архів ({{ archived_count }})</a>{% endif %}</nav>
+{% if archive %}<a id="to-list" href="/app/admin/cycles">← До списку циклів</a>{% else %}<a class="chip" id="to-archive" href="/app/admin/cycles?view=archive">Архів ({{ archived_count }})</a>{% endif %}</nav>
 <div class="card"><div class="tablewrap"><table>
 <tr><th>Назва</th><th>Тип</th><th>Питань</th><th>Вигляд для менеджера</th><th>HR бачить коментарі</th><th>Статус</th><th></th></tr>
 {% for c in cycles %}
