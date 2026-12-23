@@ -41,6 +41,7 @@ class Settings:
     pulse_segments: bool = False  # SURVEYS_PULSE_SEGMENTS=1: a pulse wave launched now also gets results by department (test/dev)
     share_links: bool = False  # SURVEYS_SHARE_LINKS=1: a published report may be passed to another person by link
     test_fill: bool = False  # SURVEYS_TEST_FILL=1: the buttons that fill forms with test answers (test/dev mode only)
+    assistant: bool = False  # SURVEYS_ASSISTANT=1: a person may connect their own assistant (read-only, scores only)
 
 
 TEST_DB_NAME = "surveys_dev"
@@ -82,6 +83,9 @@ ENV_PULSE_SEGMENTS = "SURVEYS_PULSE_SEGMENTS"  # "1" = pulse results by departme
 
 ENV_TEST_FILL = "SURVEYS_TEST_FILL"  # "1" = test-fill buttons; default off in every mode, test / dev run mode only
 ENV_SHARE_LINKS = "SURVEYS_SHARE_LINKS"  # "1" = report links on; default off. The mail sender reads it too
+
+
+ENV_ASSISTANT = "SURVEYS_ASSISTANT"  # "1" = personal assistant connections; default off
 
 
 def share_links_enabled(env) -> bool:
@@ -184,7 +188,7 @@ def load_settings(env=None) -> Settings:
             base_url=need("SURVEYS_BASE_URL").rstrip("/"), test_mode=True, view_as_admins=view_as,
             impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
             announce_place=announce_place, pulse_segments=pulse_segments, manual_scores=manual_scores_enabled(env),
-            share_links=share_links_enabled(env), test_fill=test_fill,
+            share_links=share_links_enabled(env), test_fill=test_fill, assistant=env.get(ENV_ASSISTANT) == "1",
             support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
             support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
         )
@@ -203,7 +207,7 @@ def load_settings(env=None) -> Settings:
         impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
         real_cycles=real_cycles, announce_place=announce_place, pulse_segments=pulse_segments,
         manual_scores=manual_scores_enabled(env),
-        share_links=share_links_enabled(env), test_fill=test_fill,
+        share_links=share_links_enabled(env), test_fill=test_fill, assistant=env.get(ENV_ASSISTANT) == "1",
         support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
         support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
     )

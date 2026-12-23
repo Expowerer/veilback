@@ -138,6 +138,7 @@ def parse_form(form) -> dict:
         "intro": None if form.get("intro") is None else form.get("intro").replace("\r\n", "\n").strip(),
         "manager_report_view": view if view in VIEWS else VIEWS[0],
         "hr_sees_comments": form.get("hr_sees_comments") == "1",
+        "assistant_access": form.get("assistant_access") == "1",
         "free_text": form.get("free_text") == "1",  # default off: an explicit opt-in
         "ai_paraphrase": form.get("ai_paraphrase") == "1",
         "reviewer_mode": form.get("reviewer_mode") if form.get("reviewer_mode") in MODES else MODES[0],
@@ -449,6 +450,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     **({"reminder_days": values["reminder_days"]} if values["reminder_days"] is not None else {}))
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
+                if request.app.state.assistant:  # no box on the page without the setting: the stored value stays
+                    await run_in_threadpool(cycles.set_assistant, conn, cycle_id, values["assistant_access"])
                 here = f"/app/admin/cycles/{cycle_id}"
                 if verb == "go":
                     return RedirectResponse(f"{here}/questions" + ("/from" if arg == "from" else ""), status_code=303)
@@ -470,6 +473,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             elif verb in ("up", "down") and rows != values["rows"]:
                 focus = index - 1 if verb == "up" else index + 1
         shown = {**cycle, "name": values["name"], "manager_report_view": values["manager_report_view"],
+                 "assistant_access": values["assistant_access"],
                  "hr_sees_comments": values["hr_sees_comments"], "ai_paraphrase": values["ai_paraphrase"],
                  "free_text": values["free_text"], "reviewer_mode": values["reviewer_mode"],
                  "report_access_level": values["report_access_level"], "cycle_type": values["cycle_type"],

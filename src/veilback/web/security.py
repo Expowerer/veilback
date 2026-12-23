@@ -14,6 +14,7 @@ SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 CSRF_HEADER = "x-csrf-token"
 VENDOR_PATH = "/app/static/vendor/"
 CSRF_FIELD = "csrf"
+ASSISTANT_PATH = "/app/assistant"
 
 
 def csp_middleware(app):
@@ -40,8 +41,9 @@ def csrf_token(request: Request) -> str:
 
 async def require_csrf(request: Request) -> None:
     """App-wide dependency: every state-changing request must carry the session's token (header or form field)."""
-    if request.method in SAFE_METHODS:
-        return
+    # scope["path"], not url.path: the exemption follows the routed path, never a header
+    if request.method in SAFE_METHODS or request.scope["path"] == ASSISTANT_PATH:
+        return  # that one route reads no cookie at all: its bearer secret is the only credential (screens/assistant.py)
     expected = request.session.get("csrf")
     sent = request.headers.get(CSRF_HEADER)
     if sent is None and "form" in request.headers.get("content-type", ""):

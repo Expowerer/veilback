@@ -97,6 +97,8 @@
 <option value="share" {{ "selected" if cycle.report_access_level in (None, "share") }}>{% if request.app.state.share_links %}Перегляд і передавання (за замовчуванням){% else %}Перегляд за налаштуваннями (за замовчуванням){% endif %}</option>
 <option value="full" {{ "selected" if cycle.report_access_level == "full" }}>{% if request.app.state.share_links %}Перегляд, передавання й експорт{% else %}Перегляд і експорт{% endif %}</option></select>
 <span class="muted small">Лише звужує те, що вже дозволяють налаштування звіту вище. Після запуску не змінюється. {% if request.app.state.share_links %}Завантажити й надрукувати звіт, зокрема самому працівникові, можна лише на рівні «Перегляд, передавання й експорт».{% else %}Завантажити й надрукувати звіт, зокрема самому працівникові, можна лише на рівні «Перегляд і експорт».{% endif %}</span></div>
+{% if request.app.state.assistant %}<div class="field"><label><input type="checkbox" name="assistant_access" value="1" {{ "checked" if cycle.assistant_access }}> Дозволити особистим асистентам читати оцінки цього циклу</label>
+<span class="muted small">Лише оцінки, без коментарів, і лише те, що людина сама бачить. Діє тільки на найвищому рівні доступу до звіту. Після запуску не змінюється.</span></div>{% endif %}
 <p class="small">Блоки звіту та їхній порядок: <a href="/app/admin/cycles/{{ cycle.id }}/report-blocks">налаштувати</a> (спершу збережіть чернетку).</p>
 <label class="switch"><div><b>HR бачить коментарі</b><div class="muted small">За замовчуванням вимкнено: HR бачить звіти без коментарів.</div></div>
 <input type="checkbox" name="hr_sees_comments" value="1" {{ "checked" if cycle.hr_sees_comments }}></label>

@@ -12,8 +12,10 @@ from veilback.i18n import tr
 REPEAT_MINUTES = 10
 PAGE, SHARED, CALIBRATION, TEAM, NINEBOX = "page", "shared link", "calibration table", "team list", "9-box"
 COMPARISON = "comparison"  # an earlier report shown next to the one that was opened
+ASSISTANT = "assistant"  # read by the viewer's own assistant (screens/assistant.py): replaces the screen's own name
 SCREENS = {PAGE: "Звіт", SHARED: "Звіт за посиланням", CALIBRATION: "Таблиця оцінок", TEAM: "Моя команда",
-           NINEBOX: "9-box", COMPARISON: "Порівняння з попереднім циклом"}
+           NINEBOX: "9-box", COMPARISON: "Порівняння з попереднім циклом",
+           ASSISTANT: "Асистент"}
 SHOWN = 100  # the newest lines HR sees
 
 
@@ -28,6 +30,7 @@ def record(conn, request, email, cycle_id, reviewees, via) -> None:
     reviewees = list(reviewees)
     if not reviewees:
         return
+    via = getattr(getattr(request, "state", None), "view_via", None) or via
     actor, suffix = actor_of(request, email)
     actor = actor.lower()
     viewed = email.lower() if suffix else None

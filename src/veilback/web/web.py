@@ -27,7 +27,7 @@ from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, start
 from veilback import i18n
 from veilback.i18n import tr
 from veilback.web import auth, db, dev_gate, report_seal, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web
-from veilback.web.screens import account, add_people, answer_form, cycle_export, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_blocks, report_export, results, signin_ballot, system, team, trust, unlock, view_as
+from veilback.web.screens import account, add_people, assistant, answer_form, cycle_export, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_blocks, report_export, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import cycle_copy, cycle_manage, employees, groups, participant_preview, people, shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csp_middleware, csrf_token, require_csrf
@@ -175,6 +175,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     app.state.manual_scores = settings.manual_scores  # off: no screen offers a score change and the save route refuses
     app.state.announce_place = settings.announce_place  # where the holders post the cycle code
     app.state.share_links = settings.share_links  # off: no screen offers or opens a report link
+    app.state.assistant = settings.assistant  # off: no assistant route, no account section, no cycle switch
     app.state.support = (settings.support_contact, settings.support_response)  # menu and error pages
     app.add_middleware(  # W2
         SessionMiddleware, secret_key=settings.session_secret, session_cookie=SESSION_COOKIE_NAME,
@@ -496,6 +497,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     team.register(app, get_conn, signed_in_email, test_mode)  # team screen (R2, N4)
     cycle_export.register(app, repo, get_conn, signed_in_email)  # one CSV for a whole published cycle
     heatmap.register(app, repo, get_conn, signed_in_email, test_mode)  # M: exec heatmap + 9-box
+    if settings.assistant:  # after the report and heat map screens: it answers from their endpoints
+        assistant.register(app, settings, repo, get_conn, signed_in_email, connect)
     results.register(app, repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)  # results: heatmap, 9-box, calibration, release
     holder_keys.register(app, repo, get_conn, signed_in_email, master_key=master_key)  # K2, K3, K8: holder key page
     if (code := holder_code_screen()) is not None:  # «Код циклу»: the seated holder's code page, once it exists
