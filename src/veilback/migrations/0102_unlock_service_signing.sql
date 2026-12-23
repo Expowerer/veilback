@@ -43,10 +43,21 @@ END $$;
 -- The service reads the count of old row versions VACUUM reports, in English only, so it may set the message language of
 -- its own session (PostgreSQL 15+). Only a superuser can give this right: where the applier cannot, a superuser runs the
 -- GRANT by hand (operator guide); until then the service marks nothing on a server with another language.
+-- The right belongs to the whole server: it is given once, and when two databases are set up at the same moment the
+-- second one tries again ("tuple concurrently updated").
 DO $$
 BEGIN
     IF current_setting('server_version_num')::int >= 150000 THEN
-        EXECUTE 'GRANT SET ON PARAMETER lc_messages TO surveys_aggregate';
+        FOR i IN 1..50 LOOP
+            EXIT WHEN has_parameter_privilege('surveys_aggregate', 'lc_messages', 'SET');
+            BEGIN
+                EXECUTE 'GRANT SET ON PARAMETER lc_messages TO surveys_aggregate';
+                EXIT;
+            EXCEPTION WHEN internal_error THEN
+                IF i = 50 THEN RAISE; END IF;
+                PERFORM pg_sleep(0.1);
+            END;
+        END LOOP;
     END IF;
 EXCEPTION WHEN insufficient_privilege THEN
     RAISE WARNING 'lc_messages was not granted to surveys_aggregate: a superuser must do it (operator guide)';

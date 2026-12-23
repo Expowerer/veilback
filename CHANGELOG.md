@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.16 (2026-12-23)
+
+Same features as v0.1.15; use this version instead.
+
+- Setting up two databases on one PostgreSQL server at the same moment no longer fails in migration 0102 (changed; for a
+  database that already has it nothing is to be done).
+- The tests of the opening service allow for its retry of the cleanup on a busy server.
+- Native form controls follow the dark theme.
+
 ## v0.1.15 (2026-12-23)
 
 **Read before upgrading**

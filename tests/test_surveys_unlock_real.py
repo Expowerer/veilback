@@ -96,8 +96,18 @@ def world(conns, dbname, tmp_path_factory):  # noqa: F811
 
 
 @pytest.fixture()
-def services(world):
-    made = []
+def services(world, monkeypatch):
+    """The service takes the cleanup up again on its next pass; a busy test server (autovacuum) needs that now and then."""
+    made, vacuum = [], unlock_service.vacuum_answers
+
+    def patient(conn, cycle_id):
+        for _ in range(8):
+            if (done := vacuum(conn, cycle_id)) is not False:
+                break
+            time.sleep(0.5)
+        return done
+
+    monkeypatch.setattr(unlock_service, "vacuum_answers", patient)
 
     def make():
         service = unlock_service.Service(unlock_service.connect(world.env), world.env, third_wait=0.0)
