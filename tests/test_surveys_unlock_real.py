@@ -121,8 +121,6 @@ def real_cycle(world, monkeypatch, *, close=True, comments=False):
         monkeypatch.setattr(dev_fake_fill, "make_answers", lambda rng, questions, bias: [
             {**a, "comment": "добре пояснює"} for a in plain(rng, questions, bias)])
     cid = draft_cycle(admin, "Q3 360")
-    if comments:
-        admin.execute("UPDATE cycle SET free_text = true WHERE id = %s", (cid,))
     r = boss.post(f"/app/admin/cycles/{cid}/launch",
                   data={"csrf": csrf(boss), **{f"holder{i}": h for i, h in enumerate(HOLDERS, 1)}})
     assert r.status_code == 303, r.text
@@ -132,6 +130,10 @@ def real_cycle(world, monkeypatch, *, close=True, comments=False):
         time.sleep(0.2)
     else:
         pytest.fail("the cycle did not launch")
+    if comments:  # the launch refuses comments in a real cycle while AI is refused there: switched on underneath
+        with admin.transaction():
+            admin.execute("SET LOCAL session_replication_role = replica")
+            admin.execute("UPDATE cycle SET free_text = true WHERE id = %s", (cid,))
     holder = world.who[HOLDERS[0]]
     keys = holder.get(f"/app/holder/code/{cid}/keys")
     assert keys.status_code == 200, keys.text
