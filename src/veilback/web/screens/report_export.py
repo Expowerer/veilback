@@ -2,8 +2,8 @@
 
 Both are made from the report page itself: the page's own endpoint runs first, so the access check, the «published
 only» rule and the viewer-filtered data are the page's, not a copy of them. The export only re-formats what that
-endpoint handed to its template (CSV) or the HTML it rendered (print). On top of the page's check: a person exports
-their own report at every `report_access_level`, anyone else only at `full`. Each export writes one audit row; it says
+endpoint handed to its template (CSV) or the HTML it rendered (print). On top of the page's check: the file and the print view exist only at
+`report_access_level` `full`, for everyone, the person the report is about included. Each export writes one audit row; it says
 whose report it was by the report's `audit_ref` (migration 0084), never by a name or an address."""
 import csv
 import io
@@ -13,6 +13,7 @@ import uuid
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
+from veilback.core.report_blocks import chosen
 from veilback.i18n import tr
 from veilback.web import holders
 
@@ -78,6 +79,10 @@ def diff_score(value) -> Figure:
     return Figure("" if value is None else number(value))
 
 
+def _change(p):
+    return [number(p["before"]), number(p["now"]), diff_score(p["diff"])] if p["known"] else [tr("немає даних")]
+
+
 def rows_of(ctx):
     """The CSV rows from the report page's own template context."""
     report, view, cal = ctx["report"], ctx["view"], ctx["cal"]
@@ -111,6 +116,25 @@ def rows_of(ctx):
         yield [tr("Після калібрування"), number(cal["text"])]
         if cal.get("reason"):  # the page gives it to HR only
             yield [tr("Причина калібрування (бачить лише HR)"), cal["reason"]]
+    past = view["trend"]
+    if past:
+        yield []
+        yield [tr("Попередній цикл"), past["cycle_name"]]
+        yield [tr("Тема"), tr("Було"), tr("Стало"), tr("Зміна")]
+        for s in past["sections"]:
+            if s["name"]:
+                yield [tr("Компетенція: {name}", name=s["name"]), *_change(s["head"])]
+            for r in s["rows"]:
+                yield [f"{r['n']}. {r['label']}", *_change(r)]
+    blocks = ctx.get("blocks") or chosen(None)  # no setting = every block
+    if "tips" in blocks and view["tips"]:
+        yield []
+        yield [tr("Поради для розвитку"), tr("Дія"), tr("Ознака, що це працює")]
+        for t in view["tips"]:
+            for action in t["actions"]:
+                yield [t["name"], action, t["sign"]]
+    if "comments" not in blocks:
+        return
     yield []
     if not ctx["comments_allowed"]:
         yield [tr("Це версія звіту без коментарів: тільки оцінки.")]
@@ -154,8 +178,8 @@ def register(app, get_conn, signed_in_email):
 
     def export_page(**kw):
         page = report_page(**kw)  # 403 / 404
-        # «Перегляд, передавання й експорт»: `own` and the level are the page's own context; a missing level refuses
-        if not (page.context["own"] or page.context["report"].get("report_access_level") == "full"):
+        # «Перегляд, передавання й експорт»: the level is the page's own context; a missing or unknown level refuses
+        if page.context["report"].get("report_access_level") != "full":
             raise HTTPException(status_code=403, detail="not allowed")
         return page
 

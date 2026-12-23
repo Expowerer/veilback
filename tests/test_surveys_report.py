@@ -7,8 +7,10 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
+from veilback.core import trend
 from veilback.core.team_average import team_average
 from veilback.core.report_crypto import ReportKeyError
+from veilback.core.tips import tips
 from veilback.web import repo_report, repo_share, repo_viewlog, testkeys
 from veilback.web.screens.report import access, build_view
 from veilback.web.screens.report_export import to_csv
@@ -42,7 +44,8 @@ def test_a1_a8_hidden_group_has_no_numbers_and_the_radar_skips_it():  # rule: A1
     assert hidden == {"shown": False}
     assert view["rows"][0]["cells"]["peer"]["n"] == 5 and view["rows"][0]["cells"]["peer"]["band"]
     assert view["rows"][0]["cells"]["manager"]["single"] and view["rows"][0]["cells"]["self"]["single"]  # A3
-    assert [s["group"] for s in view["radar"]["series"]] == ["self", "manager", "peer"]  # nothing drawn at 0
+    assert [s["group"] for s in view["radar"]["series"]] == ["self", "manager", "peer", "avg"]  # nothing drawn at 0
+    assert [label["text"] for label in view["radar"]["labels"]] == ["1. Комунікація", "2. Планування", "3. Якість"]
     assert all(s["closed"] for s in view["radar"]["series"])
     assert build_view(payload(), QUESTIONS[:2], True)["radar"] is None  # a radar needs 3 axes
 
@@ -71,6 +74,7 @@ class FakeReports:
         self.owner = "ann@x.test"  # the address of the PERSON the report is about today (a rename moves it)
         self.assigned = {"self": 1, "manager": 1, "peer": 5, "report": 0}
         self.team = []  # the other reports of the department: (payload, known) rows
+        self.earlier = None  # the previous published report this viewer may open
 
     def install(self, monkeypatch):
         monkeypatch.setattr(testkeys, "is_flagged", lambda conn, cid: self.flagged)
@@ -81,6 +85,7 @@ class FakeReports:
                             lambda conn, cid: [{"question_id": i, "text": t} for i, t in QUESTIONS])
         monkeypatch.setattr(repo_report, "list_visible", lambda conn, email, hr: [])
         monkeypatch.setattr(repo_report, "team_reports", lambda conn, cid, rev, email, hr: self.team)
+        monkeypatch.setattr(repo_report, "earlier_report", lambda conn, cid, rev, email, hr: self.earlier)
         monkeypatch.setattr(repo_report, "assigned_roles", lambda conn, cid, rev: self.assigned)
         monkeypatch.setattr(repo_share, "section", lambda conn, email, cid, rev: None)  # SQL: test_surveys_report_share
         monkeypatch.setattr(repo_share, "shared_with_me", lambda conn, email: [])
@@ -334,3 +339,62 @@ def test_an_empty_comment_leaves_no_block_and_no_scored_question():
     view = build_view(pl, QUESTIONS, True, {"self": 1, "manager": 1, "peer": 5, "report": 3})
     assert [(q["text"], [b["group"] for b in q["blocks"]]) for q in view["comments"]] == [("Комунікація", ["peer"])]
     assert view["comments"][0]["blocks"][0]["entries"] == [{"text": SECRET, "kind": "ai"}]
+
+
+def test_the_radar_axes_are_the_competencies_with_the_figures_of_their_table_rows():  # rule: A1, A8
+    meta = {qid: {"competency": name} for qid, name in (("q1", "Команда"), ("q2", "Результат"), ("q3", "Дуже довга назва компетенції номер три"))}
+    view = build_view(payload(), QUESTIONS, True, meta=meta)
+    radar = view["radar"]
+    assert radar["by_competency"] and [x["text"] for x in radar["labels"]] == ["Команда", "Результат", "Дуже довга назва комп…"]
+    others = next(s for s in radar["series"] if s["group"] == "avg")
+    assert len(others["points"]) == 3 and others["points"][0][1] == pytest.approx(160 - 110 * view["sections"][0]["head"]["average"]["mean"] / 5)
+    two = build_view(payload(), QUESTIONS, True, meta={"q1": {"competency": "Команда"}})["radar"]
+    assert not two["by_competency"] and len(two["labels"]) == 3  # fewer than three named ones: the questions
+
+
+def test_an_earlier_cycle_is_compared_only_where_both_show_a_figure_for_the_same_text():  # rule: A1
+    old = payload()
+    old["questions"][0]["average"] = cell(3.6)
+    old["questions"][1]["average"] = {"shown": False}
+    previous = {"cycle_name": "H1", "released_at": None, "payload": old, "questions": [
+        {"question_id": "q1", "text": " комунікація "}, {"question_id": "q2", "text": "Планування"},
+        {"question_id": "q3", "text": "Інший текст"}]}
+    meta = {qid: {"competency": "Робота"} for qid, _ in QUESTIONS}
+    got = build_view(payload(), QUESTIONS, False, meta=meta, previous=previous)["trend"]["sections"][0]
+    assert got["rows"][0] == {"n": 1, "label": "Комунікація", "known": True, "now": "4.1", "before": "3.6", "diff": "+0.5"}
+    assert [r["known"] for r in got["rows"]] == [True, False, False]  # hidden before; not asked before
+    assert got["head"] == {"known": True, "now": "4.1", "before": "3.6", "diff": "+0.5"}  # the matched question only
+    assert build_view(payload(), QUESTIONS, False)["trend"] is None
+
+
+def test_a_text_used_twice_in_a_cycle_is_not_matched():
+    assert trend.match([("A", 4.0), ("A", 3.0)], [("a", 2.0)]) == [None, None]
+    assert trend.match([("A", 4.0)], [("a", 2.0), ("A ", 1.0)]) == [None]
+
+
+def test_the_page_and_the_csv_carry_the_comparison(monkeypatch):
+    fake = FakeReports()
+    fake.earlier = {"cycle_id": uuid.uuid4(), "cycle_name": "ПОПЕРЕДНІЙ-H1", "payload": payload(),
+                    "released_at": datetime.datetime(2026, 6, 1)}
+    fake.install(monkeypatch)
+    msal = FakeMsal()
+    client = TestClient(create_app(SETTINGS, connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=msal),
+                        base_url="https://surveys.test", follow_redirects=False)
+    msal.email = "ann@x.test"
+    client.get("/app/login")
+    client.get("/app/auth/callback", params={"state": STATE, "code": "c"})
+    fake.row.update(report_access_level="full", audit_ref=uuid.uuid4())
+    monkeypatch.setattr("veilback.web.holders.audit", lambda *a, **kw: None)
+    url = f"/app/reports/{fake.cid}/ann@x.test"
+    page = client.get(url)
+    assert 'id="trend"' in page.text and "ПОПЕРЕДНІЙ-H1" in page.text and "<td>0.0</td>" in page.text
+    assert "ПОПЕРЕДНІЙ-H1" in client.get(url + "/export.csv").content.decode("utf-8-sig")
+
+
+def test_tips_go_to_the_two_lowest_shown_topics_and_use_no_hidden_figure():  # rule: A1
+    got = tips([("A", 4.6, None), ("B", None, None), ("C", 2.9, 0.5), ("D", 3.5, -0.4)])
+    assert [(t["name"], t["mean"], len(t["actions"])) for t in got] == [("C", "2.9", 3), ("D", "3.5", 2)]
+    assert got[0]["actions"][:2] != got[1]["actions"] and all(t["sign"] for t in got)
+    assert tips([("A", 2.0, None), ("B", None, None)]) == []  # one shown figure: nothing to rank
+    view = build_view(payload(), QUESTIONS, False, meta={"q1": {"competency": "Команда"}, "q2": {"competency": "Результат"}})
+    assert [t["name"] for t in view["tips"]] == ["Команда", "Результат"]

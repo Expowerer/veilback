@@ -34,6 +34,13 @@ report, without comments. The summary on the heatmap screen is computed from the
 has no company figure that hidden departments could be subtracted from. The calibration hints (HR only) average the
 single-manager figures HR already sees in the calibration table; a single manager's score is not anonymous.
 
+## Comparison with an earlier cycle
+
+A report can show the average column next to that of the same person's previous published report, question by question
+where the text is the same, and only where both show a figure. The earlier report is used only if the reader may open
+it (their own, HR, or its approved manager), so it shows nothing new. A change between two cycles can still mean that
+the group of people who answered changed, not only that their opinion did.
+
 ## Team average in a report
 
 A 360 report compares each published average with the average of the **other** people of the same department in the

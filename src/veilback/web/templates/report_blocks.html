@@ -1,0 +1,20 @@
+{% extends "shell.html" %}
+{% block title %}Блоки звіту · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="row mb6 top-row"><a href="/app/admin/cycles/{{ cycle_id }}" title="Назад">←</a><h1 class="m0">Блоки звіту: {{ cycle.name }}</h1></div>
+<p class="muted">Які блоки показує звіт цього циклу і в якому порядку: на екрані, у версії для друку та у файлі CSV. Оцінки не змінюються. Порівняння оцінок є у звіті завжди. Після запуску не змінюється.</p>
+{% if saved %}<div class="note" id="saved">Збережено.</div>{% endif %}
+<div class="card">
+<form method="post" action="/app/admin/cycles/{{ cycle_id }}/report-blocks">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="tablewrap"><table>
+<tr><th>Блок</th><th>Показувати</th><th>Місце</th></tr>
+{% for b in blocks %}<tr><td>{{ b.title }}</td>
+<td><input type="checkbox" name="on_{{ b.key }}" value="1" aria-label="{{ b.title }}" {{ "checked" if b.on }} {{ "disabled" if not editable or b.key == always }}></td>
+<td><select name="pos_{{ b.key }}" aria-label="{{ b.title }}" {{ "disabled" if not editable }}>{% for i in range(1, count + 1) %}<option value="{{ i }}" {{ "selected" if i == b.place }}>{{ i }}</option>{% endfor %}</select></td></tr>
+{% endfor %}
+</table></div>
+{% if editable %}<button class="btn primary" type="submit">Зберегти</button>{% endif %}
+</form>
+</div>
+{% endblock %}

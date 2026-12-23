@@ -67,7 +67,7 @@ def get_report(conn, cycle_id, reviewee):
     """A released report with the cycle's locked R2/R3 settings, or None (not released counts as missing)."""
     row = conn.execute(
         """SELECT c.id AS cycle_id, c.name AS cycle_name, c.manager_report_view, c.hr_sees_comments, c.report_access_level,
-                  r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
+                  c.report_blocks, r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
                   """ + ACKNOWLEDGED + """ AS acknowledged_at,
                   r.calibrated, r.calibration_reason, r.version, r.corrected_at, """ + LEFT + """,
                   r.acknowledged_at IS NOT NULL AS acknowledged_before, r.audit_ref
@@ -78,6 +78,18 @@ def get_report(conn, cycle_id, reviewee):
         (cycle_id, reviewee),
     ).fetchone()
     return report_seal.for_cycle(conn, cycle_id).open_row(row, row["reviewee"]) if row else None
+
+
+def get_block_setting(conn, cycle_id):
+    """The report-blocks setting of one 360 cycle (0100), or None."""
+    return conn.execute("SELECT name, status, report_blocks FROM cycle WHERE id = %s AND kind = '360'",
+                        (cycle_id,)).fetchone()
+
+
+def set_report_blocks(conn, cycle_id, blocks: list) -> bool:
+    """Draft only. False = not a draft 360 cycle (the database refuses the change too)."""
+    return conn.execute("UPDATE cycle SET report_blocks = %s::text[] WHERE id = %s AND kind = '360' AND status = 'draft'",
+                        (blocks, cycle_id)).rowcount == 1
 
 
 def assigned_roles(conn, cycle_id, reviewee) -> dict:
@@ -110,6 +122,26 @@ def team_reports(conn, cycle_id, reviewee, email, is_hr: bool):
         return []
     seal = report_seal.for_cycle(conn, cycle_id)
     return [{"payload": seal.open(x["reviewee"], "payload", x["payload"]), "known": x["known"]} for x in rows]
+
+
+def earlier_report(conn, cycle_id, reviewee, email, is_hr: bool):
+    """The latest earlier published report of the SAME person (by person key) that this viewer may open under the same
+    rules as `list_visible`: own, HR, or its own approved manager. The earlier cycle was launched before this one and
+    is of the same run kind (a test run is not compared with a real one). None = nothing to compare with."""
+    row = conn.execute(
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, r.released_at, r.payload, r.reviewee
+             FROM report t JOIN cycle tc ON tc.id = t.cycle_id
+             JOIN report r ON r.reviewee_person = t.reviewee_person
+             JOIN cycle c ON c.id = r.cycle_id
+            WHERE t.cycle_id = %s AND lower(t.reviewee) = lower(%s) AND t.released_at IS NOT NULL
+              AND c.status IN ('closed', 'released') AND r.released_at IS NOT NULL AND c.id <> tc.id
+              AND c.launched_at < tc.launched_at AND c.real_run IS NOT DISTINCT FROM tc.real_run
+              AND (r.reviewee_person = """ + ME + """ OR %s
+                   OR (r.access_manager_person = """ + ME + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """))
+            ORDER BY c.launched_at DESC, r.released_at DESC LIMIT 1""",
+        (cycle_id, reviewee, email, is_hr, email),
+    ).fetchone()
+    return report_seal.for_cycle(conn, row["cycle_id"]).open_row(row, row["reviewee"]) if row else None  # encrypted (0095)
 
 
 def acknowledge(conn, cycle_id, email) -> bool:
