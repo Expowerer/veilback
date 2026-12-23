@@ -1,10 +1,12 @@
 // Key holder page (RULES K2, K3, K6, K8). Browser WebCrypto only, no library, no storage: the X25519 key pair is made here,
 // the private key is sealed under the holder's passphrase (PBKDF2-SHA256 600k + AES-256-GCM) into a downloaded JSON file
-// and is never sent anywhere or kept in localStorage/IndexedDB/cookies. Not security audited.
-// The one thing kept in localStorage is PUBLIC: the unlock service's key fingerprint the holder typed (the "pin", 0102),
-// which the server cannot change without changing this script.
+// and is never sent anywhere or kept in browser storage of any kind. Not security audited.
+// The public fingerprint of the unlock service that the holder typed is kept by service_pin.js, not here.
 // File format: {v:1, email, public_key_b64, fingerprint, kdf:"PBKDF2-SHA256", iter:600000, salt_b64,
 // iv_b64, sealed_private_b64}; fingerprint = full SHA-256 hex of the raw public key.
+import { cleanPin, readPin, savePin } from "./service_pin.js";
+export { cleanPin };
+
 const PKCS8_X25519_PREFIX = Uint8Array.from([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20]);
 export const ITER = 600000;
 const enc = new TextEncoder();
@@ -47,12 +49,6 @@ export async function fingerprintHex(publicRaw) {
 export const windowMessage = (ns, cycleId, windowId, publicKeyB64, expires, version) =>
   enc.encode([`${labelPrefix(ns, 1)}unlock-window`, cycleId, windowId, publicKeyB64, String(expires), version].join("\n"));
 
-/** A typed or pasted fingerprint: at least 32 hex characters (128 bits), else null. */
-export const cleanPin = (text) => {
-  const p = String(text || "").replace(/\s+/g, "").toLowerCase();
-  return /^[0-9a-f]{32,64}$/.test(p) ? p : null;
-};
-
 export const pinMatches = async (pin, serviceKeyB64) =>
   Boolean(pin && serviceKeyB64) && (await fingerprintHex(unb64(serviceKeyB64))).startsWith(pin);
 
@@ -60,12 +56,6 @@ export async function verifyWindow(serviceKeyB64, signatureB64, message) {
   const key = await crypto.subtle.importKey("raw", unb64(serviceKeyB64), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
   return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, unb64(signatureB64), message);
 }
-
-const pinName = (ns, email) => `${labelPrefix(ns, 1)}service-pin/${String(email).toLowerCase()}`;
-export function readPin(ns, email) {
-  try { return cleanPin(localStorage.getItem(pinName(ns, email))); } catch { return null; }
-}
-export const savePin = (ns, email, pin) => localStorage.setItem(pinName(ns, email), pin);
 
 async function wirePin(card) {
   const { ns, email, serviceKey } = card.dataset;

@@ -12,7 +12,7 @@ from veilback.web import testkeys
 from veilback.web.screens.shell import templates, trust_page_on
 
 
-HOLDER_JS = ("holder_key.js", "unlock.js", "holder_code.js")  # K16: the pages whose code a holder must trust (K6)
+HOLDER_JS = ("holder_key.js", "service_pin.js", "unlock.js", "holder_code.js")  # K16: the pages whose code a holder must trust (K6)
 
 
 FORM_JS = ("answer_form.js", "signin_ballot.js", "receipt.js", "announce_code.js")  # the form scripts the in-browser check hashes

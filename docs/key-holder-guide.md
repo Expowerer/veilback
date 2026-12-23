@@ -87,9 +87,11 @@ the application and the reason for the change.
 An admin opens a 48-hour window; you and the admin get a mail. If you did not expect the window, send nothing.
 
 **A window signed by the service** needs no code: choose your key file, type the passphrase, then steps 4 to 6 below.
-Your browser checks the signature against your saved fingerprint and sends nothing without it.
+Your browser checks the signature against your saved fingerprint, and that it is the open window the page shows, and
+sends nothing without both. While your deployment has a service key registered, a window without a valid signature is
+not trusted: there is no code to type. Send nothing and tell the person who runs the server.
 
-**A window started by hand** (not signed): the operator starts the unlock worker and sends you a short window
+**A window started by hand** (not signed, only where no service key is registered): the operator starts the unlock worker and sends you a short window
 fingerprint outside the app. If nobody did, send nothing and tell the admin.
 
 1. Open «Відкриття результатів» [Opening results], `/app/unlock`. The cycle's card names you as «Тримач N»

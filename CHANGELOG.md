@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Signed windows, stricter (before first release; migration 0102 changed): while a service key is registered the holder
+  page has no typed code, and an unsigned or wrongly signed window is shown as not trusted; the browser refuses a signed
+  window that is not the open one the page shows. The pinned fingerprint moved to its own script `service_pin.js`, so
+  `holder_key.js` uses no browser storage (hash list: one new script). `VACUUM` reports are read in English; an
+  unreadable report marks nothing.
 - **AI rewrite: a comment that cannot be made safe is hidden.** The model answers a fixed marker and the comment is
   not shown, neither rewritten nor quoted. In cycles with at least 5 reports the reports then say that some comments
   of the cycle were hidden, without any number.

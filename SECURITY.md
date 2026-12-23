@@ -36,7 +36,8 @@ database hosting, backups), and third-party dependencies (report those upstream)
 
 **Off by default. Not independently reviewed.** With `SURVEYS_UNLOCK_REAL=1` the unlock service serves real windows. It
 signs every window key; a holder's browser checks the signature against the fingerprint that holder typed from a source
-outside the application, and sends nothing without it. It takes the place of the operator who started a worker and
+outside the application, and that the window is the open one the page shows, and sends nothing otherwise. While a service
+key is registered there is no typed code. It takes the place of the operator who started a worker and
 vouched for its key (rule U2). Two of three holders are still needed.
 
 What it does not protect against:
@@ -46,15 +47,20 @@ What it does not protect against:
 - **Root on the service's host** can read the signing key file and the service's memory: sign its own window keys, or
   read the rebuilt cycle key during a run.
 - **The database owner or a superuser** can fake a cycle's close, flush and reshuffle marks so that the service opens it
-  early (two holders must still confirm), alter the stored answers, hide the alarms, or remove a signature so that the
-  page asks for a typed code (the holders then need a false code given to them outside the application). Registering
-  another service key does not work: the holders' saved fingerprints refuse it.
+  early (two holders must still confirm), alter the stored answers, hide the alarms, or delete the registration of the
+  service key so that the page asks for a typed code again (the holders then need a false code given to them outside the
+  application). Removing only a signature gets nothing sent, and registering another service key does not work: the
+  holders' saved fingerprints refuse it.
 - **A holder who saves a fingerprint given by an attacker**, on a first or a new browser.
 - **No person looks at a run any more.** With the manual worker an operator sees each run start.
 
+**A stolen service signing key plus read and write access to the database** breaks this path: the thief plants their own
+window key, signed, holders' browsers accept it, and two confirming holders give the thief enough to rebuild the cycle
+key and read every answer of that cycle (the running service closes the window when it next looks, maybe too late).
+
 Old answer rows: the service runs `VACUUM FULL` before it publishes a window key, and waits while an open transaction
-keeps old row versions (it reads PostgreSQL's English message for that). The write-ahead log, replicas and backups are
-not touched.
+keeps old row versions (it reads PostgreSQL's report, switched to English; a report it cannot read counts as unknown
+and nothing is marked). The write-ahead log, replicas and backups are not touched.
 
 ## Added in v0.1.6
 

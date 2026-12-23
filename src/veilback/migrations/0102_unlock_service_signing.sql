@@ -40,6 +40,18 @@ BEGIN
     END IF;
 END $$;
 
+-- The service reads the count of old row versions VACUUM reports, in English only, so it may set the message language of
+-- its own session (PostgreSQL 15+). Only a superuser can give this right: where the applier cannot, a superuser runs the
+-- GRANT by hand (operator guide); until then the service marks nothing on a server with another language.
+DO $$
+BEGIN
+    IF current_setting('server_version_num')::int >= 150000 THEN
+        EXECUTE 'GRANT SET ON PARAMETER lc_messages TO surveys_aggregate';
+    END IF;
+EXCEPTION WHEN insufficient_privilege THEN
+    RAISE WARNING 'lc_messages was not granted to surveys_aggregate: a superuser must do it (operator guide)';
+END $$;
+
 -- The «window opened» mail to the key holders and the admin who opened it.
 DO $$
 DECLARE

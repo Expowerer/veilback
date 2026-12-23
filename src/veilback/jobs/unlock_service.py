@@ -40,7 +40,7 @@ from typing import Any, Mapping, Sequence
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from psycopg import Error as DatabaseError
-from psycopg import conninfo
+from psycopg import conninfo, errors
 
 if __name__ == "__main__":  # run as a file: repo root on sys.path first
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -58,6 +58,8 @@ ENV_REAL = "SURVEYS_UNLOCK_REAL"  # "1" = serve real windows (default off)
 ENV_SIGNING_KEY = "SURVEYS_UNLOCK_SIGNING_KEY"  # path of the private signing key file
 ENV_OWNER = "SURVEYS_OWNER_DATABASE_URL"  # --register and --vacuum only
 REPLACED_MESSAGE = "the window key was replaced: the window is closed, nothing changed"
+VACUUM_UNKNOWN = ("the server's VACUUM report could not be read, nothing is marked: allow this login to set lc_messages "
+                  "(operator guide)")
 # cycles the manual worker would abandon (leak reports, holders gone): this service neither serves nor abandons them
 OPENABLE = "AND NOT EXISTS (SELECT 1 FROM unopenable_cycles() u WHERE u.cycle_id = c.id) "
 DEFAULT_POLL_SECONDS = 3.0
@@ -138,10 +140,14 @@ def log(message: str) -> None:
     print(message, flush=True)
 
 
-def vacuum_answers(conn, cycle_id: str) -> bool:
+def vacuum_answers(conn, cycle_id: str) -> bool | None:
     """VACUUM FULL of the answers table, so the pre-reshuffle row versions leave the table file, then the cycle's marker.
     False (no marker, try again) when the table was not rewritten (no right: PostgreSQL only warns) or when an open
-    transaction, a running dump for one, made it keep old row versions. Outside a transaction (autocommit)."""
+    transaction, a running dump for one, made it keep old row versions. None (no marker either) when the server's report
+    could not be read, so it is unknown whether old versions stayed. Outside a transaction (autocommit).
+
+    The count of kept versions is only in PostgreSQL's VERBOSE message, so the messages are switched to English first
+    (a superuser, or the SET right migration 0102 grants where it can). Without that English line the answer is None."""
     notes: list[str] = []
 
     def note(diag) -> None:
@@ -155,13 +161,25 @@ def vacuum_answers(conn, cycle_id: str) -> bool:
     conn.add_notice_handler(note)
     try:
         conn.execute("SET lock_timeout = '10s'")
+        try:
+            conn.execute("SET lc_messages = 'C'")
+        except errors.InsufficientPrivilege:
+            pass  # the server's own language stays: a report that is not English reads as unknown
         conn.execute("VACUUM (FULL, VERBOSE) submission")
     finally:
         conn.remove_notice_handler(note)
         if not conn.broken:
             conn.execute("RESET lock_timeout")
-    kept = any(int(n) for n in re.findall(r"(\d+) dead row versions cannot be removed", " ".join(notes)))
-    if kept or filenode() == before:
+            try:
+                conn.execute("RESET lc_messages")
+            except errors.InsufficientPrivilege:
+                pass
+    if filenode() == before:
+        return False
+    kept = re.findall(r"(\d+) dead row versions cannot be removed", " ".join(notes))
+    if not kept:
+        return None
+    if any(int(n) for n in kept):
         return False
     conn.execute("INSERT INTO cycle_vacuumed (cycle_id) VALUES (%s) ON CONFLICT DO NOTHING", (cycle_id,))
     return True
@@ -229,7 +247,8 @@ class Service:
         for cycle_id in self._to_vacuum() if self.real else []:
             try:
                 done = vacuum_answers(self.conn, cycle_id)
-                self._note(f"cycle {cycle_id} vacuum", "done" if done else "old row versions still there, will retry")
+                self._note(f"cycle {cycle_id} vacuum", "done" if done else VACUUM_UNKNOWN if done is None
+                           else "old row versions still there, will retry")
             except Exception as exc:
                 self._failed(f"cycle {cycle_id} vacuum", exc)
         for window_id, cycle_id in self._open_windows():
@@ -425,7 +444,7 @@ def register_key(env: Mapping[str, str], path: str) -> str:
     return window_sign.fingerprint(public)
 
 
-def owner_vacuum(env: Mapping[str, str], cycle_id: str) -> bool:
+def owner_vacuum(env: Mapping[str, str], cycle_id: str) -> bool | None:
     with _owner_connect(env) as conn:
         if conn.execute("SELECT 1 FROM cycle_reshuffled WHERE cycle_id = %s", (cycle_id,)).fetchone() is None:
             raise Refused("the cycle is not reshuffled yet")
@@ -444,7 +463,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             if args.vacuum:
                 done = owner_vacuum(os.environ, str(uuid.UUID(args.vacuum)))
-                print("vacuumed and recorded" if done else "old row versions are still there: run it again later")
+                print("vacuumed and recorded" if done else VACUUM_UNKNOWN if done is None
+                      else "old row versions are still there: run it again later")
                 return 0 if done else 1
             fp = make_key(args.make_key) if args.make_key else register_key(os.environ, args.register)
         except Exception as exc:

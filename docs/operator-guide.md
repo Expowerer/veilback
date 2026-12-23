@@ -281,6 +281,10 @@ One-time set-up:
 1. Apply migration 0102. PostgreSQL 17 or newer grants `surveys_aggregate` `MAINTAIN` on the answers table only, for
    `VACUUM FULL`. On an older server the service waits until the owner has run `unlock_service --vacuum <cycle id>`
    for each closed cycle.
+   The service reads PostgreSQL's VACUUM report, so it switches the messages of its own session to English. The
+   migration grants that right when a superuser applies it; otherwise a superuser runs
+   `GRANT SET ON PARAMETER lc_messages TO surveys_aggregate;`. Without it, on a server whose messages are not English,
+   the service marks nothing and publishes no window key (its log says so).
 2. On the service's host, outside the web app's reach:
    `python -m veilback.jobs.unlock_service --make-key /secure/unlock-signing.pem`. It writes the private key (mode 0600,
    never overwrites) and prints the fingerprint. Mount the file into the service only; keep no other copy in the
@@ -300,7 +304,9 @@ leak reports or two holders gone is left alone (run the manual worker or `lifecy
 shows the admin an alarm when a run is refused, a window key is not signed by the service, or the service does not answer.
 The key holders and the admin who opened a window get a mail (the notification sender must run).
 
-- To start a window by hand, stop the service first: it holds every window it serves.
+- While a service key is registered, holders' browsers accept signed windows only: a window started by hand is refused,
+  and there is no typed code. To start a window by hand, stop the service (it holds every window it serves) and delete
+  the row in `unlock_service_key` (as the owner). To go back, `--register` the same key file again.
 - A new signing key: stop the service, `--make-key` a new file, `--register` it, start, and give every holder the new
   fingerprint outside the application. Their browsers refuse the new key until they save it.
 - Turning it off: stop the service. Delete the row in `unlock_service_key` (as the owner) to hide the holders' card and
