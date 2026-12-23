@@ -42,6 +42,8 @@ people, of your direct reports.
 3. For each question pick 1 to 5, from «Зовсім не погоджуюсь» [Strongly disagree] to «Повністю погоджуюсь»
    [Strongly agree], or «Не можу оцінити» [Cannot rate].
 4. If the cycle allows comments, some questions have an optional box for an example.
+   A question marked «обовʼязкове» [required] needs a score, «Не можу оцінити» [cannot rate], or, when it has no
+   scale, your text. The form names the ones still unanswered and sends nothing until they are filled.
 5. The page shows what your manager and HR will see. Read it before you answer.
 6. Press «Надіслати анонімно» [Send anonymously].
 7. You see «Надіслано ✓» [Sent].

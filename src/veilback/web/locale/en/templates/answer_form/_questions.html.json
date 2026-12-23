@@ -5,5 +5,8 @@
  "Ваша відповідь (необовʼязково)": "Your answer (optional)",
  "Який конкретний приклад це ілюструє?": "What specific example illustrates this?",
  "Напишіть своїми словами": "Write in your own words",
- "У цьому циклі ще немає запитань.": "This cycle has no questions yet."
+ "У цьому циклі ще немає запитань.": "This cycle has no questions yet.",
+ "Інші питання": "Other questions",
+ "обовʼязкове": "required",
+ "Ваша відповідь (обовʼязково)": "Your answer (required)"
 }

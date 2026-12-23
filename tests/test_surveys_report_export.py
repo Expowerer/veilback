@@ -72,7 +72,7 @@ def page_table(text):
 def csv_table(rows):
     start = next(i for i, r in enumerate(rows) if r and r[0] == "Тема") + 1
     end = next(i for i, r in enumerate(rows) if r and r[0] == "Загалом") + 1
-    return [[re.sub(r"\((?!потрібно)(.*?)\)$", r"\1", re.sub(r"^(\d),(\d)", r"\1.\2", c)) for c in r] for r in rows[start:end]]
+    return [[re.sub(r"\((?!потрібно)(.*?)\)$", r"\1", re.sub(r"^([+\u2212]?\d),(\d)", r"\1.\2", c)) for c in r] for r in rows[start:end]]
 
 
 VIEWERS = [*(("ann@x.test", {"level": lv}) for lv in (None, "view", "share", "full")),

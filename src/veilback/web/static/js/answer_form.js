@@ -444,6 +444,12 @@ export function earlierTry(storage, cfg) {
   return st.failed ? "failed" : st.sent ? "sent" : "refill";
 }
 
+/** The numbers (from 1) of the required questions still unanswered. A score question needs a score or "cannot rate",
+ *  an open one needs words. Checked here only: the server cannot read an answer. */
+export function missingRequired(fields) {
+  return fields.flatMap((f, i) => (f.required && (f.open ? !f.text.trim() : !f.picked) ? [i + 1] : []));
+}
+
 // --- browser wiring (not run under node)
 const EN = typeof document !== "undefined" && document.documentElement?.lang === "en";
 const RESET_WARNING = EN
@@ -530,7 +536,9 @@ function prefill(form, answers) {
   for (const fs of form.querySelectorAll("fieldset.q")) {
     const a = byQuestion.get(fs.dataset.q);
     if (!a) continue;
-    const radio = a.score === null ? null : fs.querySelector(`input[type=radio][value="${Number(a.score)}"]`);
+    // a required question was sent with no score only as "cannot rate": tick it again
+    const value = a.score !== null ? Number(a.score) : fs.dataset.required ? "" : null;
+    const radio = value === null ? null : fs.querySelector(`input[type=radio][value="${value}"]`);
     if (radio) { radio.checked = true; radio.dispatchEvent(new Event("change", { bubbles: true })); }
     const box = fs.querySelector("textarea");
     if (box) box.value = a.comment || "";
@@ -656,7 +664,18 @@ async function init() {
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const items = [...form.querySelectorAll("fieldset.q")].map((fs) => {
+    const sets = [...form.querySelectorAll("fieldset.q")];
+    // "sent": the relay has the answer already and the locked fields are empty, nothing to check
+    const missing = earlier === "sent" ? [] : missingRequired(sets.map((fs) => ({
+      required: fs.dataset.required === "1", open: fs.dataset.open === "1",
+      picked: !!fs.querySelector("input[type=radio]:checked"), text: fs.querySelector("textarea")?.value ?? "",
+    })));
+    if (missing.length) {
+      say((EN ? "Answer the required questions: " : "Дайте відповідь на обовʼязкові питання: ") + missing.join(", ") + ".", "err");
+      sets[missing[0] - 1].querySelector("input, textarea")?.focus();
+      return;
+    }
+    const items = sets.map((fs) => {
       const picked = fs.querySelector("input[type=radio]:checked");
       const box = fs.querySelector("textarea");
       // F7: "can't judge" (value "") and no choice are both a blank answer (A5); nothing forces a score

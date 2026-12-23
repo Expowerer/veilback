@@ -69,6 +69,14 @@ def question_text(q) -> str:
     return f"{q['title']}: {q['text']}" if q.get("title") else q["text"]
 
 
+class Figure(str):
+    """A figure this module wrote itself: a negative difference keeps its sign and needs no formula guard."""
+
+
+def diff_score(value) -> Figure:
+    return Figure("" if value is None else number(value))
+
+
 def rows_of(ctx):
     """The CSV rows from the report page's own template context."""
     report, view, cal = ctx["report"], ctx["view"], ctx["cal"]
@@ -82,13 +90,22 @@ def rows_of(ctx):
         yield [tr("Увага"), ctx["no_anonymity"]]
     yield []
     team = view["team"]
-    yield [tr("Тема"), tr("Середнє"), *([tr("Середнє команди")] if team else []), *(column(view, g) for g in groups)]
-    for r in view["rows"]:
-        yield [f"{r['n']}. {question_text(r)}", score(r["average"]), *([team_score(r["team"])] if team else []),
-               *(score(r["cells"][g]) for g in groups)]
-    total = view["total"]
-    yield [tr("Загалом"), score(total["average"]), *([team_score(total["team"])] if team else []),
-           *(score(total["cells"][g]) for g in groups)]
+    diff = view["has_diff"]
+
+    def figures(label, row):
+        return [label, score(row["average"]), *([team_score(row["team"])] if team else []),
+                *(score(row["cells"][g]) for g in groups), *([diff_score(row["diff"])] if diff else [])]
+
+    yield [tr("Тема"), tr("Середнє"), *([tr("Середнє команди")] if team else []), *(column(view, g) for g in groups),
+           *([tr("Різниця: самооцінка мінус інші")] if diff else [])]
+    for s in view["sections"]:
+        if s["name"]:
+            yield figures(tr("Компетенція: {name}", name=s["name"]), s["head"])
+        elif view["grouped"] and s["rows"]:
+            yield [tr("Інші питання")]
+        for r in s["rows"]:
+            yield figures(f"{r['n']}. {question_text(r)}", r)
+    yield figures(tr("Загалом"), view["total"])
     if cal:
         yield [tr("Після калібрування"), number(cal["text"])]
         if cal.get("reason"):  # the page gives it to HR only
@@ -116,7 +133,7 @@ def to_csv(ctx) -> bytes:
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     for row in rows_of(ctx):
-        writer.writerow([safe(v) for v in row])
+        writer.writerow([v if isinstance(v, Figure) else safe(v) for v in row])
     return out.getvalue().encode("utf-8-sig")  # BOM: Excel then reads Cyrillic
 
 

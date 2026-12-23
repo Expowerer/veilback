@@ -1,7 +1,7 @@
 """Question sets as text, JSON or CSV: the pure parsing and writing behind «Завантажити питання» and «Експортувати
 питання». Outside bytes -> (questions, errors). Any error means the caller saves nothing. A question is
-{"text", "has_comment", "roles"} plus, only when set, the optional texts of EXTRA_TEXTS and `scored: False` (an open
-question: words only). The one answer scale is 1-5; an open question has none (JSON `null`, CSV `open`)."""
+{"text", "has_comment", "roles"} plus, only when set, the optional texts of EXTRA_TEXTS, `required: True` and
+`scored: False` (an open question: words only). The one answer scale is 1-5; an open question has none (JSON `null`, CSV `open`)."""
 import csv
 import io
 import json
@@ -13,8 +13,8 @@ SCALE = "1-5"
 MAX_QUESTIONS, MAX_TEXT = 60, 500  # the same limits as the setup form
 MAX_BYTES = 128 * 1024  # a full set of 60 questions of 500 Cyrillic letters fits
 MAX_ERRORS = 20
-EXTRA_TEXTS = {"title": 100, "note": MAX_TEXT, "text_self": MAX_TEXT, "text_manager": MAX_TEXT, "text_report": MAX_TEXT}
-FIELDS = ("text", "scale", "comment", "roles", *EXTRA_TEXTS)
+EXTRA_TEXTS = {"title": 100, "note": MAX_TEXT, "text_self": MAX_TEXT, "text_manager": MAX_TEXT, "text_report": MAX_TEXT, "competency": 100}
+FIELDS = ("text", "scale", "comment", "roles", *EXTRA_TEXTS, "required")
 OPEN = "open"  # the scale of an open question in a CSV cell
 _YES, _NO = {"yes", "так", "true", "1"}, {"no", "ні", "false", "0", ""}
 TOO_BIG = "Завеликий обсяг: до {kb} КБ."
@@ -52,8 +52,10 @@ def _extras(source: dict) -> tuple[dict, list[str]]:
     return out, errors
 
 
-def _item(text: str, comment: bool, roles, extras: dict, is_open: bool) -> dict:
+def _item(text: str, comment: bool, roles, extras: dict, is_open: bool, required: bool) -> dict:
     item = {"text": text, "has_comment": comment or is_open, "roles": roles, **extras}
+    if required:
+        item["required"] = True
     return {**item, "scored": False} if is_open else item
 
 
@@ -121,13 +123,15 @@ def parse_json(raw: str) -> tuple[list[dict], list[str]]:
         roles, role_error = _roles(q.get("roles"))
         is_open = "scale" in q and q["scale"] is None
         extras, extra_errors = _extras(q)
+        required = q.get("required", False)
         for error in (_text_error(text),
                       tr("шкала лише {scale}.", scale=SCALE) if not is_open and q.get("scale", SCALE) != SCALE else None,
                       tr("comment має бути true або false.") if not isinstance(comment, bool) else None,
+                      tr("required має бути true або false.") if not isinstance(required, bool) else None,
                       role_error, *extra_errors):
             if error:
                 errors.append(tr("Питання {n}: {error}", n=n, error=error))
-        items.append(_item(text, comment is True, roles, extras, is_open))
+        items.append(_item(text, comment is True, roles, extras, is_open, required is True))
     return _finish(items, errors)
 
 
@@ -153,13 +157,15 @@ def parse_csv(raw: str) -> tuple[list[dict], list[str]]:
             roles, role_error = _roles(row.get("roles", "").lower().replace("|", " ").split())
             is_open = row.get("scale", "").lower() == OPEN
             extras, extra_errors = _extras(row)
+            required = row.get("required", "").lower()
             for error in (_text_error(row["text"]),
                           tr("scale: {scale} або {open}.", scale=SCALE, open=OPEN) if not is_open and row.get("scale") not in (None, "", SCALE) else None,
                           tr("comment: так або ні.") if comment not in _YES | _NO else None,
+                          tr("required: так або ні.") if required not in _YES | _NO else None,
                           role_error, *extra_errors):
                 if error:
                     errors.append(tr("Рядок {n}: {error}", n=n, error=error))
-            items.append(_item(row["text"], comment in _YES, roles, extras, is_open))
+            items.append(_item(row["text"], comment in _YES, roles, extras, is_open, required in _YES))
             if len(items) > MAX_QUESTIONS:
                 return [], [_too_many()]
     except csv.Error:
@@ -185,5 +191,6 @@ def dump_json(questions: list[dict]) -> str:
     """The export: what `parse_json` reads back unchanged."""
     return json.dumps({"questions": [
         {"text": q["text"], "scale": SCALE if q.get("scored", True) else None, "comment": bool(q["has_comment"]),
-         "roles": list(q["roles"]), **{k: q[k] for k in EXTRA_TEXTS if q.get(k)}} for q in questions]},
+         "roles": list(q["roles"]), **{k: q[k] for k in EXTRA_TEXTS if q.get(k)},
+         **({"required": True} if q.get("required") else {})} for q in questions]},
         ensure_ascii=False, indent=2)

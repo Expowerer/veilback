@@ -46,6 +46,8 @@
 <button class="btn sm" type="submit" name="action" value="keep">Залишити</button></div>{% endif %}
 <div class="small" role="group" aria-label="Хто відповідає на питання {{ loop.index }}"><span class="muted">Хто відповідає:</span>
 {% for role, label in roles.items() %}<label><input type="checkbox" name="role_{{ role }}" value="{{ i }}" {{ "checked" if role in r.roles }}> {{ label }}</label> {% endfor %}</div>
+<div class="small row"><label>Компетенція <input type="text" name="q_competency" maxlength="100" value="{{ r.competency or '' }}"></label>
+<label><input type="checkbox" name="q_required" value="{{ i }}" {{ "checked" if r.required }}> Обовʼязкове</label></div>
 {% include "cycle_setup/_question_wording.html" %}</td>
 <td><select name="q_type" aria-label="Тип питання {{ loop.index }}">{% for code, label in question_types.items() %}<option value="{{ code }}" {{ "selected" if question_type(r) == code }}>{{ label }}</option>{% endfor %}</select></td>
 <td class="acts">{% if editable %}

@@ -89,6 +89,7 @@ def test_the_upgrade_leaves_a_released_cycle_as_it_was():
                                                              "reminder_days": [2, 1]}  # 0092: the schedule it had
             assert admin.execute(question).fetchone()[0] == {
                 **old_question, "roles": ["self", "manager", "peer", "report"], "scored": True,  # 0065, 0075
+                "competency": None, "required": False,  # 0093
                 **dict.fromkeys(("title", "note", "text_self", "text_manager", "text_report"))}
     finally:
         with psycopg.connect(ADMIN_URL, autocommit=True) as c:

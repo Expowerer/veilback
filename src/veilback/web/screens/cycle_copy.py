@@ -21,7 +21,8 @@ from veilback.web.security import csrf_token
 SUFFIX = " (копія)"
 PREFIX = "/app/admin/cycles/{cycle_id}"
 TEXT_LABELS = {"title": "Коротка назва", "note": "Примітка", "text_self": "Для самооцінки",
-               "text_manager": "Для керівника", "text_report": "Для підлеглих"}
+               "text_manager": "Для керівника", "text_report": "Для підлеглих",
+               "competency": "Компетенція"}
 ONE_SOURCE = "Вставте текст або виберіть файл: щось одне."
 
 

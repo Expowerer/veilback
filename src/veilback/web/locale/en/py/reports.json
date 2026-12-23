@@ -116,5 +116,8 @@
  "Лише для тестових циклів": "For test cycles only",
  "Не вилучено: після запуску циклу затвердженого колегу вилучити не можна. Оновіть сторінку, щоб побачити поточний список.": "Not removed: an approved peer cannot be removed after the cycle is launched. Refresh the page to see the current list.",
  "Середнє команди": "Team average",
- "замало людей": "too few people"
+ "замало людей": "too few people",
+ "Компетенція: {name}": "Competency: {name}",
+ "Інші питання": "Other questions",
+ "Різниця: самооцінка мінус інші": "Difference: self minus others"
 }

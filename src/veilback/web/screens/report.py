@@ -10,6 +10,7 @@ from urllib.parse import quote
 from fastapi import Depends, Form, HTTPException, Path, Request
 from fastapi.responses import RedirectResponse
 
+from veilback.core import competency
 from veilback.core.team_average import team_average
 from veilback.i18n import tr
 from veilback.web import repo_share, testkeys
@@ -164,6 +165,26 @@ def _team_cell(team, qid):
     return {"shown": False} if mean is None else _cell({"shown": True, "mean": mean}, "avg")
 
 
+def _shown(cell):
+    """A competency figure (core/competency.summary) as a display cell."""
+    return _cell(cell, "avg") if cell["shown"] else cell
+
+
+def _diff(value):
+    return None if value is None else competency.difference_text(value)
+
+
+def _competency_head(rows, team: bool):
+    """The figures of one competency, made only from the figures its rows show."""
+    cells = {g: _shown(competency.summary([r["cells"][g] for r in rows])) for g in GROUPS}
+    average = _shown(competency.summary([r["average"] for r in rows]))
+    pairs = [(r["cells"]["self"], r["average"]) for r in rows]
+    head = {"cells": cells, "average": average, "diff": _diff(competency.difference(cells["self"], average, pairs))}
+    if team:
+        head["team"] = _shown(competency.summary([r["team"] for r in rows]))
+    return head
+
+
 def build_view(payload, questions, include_comments, assigned=None, meta=None, team=None):
     """Published payload + the cycle form -> everything the template shows. `questions` = [(id, text)] in
     form order. Comments are included only when `include_comments` (R2/R3); otherwise they never reach the page.
@@ -173,13 +194,18 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
     by_id = {q.get("question"): q for q in payload.get("questions", []) if isinstance(q, dict)}
     rows, comments = [], []
     meta = meta or {}
-    for qid, text in questions:
+    form = competency.ordered([{"id": qid, "text": text, "competency": meta.get(qid, {}).get("competency")}
+                               for qid, text in questions])
+    for item in form:
+        qid, text = item["id"], item["text"]
         q = by_id.get(qid, {})
         m = meta.get(qid, {})
         is_open = m.get("scored") is False
         row = {"n": None if is_open else len(rows) + 1, "text": text or qid, **wording(m),
                "cells": _cells(q.get("groups"), assigned), "average": _cell(q.get("average"), "avg")}
         row["short"] = short_title(row["title"], row["text"])
+        row["competency"] = item["competency"]
+        row["diff"] = _diff(competency.difference(row["cells"]["self"], row["average"]))
         if team is not None:
             row["team"] = _team_cell(team, qid)
         if is_open:  # no figures: the published cell says only shown (with a count) or hidden
@@ -210,7 +236,7 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
                            "themes": _themes(q, g), "n": cell.get("n")})
         if blocks:
             comments.append({"n": row["n"], "open": is_open, "blocks": blocks,
-                             **{k: row[k] for k in ("text", "short", "title", "note", "others")}})
+                             **{k: row[k] for k in ("text", "short", "title", "note", "others", "competency")}})
     total = payload.get("total") if isinstance(payload.get("total"), dict) else {}
     # a payload has a not-asked cell exactly when the groups' question sets differ (every role has a question)
     mixed_roles = any(c.get("asked") is False for r in rows for c in r["cells"].values())
@@ -221,12 +247,18 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
     totals = {"cells": _cells(total.get("groups"), assigned), "average": _cell(total.get("average"), "avg")}
     if team is not None:
         totals["team"] = _team_cell(team, None)
+    totals["diff"] = _diff(competency.difference(totals["cells"]["self"], totals["average"],
+                                                 [(r["cells"]["self"], r["average"]) for r in rows]))
+    sections = [{"name": name, "rows": block, "head": _competency_head(block, team is not None) if name else None}
+                for name, block in competency.arrange(rows)]
+    grouped = any(i["competency"] for i in form)
     by_author = []  # the same blocks, listed under who wrote them; each question keeps its own shuffled list
     for g in GROUPS:
         found = [(q, b) for q in comments for b in q["blocks"] if b["group"] == g]
         if found:
             by_author.append({"title": tr(GROUP_TITLES[g]), "items": found})
-    return {"group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": team is not None,
+    return {"sections": sections, "grouped": grouped,
+            "has_diff": any(r["diff"] is not None for r in rows), "group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": team is not None,
             "by_author": by_author,
             "radar": radar(rows), "comments": comments, "group_titles": {g: tr(t) for g, t in GROUP_TITLES.items()}}
 

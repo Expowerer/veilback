@@ -11,6 +11,8 @@
 {% macro team_score(c) -%}
 {%- if c.shown %}<span class="chip {{ c.cls }}">{{ c.text }}</span>{% else %}<span class="muted">замало людей</span>{% endif -%}
 {%- endmacro %}
+{% macro figures(row, view) %}<td>{{ score(row.average) }}</td>{% if view.team %}<td>{{ team_score(row.team) }}</td>{% endif %}
+{% for g in view.group_titles %}<td>{{ score(row.cells[g]) }}</td>{% endfor %}{% if view.has_diff %}<td>{% if row.diff is not none %}{{ row.diff }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}{% endmacro %}
 {% macro nchip(group, view) -%}
 {%- set n = view.group_n[group] -%}
 {%- if n is not none and group != "self" %} <span class="chip"{% if group == "manager" and n == 1 %} title="Одна людина, не анонімно"{% endif %}>n={{ n }}</span>{% endif -%}
@@ -41,17 +43,22 @@
 {% endif %}
 
 <details class="sec" open><summary><span class="ico">{{ icon("chart") }}</span>Порівняння оцінок</summary><div class="body"><div class="tablewrap"><table>
-<tr><th>Тема</th><th>Середнє</th>{% if view.team %}<th>Середнє команди</th>{% endif %}{% for g in view.group_titles %}<th>{{ view.group_titles[g] }}{{ nchip(g, view) }}</th>{% endfor %}</tr>
-{% for r in view.rows %}
-<tr><td>{% if r.short == r.text and not r.note and not r.others %}{{ r.n }}. {{ r.text }}{% else %}<details class="qtext"><summary>{{ r.n }}. {{ r.short }}</summary>{{ qfull(r) }}</details>{% endif %}</td><td>{{ score(r.average) }}</td>{% if view.team %}<td>{{ team_score(r.team) }}</td>{% endif %}
-{% for g in view.group_titles %}<td>{{ score(r.cells[g]) }}</td>{% endfor %}</tr>
+<tr><th>Тема</th><th>Середнє</th>{% if view.team %}<th>Середнє команди</th>{% endif %}{% for g in view.group_titles %}<th>{{ view.group_titles[g] }}{{ nchip(g, view) }}</th>{% endfor %}{% if view.has_diff %}<th>Різниця: самооцінка мінус інші</th>{% endif %}</tr>
+{% for s in view.sections %}
+{% if s.name %}<tr class="competency"><th scope="rowgroup">{{ s.name }}</th>{{ figures(s.head, view) }}</tr>
+{% elif view.grouped and s["rows"] %}<tr class="competency"><th scope="rowgroup">Інші питання</th></tr>{% endif %}
+{% for r in s["rows"] %}
+<tr><td>{% if r.short == r.text and not r.note and not r.others %}{{ r.n }}. {{ r.text }}{% else %}<details class="qtext"><summary>{{ r.n }}. {{ r.short }}</summary>{{ qfull(r) }}</details>{% endif %}</td>{{ figures(r, view) }}</tr>
+{% endfor %}
 {% endfor %}
 <tr class="total"><td>Загалом</td><td>{{ score(view.total.average) }}
 {%- if cal %}<div class="small" id="calibrated">Після калібрування: <span class="chip {{ cal.cls }}">{{ cal.text }}</span></div>{% endif %}</td>{% if view.team %}<td>{{ team_score(view.total.team) }}</td>{% endif %}
-{% for g in view.group_titles %}<td>{{ score(view.total.cells[g]) }}</td>{% endfor %}</tr>
+{% for g in view.group_titles %}<td>{{ score(view.total.cells[g]) }}</td>{% endfor %}{% if view.has_diff %}<td>{% if view.total.diff is not none %}{{ view.total.diff }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}</tr>
 </table></div>
 {% if view.mixed_roles %}<div class="note" id="mixed-roles">Групи відповідали на різні набори питань, тому підсумки «Загалом» різних груп не можна порівнювати напряму. «—» означає, що питання цій групі не ставили.</div>{% endif %}
 {% if cal and cal.reason %}<div class="note" id="calibration-reason">Причина калібрування (бачить лише HR): {{ cal.reason }}</div>{% endif %}
+{% if view.grouped %}<p class="muted small" id="competency-note">Рядок компетенції це середнє показаних цифр її питань у тому самому стовпці. Приховані цифри в нього не входять.</p>{% endif %}
+{% if view.has_diff %}<p class="muted small" id="diff-note">Різницю показано лише там, де видно і самооцінку, і середнє інших за тими самими питаннями.</p>{% endif %}
 {% if view.team %}<p class="muted small" id="team-note">«Середнє команди» показує середнє інших людей вашого відділу в цьому циклі, без людини, про яку звіт. Воно порівнюється зі стовпцем «Середнє». Якщо людей замало, щоб не розкрити чиюсь оцінку, цифри немає.</p>{% endif %}
 <div class="note warn">Групу, де відповідей менше за поріг, не показуємо ні цифрами, ні темами: так ніхто не може
 вирахувати чужу оцінку. Оцінка керівника, якщо він один, не анонімна, і це зазначено в звіті.</div></div></details>
@@ -85,6 +92,7 @@
 {% else %}<p class="muted">Коментарів немає.</p>{% endfor %}
 {% else %}
 {% for q in view.comments %}
+{% if view.grouped and loop.changed(q.competency) %}<h3 class="competency">{% if q.competency %}{{ q.competency }}{% else %}Інші питання{% endif %}</h3>{% endif %}
 <details class="sec inner"{{ " open" if loop.index <= 2 or q.open }}><summary>{{ q.short }}{% if q.open %} <span class="chip">Відкрите питання</span>{% endif %}</summary><div class="body">
 {% if q.short != q.text or q.note or q.others %}<details class="small qtext"><summary>Повне питання</summary>{{ qfull(q) }}</details>{% endif %}
 {% for b in q.blocks %}<h3>{{ b.title }}{{ chips(b) }}</h3>
