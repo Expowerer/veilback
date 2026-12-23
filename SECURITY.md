@@ -70,6 +70,9 @@ None of this has had an independent review.
 - **Test and dev only, refused in real mode:** outside reviewers, the unlock service that opens results without an
   operator (real windows later got their own setting, see above), cancelling and deleting from the portal, the sample AI provider.
 - **AI themes** are built from comments that are already paraphrased, never from the originals.
+- **A comment as written is never put into a report of real data.** Without an AI rewrite the comment is left out,
+  and a real cycle that would ask for comments does not launch. The launch rule is checked by the web app, the
+  report rule by the aggregate job; no database constraint backs either.
 - **`tools/verify_form.py`** lets anyone compare the form scripts a server sends with the published hash list. It covers
   the moment it was run. It is not an audit.
 

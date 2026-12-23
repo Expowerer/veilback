@@ -40,8 +40,8 @@ RESULTS = Translated({
     "window expired": "вікно минуло",
     "the window key was replaced: the window is closed, nothing changed":
         "ключ вікна підмінили: вікно закрито, нічого не змінено. Повідомте того, хто обслуговує сервер",
-    "a comment could not be rewritten: nothing changed, open a new window later":
-        "не всі коментарі вдалося переписати ШІ; нічого не змінено, відкрийте нове вікно пізніше",
+    "the AI service failed: nothing changed, open the reports again later":
+        "сервіс ШІ не відповів; нічого не змінено, відкрийте звіти пізніше ще раз",
 })
 
 # HTTPException details of the /app page routes (400, 409, 422)

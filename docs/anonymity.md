@@ -111,8 +111,8 @@ From [SECURITY.md](../SECURITY.md) (known limitations):
 From the trust page:
 
 - The self review and the answer of a single assigned manager are shown on their own, with the comment if
-  free text is on.
-- One comment can identify its author by content or style.
+  the report has it.
+- One comment can identify its author by content, even after a rewrite (in test data also by style).
 - Aggregates can reveal: if everyone in a group of three gave the same score, each of them is known to anyone
   who knows the group.
 - After a re-issued permission one extra answer may be counted. "One person, one answer" cannot be proven,
@@ -153,21 +153,31 @@ Pulse results by department (off by default, test and dev only; [pulse.md](pulse
 In real mode a 360 cycle can be launched only if the operator has set `SURVEYS_REAL_CYCLES=1`, and later steps work
 only on cycles launched that way. In test and dev mode those steps run only on test cycles (names starting with
 `TEST` in test mode, every cycle in dev mode) and never on a real one. Pulse runs only in test and dev mode. The
-outside AI paraphrase switch works only in test mode. View-as exists only in test or dev mode. See
+outside AI paraphrase switch works only in test mode, or in dev mode with `SURVEYS_AI_PROVIDER` set. View-as exists only in test or dev mode. See
 [test-mode.md](test-mode.md).
+
+## A comment as written is never shown
+
+For real data the report builder keeps a comment only when it came out of the AI rewrite. With the rewrite off, or
+when a comment gets no rewrite, it is left out before the report is stored, and the raw answer is destroyed with
+the others. When the AI service fails or the cost cap cannot cover the cycle, nothing is destroyed: the run rolls
+back and can be repeated. Outside AI is refused for real cycles today, so a real cycle with free text or open questions does not
+launch. Only test data can show a comment word for word.
 
 ## What the AI rewrite is told
 
 When outside AI is on, the model is instructed to keep the concrete problem or praise, its scale (how long, how often)
-and the point; not to soften negative feedback or add advice or praise; to remove names, projects, clients and exact
-dates; and to generalise a topic or duty that points to one person. This is an instruction to a model, not a guarantee:
+and the point; not to soften negative feedback or add anything; to remove names, projects, clients, exact dates, the
+author's own circumstances, style and slang; and to replace a subject or duty that shows who wrote by a general word. This is an instruction to a model, not a guarantee:
 a rewrite can keep a detail that identifies the author, and durations are kept on purpose. Check the model with
 [ai-rewrite-check.md](ai-rewrite-check.md). The AI is used for comment texts and their themes only: it never computes
 or changes a score.
 
 Every comment is sent, the self review and a single assigned manager's comment included, in one random order over
 the whole cycle. When the model cannot rewrite a comment without pointing to its author or another person, it
-answers a fixed marker and the comment is not shown at all, not even as a quote in a test cycle. In a cycle with at
+answers a fixed marker and the comment is not shown at all, not even as a quote in a test cycle. An answer that is
+much longer than the comment, carries the instruction's own markers or thinks aloud is unusable, and that comment
+is hidden too. In a cycle with at
 least 5 reports in which this happened, the comments section of every report says that some comments of the cycle
 were hidden: no number, and nothing about which report, question or group. In a smaller cycle there is no such line.
 Whether the model hides the right comments is its judgment, not a guarantee.

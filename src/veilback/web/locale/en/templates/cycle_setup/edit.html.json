@@ -1,4 +1,5 @@
 {
+ "Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише переписаним ШІ, а для справжніх циклів переписування недоступне.": "A real cycle with comments or open questions cannot be launched yet: a text reaches a report only as rewritten by AI, and rewriting is not available for real cycles.",
  "Цикли": "Cycles",
  "Конструктор у 4 кроки. Після запуску налаштування заблоковано.": "A 4-step builder. After launch the settings are locked.",
  "Копіювати цикл": "Copy cycle",
@@ -71,7 +72,7 @@
  "За замовчуванням вимкнено: HR бачить звіти без коментарів.": "Off by default: HR sees reports without comments.",
  "Вільний текст (коментарі)": "Free text (comments)",
  "Зовнішній ШІ для перефразування коментарів": "External AI to rephrase comments",
- "За замовчуванням вимкнено; потребує вільного тексту. Увімкнено: тексти коментарів надсилаються зовнішньому сервісу ШІ, який переписує їх нейтрально й без імен; зберігається лише переписаний текст. Якщо ШІ недоступний, у тестових циклах лишаються перемішані цитати, у справжніх коментар не показується. У тестових циклах, якщо в групі щонайменше 5 переписаних коментарів до питання, ШІ також складає з них короткі теми.": "Off by default; requires free text. On: comment texts are sent to an external AI service, which rewrites them neutrally and without names; only the rewritten text is stored. If the AI is unavailable, test cycles keep shuffled quotes and real cycles do not show the comment. In test cycles, if a group has at least 5 rewritten comments on a question, the AI also makes short themes from them.",
+ "За замовчуванням вимкнено; потребує вільного тексту. Увімкнено: тексти коментарів надсилаються зовнішньому сервісу ШІ, який переписує їх нейтрально й без імен; зберігається лише переписаний текст. Якщо ШІ недоступний, у тестових даних лишаються перемішані цитати, а на справжніх даних відкриття зупиняється: нічого не знищується, і його можна повторити. У тестових циклах, якщо в групі щонайменше 5 переписаних коментарів до питання, ШІ також складає з них короткі теми.": "Off by default; requires free text. On: comment texts are sent to an external AI service, which rewrites them neutrally and without names; only the rewritten text is stored. If the AI is unavailable, test data keeps shuffled quotes, and on real data the opening stops: nothing is destroyed and it can be repeated. In test cycles, if a group has at least 5 rewritten comments on a question, the AI also makes short themes from them.",
  "Недоступно, поки не підтверджено умови обробки даних.": "Unavailable until the data processing terms are confirmed.",
  "Після запуску налаштування й форми": "After launch the settings and forms are",
  "заблоковано": "locked",

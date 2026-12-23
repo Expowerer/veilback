@@ -36,6 +36,8 @@
     <div class="small muted" id="af-level">{{ level_text }}</div>
     <div class="small muted" id="af-r4" data-manager-view="{{ review.manager_report_view }}" data-hr-comments="{{ 1 if review.hr_sees_comments else 0 }}">
       Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }}; групи менші за {{ k_min }} людей приховані.{% if not guest and brand.trust_page %} <a href="/app/trust">Як захищена анонімність</a>{% endif %}</div>
+    {% if review.free_text and review.ai_paraphrase %}<div class="note" id="af-ai">Коментарі цього циклу переписує зовнішній сервіс ШІ: після закриття циклу їхні тексти надсилаються йому, а у звіт потрапляє переписаний зміст.</div>{% endif %}
+    {% if review.real_run and review.free_text %}<div class="note warn" id="af-comments-unread">Коментарі цього циклу не показують нікому: дослівний текст у звіт не потрапляє.</div>{% endif %}
     {% if review.intro %}<div class="intro" id="af-intro">{{ review.intro }}</div>{% endif %}
     <form id="af-form" method="dialog" novalidate>
       {% include "answer_form/_questions.html" %}

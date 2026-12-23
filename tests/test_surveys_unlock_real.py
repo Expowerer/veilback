@@ -418,7 +418,7 @@ def test_a_comment_the_ai_cannot_rewrite_stops_the_run_and_nothing_is_lost(world
         service.run_once()
         assert window(world, cid)[1] == attempt, window(world, cid)[4]
         if attempt == "refused":
-            assert "could not be rewritten" in window(world, cid)[4] and answers(world, cid) == len(ASSIGNED)
+            assert "the AI service failed" in window(world, cid)[4] and answers(world, cid) == len(ASSIGNED)
             assert world.admin.execute("SELECT count(*) FROM report WHERE cycle_id = %s", (cid,)).fetchone()[0] == 0
     assert answers(world, cid) == 0
 

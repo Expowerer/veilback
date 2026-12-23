@@ -1,4 +1,6 @@
 {
+ "Коментарі цього циклу переписує зовнішній сервіс ШІ: після закриття циклу їхні тексти надсилаються йому, а у звіт потрапляє переписаний зміст.": "The comments of this cycle are rewritten by an outside AI service: after the cycle closes their texts are sent to it, and the report gets the rewritten content.",
+ "Коментарі цього циклу не показують нікому: дослівний текст у звіт не потрапляє.": "Nobody is shown the comments of this cycle: a text as written never reaches a report.",
  "Форма 360 ·": "360 form ·",
  "Форми": "Forms",
  "Дедлайн": "Deadline",

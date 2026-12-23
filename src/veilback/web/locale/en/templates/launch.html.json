@@ -1,4 +1,5 @@
 {
+ "Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише переписаним ШІ, а для справжніх циклів переписування недоступне. Вимкніть «Вільний текст (коментарі)» в налаштуваннях циклу й приберіть відкриті питання.": "A real cycle with comments or open questions cannot be launched yet: a text reaches a report only as rewritten by AI, and rewriting is not available for real cycles. Turn “Free text (comments)” off in the cycle settings and remove the open questions.",
  "Запуск циклу ·": "Launch of the cycle ·",
  "Для всієї компанії запуск може тривати від однієї до кількох хвилин. Натисніть один раз: сторінка сама покаже, коли цикл запущено.": "For the whole company the launch can take from one to several minutes. Press once: the page will show by itself when the cycle is launched.",
  "Запуск триває, від однієї до кількох хвилин. Не натискайте вдруге.": "The launch is in progress, from one to several minutes. Do not press again.",

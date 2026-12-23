@@ -29,6 +29,7 @@
 <div class="note" id="invite-five">Радимо запрошувати в кожну анонімну групу щонайменше 5 людей: відповідають не всі, а група зʼявляється у звіті лише з 3 відповідями. Це порада, запуску вона не блокує.</div>
 {% set blocked = no_questions or (ready and not ready.rows) %}
 {% if unread %}<div class="note warn" id="comments-unread">Блок «Відгуки» вимкнено, а форма просить коментарі або відкриті відповіді: цих текстів ніхто не прочитає.</div>{% endif %}
+{% if real and cycle.status == 'draft' and cycle.free_text %}<div class="note bad" id="real-no-text">Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише переписаним ШІ, а для справжніх циклів переписування недоступне. Вимкніть «Вільний текст (коментарі)» в налаштуваннях циклу й приберіть відкриті питання.</div>{% endif %}
 {% if no_questions %}<div class="note bad" id="no-questions">У циклі немає питань: спочатку додайте їх у кроці «Питання». Запуск неможливий.</div>{% endif %}
 {% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх у кроці «Учасники». Запуск неможливий.</div>
 {% elif ready and (ready.thin or ready.pending or ready.no_manager or ready.few) %}<div class="note warn" id="unfinished"><b>Ще не завершено. Запустити можна, але перевірте:</b>

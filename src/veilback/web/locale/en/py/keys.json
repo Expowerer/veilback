@@ -1,4 +1,5 @@
 {
+ "Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише переписаним ШІ, а для справжніх циклів переписування недоступне. Вимкніть «Вільний текст (коментарі)» в налаштуваннях циклу й приберіть відкриті питання.": "A real cycle with comments or open questions cannot be launched yet: a text reaches a report only as rewritten by AI, and rewriting is not available for real cycles. Turn “Free text (comments)” off in the cycle settings and remove the open questions.",
  "Запуск не вдався, цикл лишився чернеткою. Спробуйте ще раз; якщо повториться, повідомте адміністратора сервера.": "The launch failed, the cycle is still a draft. Try again; if it happens again, tell the server administrator.",
  "Цикл уже не чернетка.": "The cycle is no longer a draft.",
  "У циклі немає жодного питання: додайте питання в налаштуваннях циклу.": "The cycle has no questions: add questions in the cycle settings.",

@@ -33,7 +33,8 @@ from veilback.core.hpke import HpkeError, decrypt_answer  # noqa: E402
 from veilback.core.report_crypto import ReportKeyError  # noqa: E402
 from veilback.core.report_build import ConflictingAnswers, build_reports, without_surplus  # noqa: E402
 from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret  # noqa: E402
-from veilback.jobs.ai_paraphrase import DEFAULT_MAX_CALLS, DEFAULT_MAX_TOKENS, Paraphraser, make_paraphraser  # noqa: E402
+from veilback.jobs.ai_paraphrase import (DEFAULT_MAX_CALLS, DEFAULT_MAX_TOKENS, Paraphraser, comment_texts,  # noqa: E402
+                                         estimate_tokens, make_paraphraser)
 
 ROLE = "surveys_aggregate"
 ENV_DSN = "SURVEYS_AGGREGATE_DATABASE_URL"
@@ -69,11 +70,25 @@ class SchemaCutoffError(AggregateError):
     """J7: too many rejected submissions. Fixed message, no counts."""
 
 
-AI_REWRITE_MESSAGE = "a comment could not be rewritten: nothing changed, open a new window later"
+AI_FAILED_MESSAGE = "the AI service failed: nothing changed, open the reports again later"
+EXIT_AI = 5
 
 
-class AiRewriteError(AggregateError):
-    """Real data with AI rewriting on: a comment got no rewrite. It would be dropped for good, so nothing is destroyed."""
+class AiError(AggregateError):
+    """The rewrite cannot be done in full: rolled back, nothing destroyed. Counts only, never text."""
+
+
+def check_ai_caps(pp: Paraphraser, payloads: list) -> None:
+    """Before the first call: the caps must cover every comment, else nearly all would be lost without a word."""
+    texts = comment_texts(payloads)
+    needed = sum(estimate_tokens(t) for t in texts)
+    if not texts:
+        return
+    print(f"ai rewrite: {len(texts)} comments x about {needed // len(texts)} = about {needed} tokens "
+          f"(limits: {pp.max_calls} calls, {pp.max_tokens} tokens)", file=sys.stderr)
+    if len(texts) > pp.max_calls or needed > pp.max_tokens:
+        raise AiError(f"AI limit too low, nothing changed: needs {ENV_AI_MAX_CALLS}={len(texts)} and "
+                      f"{ENV_AI_MAX_TOKENS}={needed} or more")
 
 
 def real_data_for(conn: psycopg.Connection, cycle_id: str, env: Any) -> bool:
@@ -178,14 +193,28 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             raise SchemaCutoffError(SCHEMA_CUTOFF_MESSAGE)
 
         # P1: between decryption and destroy, on the A6-normalised comments; only the paraphrase is stored.
+        # On real data a comment reaches a report only when it came out of the rewriting: with AI off there are none.
         ai_counts: dict[str, int] = {}
-        if conn.execute("SELECT ai_paraphrase FROM cycle WHERE id = %s", (cycle_id,)).fetchone()[0]:
-            pp = paraphraser if paraphraser is not None else make_paraphraser(None)
-            pp.apply_all(list(built.reports.values()))  # F-b: one shuffle across every report of the cycle
+        real_run, ai_on = conn.execute("SELECT real_run, ai_paraphrase FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+        real = bool(real_run) or (paraphraser.drop_on_fallback if paraphraser is not None
+                                  else real_data_for(conn, cycle_id, os.environ))
+        if ai_on:
+            pp = paraphraser if paraphraser is not None else make_paraphraser(None, real_data=real)
+            if real:  # whatever the caller built: never a quote, never themes
+                pp.drop_on_fallback, pp.themes = True, False
+            payloads = list(built.reports.values())
+            if pp.client is not None:
+                check_ai_caps(pp, payloads)
+            pp.apply_all(payloads)  # F-b: one shuffle across every report of the cycle
             pp.log_summary()  # counts only
-            if pp.drop_on_fallback and pp.fallback:  # a hidden comment is not a fallback
-                raise AiRewriteError(AI_REWRITE_MESSAGE)
+            if pp.stopped in ("error", "cap") or pp.broken():
+                if real:  # the raise rolls everything back: raw answers kept, the opening can be repeated
+                    raise AiError(AI_FAILED_MESSAGE)
+                print(f"ai rewrite incomplete (test data): {pp.counts()['ai_fallback']} comments kept as written",
+                      file=sys.stderr)
             ai_counts = pp.counts()
+        elif real:
+            remove_comments(built.reports.values())
 
         # J5: reports in, everything sensitive out, counts set.
         seal = report_seal.new_cycle_key(conn, cycle_id, report_public) if built.reports else None
@@ -202,6 +231,15 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         set_published_counts(conn, cycle_id, received, rejected, destroyed)
     return {"received": received, "rejected": rejected, "destroyed": destroyed, "reports": len(built.reports),
             **ai_counts}
+
+
+def remove_comments(payloads) -> None:
+    """Take every comment out of the report payloads, before anything is stored."""
+    for payload in payloads:
+        for block in [*payload.get("questions", []), payload.get("total") or {}]:
+            if block.get("comments"):
+                block["comments"] = {}
+            block.pop("comment_src", None)
 
 
 def unanswered_count(assigned, reports) -> int:
@@ -304,6 +342,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SchemaCutoffError:
         print(SCHEMA_CUTOFF_MESSAGE, file=sys.stderr)
         return EXIT_SCHEMA_CUTOFF
+    except AiError as exc:  # fixed text and counts
+        print(f"aggregate_destroy refused: {exc}", file=sys.stderr)
+        return EXIT_AI
     except AggregateError as exc:  # fixed messages of this module and of the report key: no content, no key material
         print(f"aggregate_destroy refused: {exc}", file=sys.stderr)
         return 1

@@ -197,8 +197,7 @@ def poll_once(conn: psycopg.Connection, window_id: str, private_raw: bytes, *, k
     except (shamir.ShamirError, job.AggregateError) as exc:  # U8: nothing changed; fixed message, no holder named
         if not running:  # the failure came before the run (e.g. no such window): as before, it propagates
             raise
-        message = {job.ConflictError: job.CONFLICT_MESSAGE, job.SchemaCutoffError: job.SCHEMA_CUTOFF_MESSAGE,
-                   job.AiRewriteError: job.AI_REWRITE_MESSAGE}.get(
+        message = str(exc)[:200] if isinstance(exc, job.AiError) else {job.ConflictError: job.CONFLICT_MESSAGE, job.SchemaCutoffError: job.SCHEMA_CUTOFF_MESSAGE}.get(
             type(exc), REFUSED_MESSAGE if isinstance(exc, shamir.ShamirError) or "key shares" in str(exc)
             else RUN_REFUSED_MESSAGE)
     except Exception as exc:  # any other failure of the run (bad --k, DB error): the run is rolled back, shares still go

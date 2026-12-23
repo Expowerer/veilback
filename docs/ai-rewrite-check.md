@@ -8,6 +8,9 @@ Every rewrite must: keep the concrete point and its scale, stay as critical or a
 nothing, name no person, project, client or exact date, and name no topic or duty that points to one person. One to
 three sentences in Ukrainian, no quotes.
 
+The job hides by itself an answer that is much longer than the comment, carries the instruction's markers or
+thinks aloud.
+
 A comment that cannot be made safe is answered with `[[HIDE]]` and nothing else; it is then not shown. Hiding is
 the last resort: a model that hides what it could have generalised loses feedback, so count the hidden ones too.
 

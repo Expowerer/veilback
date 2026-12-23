@@ -119,8 +119,10 @@ When HR publishes your report, it appears under «Мій звіт» [My report].
 
 - Your **self review** is shown on its own, as your self review.
 - If you are someone's **only** manager, your review is shown on its own, as the manager's review.
-- **Comments** (when a cycle allows them) are shown word for word, unless a cycle uses AI rewording. Your
-  wording or an example can give you away. Write only what you are comfortable being recognised by.
+- **Comments** (when a cycle allows them). From a real cycle a comment reaches a report only as rewritten by AI,
+  never word for word; while rewriting is not available for real cycles, a real cycle cannot ask for comments.
+  In a test cycle without AI, comments are shown word for word. A rewrite can still keep a detail that gives you
+  away: write only what you are comfortable being recognised by.
 - **Small groups**: if everyone in a group of three gives the same score, anyone who knows who was in the group
   knows what each person gave.
 - **Your browser** keeps traces: the receipt and a stored attempt stay in the browser, and its history shows
