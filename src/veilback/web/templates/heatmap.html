@@ -10,6 +10,7 @@
 {% if tab == "nb" %}
 <div class="card"><h2>9-box: результат і потенціал</h2>
 <p class="muted">Результат бере каліброване значення, а якщо його немає, розраховану загальну оцінку; потенціал задає HR. Лише цикл, опублікований повністю. Імена бачить лише HR; Керівництво бачить кількості, а клітинку, де менше ніж k={{ k }} осіб, приховано («замало даних»); якщо таку клітинку можна було б вирахувати з підсумків, приховано й сусідні в рядку. Людина без заданого потенціалу в сітці не враховується.</p>
+<p class="small" id="thresholds">Пороги результату: високий від 4,0; середній від 3,5 до 4,0; низький нижче 3,5. Потенціал (низький, середній, високий) задає HR вручну.</p>
 {% if nine %}<div class="nine">
 {% for row in nine %}<div class="lab vert">{{ result_titles[loop.index0] }}</div>
 {% for c in row %}<div class="cell {{ c.tone }}"><b>{{ c.title }}</b>{% if c.hidden %}<span class="muted" title="замало даних">замало даних</span>{% else %}{{ c.n }} {{ "особа" if c.n == 1 else "особи" if c.n in (2, 3, 4) else "осіб" }}{% for name in c.names %}<br><span class="small">{{ name }}</span>{% endfor %}{% endif %}</div>{% endfor %}{% endfor %}
@@ -36,6 +37,7 @@
 {% if t.hidden %}<td colspan="{{ heat_head|length }}" class="hidden-cell">замало даних</td>
 {% else %}{% for c in t.cells %}{% if c %}<td class="{{ c.cls }}">{{ c.text }}</td>{% else %}<td class="muted" title="замало даних">-</td>{% endif %}{% endfor %}{% endif %}</tr>
 {% else %}<tr><td class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
+<div class="row wrap small heatkey" id="legend"><span class="muted">Колір середньої оцінки:</span><span class="chip h1">до 3,3</span><span class="chip h2">3,4–3,6</span><span class="chip h3">3,7–3,8</span><span class="chip h4">3,9–4,2</span><span class="chip h5">від 4,3</span></div>
 <p class="muted small">Відділ показано, лише коли опубліковано щонайменше k={{ k }} звітів; клітинку, яку дають менше ніж k оцінок, приховано («замало даних»). Загального рядка немає.</p></div>
 {% endif %}
 {% endblock %}

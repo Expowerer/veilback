@@ -234,7 +234,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                     row["reason"] = (entered.get(f"w:{row['reviewee']}") or "").strip()
             real = {"cal": cal_rows,
                     "rel": [{"reviewee": r["reviewee"], "name": r["name"], "released": r["released_at"] is not None,
-                             "acked": r.get("acknowledged_at") is not None, "manager": access_manager(r)} for r in reports]}
+                             "acked": r.get("acknowledged_at"), "manager": access_manager(r)} for r in reports]}
         for row in (real or {}).get("cal", []):  # the refusal of a calibration names the person, not the address
             if error and error.startswith(f"{row['reviewee']}:"):
                 error = row["name"] + error[len(row["reviewee"]):]

@@ -38,7 +38,7 @@
 {% if waiting %}<span class="muted small">або по одному:</span>{% elif rel and not recalibrating %}<span class="muted small">Усі звіти вже опубліковано по одному. Після завершення цикл зʼявиться на тепловій карті й у 9-box.</span>{% endif %}</form>
 <div class="tablewrap"><table><tr><th></th><th>Працівник</th><th>Статус</th><th></th></tr>
 {% for p in rel %}<tr><td><input type="checkbox" disabled{% if p.released %} checked{% endif %}></td><td>{{ p.name }}</td>
-<td>{% if p.acked %}<span class="chip ok">Ознайомлено</span>{% elif p.released %}<span class="chip ok">Опубліковано</span>{% else %}<span class="chip">Ще не опубліковано</span>{% endif %}
+<td>{% if p.acked %}<span class="chip ok">Ознайомлено {{ p.acked.strftime("%d.%m.%Y") }}</span>{% elif p.released %}<span class="chip ok">Опубліковано</span>{% else %}<span class="chip">Ще не опубліковано</span>{% endif %}
 <div class="muted small">Керівник для доступу: {% if p.manager and p.manager.email %}{{ p.manager.name }} ({{ p.manager.email }}{{ ", задав HR" if p.manager.by_hr else ", з довідника" if not p.released }}){% else %}немає{% endif %}</div></td>
 <td>{% if p.released %}<span class="muted small">заморожено</span>
 {% else %}<form method="post" action="/app/results/release"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="reviewee" value="{{ p.reviewee }}">

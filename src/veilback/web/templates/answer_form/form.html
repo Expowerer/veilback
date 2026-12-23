@@ -39,7 +39,9 @@
     <form id="af-form" method="dialog" novalidate>
       {% include "answer_form/_questions.html" %}
       <div class="note">Текст обробляється в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання змінити відповідь буде неможливо.</div>
-      <div class="row"><button id="af-send" class="btn primary" type="submit" disabled>{# answer_form.js turns it on; without the script the browser would put the answers in the address #}Надіслати анонімно</button>
+      {% set alone = review.role == "self" or (review.role == "manager" and review.manager_count == 1) %}
+      {% if alone %}<div class="note warn" id="af-named"><b>Ця відповідь не анонімна.</b> {% if review.role == "self" %}Це самооцінка: у звіті її показано окремо.{% else %}Ви єдиний призначений керівник: у звіті вашу відповідь показано окремо.{% endif %}</div>{% endif %}
+      <div class="row"><button id="af-send" class="btn primary" type="submit" disabled>{# answer_form.js turns it on; without the script the browser would put the answers in the address #}{{ "Надіслати" if alone else "Надіслати анонімно" }}</button>
         <button id="af-code-reset" class="btn sm" type="button" hidden>Перевірити код заново</button>
         <button id="af-discard" class="btn sm" type="button" hidden>Скасувати цю спробу</button>
         <span id="af-status" class="muted small" role="status" aria-live="polite">{% if review.done %}Ви вже надіслали цю відповідь.{% endif %}</span></div>

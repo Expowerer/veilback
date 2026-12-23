@@ -65,6 +65,8 @@ def get_review(conn, email, cycle_id, reviewee, role):
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
                   c.manager_report_view, c.hr_sees_comments, c.free_text, c.status AS cycle_status, c.closes_at, c.test_keys,
                   c.report_access_level, c.share_announced, c.real_run, c.intro,
+                  (SELECT count(*) FROM participant m WHERE m.cycle_id = p.cycle_id AND m.reviewee = p.reviewee
+                                    AND m.role = 'manager')::integer AS manager_count,  -- 1 = shown alone (A3)
                   (SELECT count(*) FROM ballot_reissue b WHERE (b.cycle_id, b.reviewer, b.reviewee, b.role)
                                     = (p.cycle_id, p.reviewer, p.reviewee, p.role))::integer AS issue_gen  -- L5 generation
              FROM participant p JOIN cycle c ON c.id = p.cycle_id

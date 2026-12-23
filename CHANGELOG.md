@@ -23,6 +23,13 @@
   participants and managers, not only that there is no cycle. A draft is still not named to anybody.
 - A finished cycle can be archived and restored: it leaves the main list and sits in «Архів»; its reports stay
   readable and nothing is deleted. The cycle list has a filter by type.
+- While a cycle runs, the progress page shows the exact total ("4 of 10, 40%") with its date, updated once a day. No
+  status per person and no names are added. A cycle with fewer than 5 forms keeps the coarse band. New migration 0090.
+- The self review and the answer of an only manager say before sending that they are not anonymous; their button reads
+  "Send".
+- A guest account or an account of another organisation is told to use the work account or contact HR.
+- The acknowledge button says that acknowledging is not agreeing; the publication list shows the date.
+- The heatmap has a colour legend and the 9-box prints the result thresholds.
 
 ## v0.1.14
 

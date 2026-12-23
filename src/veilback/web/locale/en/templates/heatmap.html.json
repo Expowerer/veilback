@@ -34,5 +34,9 @@
  "Середня оцінка команд за компетенціями": "Average team score by competency",
  "Команда": "Team",
  "Відділ показано, лише коли опубліковано щонайменше k=": "A department is shown only when at least k=",
- "звітів; клітинку, яку дають менше ніж k оцінок, приховано («замало даних»). Загального рядка немає.": "reports are published; a cell made of fewer than k scores is hidden («too little data»). There is no total row."
+ "звітів; клітинку, яку дають менше ніж k оцінок, приховано («замало даних»). Загального рядка немає.": "reports are published; a cell made of fewer than k scores is hidden («too little data»). There is no total row.",
+ "Колір середньої оцінки:": "Colour of the average score:",
+ "до 3,3": "up to 3.3",
+ "від 4,3": "4.3 and above",
+ "Пороги результату: високий від 4,0; середній від 3,5 до 4,0; низький нижче 3,5. Потенціал (низький, середній, високий) задає HR вручну.": "Result thresholds: high from 4.0; medium from 3.5 to below 4.0; low below 3.5. Potential (low, medium, high) is set by HR by hand."
 }

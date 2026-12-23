@@ -36,6 +36,8 @@ from veilback.web.settings import (
 
 ROLES = ("self", "manager", "peer", "report")
 SIGN_IN_FAILED = "Не вдалося увійти. Спробуйте ще раз."
+SIGN_IN_FOREIGN = "Не вдалося увійти. Потрібен робочий акаунт компанії: увійдіть ним або зверніться до HR."
+FOREIGN_REASONS = ("guest_account", "wrong_tenant", "no_email_claim")  # trying again cannot help these
 # W3: screen -> the R1 scope that opens it (employee/manager views need no scope).
 SCREEN_SCOPES = {
     "admin": "surveys_admin", "hr": "surveys_hr", "ninebox": "surveys_ninebox",
@@ -362,7 +364,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             except auth.SignInError as exc:
                 log_signin_failure(exc.reason)
                 request.session.clear()
-                return back(SIGN_IN_FAILED)
+                return back(SIGN_IN_FOREIGN if exc.reason in FOREIGN_REASONS else SIGN_IN_FAILED)
             request.session.clear()  # no session fixation
             # W3: the person is the bound ACCOUNT (tenant + oid); the address only picks the directory row to bind to,
             # and only for a person who has no account yet. Not in the directory / not bindable -> refused.

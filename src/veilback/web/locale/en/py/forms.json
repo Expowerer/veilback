@@ -93,6 +93,7 @@
  "Ви переглядаєте як": "You are viewing as",
  "Вийти з перегляду": "Stop viewing",
  "Не вдалося увійти. Спробуйте ще раз.": "Sign-in failed. Try again.",
+ "Не вдалося увійти. Потрібен робочий акаунт компанії: увійдіть ним або зверніться до HR.": "Sign-in failed. A work account of the company is needed: sign in with it or contact HR.",
  "ТЕСТОВИЙ РЕЖИМ: реальні оцінювання не збираються. Усі дані вигадані.": "TEST MODE: no real reviews are collected. All data is made up.",
  "Немає доступу": "No access",
  "У вас немає права відкрити цю сторінку.": "You do not have permission to open this page.",

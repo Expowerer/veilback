@@ -137,6 +137,7 @@ input[type=radio],input[type=checkbox]{accent-color:var(--orange)}
 svg.chart{max-width:100%;height:auto;display:block;margin:0 auto}
 svg.chart text{fill:var(--ink);font-family:inherit}svg.chart .ax{stroke:var(--line);fill:none}svg.chart .mut{fill:var(--muted)}
 .heat td,.heat th{text-align:center;padding:6px 8px}.heat td:first-child,.heat th:first-child{text-align:left}
+.heatkey .h1{background:#fbd5d5;color:#14202b}.heatkey .h2{background:#fde3cc;color:#14202b}.heatkey .h3{background:#fbf0c7;color:#14202b}.heatkey .h4{background:#dcf1d2;color:#14202b}.heatkey .h5{background:#bfe9d1;color:#14202b}
 .heat .h1{background:#fbd5d5}.heat .h2{background:#fde3cc}.heat .h3{background:#fbf0c7}.heat .h4{background:#dcf1d2}.heat .h5{background:#bfe9d1}
 [data-theme=dark] .heat .h1,[data-theme=dark] .heat .h2,[data-theme=dark] .heat .h3,[data-theme=dark] .heat .h4,[data-theme=dark] .heat .h5{color:#14202b}
 .nine{display:grid;grid-template-columns:28px repeat(3,1fr);grid-template-rows:repeat(3,96px) 24px;gap:6px}

@@ -97,7 +97,7 @@
 </div></details>
 {% endif %}
 {% if own %}
-<div class="card row"><div><b>Ознайомлення зі звітом</b>{% if report.acknowledged_before and not report.acknowledged_at %}<div class="small" id="ack-again">Звіт оновлено після публікації: перегляньте його й підтвердьте ознайомлення ще раз.</div>{% endif %}<div class="muted small">Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату.</div></div>
+<div class="card row"><div><b>Ознайомлення зі звітом</b>{% if report.acknowledged_before and not report.acknowledged_at %}<div class="small" id="ack-again">Звіт оновлено після публікації: перегляньте його й підтвердьте ознайомлення ще раз.</div>{% endif %}<div class="muted small">Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату. Ознайомлення не означає, що ви згодні з оцінками.</div></div>
 {% if report.acknowledged_at %}<span class="chip ok right">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>
 {% else %}<form method="post" action="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/ack" class="right"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Ознайомився</button></form>{% endif %}</div>
 {% endif %}
