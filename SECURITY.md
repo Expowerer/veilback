@@ -129,6 +129,10 @@ These are known and tracked for a later release:
     sent form was opened again and that a send followed. (h) **Not independently reviewed.**
 16. **An address longer than work e-mails can change the stored length of an answer.** With 60 questions and a reviewee
     address of more than about 320 bytes, the ciphertext falls into a larger size class, which can hint at the role.
+17. **A declined form is recorded until the cycle closes.** So that reminders stop and the form can be taken back, the
+    database marks the row as declined. No page, export or audit row shows it to anybody but the reviewer, but whoever
+    can read the database (or its backups), the web server's access log (the request paths) or the mail system (a
+    person with nothing left to do gets no reminder) can notice it. Closing or cancelling the cycle erases the mark.
 
 Fixed and no longer limitations: the sign-in `state` is bound to the browser that started it (a pre-auth nonce
 cookie checked in constant time), the launch-time check that a key holder is not an administrator of the same

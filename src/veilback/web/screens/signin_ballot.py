@@ -18,7 +18,7 @@ BALLOT_JS_SRI = "sha384-" + base64.b64encode(hashlib.sha384(BALLOT_JS.read_bytes
 def list_ballot_rows(conn, email):
     """Own open assignments of launched cycles with `issued` = an issuance row exists (D1: one ballot per row)."""
     return conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done,
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done, p.declined,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
                   (i.cycle_id IS NOT NULL) AS issued
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
@@ -39,7 +39,8 @@ def ballot_state(row) -> str:
 def register(app, get_conn, signed_in_email, templates, test_mode: bool, dev_launch: bool = False) -> None:
     @app.get("/app/signin")
     def signin_ballot(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        rows = list_ballot_rows(conn, email)
+        viewing = getattr(request.state, "view_as", None)  # «view as» shows a declined form like an unanswered one
+        rows = [r for r in list_ballot_rows(conn, email) if viewing or not r.get("declined")]
         ids = link_code_cycle_ids([r["cycle_id"] for r in rows if not r["done"]],
                                   {str(r["cycle_id"]): r["cycle_name"] for r in rows}, test_mode, dev_launch)
         codes = cycle_codes(conn, email, ids) if ids else None

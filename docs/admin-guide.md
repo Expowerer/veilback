@@ -214,6 +214,8 @@ list.
   mail says how many of the reader's own forms are left. (A pulse wave has no such flag: everyone asked is
   reminded.) Only one can be queued per cycle per day. A second press says «Нагадування на сьогодні
   вже в черзі…». The page never tells you how many people will get it or who has answered.
+- A form its reviewer declined gets no reminder. No page tells you which forms those are, and the progress figures
+  treat them as not filled in.
 - What a reminder does today: it creates a queued request. Mail goes out only if the operator runs the
   notification sender with a mode other than `off` and a configured notifier. With the default `off`,
   nothing is sent. The sender also mails all participants at launch (for a real cycle, after «Код оголошено»), and people with an open form two days and one day before the deadline if one is set (a date that falls on a weekend moves back to Friday).

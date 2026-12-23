@@ -308,7 +308,9 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
                                                   test_mode, settings.dev_test_launch)
             codes = (answer_form.cycle_codes(conn, email, ids, lambda *a: repo.list_cycle_keys(*a))
                      if ids else None)  # test mode / dev TEST cycles: link carries #k=
-            tasks = [{**t, "href": answer_form.form_href(t["cycle_id"], t["role"], t["reviewee"], codes)} for t in tasks]
+            viewing = getattr(request.state, "view_as", None)  # «view as» shows a declined form like an unanswered one
+            tasks = [{**t, "declined": bool(t.get("declined")) and not viewing,
+                      "href": answer_form.form_href(t["cycle_id"], t["role"], t["reviewee"], codes)} for t in tasks]
             ctx["waves"] = [{**w, "href": pulse.answer_href(repo_pulse, conn, w["cycle_id"], email,
                                                             test_mode or settings.dev_test_launch)}
                             for w in repo.list_my_waves(conn, email)]

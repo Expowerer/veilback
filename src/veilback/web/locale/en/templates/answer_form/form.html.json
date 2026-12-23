@@ -51,5 +51,6 @@
  "Надіслати": "Send",
  "Текст обробляється в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання переглянути й змінити відповідь можна до дедлайну, лише в цьому браузері й лише якщо залишити в ньому копію.": "The text is processed in the browser and does not leave your device until you press ‘Send’. After sending, you can see and change the answer until the deadline, only in this browser and only if you keep a copy in it.",
  "Залишити копію відповіді в цьому браузері, щоб її можна було змінити. На спільному компʼютері зніміть позначку: хто має доступ до цього браузера, зможе прочитати відповідь.": "Keep a copy of the answer in this browser so that you can change it. On a shared computer untick this: anyone with access to this browser can read the answer.",
- "Видалити копію з цього пристрою": "Remove the copy from this device"
+ "Видалити копію з цього пристрою": "Remove the copy from this device",
+ "Не можу оцінити цю людину": "I cannot assess this person"
 }

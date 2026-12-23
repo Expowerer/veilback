@@ -25,9 +25,9 @@ PARTICIPANTS_SQL = ("SELECT DISTINCT p.reviewer AS email FROM participant p WHER
                     "AND NOT EXISTS (SELECT 1 FROM external_reviewer e WHERE e.cycle_id = p.cycle_id "
                     "AND e.email = lower(p.reviewer))")
 # Reminders only: those with a form still to fill in. participant.done is read here and nowhere else in the sender.
-OPEN_SQL = PARTICIPANTS_SQL + " AND NOT p.done"
+OPEN_SQL = PARTICIPANTS_SQL + " AND NOT p.done AND NOT p.declined"
 # (rows in the cycle, open ones) of one person; 0 rows = a pulse wave's audience, which has no done flag
-OWN_FORMS_SQL = ("SELECT count(*) AS total, count(*) FILTER (WHERE approved AND NOT done) AS open FROM participant "
+OWN_FORMS_SQL = ("SELECT count(*) AS total, count(*) FILTER (WHERE approved AND NOT done AND NOT declined) AS open FROM participant "
                  "WHERE cycle_id = %s AND lower(reviewer) = %s")
 # A pulse wave has no participant rows: its frozen audience (0078; audience only, never who took a ballot).
 AUDIENCE_SQL = "SELECT email FROM pulse_mail_recipients(%s)"

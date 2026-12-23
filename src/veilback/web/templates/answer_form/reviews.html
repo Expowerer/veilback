@@ -12,6 +12,7 @@
 <td>{{ r.cycle_name }}</td>
 <td>{% if r.done %}<span class="chip ok">Надіслано ✓</span>
 {# shell.js shows the link only where this browser kept a copy of the answer #}<span data-edit-key="sv-ballot:{{ rhash }}:{{ r.cycle_id }}:{{ r.role }}:{{ r.reviewee }}"><a class="btn sm" data-edit-link href="{{ r.href }}" hidden>Переглянути або змінити відповідь</a><span class="small muted" data-edit-none>Змінити можна лише в браузері, з якого надіслано.</span></span>
+{% elif r.declined %}<span class="chip">Ви не оцінюєте</span> <a class="small" href="{{ r.href }}">Передумали?</a>
 {% else %}<a class="btn sm primary" href="{{ r.href }}">Заповнити</a>{% endif %}</td></tr>
 {% else %}<tr><td colspan="4" class="muted">Зараз немає форм для заповнення.</td></tr>{% endfor %}
 </table></div></div>

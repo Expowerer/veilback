@@ -54,6 +54,13 @@ answer. The copy is not encrypted: anyone who can use that browser can read it. 
 after that the answer cannot be seen or changed. An answer sent before this version of the service, and a guest's
 answer, cannot be changed.
 
+**If you cannot assess a person** (for example you hardly worked together), open the form and press «Не можу оцінити
+цю людину» [I cannot assess this person] under it, then confirm. You are not asked why, nothing goes into the report,
+and reminders about this form stop. While the cycle runs no page shows this to HR, an administrator or the person; after
+it closes HR sees the form like any other that was not filled in. Until the deadline you can take it back: «Форми»
+[Forms] → «Передумали?» [Changed your mind?] → «Повернути форму» [Take the form back]. It is not offered for your self
+review, and not after you have sent an answer (or started sending one).
+
 If the page says «Оновіть браузер» [Update your browser], your browser cannot encrypt the answer. Use a
 current Chrome, Edge, Firefox or Safari. There is no unencrypted way to send.
 

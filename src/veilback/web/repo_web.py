@@ -105,7 +105,8 @@ def list_peer_choices(conn, email):
 def list_my_tasks(conn, email):
     """The reviewer rows of this person only (never what others review or who reviews them)."""
     return conn.execute(
-        """SELECT c.id AS cycle_id, p.reviewee, p.role, p.done, COALESCE(d.display_name, p.reviewee) AS reviewee_name,
+        """SELECT c.id AS cycle_id, p.reviewee, p.role, p.done, p.declined,
+                  COALESCE(d.display_name, p.reviewee) AS reviewee_name,
                   EXISTS (SELECT 1 FROM issuance i WHERE i.cycle_id = p.cycle_id AND lower(i.reviewer) = lower(p.reviewer)
                            AND lower(i.reviewee) = lower(p.reviewee) AND i.role = p.role) AS issued
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
@@ -175,19 +176,29 @@ def find_issuance(conn, cycle_id, reviewer, reviewee, role):
 def claim_issuance(conn, cycle_id, reviewer, reviewee, role, blinded_hash) -> str | None:
     """D1/B2/B8: insert the issuance row (ids and the hash of the blinded message) if the reviewer is the approved
     participant of a launched cycle; returns the row's stored reviewee (B7: the ballot's metadata names it). None =
-    not allowed; a repeat raises UniqueViolation (issuance_one_ballot)."""
+    not allowed (also for a declined form; the row lock makes a decline and an issuance wait for each other, 0094);
+    a repeat raises UniqueViolation (issuance_one_ballot)."""
     cur = conn.execute(
         """INSERT INTO issuance (cycle_id, reviewer, reviewee, role, blinded_hash)
            SELECT p.cycle_id, p.reviewer, p.reviewee, p.role, %s
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
             WHERE c.status = 'launched' AND p.approved
               AND p.cycle_id = %s AND lower(p.reviewer) = lower(%s)
-              AND lower(p.reviewee) = lower(%s) AND p.role = %s
+              AND lower(p.reviewee) = lower(%s) AND p.role = %s AND NOT p.declined
+              FOR SHARE OF p
            RETURNING reviewee""",
         (blinded_hash, cycle_id, reviewer, reviewee, role),
     )
     row = cur.fetchone()
     return None if row is None else row["reviewee"]
+
+
+def set_declined(conn, cycle_id, reviewer, reviewee, role, declined: bool) -> bool:
+    """Decline one own form, or take the decline back (0094 holds the rules). False = not allowed, nothing changed.
+    Deliberately not audited: nobody is told who declined."""
+    with conn.transaction():
+        return conn.execute("SELECT set_ballot_declined(%s, %s, %s, %s, %s) AS ok",
+                            (cycle_id, reviewer, reviewee, role, declined)).fetchone()["ok"]
 
 
 def mark_done(conn, cycle_id, reviewer, reviewee, role) -> bool:

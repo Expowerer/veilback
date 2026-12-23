@@ -69,6 +69,9 @@ From the trust page:
   review, a single manager's answers and the comments.
 - Database backups can hold raw answers until they expire. The trust page states the period the deployment
   promises.
+- A reviewer can decline one form (not the self review), until the deadline and only before a permission to answer it
+  was issued. No reason is asked and no page shows it to anyone else; for progress, counts and thresholds it is a form
+  nobody answered. The database does hold the mark until the cycle closes (see SECURITY.md).
 
 Pulse results by department (off by default, test and dev only; [pulse.md](pulse.md#results-by-department)):
 
