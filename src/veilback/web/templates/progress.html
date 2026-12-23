@@ -25,7 +25,7 @@
 <div class="card mt16"><div class="tablewrap"><table>
 <tr><th>Працівник</th><th>Команда</th>{% if exact %}<th>Участь</th><th>Розпочали заповнення</th><th>Статус</th>{% endif %}</tr>
 {% for p in people %}
-<tr><td><div class="row"><span class="avatar">{{ p.initials }}</span><b>{{ p.name }}</b></div></td><td>{{ p.team }}</td>
+<tr><td><div class="row"><span class="avatar">{{ p.initials }}</span><b>{{ p.name }}</b>{% if p.left %} <span class="chip bad" title="Ймовірно, звільнився">Немає в довіднику</span>{% endif %}</div></td><td>{{ p.team }}</td>
 {% if exact %}<td><div class="row"><div class="bar{{ ' ok' if p.full else '' }}"><i class="{{ p.wcls }}"></i></div>{{ p.label }}</div></td>
 <td>{{ p.issued }}/{{ p.assigned }}</td><td><span class="chip {{ p.chip }}">{{ p.status }}</span></td>{% endif %}</tr>
 {% else %}<tr><td colspan="{{ 5 if exact else 2 }}" class="muted">У циклі ще немає затверджених учасників.</td></tr>{% endfor %}

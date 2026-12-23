@@ -12,6 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.web import repo_people, testkeys
+from veilback.web.screens import answer_form
 from veilback.web.once import Once
 from veilback.web.screens import people as people_step
 from veilback.web.screens.shell import templates
@@ -23,13 +24,14 @@ from veilback.jobs import ai_themes
 from veilback.web.screens.nominate import MAX_PEERS
 
 SCOPE = "surveys_admin"
+FINISHED = ("closed", "released", "abandoned")  # what can be archived
 VIEWS = ("summary", "full")  # R2, default first
 MODES = ("employee", "manager", "approver", "admin")  # reviewer selection mode, default first; locked at launch (0064)
 CYCLE_TYPES = {"annual": "Річний", "half_year": "Піврічний", "quarterly": "Квартальний",
                "probation": "Випробувальний термін"}  # NULL = not set (0064)
 ACCESS_LEVELS = ("share", "view", "full")  # report access level, default first; locked at launch (0050)
 ROLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}  # who is asked (0065)
-MAX_QUESTIONS, MAX_TEXT, MAX_NAME = 60, 500, 200
+MAX_QUESTIONS, MAX_TEXT, MAX_NAME, MAX_INTRO = 60, 500, 200, 4000
 STEPS = ("t", "f", "p", "s")  # the wizard's steps in their order
 QUESTION_TYPES = {"score": "Оцінка 1–5", "comment": "Оцінка 1–5 з коментарем", "open": "Відкрите питання"}
 EMPTY_QUESTION = "Порожнє питання: впишіть текст або видаліть рядок."
@@ -123,6 +125,8 @@ def parse_form(form) -> dict:
                 row[key] = value.strip()
     return {
         "name": (form.get("name") or "").strip(),
+        # None = the page sent no intro box: the stored text is left alone
+        "intro": None if form.get("intro") is None else form.get("intro").replace("\r\n", "\n").strip(),
         "manager_report_view": view if view in VIEWS else VIEWS[0],
         "hr_sees_comments": form.get("hr_sees_comments") == "1",
         "free_text": form.get("free_text") == "1",  # default off: an explicit opt-in
@@ -148,6 +152,8 @@ def problems(values: dict) -> list[tuple]:
     rows = values["rows"]
     if not values["name"] or len(values["name"]) > MAX_NAME:
         out.append((None, "t", tr("Назва обовʼязкова, до {n} символів.", n=MAX_NAME)))
+    if len(values.get("intro") or "") > MAX_INTRO:
+        out.append((None, "t", tr("Вступний текст: до {n} символів.", n=MAX_INTRO)))
     if len(rows) > MAX_QUESTIONS:
         out.append((None, "f", tr("Не більше {n} питань.", n=MAX_QUESTIONS)))
     for i, r in enumerate(rows):
@@ -284,16 +290,27 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
 
     app.state.setup_page = setup_page
 
+    def list_view(request, conn, status_code=200, error=None):
+        """The list, or with `?view=archive` the archived cycles; `?type=` keeps one cycle type."""
+        archive = request.query_params.get("view") == "archive"
+        kind = request.query_params.get("type")
+        kind = kind if kind in CYCLE_TYPES else None
+        rows = cycles.list_cycles(conn)
+        return page(request, "list.html", status_code, error=error, archive=archive, type_filter=kind,
+                    finished=FINISHED, archived_count=sum(1 for c in rows if c.get("archived_at")),
+                    cycles=[c for c in rows if bool(c.get("archived_at")) == archive
+                            and (kind is None or c.get("cycle_type") == kind)])
+
     @app.get("/app/admin/cycles")
     def list_page(request: Request, conn=Depends(admin)):
-        return page(request, "list.html", cycles=cycles.list_cycles(conn), error=None)
+        return list_view(request, conn)
 
     @app.post("/app/admin/cycles")
     async def create(request: Request, conn=Depends(admin)):
         name = ((await request.form()).get("name") or "").strip()
         if not name or len(name) > MAX_NAME:
-            return page(request, "list.html", 400, cycles=await run_in_threadpool(cycles.list_cycles, conn),
-                        error=tr("Назва обовʼязкова, до {n} символів.", n=MAX_NAME))
+            return await run_in_threadpool(list_view, request, conn, 400,
+                                           tr("Назва обовʼязкова, до {n} символів.", n=MAX_NAME))
         cycle_id = await run_in_threadpool(once, (request.session.get("email"), "cycle", name),
                                            partial(cycles.create_draft, conn, name))
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}", status_code=303)
@@ -301,6 +318,30 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     @app.get("/app/admin/cycles/{cycle_id}")
     def edit_page(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
         return setup_page(request, conn, cycle_360(conn, cycle_id))
+
+    @app.post("/app/admin/cycles/{cycle_id}/archive")
+    async def archive(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
+        on = (await request.form()).get("action") != "restore"
+        if cycle["status"] not in FINISHED:
+            raise HTTPException(status_code=409, detail="the cycle is not finished")
+        await run_in_threadpool(cycles.set_archived, conn, cycle_id, request.session["email"], on)  # twice = no change
+        return RedirectResponse("/app/admin/cycles" + ("" if on else "?view=archive"), status_code=303)
+
+    @app.get("/app/admin/cycles/{cycle_id}/preview")
+    def preview(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        """The form as a reviewer of `?role=` sees it, read-only: no key, no ballot, nothing to submit."""
+        cycle = cycle_360(conn, cycle_id)
+        role = request.query_params.get("role")
+        role = role if role in ROLES else "self"
+        level = cycle.get("report_access_level") or "share"
+        return templates.TemplateResponse(request, "answer_form/preview.html", {
+            "csrf": csrf_token(request), "cycle": cycle, "role": role, "title": answer_form.ROLE_TITLES[role],
+            "role_titles": answer_form.ROLE_TITLES, "closes": answer_form.closes_label(cycle["closes_at"]),
+            "level_text": answer_form.level_text(level, cycle.get("share_announced", True)), "k_min": answer_form.K_MIN,
+            "r4": answer_form.r4_texts(cycle["manager_report_view"], cycle["hr_sees_comments"], level),
+            "review": {"free_text": cycle["free_text"]}, "scale": [tr(x) for x in answer_form.SCALE],
+            "questions": cycles.get_questions(conn, cycle_id, role)})
 
     @app.post("/app/admin/cycles/{cycle_id}/participants")
     async def participants(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
@@ -382,7 +423,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     values["hr_sees_comments"], values["closes_at"], [(r["text"], r["has_comment"]) for r in rows],
                     values["ai_paraphrase"], values["free_text"], values["reviewer_mode"], values["report_access_level"], values["cycle_type"],
                     values["peer_approver"], [r["roles"] for r in rows],
-                    **({"extras": rows} if any("scored" in r or EXTRA_TEXTS.keys() & r.keys() for r in rows) else {}))
+                    **({"extras": rows} if any("scored" in r or EXTRA_TEXTS.keys() & r.keys() for r in rows) else {}),
+                    **({"intro": values["intro"]} if values["intro"] is not None else {}))
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
                 here = f"/app/admin/cycles/{cycle_id}"
@@ -409,7 +451,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                  "hr_sees_comments": values["hr_sees_comments"], "ai_paraphrase": values["ai_paraphrase"],
                  "free_text": values["free_text"], "reviewer_mode": values["reviewer_mode"],
                  "report_access_level": values["report_access_level"], "cycle_type": values["cycle_type"],
-                 "peer_approver": values["peer_approver"]}
+                 "peer_approver": values["peer_approver"],
+                 "intro": cycle.get("intro") if values["intro"] is None else values["intro"]}
         return page(request, "edit.html", 400 if error else 200, cycle=shown, rows=rows, editable=True,
                     error=error, saved=None, unsaved=True, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
                     added=None, **questions_context(shown, rows, found, confirm, focus),

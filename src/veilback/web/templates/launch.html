@@ -29,9 +29,12 @@
 {% set blocked = no_questions or (ready and not ready.rows) %}
 {% if no_questions %}<div class="note bad" id="no-questions">У циклі немає питань: спочатку додайте їх у кроці «Питання». Запуск неможливий.</div>{% endif %}
 {% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх у кроці «Учасники». Запуск неможливий.</div>
-{% elif ready and (ready.thin or ready.pending) %}<div class="note warn" id="unfinished"><b>Ще не завершено. Запустити можна, але перевірте:</b>
+{% elif ready and (ready.thin or ready.pending or ready.no_manager or ready.few) %}<div class="note warn" id="unfinished"><b>Ще не завершено. Запустити можна, але перевірте:</b>
 <div>Після запуску нікого додати чи затвердити не можна: незатверджені пропозиції участі не візьмуть.</div>
-{% for label, names in (("Менше 3 затверджених колег", ready.thin), ("Пропозиції колег ще не затверджені", ready.pending)) %}{% if names %}<div>{{ label }} ({{ names|length }}): {{ names[:20]|join(", ") }}{% if names|length > 20 %} та ще {{ names|length - 20 }}{% endif %}.</div>{% endif %}{% endfor %}</div>{% endif %}
+{% for label, names in (("Менше 3 затверджених колег", ready.thin), ("Пропозиції колег ще не затверджені", ready.pending)) %}{% if names %}<div>{{ label }} ({{ names|length }}): {{ names[:20]|join(", ") }}{% if names|length > 20 %} та ще {{ names|length - 20 }}{% endif %}.</div>{% endif %}{% endfor %}
+{% if ready.no_manager %}<div id="no-manager">Немає керівника серед рецензентів ({{ ready.no_manager|length }}): {{ ready.no_manager|join(", ") }}.</div>{% endif %}
+{% if ready.few %}<div id="few-reviewers">Менше 5 рецензентів без самооцінки ({{ ready.few|length }}):
+<ul>{% for name, missing in ready.few %}<li>{{ name }}: бракує {{ missing }}</li>{% endfor %}</ul></div>{% endif %}</div>{% endif %}
 {% if test_keys_option %}
 <div class="card" id="test-keys-card"><h2>Запуск із тестовими ключами</h2>
 <div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>

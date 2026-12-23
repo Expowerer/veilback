@@ -100,5 +100,10 @@
  "Файл має бути в кодуванні UTF-8.": "The file must be UTF-8 encoded.",
  "Додано: {n}": "Added: {n}",
  "Скасовується": "Being cancelled",
- "Дедлайн уже минув: змініть його в налаштуваннях циклу.": "The deadline has already passed: change it in the cycle settings."
+ "Дедлайн уже минув: змініть його в налаштуваннях циклу.": "The deadline has already passed: change it in the cycle settings.",
+ "Вступний текст: до {n} символів.": "Intro text: up to {n} characters.",
+ "Співробітники": "Employees",
+ "Ще жодного разу не входив(ла) в сервіс": "Has never signed in to the service",
+ "Одна пошта в кількох активних записах: такої людини в списку немає": "One email on several active records: this person is not in the list",
+ "Запис без ідентифікатора: такої людини в списку немає": "Record without an id: this person is not in the list"
 }

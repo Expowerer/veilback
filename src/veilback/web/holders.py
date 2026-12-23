@@ -303,23 +303,31 @@ def list_cycle_holders(conn, cycle_id):
 
 NO_PARTICIPANTS = "У циклі немає учасників: спочатку додайте їх у кроці «Учасники»."
 MIN_PEERS_WARN = 3
+MIN_REVIEWERS_WARN = 5  # everyone who answers about a person, self not counted
 LISTED = 20  # names shown in a launch warning
 
 
 def readiness(conn, cycle_id) -> dict:
     """What is unfinished before a 360 launch: {"rows": all participant rows, "thin": names of reviewed people with
-    under 3 approved peers, "pending": names of reviewed people with a proposal not yet approved}. Names only."""
+    under 3 approved peers, "pending": names of reviewed people with a proposal not yet approved, "no_manager": names of
+    reviewed people with no manager among the reviewers, "few": [(name, how many reviewers are missing)] of reviewed
+    people with under 5 approved reviewers besides themselves}. Names only."""
     rows = conn.execute("SELECT count(*) AS n FROM participant WHERE cycle_id = %s", (cycle_id,)).fetchone()["n"]
     people = conn.execute(
         """SELECT COALESCE(d.display_name, p.reviewee) AS name,
                   count(*) FILTER (WHERE p.role = 'peer' AND p.approved)::integer AS peers,
                   count(*) FILTER (WHERE p.role = 'peer' AND NOT p.approved)::integer AS pending,
-                  bool_or(p.role = 'self') AS reviewed
+                  bool_or(p.role = 'self') AS reviewed,
+                  count(*) FILTER (WHERE p.role = 'manager' AND p.approved)::integer AS managers,
+                  count(*) FILTER (WHERE p.role <> 'self' AND p.approved)::integer AS reviewers
              FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
             WHERE p.cycle_id = %s GROUP BY lower(p.reviewee), COALESCE(d.display_name, p.reviewee) ORDER BY 1""",
         (cycle_id,)).fetchall()
     return {"rows": rows, "thin": [r["name"] for r in people if r["reviewed"] and r["peers"] < MIN_PEERS_WARN],
-            "pending": [r["name"] for r in people if r["pending"]]}
+            "pending": [r["name"] for r in people if r["pending"]],
+            "no_manager": [r["name"] for r in people if r["reviewed"] and not r["managers"]],
+            "few": [(r["name"], MIN_REVIEWERS_WARN - r["reviewers"]) for r in people
+                    if r["reviewed"] and r["reviewers"] < MIN_REVIEWERS_WARN]}
 
 
 def question_count(conn, cycle_id) -> int:

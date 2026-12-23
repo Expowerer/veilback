@@ -8,6 +8,21 @@
   cycle. No figure with fewer than 3 others, or when the reader could subtract it down to one or two people.
 - 360 report: comments can be listed by competency or by who wrote them. Empty answers and groups with too few answers
   are no longer shown as blank blocks among the comments or in the CSV; the score table still says which are hidden.
+- A cycle can carry an intro text (step 1 of the builder): purpose, instructions, how the feedback is used. The
+  reviewer reads it above the first question, paragraphs kept. It is copied with the cycle and cannot change after
+  launch. New migration 0089: apply it before the new app starts.
+- Step 2 of the builder has a read-only form preview with a role switch (self, manager, peers, direct reports): intro,
+  questions, scale and comment boxes as a reviewer sees them. No script and no send; nothing typed there is stored.
+- New page «Співробітники» for surveys_admin and surveys_hr: the directory copy (name, email, department, manager),
+  the time of its last refresh and the mismatch list. Read only.
+- A person who is no longer in the directory is marked on the progress page, and their published reports are now
+  readable by HR only: the manager loses access also to a report published before they left.
+- The launch page also names, in full, the people with no manager among their reviewers and the people with fewer than
+  5 reviewers besides themselves, with how many are missing. Warnings only; the launch is not blocked.
+- In a launched cycle where an administrator chooses the colleagues, the colleague page now says so to its
+  participants and managers, not only that there is no cycle. A draft is still not named to anybody.
+- A finished cycle can be archived and restored: it leaves the main list and sits in «Архів»; its reports stay
+  readable and nothing is deleted. The cycle list has a filter by type.
 
 ## v0.1.14
 

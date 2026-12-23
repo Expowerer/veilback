@@ -22,6 +22,10 @@ The builder steps are «1 · Тип» [Type], «2 · Форми» [Forms], «3 �
 «4 · Налаштування» [Settings]. Changes in steps 1, 2 and 4 are kept when you press «Далі» [Next] or «Зберегти» [Save]. Step 3 saves each action at once, but only when nothing is waiting to be saved:
 otherwise the page asks you to press «Зберегти» first.
 
+Intro text (optional, up to 4000 characters): the purpose of the survey, instructions and how the feedback will be
+used. A reviewer sees it above the first question, with the paragraphs as typed. It is copied with the cycle and
+cannot be changed after launch.
+
 ## 2. Questions (step 2, «Форми»)
 
 1. Press «+ Додати питання» [Add a question] and pick a type: «Оцінка 1–5» [Score 1-5], «Оцінка 1–5 з коментарем» [Score
@@ -36,6 +40,9 @@ otherwise the page asks you to press «Зберегти» first.
    fixed. Two questions with the same text only give a warning.
 
 A cycle with no question cannot be launched.
+
+«Попередній перегляд форми» shows the saved draft as each kind of reviewer sees it (self, manager, peers, direct
+reports). Nothing can be sent or stored from the preview.
 
 ## 3. Participants (step 3, «Учасники»)
 
@@ -83,6 +90,9 @@ address, agree to the terms and see only their own form. The link is also shown 
 never is. An address of the company's own domain is refused. «Відкликати запрошення» [Withdraw the invitation] ends the access.
 Real run mode has no guests.
 
+The page «Співробітники» (surveys_admin and surveys_hr) lists the directory copy: name, email, department, manager,
+the time of the last refresh and the mismatch list. Read only: fix people in the HR system.
+
 ## 4. Settings (step 4, «Налаштування»)
 
 | Setting | Values | Default | Notes |
@@ -123,6 +133,9 @@ aggregation, so a late addition could open a group that was to stay hidden while
 are unknown. An approved peer cannot be removed either; a pending proposal can, and it takes no part. So before
 launch: check the «Учасники» screen and get every proposal decided. A colleague missed at launch is added in
 the next cycle.
+
+In admin mode, once the cycle is launched the colleague page tells participants and managers that the administrator
+chooses colleagues in this cycle.
 
 ## 5. Key holders and launch
 
@@ -173,6 +186,10 @@ The app, its mail and this admin screen never give it. The seated holders post i
 announced], neither the launch mail nor any reminder is sent, so make sure the code is posted soon after launch. Do not post or forward the code yourself.
 
 In test and dev mode the form links carry the code, so respondents never paste it.
+
+Before launch the page lists who has no manager among their reviewers, and who has fewer than 5 reviewers besides
+themselves (and how many are missing). These are warnings: you can still launch, but nobody can be added to a launched
+list.
 
 ## 6. During the cycle: progress, reminders, support
 
@@ -273,3 +290,7 @@ undone.
 | «Скасувати цикл» [Cancel the cycle] | test and dev, launched or closed, results not open | type the name and give a reason. The unlock service destroys the answers unread; only the counts stay |
 
 A closed cycle cannot be reopened: its signing keys are gone. Copy it instead.
+
+Archive: a closed, published or cancelled cycle can be moved to «Архів» from the cycle list and brought back with
+«Відновити». Only the list changes: nothing is deleted and reports stay readable. The list can be filtered by cycle
+type.

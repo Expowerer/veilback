@@ -7,15 +7,19 @@ side is compared by `person_key` recorded at release (rename keeps access; a reu
 ACKNOWLEDGED = ("CASE WHEN r.corrected_at IS NULL OR r.acknowledged_at > r.corrected_at "
                 "THEN r.acknowledged_at END")
 ME = "(SELECT d.person_key FROM directory d WHERE lower(d.work_email) = lower(%s))"  # the signed-in person
+# For a query with `report r`: the person the report is about is still in the directory (by person key, so a rename
+# keeps it). After they leave, only HR reads the report, also one published before (the manager loses access).
+STILL_HERE = "EXISTS (SELECT 1 FROM directory h WHERE h.person_key = r.reviewee_person)"
 
 
 def is_manager_of(conn, email, cycle_id, reviewee) -> bool:
     """R2: the person is the reviewee's manager AS DECIDED AT RELEASE (`report.access_manager`: the
-    directory manager then, or the HR override). Not the launch-time participant row. E-L: a leaver has no manager."""
+    directory manager then, or the HR override). Not the launch-time participant row. E-L: a leaver has no manager,
+    whether they left before the release or after it."""
     row = conn.execute(
-        """SELECT 1 FROM report
-            WHERE cycle_id = %s AND lower(reviewee) = lower(%s) AND released_at IS NOT NULL
-              AND access_manager_person = """ + ME + """ AND NOT reviewee_left
+        """SELECT 1 FROM report r
+            WHERE r.cycle_id = %s AND lower(r.reviewee) = lower(%s) AND r.released_at IS NOT NULL
+              AND r.access_manager_person = """ + ME + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """
             LIMIT 1""",
         (cycle_id, reviewee, email),
     ).fetchone()
@@ -128,7 +132,7 @@ def list_visible(conn, email, is_hr: bool):
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
             WHERE c.status IN ('closed', 'released') AND r.released_at IS NOT NULL
               AND (r.reviewee_person = """ + ME + """ OR %s
-                   OR (r.access_manager_person = """ + ME + """ AND NOT r.reviewee_left))
+                   OR (r.access_manager_person = """ + ME + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """))
             ORDER BY r.released_at DESC, c.name, reviewee_name""",
         (email, is_hr, email),
     ).fetchall()

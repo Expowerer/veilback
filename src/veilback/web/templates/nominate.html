@@ -25,7 +25,8 @@
 {% endmacro %}
 {% block body %}
 {% if not cycle %}<div class="pagehead"><div><h1>Обрати колег для оцінки</h1></div></div>
-<div class="card"><p class="muted">Зараз немає циклу 360°, для якого можна обирати колег. Список зʼявиться тут, коли адміністратор відкриє вибір колег.</p></div>
+{% for name in picked or [] %}<div class="note" data-admin-picks><b>{{ name }}.</b> {{ admin_only }}</div>{% endfor %}
+<div class="card"><p class="muted">Зараз немає циклу 360°, для якого можна обирати колег. Список зʼявиться тут, коли адміністратор відкриє вибір колег. Якщо в циклі колег призначає адміністратор, вам обирати нікого не потрібно.</p></div>
 {% else %}
 <div class="pagehead"><div><h1>Обрати колег для оцінки</h1><div class="muted">{{ cycle.name }} <span class="chip {{ status[0] }}">{{ status[1] }}</span> · режим «{{ mode_label }}»</div></div><div class="right row"></div></div>
 {% if switcher %}<nav class="row wrap" id="cycle-switch" aria-label="Цикли">{% for c in switcher %}<a class="btn sm{{ ' primary' if c.id == cycle.id }}" href="/app/nominate?cycle={{ c.id }}">{{ c.name }} · {{ c.status_label }}</a>{% endfor %}</nav>{% endif %}
