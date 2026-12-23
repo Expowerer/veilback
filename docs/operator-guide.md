@@ -99,7 +99,9 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI |
 | `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 300, 150000 | hard cap per run |
 | `SURVEYS_AI_PROVIDER` | aggregation, unlock service | empty | `fake` (test and dev only) gives sample paraphrases and themes with no outside call, and wins over every key; empty: chosen by the keys above |
-| `DEPLOYED_IMAGE_SHA` | unlock worker | `unknown` | the version string shown to holders on the unlock card |
+| `DEPLOYED_IMAGE_SHA` | unlock worker, unlock service | `unknown` | the version string shown to holders on the unlock card; signed by the service |
+| `SURVEYS_UNLOCK_REAL` | unlock service | off | `1` serves real windows; real mode with `SURVEYS_REAL_CYCLES=1` only. See [Real windows without an operator](#real-windows-without-an-operator) |
+| `SURVEYS_UNLOCK_SIGNING_KEY` | unlock service | required with the above | path of the private signing key file |
 | `SURVEYS_RETENTION_DATABASE_URL` | retention purge | required | as `surveys_retention` |
 | `SURVEYS_RETENTION_*_DAYS` | retention purge | see [Retention purge](#retention-purge) | periods |
 | `SURVEYS_OWNER_DATABASE_URL`, `SURVEYS_OWNER_ROLE` | migrations | required, the database owner | who may run DDL |
@@ -215,18 +217,54 @@ The employee's own flows keep working: forms, ballots, nominations, team, trust,
 ceremony. It needs the raw shares, which the holder pages never reveal. Exit codes: 3 conflicting answers
 (possible tampering), 4 too many answers fail the schema (more than max(2, 5%)), 1 other.
 
-### Unlock service (test and dev)
+### Unlock service
 
 `python -m veilback.jobs.unlock_service` runs all the time as `surveys_aggregate` and replaces the two manual steps above
 for test cycles. Every pass it reshuffles closed cycles and waves, serves open unlock windows with the same worker code,
-closes cycles whose deadline has passed and carries out cancellations. It refuses to start in real mode and on any
-database but `surveys_dev`.
+closes cycles whose deadline has passed and carries out cancellations. In test and dev mode it runs on the database
+`surveys_dev` only; in real mode it starts only with `SURVEYS_UNLOCK_REAL=1` ([below](#real-windows-without-an-operator)).
 
 - Settings: `SURVEYS_AGGREGATE_DATABASE_URL`, `SURVEYS_RUN_MODE`, `SURVEYS_EXPECTED_DB`; optional
   `SURVEYS_UNLOCK_POLL_SECONDS` (3) and `SURVEYS_UNLOCK_HEARTBEAT` (a file path).
 - Health check without a network port: `python -m veilback.jobs.unlock_service --healthcheck`.
 - Give it the same AI settings and the same master key as a worker started by hand. It must run the same version as the web app.
-- A window served by the service is not a window an operator vouches for. Keep the manual worker for real cycles.
+- A window served by the service is not a window an operator vouches for. For real cycles use the manual worker, or
+  set the service up as below.
+
+### Real windows without an operator
+
+Off by default. **Not independently reviewed**; read the limits in [SECURITY.md](../SECURITY.md) first. The admin still
+opens the window and 2 of 3 holders still confirm. The manual worker keeps working.
+
+One-time set-up:
+
+1. Apply migration 0102. PostgreSQL 17 or newer grants `surveys_aggregate` `MAINTAIN` on the answers table only, for
+   `VACUUM FULL`. On an older server the service waits until the owner has run `unlock_service --vacuum <cycle id>`
+   for each closed cycle.
+2. On the service's host, outside the web app's reach:
+   `python -m veilback.jobs.unlock_service --make-key /secure/unlock-signing.pem`. It writes the private key (mode 0600,
+   never overwrites) and prints the fingerprint. Mount the file into the service only; keep no other copy in the
+   application, the repository or the database.
+3. As the database owner (`SURVEYS_OWNER_DATABASE_URL`, `SURVEYS_EXPECTED_DB`):
+   `python -m veilback.jobs.unlock_service --register /secure/unlock-signing.pem`.
+4. Give each key holder the fingerprint yourself, outside the application (in person, a call, paper). They save it on
+   «Ключ тримача».
+5. Start the service with `SURVEYS_RUN_MODE=real`, `SURVEYS_REAL_CYCLES=1`, `SURVEYS_UNLOCK_REAL=1`,
+   `SURVEYS_UNLOCK_SIGNING_KEY=/secure/unlock-signing.pem`, `SURVEYS_AGGREGATE_DATABASE_URL` (naming the real database),
+   `SURVEYS_EXPECTED_DB`, `SURVEYS_REPORT_PUBLIC_KEY` and `DEPLOYED_IMAGE_SHA`. It refuses to start when a setting is
+   missing or the key file is not the registered one.
+
+What it does for real cycles: reshuffle after close and the close marker, `VACUUM FULL submission`, then a signed window
+key for each open window. It serves no test cycle, closes and cancels nothing, and abandons nothing: a cycle with two
+leak reports or two holders gone is left alone (run the manual worker or `lifecycle --abandon` for it). The opening page
+shows the admin an alarm when a run is refused, a window key is not signed by the service, or the service does not answer.
+The key holders and the admin who opened a window get a mail (the notification sender must run).
+
+- To start a window by hand, stop the service first: it holds every window it serves.
+- A new signing key: stop the service, `--make-key` a new file, `--register` it, start, and give every holder the new
+  fingerprint outside the application. Their browsers refuse the new key until they save it.
+- Turning it off: stop the service. Delete the row in `unlock_service_key` (as the owner) to hide the holders' card and
+  the alarms.
 
 ### A real cycle whose holders are gone
 

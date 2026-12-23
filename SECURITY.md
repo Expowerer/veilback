@@ -32,13 +32,37 @@ database hosting, backups), and third-party dependencies (report those upstream)
 - **Questions by role, the manager and approver peer modes, the report export and pulse results by department.** None has
   had an independent review. Pulse by department is off by default and real run mode refuses it.
 
+## Added after v0.1.15: opening real results without an operator
+
+**Off by default. Not independently reviewed.** With `SURVEYS_UNLOCK_REAL=1` the unlock service serves real windows. It
+signs every window key; a holder's browser checks the signature against the fingerprint that holder typed from a source
+outside the application, and sends nothing without it. It takes the place of the operator who started a worker and
+vouched for its key (rule U2). Two of three holders are still needed.
+
+What it does not protect against:
+
+- **Whoever changes the page script** the server sends (web process, host root, a proxy in front) can remove the checks.
+  This is item 6 below, the same as for a hand-started worker.
+- **Root on the service's host** can read the signing key file and the service's memory: sign its own window keys, or
+  read the rebuilt cycle key during a run.
+- **The database owner or a superuser** can fake a cycle's close, flush and reshuffle marks so that the service opens it
+  early (two holders must still confirm), alter the stored answers, hide the alarms, or remove a signature so that the
+  page asks for a typed code (the holders then need a false code given to them outside the application). Registering
+  another service key does not work: the holders' saved fingerprints refuse it.
+- **A holder who saves a fingerprint given by an attacker**, on a first or a new browser.
+- **No person looks at a run any more.** With the manual worker an operator sees each run start.
+
+Old answer rows: the service runs `VACUUM FULL` before it publishes a window key, and waits while an open transaction
+keeps old row versions (it reads PostgreSQL's English message for that). The write-ahead log, replicas and backups are
+not touched.
+
 ## Added in v0.1.6
 
 None of this has had an independent review.
 
 - **Real and test cycles:** passing a published report to a named person (figures only, 90 days, audited).
 - **Test and dev only, refused in real mode:** outside reviewers, the unlock service that opens results without an
-  operator, cancelling and deleting from the portal, the sample AI provider.
+  operator (real windows later got their own setting, see above), cancelling and deleting from the portal, the sample AI provider.
 - **AI themes** are built from comments that are already paraphrased, never from the originals.
 - **`tools/verify_form.py`** lets anyone compare the form scripts a server sends with the published hash list. It covers
   the moment it was run. It is not an audit.

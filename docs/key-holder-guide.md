@@ -67,10 +67,30 @@ shows the code to respondents, because a server that swapped the keys could hand
 
 A cycle admin is never a holder and never does this. The code is not a secret.
 
+## The service fingerprint (once)
+
+Українською: [key-holder-guide.uk.md](key-holder-guide.uk.md).
+
+Only when your deployment lets the unlock service open real results (off by default). The pages «Ключ тримача» and
+«Відкриття результатів» then show a card «Відбиток ключа службової програми» [Service key fingerprint].
+
+1. Get the fingerprint **outside the application** from the person who runs the server: in person, in a call or on paper.
+   The application never shows it. Do not take it from a mail or page the server could have changed.
+2. Type or paste at least 32 characters (8 groups of 4) and press «Запам’ятати в цьому браузері» [Save in this browser].
+3. In another browser, or after clearing site data, enter it again. A key file created after this step carries it too.
+
+If a page says the service key **has changed**, send nothing until that person has given you the new fingerprint outside
+the application and the reason for the change.
+
 ## At unlock
 
-An admin opens a 48-hour window. The operator then starts the unlock worker and sends you a short window
-fingerprint outside the app.
+An admin opens a 48-hour window; you and the admin get a mail. If you did not expect the window, send nothing.
+
+**A window signed by the service** needs no code: choose your key file, type the passphrase, then steps 4 to 6 below.
+Your browser checks the signature against your saved fingerprint and sends nothing without it.
+
+**A window started by hand** (not signed): the operator starts the unlock worker and sends you a short window
+fingerprint outside the app. If nobody did, send nothing and tell the admin.
 
 1. Open «Відкриття результатів» [Opening results], `/app/unlock`. The cycle's card names you as «Тримач N»
    [Holder N].

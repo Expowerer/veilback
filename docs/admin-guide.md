@@ -259,7 +259,8 @@ while the relay runs).
 2. Press «Відкрити вікно доступу до результатів» [Open the access window]. The window lasts 48 hours.
    In test and dev mode with the unlock service running, skip steps 1 and 3: the service does them. A cycle with test
    keys then has one button, «Відкрити результати» [Open results].
-3. Ask the operator to start the unlock worker for the window id. The worker prints a short window
+3. Where the unlock service serves real windows ([operator-guide.md](operator-guide.md#real-windows-without-an-operator)),
+   skip this step and watch the page for a red warning. Otherwise ask the operator to start the unlock worker for the window id. The worker prints a short window
    fingerprint to the operator, who passes it to the holders outside the app.
 4. The card shows each holder as «очікує» [waiting] or «✓ ключ перевірено» [key checked], and the worker
    version the holders should compare.

@@ -9,7 +9,7 @@ Ukrainian UI shows them, with an English gloss in brackets the first time a labe
 | [scopes-and-grants.md](scopes-and-grants.md) | admins and operators: the scope list, where grants come from, how they are synced |
 | [admin-guide.md](admin-guide.md) | cycle administrators (`surveys_admin`) |
 | [hr-guide.md](hr-guide.md) | HR (`surveys_hr`) and executives (`surveys_exec`) |
-| [key-holder-guide.md](key-holder-guide.md) | key holders (`surveys_key_holder`) |
+| [key-holder-guide.md](key-holder-guide.md) / [key-holder-guide.uk.md](key-holder-guide.uk.md) | key holders (`surveys_key_holder`) |
 | [respondent-guide.md](respondent-guide.md) / [respondent-guide.uk.md](respondent-guide.uk.md) | every employee who answers |
 | [operator-guide.md](operator-guide.md) | the person who installs and runs the service |
 | [anonymity.md](anonymity.md) | anyone who asks "is this really anonymous?" |
