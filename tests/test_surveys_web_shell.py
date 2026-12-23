@@ -372,6 +372,7 @@ def test_every_portal_page_names_only_the_persons_open_cycles_for_the_kept_copie
 
 
 def test_only_one_report_item_is_current_for_hr():
+    from veilback.web.screens import shell
     scopes, me = frozenset({"surveys_hr"}), "hr@x.test"
     for path, label in ((f"/app/reports/c1/{me}", "Мій звіт"), ("/app/reports/c1/other@x.test", "Звіти 360°")):
         on = [i["label"] for g in shell.nav_groups(scopes, path, me) for i in g["items"] if i["on"]]
