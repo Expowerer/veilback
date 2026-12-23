@@ -313,7 +313,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         for row in (real or {}).get("cal", []):  # the refusal of a calibration names the person, not the address
             if error and error.startswith(f"{row['reviewee']}:"):
                 error = row["name"] + error[len(row["reviewee"]):]
-        ctx = {"tabs": tabs, "tab": tab, "cycles": [dict(c, status_label=status_chip(c.get("status"))[1]) for c in result_cycles(conn)],
+        removed = [] if found else [r for r in repo_report.removed_reports(conn, cycle) if cycle or not r["archived_at"]]
+        ctx = {"removed": removed, "can_archive": "surveys_admin" in scopes, "tabs": tabs, "tab": tab, "cycles": [dict(c, status_label=status_chip(c.get("status"))[1]) for c in result_cycles(conn)],
                "status": status_chip(found.get("status")) if found else None, "cycle_name": found["name"] if found else None,
                "cal": real["cal"] if real else [], "hints": real["hints"] if real else None, "manual": manual,
                # off: values stored while it was on stay on the table, marked, read only

@@ -63,7 +63,7 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
             "tq": state.get("tq", ""), "tdep": tdep, "open": state.get("open", ""), "dq": state.get("dq", ""),
             "ticked_departments": state.get("departments", []), "q": state.get("q", ""), "found": state.get("found"),
             "chosen": chosen, "unknown": state.get("unknown", []), "ambiguous": state.get("ambiguous", []),
-            "list_text": state.get("list_text", ""), "editing": state.get("editing"), "confirm": state.get("confirm"),
+            "list_text": state.get("list_text", ""), "editing": state.get("editing"), "confirm": state.get("confirm"), "at": state.get("at"),
             "note": state.get("note") or ((msg[0], tr(msg[1], n=n if n.isdigit() else "0")) if msg else None)}
 
 
@@ -174,7 +174,7 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
                 ticks = [t.lower() for t in (form.getlist("tick") or (form.get("ticks") or "").split())]
                 ticks = [t for t in dict.fromkeys(ticks) if t in reviewed]
             if not ticks:
-                state["note"] = ("warn", tr("Нікого не позначено."))
+                state.update(at="table", note=("warn", tr("Нікого не позначено.")))
                 return page()
             if not confirmed:
                 return ask(action=action, ticks=ticks, names=sorted(reviewed[t] for t in ticks))

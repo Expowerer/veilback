@@ -4,10 +4,10 @@
 {% import "answer_form/_send.html" as send %}
 {% set alone = role in ("self", "manager", "manager2") %}
 {# What a reviewer sees, for the admin: no script, no <form>, no key and no ballot, so nothing can be sent or stored. #}
-<div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>
+<div class="pagehead"><div>{% if not sample %}<div class="crumb"><a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>{% endif %}
   <h1>Попередній перегляд форми</h1>
   <div class="muted">Так форму побачить рецензент. Відповіді з перегляду нікуди не надсилаються й не зберігаються.</div></div><div class="right row"></div></div>
-<nav class="row wrap" id="preview-roles" aria-label="Роль рецензента">{% for code, label in role_titles.items() %}<a class="btn sm{{ ' primary' if code == role }}" href="/app/admin/cycles/{{ cycle.id }}/preview?role={{ code }}">{{ label }}</a>{% endfor %}</nav>
+{% if not sample %}<nav class="row wrap" id="preview-roles" aria-label="Роль рецензента">{% for code, label in role_titles.items() %}<a class="btn sm{{ ' primary' if code == role }}" href="/app/admin/cycles/{{ cycle.id }}/preview?role={{ code }}">{{ label }}</a>{% endfor %}</nav>{% endif %}
 <div id="af">
   <div class="card">
     <h2>{{ title }}</h2>

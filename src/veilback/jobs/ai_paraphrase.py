@@ -468,6 +468,23 @@ class Paraphraser:
                  self.stopped or "no")
 
 
+def build_client(api_key: str | None, openrouter_key: str | None, openrouter_model: str | None, env,
+                 timeout: float = TIMEOUT_SECONDS) -> Client | None:
+    """The client the keys and routing settings give: OpenRouter when its key is set, else Anthropic, else None.
+    Who may call it at all (run mode, switches) is the caller's decision."""
+    if openrouter_key:
+        providers = tuple(p.strip() for p in (env.get(ENV_PROVIDERS) or "").split(",") if p.strip())
+        reasoning = (env.get(ENV_REASONING) or "").strip().lower()
+        if reasoning not in ("", "off", "low", "default"):
+            raise ValueError(f"{ENV_REASONING} must be empty, 'off', 'low' or 'default'")
+        zdr = (env.get(ENV_ZDR) or "").strip().lower()
+        if zdr not in ("", "on", "off"):
+            raise ValueError(f"{ENV_ZDR} must be empty, 'on' or 'off'")
+        return OpenRouterClient(openrouter_key, model=openrouter_model or OPENROUTER_MODEL, timeout=timeout,
+                                providers=providers or ("anthropic",), reasoning=reasoning or "off", zdr=zdr != "off")
+    return AnthropicClient(api_key, timeout=timeout) if api_key else None
+
+
 def make_paraphraser(api_key: str | None, *, max_calls: int = DEFAULT_MAX_CALLS,
                      max_tokens: int = DEFAULT_MAX_TOKENS, client: Client | None = None,
                      openrouter_key: str | None = None, openrouter_model: str | None = None,
@@ -495,19 +512,8 @@ def make_paraphraser(api_key: str | None, *, max_calls: int = DEFAULT_MAX_CALLS,
             # dev may hold live names and texts: only the sample provider, whatever key is configured
             log.warning("ai paraphrase: dev run mode uses only the sample provider, the configured key is not used")
             api_key = openrouter_key = None
-    if client is None and openrouter_key:
-        providers = tuple(p.strip() for p in (env.get(ENV_PROVIDERS) or "").split(",") if p.strip())
-        reasoning = (env.get(ENV_REASONING) or "").strip().lower()
-        if reasoning not in ("", "off", "low", "default"):
-            raise ValueError(f"{ENV_REASONING} must be empty, 'off', 'low' or 'default'")
-        zdr = (env.get(ENV_ZDR) or "").strip().lower()
-        if zdr not in ("", "on", "off"):
-            raise ValueError(f"{ENV_ZDR} must be empty, 'on' or 'off'")
-        client = OpenRouterClient(openrouter_key, model=openrouter_model or OPENROUTER_MODEL,
-                                  providers=providers or ("anthropic",), reasoning=reasoning or "off",
-                                  zdr=zdr != "off")
-    elif client is None and api_key:
-        client = AnthropicClient(api_key)
+    if client is None:
+        client = build_client(api_key, openrouter_key, openrouter_model, env)
     themes = client is not None and not real_data and run_mode(env) in (TEST, DEV)
     raw = (env.get(ENV_PARALLEL) or "").strip()  # a bad or missing value = the default
     workers = min(int(raw), PARALLEL_LIMIT) if raw.isdecimal() and int(raw) > 0 else None

@@ -221,7 +221,7 @@ def test_three_people_run_a_whole_cycle_on_dev(clean, dbname, monkeypatch):  # n
     admin, web, agg = clean
     monkeypatch.setenv("SURVEYS_DEV_TEST_LAUNCH", "1")  # the dev fill asks the process mode
     monkeypatch.setattr(launch_screen, "signer_key_bits", lambda mode, env=None: 1024)  # 2048-bit safe primes take minutes
-    app = app_on(dbname, dev_test_launch=True, test_keys=True)
+    app = app_on(dbname, dev_test_launch=True, test_keys=True, test_fill=True)
     y = signed(app, Y)
 
     # setup: the cycle, one question, the chosen people

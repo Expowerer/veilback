@@ -1,0 +1,6 @@
+{% if ai_questions %}<details class="sec mt12" id="ai-questions"{% if ai_role or ai_note %} open{% endif %}><summary>Запропонувати питання (ШІ)</summary><div class="body">
+<p class="muted small">Зовнішньому сервісу ШІ надсилаються лише назва ролі, компетенції та мова. Не вписуйте імен людей чи назви компанії. Пропозиції зʼявляються в переліку незбереженими: перевірте, виправте або видаліть їх і збережіть чернетку.</p>
+{% if ai_note %}<div class="note warn" id="ai-note" role="alert">{{ ai_note }}</div>{% endif %}
+<div class="field"><label for="ai_role">Назва ролі</label><input id="ai_role" type="text" name="ai_role" maxlength="100" value="{{ ai_role or '' }}"></div>
+<div class="field"><label for="ai_comp0">Компетенції (до 5, необовʼязково)</label>{% for i in range(5) %}<input id="ai_comp{{ i }}" type="text" name="ai_comp" maxlength="100" aria-label="Компетенція {{ i + 1 }}" value="{{ ai_comps[i] if ai_comps and i < ai_comps|length else '' }}">{% endfor %}</div>
+<button class="btn sm" type="submit" name="action" value="suggest">Запропонувати питання</button></div></details>{% endif %}

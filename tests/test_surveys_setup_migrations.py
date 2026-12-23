@@ -88,7 +88,8 @@ def test_the_upgrade_leaves_a_released_cycle_as_it_was():
                                                              "intro": "", "archived_at": None,  # 0089
                                                              "reminder_days": [2, 1],  # 0092: the schedule it had
                                                              "report_blocks": None,  # 0100: every block
-                                                             "recipients_fixed": False}  # 0104: the old access rule
+                                                             "recipients_fixed": False,  # 0104: the old access rule
+                                                             "assistant_access": False}  # 0106: closed to assistants
             assert admin.execute(question).fetchone()[0] == {
                 **old_question, "roles": ["self", "manager", "peer", "report"], "scored": True,  # 0065, 0075
                 "competency": None, "required": False,  # 0093

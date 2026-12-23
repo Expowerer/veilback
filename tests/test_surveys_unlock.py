@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from fastapi.testclient import TestClient
 
 from test_surveys_web_shell import IdentityFake
-from veilback.web import holders, repo_unlock
+from veilback.web import holders, repo_report, repo_unlock
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
 from veilback.core import hpke, launch_plan, protocol, shamir
@@ -68,6 +68,7 @@ def env(monkeypatch):
     monkeypatch.setattr("veilback.web.web.list_test_users",
                         lambda conn: [{"work_email": e, "display_name": e} for e in Repo.scopes])
     monkeypatch.setattr(repo_unlock, "expire_due", lambda conn: 0)
+    monkeypatch.setattr(repo_report, "removed_reports", lambda conn, cycle_id=None: [])
     monkeypatch.setattr(repo_unlock, "closed_cycles", lambda conn, mode: [{"id": cycles.cycle["id"], "name": "TEST x", "reshuffled": True}])
     monkeypatch.setattr(repo_unlock, "my_holder_cycles", lambda conn, email, mode: [{"id": cycles.cycle["id"], "name": "TEST x", "idx": 1}])
     monkeypatch.setattr(repo_unlock, "last_window", lambda conn, cid: None)
@@ -215,3 +216,19 @@ def test_u1a_an_unshuffled_cycle_shows_the_waiting_state_and_a_done_one_is_read_
     monkeypatch.setattr(repo_unlock, "window_holders", lambda conn, c, w: [])
     page = client.get("/app/unlock").text
     assert "результати відкрито" in page and "/open" not in page and "/cancel" not in page
+
+
+def test_removed_reports_on_the_unlock_page_offer_the_archive_to_an_admin_only(env, monkeypatch):
+    client, cycles, _, sign_in = env
+    cid = cycles.cycle["id"]
+    monkeypatch.setattr(repo_report, "removed_reports",
+                        lambda conn, cycle_id=None: [{"id": cid, "name": "TEST x", "status": "released", "archived_at": None}])
+    monkeypatch.setattr(repo_unlock, "last_window", lambda conn, c: {
+        "id": uuid.uuid4(), "status": "done", "has_key": False, "result_message": "reports built, raw answers destroyed"})
+    monkeypatch.setattr(repo_unlock, "window_holders", lambda conn, c, w: [])
+    for email, offered in (("hold@x.test", False), ("admin@x.test", True)):
+        sign_in(email)
+        page = client.get("/app/unlock").text
+        assert "прибрано під час оновлення системи" in page
+        assert "звіти створено" not in page and "Далі: публікація" not in page
+        assert (f"/app/admin/cycles/{cid}/archive" in page) is offered, email

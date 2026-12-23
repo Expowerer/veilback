@@ -43,10 +43,12 @@ deployment provides the test data. Test mode does not check the age of the copie
    more.
 4. **Answer**: sign in as participants. In test and dev mode the form links carry the verification code, so
    nobody pastes it.
-5. **Fake fill (dev mode only)**: on «Прогрес», «Dev: заповнити тестовими відповідями» [Dev: fill with test
-   answers] fills 30%, 70% or 100% of the open forms. It uses the real path: blind ballot, encrypted answer,
+5. **Fake fill (only with `SURVEYS_TEST_FILL=1`; off by default)**: on «Прогрес» (dev mode), «Dev: заповнити
+   тестовими відповідями» [Dev: fill with test answers] fills 30%, 70% or 100% of the open forms. It uses the real path: blind ballot, encrypted answer,
    relay, done flag. Scores are random, comments come from a short canned list. It runs in the background;
-   reload the page. Each run is audited. In other modes the route does not exist.
+   reload the page. Each run is audited. A pulse wave with system-held keys has the same kind of button on its
+   page (test and dev mode). Without the setting, or in any other mode, the buttons are not shown and their
+   addresses answer 404.
 6. **Close**: «Закрити цикл».
 7. **Reshuffle and unlock**: the operator reshuffles, the admin opens the window, the operator starts the
    unlock worker, two holders confirm ([operator-guide.md](operator-guide.md#unlock-worker-and-reshuffle)).
@@ -54,6 +56,10 @@ deployment provides the test data. Test mode does not check the age of the copie
    executive to see what each one sees.
 9. **Receipt**: as a participant, «Перевірити квитанцію моєї відповіді» on the home page, in the browser you
    answered from.
+
+**Participant screens.** An admin sees what a person without any role sees at «Цикли» → «Екрани учасника»
+[Participant screens]: home, my reviews, the form and the own report, in the real page templates with made-up
+people and figures. Read-only; nothing about anyone is read. It works in every mode.
 
 **View-as.** In test or dev mode, an operator can let named admins use «Переглянути як…» [View as] instead
 of signing in as each person. It needs `SURVEYS_VIEW_AS_ADMINS` and `SURVEYS_ALLOW_IMPERSONATION=1`. The

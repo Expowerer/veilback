@@ -45,7 +45,7 @@ explicit value, stop the process from starting. The web log's first line states 
 | Ballots, close, unlock window, calibrate, publish, receipts | cycles launched as real | test cycles, never a real one | every cycle except a real one |
 | Pulse launch | refused | test waves | every wave |
 | 2-of-2 holders at launch | no | no | yes |
-| Dev fake fill on «Прогрес» | no | no | yes |
+| Test-fill buttons (only with `SURVEYS_TEST_FILL=1`) | never | pulse waves with system-held keys | «Прогрес» of a 360 cycle and pulse waves with system-held keys |
 | Demo data (heatmap with no cycle) | no | yes | no |
 | View-as («Переглянути як…» [View as]) | never | with the allowlist + `SURVEYS_ALLOW_IMPERSONATION=1` | same |
 | Outside-AI paraphrase switch in the cycle builder | disabled | enabled | disabled; enabled with `SURVEYS_AI_PROVIDER=fake` or `openrouter` |
@@ -73,7 +73,9 @@ check to their own database URL.
 | `SURVEYS_TEST_KEYS` | off | `1` offers [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) on TEST cycles: no anonymity; test/dev only, a real-mode process refuses to start |
 | `SURVEYS_REAL_CYCLES` | off | `1` lets real mode launch real 360 cycles. Gates the launch only. The process refuses to start with it in test or dev mode, without `SURVEYS_MASTER_KEY`, or when the database URL names `surveys_dev` or no database. See [Real cycles](#real-cycles) |
 | `SURVEYS_MANUAL_SCORES` | off | `1` lets HR change an overall score by hand (calibration), in test and dev mode only; any other value is off. [What it means](#changing-scores-by-hand) |
+| `SURVEYS_TEST_FILL` | off | `1` shows the buttons that fill open forms with test answers ([test-mode.md](test-mode.md#a-full-run)); test and dev mode only. In real mode the web app refuses to start with it. Off: no buttons, their addresses answer 404 |
 | `SURVEYS_SHARE_LINKS` | off | `1` lets a published report be passed to another person by link ([roles.md](roles.md#passing-a-report-to-another-person)). Off: no share section, sharing is refused, earlier links do not open. Set the same value for the web app and the notification sender |
+| `SURVEYS_ASSISTANT` | off | `1` lets a person connect their own AI assistant to read, read-only, the scores they see ([assistant.md](assistant.md)). Off: no route answers, no account section, no cycle box. Each cycle must also allow it |
 | `SURVEYS_SUPPORT_CONTACT` | empty | plain text: who to write to about a problem. Shown to everyone in the menu and on error pages; empty shows nothing |
 | `SURVEYS_SUPPORT_RESPONSE` | empty | plain text: the promised response time, shown beside the contact (say there if it is shorter for critical errors during a cycle) |
 | `SURVEYS_ANNOUNCE_PLACE` | empty | plain text: where the key holders post the cycle code, for example the name of an all-staff channel. Set the same value for the web app and the notification sender |
@@ -109,6 +111,7 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_OPENROUTER_PROVIDERS` | same | `anthropic` | comma list of upstream providers, tried in this order; never any other |
 | `SURVEYS_OPENROUTER_REASONING` | same | `off` | for a model that refuses to have reasoning switched off (HTTP 400): `low` asks for the least effort (cheaper), `default` sends no setting. No temperature is sent with either |
 | `SURVEYS_OPENROUTER_ZDR` | same | on | `off` stops asking for zero data retention. No data collection and no fallback are always asked for |
+| `SURVEYS_AI_QUESTIONS` | web | off | `1` shows «Запропонувати питання» in a draft cycle (real cycles too). Only the typed role name, up to 5 competency names and the language are sent, never people, answers, reports or the company's name. The web app needs the outside-AI key and routing settings above in its own environment. At most 20 requests a day for the deployment (days by Kyiv time). In real mode give the key to the web app only: the jobs that rewrite comments refuse an outside-AI key there. In dev mode, as for the paraphrase, no outside call without `SURVEYS_AI_PROVIDER=openrouter`; with `fake` the proposals are samples |
 | `SURVEYS_AI_PARALLEL` | same | 16 | comments worked on at once, at most 64 |
 | `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 30000, 35000000 | hard cap per run, see [AI rewrite of a large cycle](#ai-rewrite-of-a-large-cycle) |
 | `SURVEYS_AI_PROVIDER` | web, aggregation, unlock service | empty | test and dev only, refused in real mode. `openrouter`: use the OpenRouter key, also in dev mode, where a key is otherwise ignored. `fake`: sample paraphrases and themes with no outside call, wins over every key. Empty: in test mode chosen by the keys above, in dev mode no outside call |
@@ -442,6 +445,10 @@ executions for these mails. The link's token is after `#` and never reaches a se
 ## Upgrading
 
 ### To the next version
+
+`0106_assistant.sql` only adds (a cycle column, off, and a table for personal connections): apply it, install the wheel,
+restart the web app. Nothing changes until `SURVEYS_ASSISTANT=1` is set and a new cycle allows it
+([assistant.md](assistant.md)).
 
 `0095_report_encryption.sql` and `0096_report_view_audit.sql`. **0095 deletes every existing report** (test reports:
 they cannot be encrypted by SQL). It refuses to run when a report of a real cycle exists. Steps, in this order:

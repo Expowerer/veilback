@@ -1,0 +1,10 @@
+<div class="it" id="assistant"><b>Асистент</b>
+<div class="small">Ваш асистент може читати оцінки, які бачите ви: лише читання, без коментарів і лише в циклах, де це дозволено.</div>
+<div class="note">Увага: те, про що ви питаєте асистента, разом з оцінками потрапляє до зовнішнього сервісу, яким ви користуєтеся.</div>
+{% for c in assistant.connections %}<div class="row mt8"><div><b>{{ c.name }}</b><div class="muted small">Діє до {{ c.expires_at.strftime("%d.%m.%Y") }}. Останнє використання: {% if c.last_used_at %}{{ c.last_used_at.strftime("%d.%m.%Y %H:%M") }} UTC{% else %}ще не було{% endif %}</div></div>
+<form method="post" action="/app/account/assistant" class="right"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="revoke"><input type="hidden" name="connection" value="{{ c.id }}"><button class="btn sm" type="submit">Відкликати</button></form></div>{% endfor %}
+{% if assistant.connections|length < assistant.max %}<form method="post" action="/app/account/assistant" class="mt8"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="create">
+<div class="field"><label for="assistant-name">Назва з'єднання</label><input id="assistant-name" name="name" maxlength="100" required></div>
+<div class="field"><label for="assistant-days">Строк дії, днів</label><input id="assistant-days" type="number" name="days" min="1" max="{{ assistant.max_days }}" value="{{ assistant.days }}" required></div>
+<button class="btn sm" type="submit">Підключити асистента</button></form>
+{% else %}<div class="muted small">Активних з'єднань уже {{ assistant.max }}: відкличте одне, щоб створити нове.</div>{% endif %}</div>

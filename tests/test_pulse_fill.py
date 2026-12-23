@@ -67,7 +67,7 @@ def app_for(env, test_mode, dev_launch):
     app = FastAPI()
     app.add_middleware(SessionMiddleware, secret_key="s" * 32)
     pulse_admin.register(app, repo_web, get_conn, lambda request=None, conn=None: PEOPLE[0], test_mode, MASTER, dev_launch, bits=512,
-                         connect=lambda: env.connect("surveys_web"))
+                         connect=lambda: env.connect("surveys_web"), test_fill=True)
     return TestClient(app, follow_redirects=False)
 
 

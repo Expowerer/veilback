@@ -2,7 +2,8 @@
 <html lang="{{ lang() }}"{% if request is defined and request.method != "GET" %} data-posted{% endif %}>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}{{ brand.title }}{% endblock %}</title>
-<link rel="stylesheet" href="/app/static/css/surveys.css">
+{% if brand.icon %}<link rel="icon" href="{{ brand.icon }}">
+{% endif %}<link rel="stylesheet" href="/app/static/css/surveys.css">
 {% if brand.extra_css %}<link rel="stylesheet" href="{{ brand.extra_css }}">{% endif %}
 {% block css %}{% endblock %}
 {% if kept_open is not none %}<meta name="sv-open" data-rh="{{ kept_open.rh }}" data-kept-open="{{ kept_open.cycles|tojson|forceescape }}">
@@ -26,6 +27,6 @@
 <button class="btn sm right" type="button" data-lang-set="{{ "uk" if lang() == "en" else "en" }}" aria-label="Мова / Language" title="Мова / Language">{{ "UA" if lang() == "en" else "EN" }}</button>
 <button class="btn sm" type="button" data-theme-toggle aria-label="Тема: світла / темна" title="Тема: світла / темна">◐</button>
 {% if nav_email %}<span class="avatar" title="{{ nav_email }}">{{ nav_initials }}</span>{% endif %}</header>
-<main class="page">{% block body %}{% endblock %}</main>
+<main class="page">{% if sample_page %}{% include "_sample_bar.html" %}{% endif %}{% block body %}{% endblock %}</main>
 <footer class="page muted small foot-page">{{ brand.title }}</footer>
 </div></div></body></html>

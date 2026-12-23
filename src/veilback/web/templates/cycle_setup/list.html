@@ -1,7 +1,7 @@
 {% extends "cycle_setup/base.html" %}
 {% block body %}
 <div class="pagehead"><div><h1>{{ "Архів циклів" if archive else "Цикли оцінювання" }}</h1></div>
-<div class="right row">{% if not archive %}<a class="btn" href="/app/admin/templates">Шаблони форм</a>{% endif %}</div></div>
+<div class="right row">{% if not archive %}<a class="btn" id="to-sample" href="/app/admin/participant-screens">Екрани учасника</a> <a class="btn" href="/app/admin/templates">Шаблони форм</a>{% endif %}</div></div>
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 {% if request.query_params.get("restored") %}<div class="note ok" id="restored">Цикл відновлено: він знову в списку циклів.</div>{% endif %}
 {% set view_q = "view=archive&" if archive else "" %}

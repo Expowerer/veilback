@@ -41,6 +41,7 @@ def real_cycle(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_switcher(monkeypatch):
     monkeypatch.setattr(results, "result_cycles", lambda conn: [])
+    monkeypatch.setattr(results.repo_report, "removed_reports", lambda conn, cycle_id=None: [])
 
 
 def page(client, msal, repo, scopes, path="/app/results"):

@@ -16,6 +16,7 @@ from test_surveys_testkeys import conns, dbname  # noqa: F401  (module fixtures)
 from test_surveys_view_as import ADMIN, DEV, SETTINGS, csrf_of, make, msal, sign_in, start  # noqa: F401  (fixtures)
 
 CID = uuid.uuid4()
+FILL = dataclasses.replace(DEV, test_fill=True)  # SURVEYS_TEST_FILL=1
 
 
 def cycle(status="launched"):
@@ -48,7 +49,7 @@ def test_q10_off_dev_there_is_no_button_and_the_route_is_404(msal, state):  # ru
 
 
 def test_q10_dev_shows_the_button_only_while_launched_and_default_share_is_70(msal, state):  # rule: Q10
-    c = make(msal)
+    c = make(msal, FILL)
     sign_in(c, msal, "ann@x.test")
     html = c.get(f"/app/admin/progress/{CID}").text
     assert "Dev: заповнити тестовими відповідями" in html and '<option value="70" selected>' in html
@@ -57,10 +58,10 @@ def test_q10_dev_shows_the_button_only_while_launched_and_default_share_is_70(ms
 
 
 def test_q10_scope_state_and_share_gates(msal, state):  # rule: Q10
-    c = make(msal)
+    c = make(msal, FILL)
     sign_in(c, msal, "bob@x.test")  # surveys_exec only
     assert press(c).status_code == 403
-    c = make(msal)
+    c = make(msal, FILL)
     sign_in(c, msal, "ann@x.test")
     for status in ("draft", "closed"):
         state["cycle"] = cycle(status)
@@ -73,7 +74,7 @@ def test_q10_scope_state_and_share_gates(msal, state):  # rule: Q10
 
 
 def test_q10_refused_while_viewing_as_someone(msal, state):  # rule: Q10, W7
-    c = make(msal)
+    c = make(msal, FILL)
     sign_in(c, msal, ADMIN)
     start(c, "ann@x.test")
     assert press(c).status_code == 403 and state["started"] == []

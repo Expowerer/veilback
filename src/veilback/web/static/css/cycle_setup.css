@@ -17,6 +17,7 @@ details.add-q[open]>.row{margin-top:6px}
 #people-flow input.grow{flex:1 1 200px;width:auto}
 #people-flow select.narrow{flex:0 1 240px;width:auto}
 #people-flow select{max-width:100%}
+#confirm-remove,#people-msg,#selection,#outlook,#groups,#people-flow details.sec{scroll-margin-top:72px} /* below the sticky header */
 .scrollbox{max-height:280px;overflow:auto}
 .scrollbox.tall{max-height:65vh;border:1px solid var(--line);border-radius:8px}
 label.pick{display:flex;gap:8px;align-items:baseline;padding:3px 0;cursor:pointer}

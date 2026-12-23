@@ -189,3 +189,18 @@ def list_visible(conn, email, is_hr: bool):
             ORDER BY r.released_at DESC, c.name, reviewee_name""",
         (email, is_hr, email),
     ).fetchall()
+
+
+def removed_reports(conn, cycle_id=None) -> list:
+    """Test cycles whose reports were built and are gone (migration 0095 deleted the reports that were not encrypted).
+    Built: more answers were accepted than rejected. A retention purge of reports is a different, recorded thing, and a
+    real cycle's reports are never deleted by an upgrade. No new grant: counts and records the web role already reads."""
+    return conn.execute(
+        """SELECT c.id, c.name, c.status, c.archived_at FROM cycle c JOIN published_counts p ON p.cycle_id = c.id
+            WHERE c.kind = '360' AND NOT c.real_run AND c.status IN ('closed', 'released') AND p.received > p.rejected
+              AND (%s::uuid IS NULL OR c.id = %s::uuid)
+              AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
+              AND NOT EXISTS (SELECT 1 FROM cycle_report_key k WHERE k.cycle_id = c.id)
+              AND NOT EXISTS (SELECT 1 FROM retention_purge_record x
+                               WHERE x.cycle_id = c.id AND x.class = 'reports' AND x.rows_removed > 0)
+            ORDER BY c.launched_at DESC NULLS LAST, c.id""", (cycle_id, cycle_id)).fetchall()

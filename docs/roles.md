@@ -65,6 +65,12 @@ Downloading and printing exist only at `full`, also for the person the report is
 `full` the page hides itself from the browser's print. That is a deterrent only: whoever can read a page can copy it or
 take a screenshot.
 
+## A person's own assistant
+
+With `SURVEYS_ASSISTANT=1` and a cycle that allows it, any role may let their own assistant read the scores that role
+sees on screen: never comments, never anything of a running cycle, and only at the `full` access level. Rights,
+tools and limits: [assistant.md](assistant.md).
+
 ## Passing a report to another person
 
 **Off by default.** It exists only when the deployment sets `SURVEYS_SHARE_LINKS=1`

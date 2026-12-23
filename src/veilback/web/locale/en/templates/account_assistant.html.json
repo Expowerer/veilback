@@ -1,0 +1,14 @@
+{
+ "Асистент": "Assistant",
+ "Ваш асистент може читати оцінки, які бачите ви: лише читання, без коментарів і лише в циклах, де це дозволено.": "Your assistant can read the scores you see: read-only, without comments, and only in cycles that allow it.",
+ "Увага: те, про що ви питаєте асистента, разом з оцінками потрапляє до зовнішнього сервісу, яким ви користуєтеся.": "Note: what you ask the assistant, together with the scores, goes to the outside service you use.",
+ "Діє до": "Valid until",
+ ". Останнє використання:": ". Last used:",
+ "ще не було": "never",
+ "Відкликати": "Revoke",
+ "Назва з'єднання": "Connection name",
+ "Строк дії, днів": "Valid for, days",
+ "Підключити асистента": "Connect an assistant",
+ "Активних з'єднань уже": "Active connections:",
+ ": відкличте одне, щоб створити нове.": ": revoke one to create a new one."
+}

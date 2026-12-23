@@ -102,6 +102,7 @@ def test_results_switcher_lists_cycles_and_tabs_keep_the_choice(client, msal, mo
     old, new = uuid.uuid4(), uuid.uuid4()
     names = {new: "TEST new", old: "TEST old"}
     monkeypatch.setattr(results, "result_cycles", lambda conn: [{"id": i, "name": n} for i, n in names.items()])
+    monkeypatch.setattr(results.repo_report, "removed_reports", lambda conn, c=None: [])
     monkeypatch.setattr(results, "latest_cycle", lambda conn, c=None: {"id": c or new, "name": names[c or new], "real_run": False})
     monkeypatch.setattr(results, "load", lambda conn, c: ([], []))
     monkeypatch.setattr(results.repo_viewlog, "openings", lambda conn, c: [])

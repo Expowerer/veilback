@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.1.18 (2026-12-23)
+
+- Cycle setup, participants: every question ("remove the selected", "remove all", remove one person or reviewer, add the
+  whole company on top) is brought on screen below the header, with the focus; each way of choosing people stays on
+  its own section.
+- A test cycle whose reports migration 0095 removed says so instead of offering to publish; a published one can be
+  archived from there. The opening page no longer says there that the reports were created.
+- **Changed:** the test-fill buttons need `SURVEYS_TEST_FILL=1` (default off; the 360 ones exist in dev mode only, the
+  pulse ones in test and dev mode; real mode refuses to start with it). A dev or test deployment that wants them must now set it.
+- New: «Екрани учасника», a read-only preview of an ordinary participant's screens with made-up data, for cycle admins.
+- New, off by default (`SURVEYS_ASSISTANT=1`): a person may connect their own AI assistant (MCP, read-only) to read the
+  scores they already see. Scores only, never comments; only cycles that allow it at launch and are at the `full` report
+  access level; every read of another person's report is logged with «Асистент» as the screen. See docs/assistant.md.
+- Migration 0106 (additive). The cycle setup page has a new box when the setting is on; the account page a new section.
+- A draft cycle can ask the outside AI for drafts of questions (role name, competencies, language only). Off by default,
+  `SURVEYS_AI_QUESTIONS=1`; at most 20 requests a day. New migration 0108.
+- New branding value `icon`: the browser-tab icon of a deployment (empty by default).
+
 ## v0.1.17 (2026-12-23)
 
 Same features as v0.1.15; use this version instead of v0.1.15 and v0.1.16.

@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.web.settings import share_links_on
-from veilback.web import repo_people, testkeys
+from veilback.web import ai_questions, repo_people, repo_report, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.once import Once
 from veilback.web.screens import people as people_step
@@ -138,6 +138,7 @@ def parse_form(form) -> dict:
         "intro": None if form.get("intro") is None else form.get("intro").replace("\r\n", "\n").strip(),
         "manager_report_view": view if view in VIEWS else VIEWS[0],
         "hr_sees_comments": form.get("hr_sees_comments") == "1",
+        "assistant_access": form.get("assistant_access") == "1",
         "free_text": form.get("free_text") == "1",  # default off: an explicit opt-in
         "ai_paraphrase": form.get("ai_paraphrase") == "1",
         "reviewer_mode": form.get("reviewer_mode") if form.get("reviewer_mode") in MODES else MODES[0],
@@ -193,6 +194,18 @@ def problems(values: dict) -> list[tuple]:
     if values.get("ai_paraphrase") and not values.get("free_text"):
         out.append((None, "s", tr(AI_NEEDS_TEXT)))
     return out
+
+
+def suggested(conn, rows: list[dict], role: str, competencies) -> tuple[list[dict], int]:
+    """The editor's rows plus the AI's drafts (plain scored questions for every role), and the first new row."""
+    if len(rows) >= MAX_QUESTIONS:
+        raise ai_questions.Refused(tr(ai_questions.NO_ROOM))
+    have = {r["text"].casefold() for r in rows}
+    new = [{**new_question("score"), "text": p["text"], **({"competency": p["competency"]} if p["competency"] else {})}
+           for p in ai_questions.suggest(conn, role, competencies, MAX_TEXT) if p["text"].casefold() not in have]
+    if not new:
+        raise ai_questions.Refused(tr(ai_questions.NOTHING_NEW))
+    return (rows + new)[:MAX_QUESTIONS], len(rows)
 
 
 def validate(values: dict) -> str | None:
@@ -277,6 +290,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         return templates.TemplateResponse(request, f"cycle_setup/{name}", {"csrf": csrf_token(request), "dev_launch": dev_launch,
                                           "test_keys_on": testkeys.enabled_on(app), "no_anonymity": tr(testkeys.NO_ANONYMITY),
                                           "cycle_types": {k: tr(v) for k, v in CYCLE_TYPES.items()},
+                                          "ai_questions": ai_questions.enabled(),
                                           "roles": {k: tr(v) for k, v in ROLES.items()}, **ctx},
                                           status_code=status_code)
 
@@ -294,7 +308,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         asked = request.query_params.get("step")
         step = step or (asked if asked in STEPS else "p" if request.query_params.get("p") else None)
         rows = cycles.list_questions(conn, cycle_id)
-        return page(request, "edit.html", status_code, cycle=cycle, rows=rows, added=request.query_params.get("added"),
+        removed = repo_report.removed_reports(conn, cycle["id"]) if cycle["status"] in ("closed", "released") else []
+        return page(request, "edit.html", status_code, cycle=cycle, rows=rows, added=request.query_params.get("added"), removed=removed,
                     **questions_context(cycle, rows),
                     editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
                     ai_allowed=ai_allowed(), kept_peers=approved_peers_warning(conn, cycle),
@@ -426,13 +441,19 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
         if cycle["status"] != "draft":  # C1/C2: nothing changes once launched
             raise HTTPException(status_code=409, detail="the cycle is not a draft")
-        values = parse_form(await request.form())
+        form = await request.form()
+        values = parse_form(form)
         values["ai_paraphrase"] = values["ai_paraphrase"] and ai_allowed()  # the server decides, not the form
         action = values["action"]
         verb, _, arg = action.partition(":")
         index = int(arg) if arg.isdigit() else -1
         rows, found, error, confirm, focus = values["rows"], [], None, None, None
         step = "f"
+        ai = {}
+        if action != "suggest":
+            pass
+        elif not ai_questions.enabled():
+            raise HTTPException(status_code=403, detail="not allowed")
         if action == "save" or (verb == "next" and arg in STEPS) or (verb == "go" and arg in ("paste", "from")):
             found = problems(values)
             if refusal := await run_in_threadpool(approver_refusal, conn, values):
@@ -448,6 +469,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     **({"reminder_days": values["reminder_days"]} if values["reminder_days"] is not None else {}))
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
+                if getattr(request.app.state, "assistant", False):  # no box on the page without the setting: the stored value stays
+                    await run_in_threadpool(cycles.set_assistant, conn, cycle_id, values["assistant_access"])
                 here = f"/app/admin/cycles/{cycle_id}"
                 if verb == "go":
                     return RedirectResponse(f"{here}/questions" + ("/from" if arg == "from" else ""), status_code=303)
@@ -460,6 +483,12 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             error = " ".join(general)
         elif verb == "remove" and 0 <= index < len(rows) and (rows[index]["text"] or EXTRA_TEXTS.keys() & rows[index].keys()):
             confirm = index  # a question with text is removed by the second press only
+        elif action == "suggest":  # proposals join the editor unsaved: only an explicit save stores them
+            ai = {"ai_role": (form.get("ai_role") or "")[:100], "ai_comps": [c[:100] for c in form.getlist("ai_comp")][:5]}
+            try:
+                rows, focus = await run_in_threadpool(suggested, conn, rows, ai["ai_role"], ai["ai_comps"])
+            except ai_questions.Refused as refused:
+                ai["ai_note"] = str(refused)
         elif action == "free_text_on":
             values["free_text"] = True
         else:
@@ -469,6 +498,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             elif verb in ("up", "down") and rows != values["rows"]:
                 focus = index - 1 if verb == "up" else index + 1
         shown = {**cycle, "name": values["name"], "manager_report_view": values["manager_report_view"],
+                 "assistant_access": values["assistant_access"],
                  "hr_sees_comments": values["hr_sees_comments"], "ai_paraphrase": values["ai_paraphrase"],
                  "free_text": values["free_text"], "reviewer_mode": values["reviewer_mode"],
                  "report_access_level": values["report_access_level"], "cycle_type": values["cycle_type"],
@@ -478,7 +508,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     error=error, saved=None, unsaved=True, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
                     reminder_value=reminder_days_text(cycle.get("reminder_days")) if values["reminder_raw"] is None
                     else values["reminder_raw"],
-                    added=None, **questions_context(shown, rows, found, confirm, focus),
+                    added=None, **ai, **questions_context(shown, rows, found, confirm, focus),
                     kept_peers=await run_in_threadpool(approved_peers_warning, conn, shown),
                     people=(people := await run_in_threadpool(cycles.list_people, conn, cycle_id)),
                     **await run_in_threadpool(step_context, request, conn, shown, step),

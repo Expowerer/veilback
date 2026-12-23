@@ -53,6 +53,14 @@ the cycle or to the new draft do not change it. It holds no people and no other 
 «Попередній перегляд форми» shows the saved draft as each kind of reviewer sees it (self, manager, peers, direct
 reports). Nothing can be sent or stored from the preview.
 
+### Drafts of questions from AI
+
+Shown only when the operator has switched it on (`SURVEYS_AI_QUESTIONS`). In «Форми» open «Запропонувати питання (ШІ)»
+[Suggest questions], type a role name and up to 5 competencies, and press the button. Only these words and the language
+go to the outside AI service: do not type names of people or of the company. The proposals join the list as ordinary
+scored questions for every role, **not saved**: correct, delete and add, then save the draft. A failure or the daily
+limit (20 requests) shows a message and keeps what you have typed.
+
 ## 3. Participants (step 3, «Учасники»)
 
 «Кого оцінюємо?» [Whom do we review?] has four ways to choose people. They add up: a branch, then two departments, then
@@ -381,3 +389,15 @@ A closed cycle cannot be reopened: its signing keys are gone. Copy it instead.
 Archive: a published or cancelled cycle can be moved to «Архів» from the cycle list and brought back with
 «Відновити». Only the list changes: nothing is deleted and reports stay readable. The list can be filtered by cycle
 type.
+
+## What an ordinary participant sees
+
+«Цикли» → «Екрани учасника» [Participant screens] shows home, «Мої оцінювання», the form and the own report as a
+person without any role sees them, with made-up people and figures. There is nothing to send there.
+
+## Test cycles whose reports an upgrade removed
+
+The upgrade that encrypted finished reports (migration 0095) deleted the reports of the test cycles finished before
+it. Such a cycle says so on its page, on the results and reports pages and where its results were opened, and offers
+no publication. A published one can be archived there. A closed, never published one cannot: the archive takes only
+published and cancelled cycles, so it stays in the list.

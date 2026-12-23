@@ -99,7 +99,7 @@ def cycles_link(request) -> bool:
     return "surveys_admin" in getattr(request.state, "scopes", ())
 
 
-def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=False, connect=None):
+def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=False, connect=None, test_fill=False):
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         if not SCOPES & set(repo.get_scopes(conn, email)):
             raise HTTPException(status_code=403, detail="not allowed")
@@ -136,7 +136,7 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
             "warning": repo_progress.answers_warning(conn, cycle_id) if cycle["status"] == "launched" else None,
             "deadline": deadline_line(cycle["closes_at"], status=cycle["status"]),
             "announce": announce_state(conn, cycle_id) if cycle["status"] == "launched" else None,
-            "dev_fill": dev_launch and cycle["status"] == "launched", "shares": dev_fake_fill.SHARES,
+            "dev_fill": dev_launch and test_fill and cycle["status"] == "launched", "shares": dev_fake_fill.SHARES,
             "default_share": dev_fake_fill.DEFAULT_SHARE,
             "fill_result": dev_fake_fill.last_result(cycle_id), **data})
 
@@ -160,7 +160,7 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
         dev_fake_fill.start_background(connect, master_key, cycle_id, todo)
         return RedirectResponse(f"{base}?fakefill=started", status_code=303)
 
-    if dev_launch:  # Q10: the routes do not exist off dev (404)
+    if dev_launch and test_fill:  # Q10: the routes do not exist off dev or with SURVEYS_TEST_FILL off (404)
         @app.post("/app/admin/progress/{cycle_id}/fake-fill")
         def fake_fill(cycle_id: uuid.UUID, share: int = Form(), email: str = Depends(signed_in_email),
                       conn=Depends(admin)):
