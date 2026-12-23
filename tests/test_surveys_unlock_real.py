@@ -95,15 +95,17 @@ def world(conns, dbname, tmp_path_factory):  # noqa: F811
                            dbname=dbname, dsn=dsn, tmp=tmp, boss=signed_in(app, ADMIN))
 
 
+PATIENCE = {"seconds": 60}
+
+
 @pytest.fixture()
 def services(world, monkeypatch):
     """The service takes the cleanup up again on its next pass; a busy test server (autovacuum) needs that now and then."""
     made, vacuum = [], unlock_service.vacuum_answers
 
     def patient(conn, cycle_id):
-        for _ in range(8):
-            if (done := vacuum(conn, cycle_id)) is not False:
-                break
+        end = time.monotonic() + PATIENCE["seconds"]
+        while (done := vacuum(conn, cycle_id)) is False and time.monotonic() < end:
             time.sleep(0.5)
         return done
 
@@ -304,6 +306,7 @@ def test_the_window_waits_until_the_old_row_versions_are_really_gone(world, serv
     with psycopg.connect(world.dsn) as dump:  # a running dump: its snapshot keeps the pre-reshuffle versions
         dump.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         dump.execute("SELECT count(*) FROM submission").fetchone()
+        monkeypatch.setitem(PATIENCE, "seconds", 0)  # here the old versions must stay
         service = services()
         service.run_once()
         assert marked(world, "cycle_reshuffled", cid) and not marked(world, "cycle_vacuumed", cid)
@@ -311,6 +314,7 @@ def test_the_window_waits_until_the_old_row_versions_are_really_gone(world, serv
         service.run_once()
         assert window(world, cid)[2] is None
         assert "прибирає старі копії" in card(world, cid, admin_page(world))
+    monkeypatch.setitem(PATIENCE, "seconds", 60)
     service.run_once()
     assert marked(world, "cycle_vacuumed", cid) and window(world, cid)[2] is not None
 

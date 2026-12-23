@@ -44,7 +44,7 @@ END $$;
 -- its own session (PostgreSQL 15+). Only a superuser can give this right: where the applier cannot, a superuser runs the
 -- GRANT by hand (operator guide); until then the service marks nothing on a server with another language.
 -- The right belongs to the whole server: it is given once, and when two databases are set up at the same moment the
--- second one tries again ("tuple concurrently updated").
+-- second one tries again ("tuple concurrently updated", or the row "already exists").
 DO $$
 BEGIN
     IF current_setting('server_version_num')::int >= 150000 THEN
@@ -53,7 +53,7 @@ BEGIN
             BEGIN
                 EXECUTE 'GRANT SET ON PARAMETER lc_messages TO surveys_aggregate';
                 EXIT;
-            EXCEPTION WHEN internal_error THEN
+            EXCEPTION WHEN internal_error OR unique_violation THEN
                 IF i = 50 THEN RAISE; END IF;
                 PERFORM pg_sleep(0.1);
             END;
