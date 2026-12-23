@@ -38,6 +38,10 @@ RESULTS = Translated({
     "too many submissions fail the schema: possible form or schema bug, nothing changed":
         "забагато відповідей не читається: можлива помилка форми; нічого не змінено",
     "window expired": "вікно минуло",
+    "the window key was replaced: the window is closed, nothing changed":
+        "ключ вікна підмінили: вікно закрито, нічого не змінено. Повідомте того, хто обслуговує сервер",
+    "a comment could not be rewritten: nothing changed, open a new window later":
+        "не всі коментарі вдалося переписати ШІ; нічого не змінено, відкрийте нове вікно пізніше",
 })
 
 # HTTPException details of the /app page routes (400, 409, 422)

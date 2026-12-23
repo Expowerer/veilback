@@ -85,9 +85,11 @@ def release(conn: psycopg.Connection, window_id: str) -> None:
     conn.execute("SELECT pg_advisory_unlock(%s, hashtext(%s))", (WINDOW_LOCK_SPACE, str(uuid.UUID(window_id))))
 
 
-def start(conn: psycopg.Connection, window_id: str, image: str = "unknown") -> tuple[bytes, str]:
+def start(conn: psycopg.Connection, window_id: str, image: str = "unknown", signer: Any = None) -> tuple[bytes, str]:
     """U2: make the one-time key, delete any shares sent to an older key, publish the public half and the image identity
-    (U14). Returns the private key (memory only, the caller keeps it) and the full fingerprint hex."""
+    (U14). `signer(cycle_id, window_id, public key, expiry epoch) -> signature` is the unlock service's (0102); a worker
+    started by hand signs nothing and clears any older signature.
+    Returns the private key (memory only, the caller keeps it) and the full fingerprint hex."""
     window_id = str(uuid.UUID(window_id))
     private = X25519PrivateKey.generate()
     raw = private.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
@@ -96,13 +98,14 @@ def start(conn: psycopg.Connection, window_id: str, image: str = "unknown") -> t
     with conn.transaction():
         if conn.execute("SELECT current_user").fetchone()[0] != job.ROLE:
             raise job.AggregateError(f"must run as {job.ROLE}")
-        row = conn.execute("SELECT status, expires_at > now() FROM unlock_window WHERE id = %s FOR UPDATE",
-                           (window_id,)).fetchone()
+        row = conn.execute("SELECT status, expires_at > now(), cycle_id, floor(extract(epoch FROM expires_at))::bigint "
+                           "FROM unlock_window WHERE id = %s FOR UPDATE", (window_id,)).fetchone()
         if row is None or row[0] != "open" or not row[1]:
             raise job.AggregateError("the window is not open")
         conn.execute("DELETE FROM unlock_share WHERE window_id = %s", (window_id,))  # restart: old shares are useless
-        conn.execute("UPDATE unlock_window SET worker_public_key = %s, worker_fingerprint = %s, worker_image = %s "
-                     "WHERE id = %s", (pub, fp, image, window_id))
+        signature = signer(str(row[2]), window_id, pub, row[3]) if signer else None
+        conn.execute("UPDATE unlock_window SET worker_public_key = %s, worker_fingerprint = %s, worker_image = %s, "
+                     "worker_signature = %s WHERE id = %s", (pub, fp, image, signature, window_id))
     return raw, fp
 
 
@@ -194,7 +197,8 @@ def poll_once(conn: psycopg.Connection, window_id: str, private_raw: bytes, *, k
     except (shamir.ShamirError, job.AggregateError) as exc:  # U8: nothing changed; fixed message, no holder named
         if not running:  # the failure came before the run (e.g. no such window): as before, it propagates
             raise
-        message = {job.ConflictError: job.CONFLICT_MESSAGE, job.SchemaCutoffError: job.SCHEMA_CUTOFF_MESSAGE}.get(
+        message = {job.ConflictError: job.CONFLICT_MESSAGE, job.SchemaCutoffError: job.SCHEMA_CUTOFF_MESSAGE,
+                   job.AiRewriteError: job.AI_REWRITE_MESSAGE}.get(
             type(exc), REFUSED_MESSAGE if isinstance(exc, shamir.ShamirError) or "key shares" in str(exc)
             else RUN_REFUSED_MESSAGE)
     except Exception as exc:  # any other failure of the run (bad --k, DB error): the run is rolled back, shares still go
