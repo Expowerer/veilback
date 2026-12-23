@@ -185,7 +185,12 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         if cycle_id is None:
             chosen = repo_nominate.choose_cycle(shown_cycles(conn, email.lower(), ADMIN_SCOPE in repo.get_scopes(conn, email)))
             if chosen is None:
-                return templates.TemplateResponse(request, "nominate.html", {"csrf": csrf_token(request), "cycle": None})
+                # an admin-picks cycle is in no list above: say who chooses instead of "no cycle". Launched only,
+                # a draft being prepared is still not named to anybody (0083)
+                picked = [c["name"] for c in nrepo.open_cycles(conn, email.lower())
+                          if admin_picks(c) and c.get("status") == "launched" and (c.get("takes_part") or c.get("leads"))]
+                return templates.TemplateResponse(request, "nominate.html", {
+                    "csrf": csrf_token(request), "cycle": None, "picked": picked, "admin_only": tr(ADMIN_ONLY)})
             cycle_id = chosen["id"]
         cycle, is_admin = ctx(request, conn, email, cycle_id)
         if not is_admin and not any(c.get("takes_part") or c.get("to_decide") or c.get("leads")

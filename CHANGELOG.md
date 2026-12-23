@@ -13,6 +13,8 @@
   readable by HR only: the manager loses access also to a report published before they left.
 - The launch page also names, in full, the people with no manager among their reviewers and the people with fewer than
   5 reviewers besides themselves, with how many are missing. Warnings only; the launch is not blocked.
+- In a launched cycle where an administrator chooses the colleagues, the colleague page now says so to its
+  participants and managers, not only that there is no cycle. A draft is still not named to anybody.
 
 ## v0.1.14
 

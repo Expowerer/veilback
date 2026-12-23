@@ -134,6 +134,9 @@ are unknown. An approved peer cannot be removed either; a pending proposal can, 
 launch: check the «Учасники» screen and get every proposal decided. A colleague missed at launch is added in
 the next cycle.
 
+In admin mode, once the cycle is launched the colleague page tells participants and managers that the administrator
+chooses colleagues in this cycle.
+
 ## 5. Key holders and launch
 
 Screen: «Запустити цикл» [Launch cycle] in step 4, or `/app/admin/cycles/<id>/launch`.

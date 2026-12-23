@@ -141,3 +141,25 @@ def test_launch_readiness_names_people_without_a_manager_and_below_five_reviewer
     assert ready["few"] == [("a@x.test", 1)] and ready["no_manager"] == ["b@x.test"]
     admin.execute("INSERT INTO participant VALUES (%s, 'a@x.test', 'p9@x.test', 'peer', true)", (cid,))
     assert holders.readiness(web, cid)["few"] == []
+
+
+def test_a_launched_admin_picks_cycle_says_who_chooses_instead_of_no_cycle(conns, client_on_db):
+    admin = conns[0]
+    admin.execute("DELETE FROM directory")
+    admin.execute("INSERT INTO directory (work_email, display_name) VALUES ('e@x.test', 'E'), ('o@x.test', 'O')")
+    cid = draft(admin, "TEST picks")
+    admin.execute("UPDATE cycle SET reviewer_mode = 'admin' WHERE id = %s", (cid,))
+    admin.execute("INSERT INTO participant VALUES (%s, 'e@x.test', 'e@x.test', 'self', true)", (cid,))
+    text = "колег для оцінки призначає адміністратор"
+    assert text not in client_on_db("e@x.test", set()).get("/app/nominate").text  # a draft is not named
+    with admin.transaction():
+        admin.execute("SET LOCAL session_replication_role = replica")
+        admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
+    try:
+        page = client_on_db("e@x.test", set()).get("/app/nominate").text
+        assert text in page and "TEST picks" in page
+        assert "TEST picks" not in client_on_db("o@x.test", set()).get("/app/nominate").text
+    finally:
+        with admin.transaction():
+            admin.execute("SET LOCAL session_replication_role = replica")
+            admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
