@@ -177,9 +177,8 @@ def set_manager(conn, cycle_id, reviewee, manager, actor) -> str:
                 "((reviewee = %s AND reviewer = %s) OR (reviewee = %s AND reviewer = %s))",
                 (cycle_id, reviewee, manager, manager, reviewee)).fetchone() is not None:
             return "peer_conflict"
-        old = conn.execute("DELETE FROM participant WHERE cycle_id = %s AND reviewee = %s AND role = 'manager' "
-                           "RETURNING reviewer", (cycle_id, reviewee)).fetchone()
-        if old:
+        for old in conn.execute("DELETE FROM participant WHERE cycle_id = %s AND reviewee = %s AND role = 'manager' "
+                                "RETURNING reviewer", (cycle_id, reviewee)).fetchall():  # an old list may hold two
             conn.execute("DELETE FROM participant WHERE cycle_id = %s AND reviewer = %s AND reviewee = %s "
                          "AND role = 'report'", (cycle_id, reviewee, old["reviewer"]))
         if not manager:  # no second manager without a first

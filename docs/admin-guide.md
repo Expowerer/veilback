@@ -188,9 +188,15 @@ and asks you to type «ДОДАТИ». It cannot be undone.
 In admin mode, once the cycle is launched the colleague page tells participants and managers that the administrator
 chooses colleagues in this cycle.
 
+A person has one «Керівник» [manager] row. A list that holds two (from an older copy) is an error on the launch page:
+choose the manager again, then add the other person as the second manager.
+
 ## 5. Key holders and launch
 
 Screen: «Запустити цикл» [Launch cycle] in step 4, or `/app/admin/cycles/<id>/launch`.
+
+The page marks with `*` the holders who are rated in this cycle and asks once more when you choose one. It does not
+refuse: but two holders together can technically open all answers, also about themselves.
 
 Before launch, each future holder registers a key on «Ключ тримача» ([key-holder-guide.md](key-holder-guide.md)).
 The pickers list only people who are in the directory, hold the key-holder right now, are not `surveys_admin` and

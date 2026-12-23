@@ -62,6 +62,11 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         for name in ("error", "refused", "no_anonymity", "system_holder"):  # stored texts, translated as they are shown
             if ctx.get(name):
                 ctx[name] = tr(ctx[name])
+        if ctx.get("candidates") is not None:
+            ctx["candidates"] = marked(ctx["candidates"], ctx.get("ready"))
+        rated = sum(bool(h.get("rated")) for h in ctx.get("frozen") or ())
+        ctx["holder_warning"] = tr(holders_repo.RATED_HOLDERS if rated > 1 else holders_repo.RATED_HOLDER) if rated else None
+        ctx["rated_one"], ctx["rated_two"] = tr(holders_repo.RATED_HOLDER), tr(holders_repo.RATED_HOLDERS)
         return templates.TemplateResponse(request, "launch.html", {"csrf": csrf_token(request), "real": mode == REAL, "dev_launch": dev_launch,
                                                                     "error": None, **ctx}, status_code=status_code)
 
@@ -76,6 +81,14 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
 
     def candidates_for_launch(conn):
         return [c for c in holders.list_candidates(conn) if c["holds_scope"]]
+
+    def marked(candidates, ready):  # who of them is rated in this cycle
+        rated = (ready or {}).get("reviewees") or set()
+        return [dict(c, rated=c["email"].lower() in rated) for c in candidates]
+
+    def require_one_manager(ready):
+        if ready.get("two_managers"):
+            raise holders.Refused(holders_repo.TWO_MANAGERS, 400)
 
     @app.get("/app/admin/cycles/{cycle_id}/launch")
     def launch_page(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
@@ -111,8 +124,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
                     raise holders.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
                 if not await run_in_threadpool(holders.question_count, conn, cycle_id):
                     raise holders.Refused(holders.NO_QUESTIONS, 400)
-                if not (await run_in_threadpool(holders.readiness, conn, cycle_id))["rows"]:
+                ready = await run_in_threadpool(holders.readiness, conn, cycle_id)
+                if not ready["rows"]:
                     raise holders.Refused(holders_repo.NO_PARTICIPANTS, 400)
+                require_one_manager(ready)
                 await launch_jobs.run(cycle_id, connect, lambda c: testkeys.launch(c, cycle_id, email, master_key, bits))
                 return RedirectResponse(f"/app/admin/cycles/{cycle_id}/launch", status_code=303)
             active = {r["email"]: r for r in await run_in_threadpool(candidates_for_launch, conn)}
@@ -123,8 +138,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
                 raise holders.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
             if not await run_in_threadpool(holders.question_count, conn, cycle_id):
                 raise holders.Refused(holders.NO_QUESTIONS, 400)
-            if not (await run_in_threadpool(holders.readiness, conn, cycle_id))["rows"]:
+            ready = await run_in_threadpool(holders.readiness, conn, cycle_id)
+            if not ready["rows"]:
                 raise holders.Refused(holders_repo.NO_PARTICIPANTS, 400)
+            require_one_manager(ready)
             if mode == REAL:
                 await run_in_threadpool(holders.check_real_cycle, conn, cycle)
             holders.check_keys_intact(rows, master_key)  # MAC + fingerprint of every holder row, BEFORE any share is built

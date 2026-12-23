@@ -92,7 +92,14 @@ def left_behind(conn, source_id, with_peers) -> dict:
 def _copy_people(conn, source_id, cid, with_peers, actor, max_peers, result):
     """The rows as they are in the source: a manager changed by hand stays, a removed row does not come back. Only
     today's directory limits them."""
+    managed, extra = set(), []  # one manager per person: a second row in the source is not copied
     for r in _source_rows(conn, source_id, with_peers):
+        if r["role"] == "manager" and r["reviewee_here"] is not None and r["reviewer_here"] is not None:
+            if r["reviewee_here"] in managed:
+                extra.append((r["reviewee_here"], r["reviewer_here"]))
+                result["skipped_reviewers"] += 1
+                continue
+            managed.add(r["reviewee_here"])
         if r["reviewee_here"] is None:
             result["gone"] += r["role"] == "self"
         elif r["reviewer_here"] is None:
@@ -105,6 +112,9 @@ def _copy_people(conn, source_id, cid, with_peers, actor, max_peers, result):
                  (r["nominator"] or actor) if r["role"] == "peer" else None))
             result["people"] += r["role"] == "self"
             result["peers"] += r["role"] == "peer"
+    for reviewee, manager in extra:  # the direct-report row that mirrored the skipped manager
+        conn.execute("DELETE FROM participant WHERE cycle_id = %s AND reviewee = %s AND reviewer = %s AND role = 'report'",
+                     (cid, manager, reviewee))
     conn.execute("DELETE FROM participant p WHERE p.cycle_id = %s AND p.role = 'manager2' AND NOT EXISTS "
                  "(SELECT 1 FROM participant m WHERE m.cycle_id = p.cycle_id AND m.reviewee = p.reviewee "
                  "AND m.role = 'manager')", (cid,))  # the first manager left: no second one without a first

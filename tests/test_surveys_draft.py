@@ -216,14 +216,87 @@ assert.equal(JSON.parse(s.getItem("sv-draft:RH1:open:peer:a@x")).until, later); 
 assert.equal(link.hidden, false); // an encrypted copy still shows the link
 // the old plain copy is encrypted, the rest of the entry unchanged, and the form script reads it with the same key
 await window.svSealed;
-const entry = JSON.parse(s.getItem(plain));
-assert.ok(entry.sealed && !("answers" in entry) && !s.getItem(plain).includes("SECRET"));
+const keys = af.idbKeys(idb), moved = await af.storedName(keys, plain);
+assert.equal(s.getItem(plain), null); // renamed at this visit
+const entry = JSON.parse(s.getItem(moved));
+assert.ok(entry.sealed && !("answers" in entry) && !s.getItem(moved).includes("SECRET"));
 assert.deepEqual([entry.gen, entry.sent, entry.done, entry.key, entry.n], ["0", true, true, "K", 1]);
 const c = { ...cfg, rh: "RH1", cycleId: "open", reviewee: "b@x" };
-const vault = af.makeVault(af.idbKeys(idb));
-assert.deepEqual(await af.openCopy(c, { storage: s, vault }), old.answers);
+const vault = af.makeVault(keys), io = { storage: s, vault, keys };
+await af.useStoredNames(c, io, ["open:peer:b@x"], ["open"]);
+assert.deepEqual(await af.openCopy(c, io), old.answers);
 assert.equal(idb.stores.get("keys").get("RH1").extractable, false);
 assert.equal(await af.vaultWorks(vault), true);
+"""
+
+
+# stored names: nothing of the cycle, role or rated person; shell.js converts old entries and agrees with answer_form.js
+NAMES = PRELUDE + r"""
+const s = memStorage(), idb = fakeIndexedDB(), later = "2999-01-01T00:00:00+00:00";
+const c = { ...cfg, cycleId: "cycle-77", role: "manager2", reviewee: "rated.person@x.test" };
+const row = "cycle-77:manager2:rated.person@x.test";
+const info = af.ballotInfo(c.cycleId, c.reviewee, c.role);
+const prepared = new Uint8Array(32 + info.length + 32).fill(7); prepared.set(info, 32);
+const keys = af.idbKeys(idb), vault = af.makeVault(keys);
+// what an earlier version left: plain names, the prepared message as it was
+s.setItem(af.ballotKey(c), JSON.stringify({ gen: "0", prepared: af.b64(prepared), blinded: "AA==", inv: "AA==" }));
+s.setItem(af.draftKey(c), JSON.stringify({ form: "F1", until: later, ...(await vault.seal("RH1", `${af.draftKey(c)}\nF1`, fields)) }));
+let meta = { "cycle-77": later };
+const el = (attrs) => ({ hidden: true, getAttribute: (n) => attrs[n] ?? null, setAttribute() {}, classList: { toggle() {} } });
+globalThis.window = { localStorage: s, indexedDB: idb, crypto, btoa, atob, addEventListener() {}, location: { pathname: "/app/" } };
+globalThis.localStorage = s;
+let dropped = [];
+globalThis.document = { readyState: "complete", addEventListener() {}, getElementById: () => null,
+  documentElement: { lang: "uk", setAttribute() {}, getAttribute: () => null },
+  querySelector: (q) => q === 'meta[name="sv-open"]' ? el({ "data-rh": "RH1", "data-kept-open": JSON.stringify(meta) }) : null,
+  querySelectorAll: (q) => q === "[data-draft-drop]" ? dropped : [] };
+const source = readFileSync(root + "/src/veilback/web/static/js/shell.js", "utf8");
+const visit = async () => { new Function(source)(); await window.svSealed; await new Promise((ok) => setTimeout(ok, 50)); };
+await visit();
+const names = [await af.storedName(keys, af.ballotKey(c)), await af.storedName(keys, af.draftKey(c))];
+assert.deepEqual([...s.m.keys()].sort(), [...names].sort()); // the same names from both scripts
+assert.equal(await window.svName(af.ballotKey(c)), names[0]);
+for (const [name, value] of s.m) {
+  for (const plain of ["cycle-77", "manager2", "rated.person"]) assert.ok(!name.includes(plain) && !value.includes(plain), name);
+  assert.match(name, /^sv-(ballot|draft):RH1:[0-9a-f]{16}\.[0-9a-f]{32}$/);
+  assert.ok(!value.includes(af.b64(info).slice(0, 16)));
+}
+const nameKey = idb.stores.get("keys").get("name:RH1");
+assert.ok(nameKey.extractable === false && nameKey.algorithm.name === "HMAC");
+assert.deepEqual(af.preparedOf(c, JSON.parse(s.getItem(names[0]))), prepared); // the same ballot
+assert.deepEqual(af.packPrepared(prepared, info), { pre: JSON.parse(s.getItem(names[0])).pre });
+// the form page reads and clears them under the stored names
+const io = { storage: s, vault, keys };
+const tags = await af.useStoredNames(c, io, [row], ["cycle-77"]);
+assert.deepEqual(await af.loadDraft({ ...c, form: "F1" }, io), fields);
+s.setItem("sv-code:RH1:cycle-77", "code");
+af.wipeStale(s, "RH1", [row], [], tags);
+assert.equal(s.length, 3); // open row: all stay
+const kept = [...s.m];
+assert.equal(await af.loadDraft({ ...c, form: "F2" }, io), null); // the questions changed
+assert.equal(s.getItem(names[1]), null);
+const restore = () => { s.m.clear(); for (const [k, v] of kept) s.m.set(k, v); };
+restore(); await af.drafter({ ...c, form: "F1" }, io).remove();
+assert.equal(s.getItem(names[1]), null);
+restore(); af.wipeStale(s, "RH1", [], [], tags); // closed, or sent without a copy
+assert.equal(s.length, 0);
+// without the names key nothing is judged stale except by its deadline
+restore(); af.wipeStale(s, "RH1", [row], [], af.PLAIN_NAMES);
+assert.equal(s.length, 3);
+// a moved deadline reaches a stored name, from the form page and from any signed-in page
+restore();
+const sooner = "2998-01-01T00:00:00+00:00";
+af.moveDeadlines(s, "RH1", { "cycle-77": sooner }, tags);
+assert.equal(JSON.parse(s.getItem(names[1])).until, sooner);
+await visit();
+assert.equal(JSON.parse(s.getItem(names[1])).until, later);
+meta = { "cycle-77": "2000-01-01T00:00:00+00:00" }; await visit(); // past the deadline
+assert.equal(s.getItem(names[1]), null);
+restore(); meta = {}; await visit(); // the cycle is not open any more (the pending ballot entry has no copy: F6 is the form's)
+assert.equal(s.getItem(names[1]), null);
+// declined or sent: the list page drops the draft under its stored name
+restore(); meta = { "cycle-77": later }; dropped = [el({ "data-draft-drop": af.draftKey(c) })]; await visit();
+assert.equal(s.getItem(names[1]), null);
 """
 
 
@@ -248,6 +321,11 @@ def test_a_send_deletes_the_draft_and_the_kept_copy_is_encrypted(tmp_path):
 @node
 def test_every_page_drops_stale_drafts(tmp_path):
     run(tmp_path, SHELL)
+
+
+@node
+def test_stored_names_say_nothing_about_the_row_and_both_scripts_agree(tmp_path):
+    run(tmp_path, NAMES)
 
 
 def test_the_staff_form_offers_a_draft(client):

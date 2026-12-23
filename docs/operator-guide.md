@@ -72,7 +72,7 @@ check to their own database URL.
 | `SURVEYS_ALLOW_IMPERSONATION` | off | `1` lets view-as exist (test/dev only) |
 | `SURVEYS_TEST_KEYS` | off | `1` offers [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) on TEST cycles: no anonymity; test/dev only, a real-mode process refuses to start |
 | `SURVEYS_REAL_CYCLES` | off | `1` lets real mode launch real 360 cycles. Gates the launch only. The process refuses to start with it in test or dev mode, without `SURVEYS_MASTER_KEY`, or when the database URL names `surveys_dev` or no database. See [Real cycles](#real-cycles) |
-| `SURVEYS_MANUAL_SCORES` | off | `1` lets HR change an overall score by hand (calibration); any other value is off. [What it means](#changing-scores-by-hand) |
+| `SURVEYS_MANUAL_SCORES` | off | `1` lets HR change an overall score by hand (calibration), in test and dev mode only; any other value is off. [What it means](#changing-scores-by-hand) |
 | `SURVEYS_SHARE_LINKS` | off | `1` lets a published report be passed to another person by link ([roles.md](roles.md#passing-a-report-to-another-person)). Off: no share section, sharing is refused, earlier links do not open. Set the same value for the web app and the notification sender |
 | `SURVEYS_SUPPORT_CONTACT` | empty | plain text: who to write to about a problem. Shown to everyone in the menu and on error pages; empty shows nothing |
 | `SURVEYS_SUPPORT_RESPONSE` | empty | plain text: the promised response time, shown beside the contact (say there if it is shorter for critical errors during a cycle) |
@@ -121,8 +121,9 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 
 ## Changing scores by hand
 
-`SURVEYS_MANUAL_SCORES` is read at the start of the web process. Off (the default): no screen offers a change of a
-score and the save request is refused. Values stored earlier stay in use and stay marked
+`SURVEYS_MANUAL_SCORES` is read at the start of the web process. In real mode the web app refuses to start with it
+set to `1`, and a cycle launched as real never accepts a changed score, whatever the process. Off (the default): no
+screen offers a change of a score and the save request is refused. Values stored earlier stay in use and stay marked
 ([hr-guide.md](hr-guide.md#calibration-off-by-default)).
 
 Be clear with the people it concerns: **the switch belongs to whoever runs the server.** They can turn it on,

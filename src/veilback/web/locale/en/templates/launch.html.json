@@ -62,5 +62,10 @@
  "Після запуску незатверджені пропозиції участі не візьмуть. Забуту людину адміністратор зможе додати до дедлайну на сторінці": "After launch, proposals that are not approved take no part. An admin can add a forgotten person until the deadline on the page",
  "; групі, до якої її додано, тоді потрібно на одну відповідь більше.": "; the group they are added to then needs one answer more.",
  "Радимо запрошувати в кожну анонімну групу щонайменше 5 людей: відповідають не всі, а група зʼявляється у звіті лише з 3 відповідями. Це порада, запуску вона не блокує.": "We recommend inviting at least 5 people to each anonymous group: not everyone answers, and a group appears in the report only with 3 answers. This is advice, it does not block the launch.",
- "Блок «Відгуки» вимкнено, а форма просить коментарі або відкриті відповіді: цих текстів ніхто не прочитає.": "The «Comments» block is switched off while the form asks for comments or open answers: nobody will read these texts."
+ "Блок «Відгуки» вимкнено, а форма просить коментарі або відкриті відповіді: цих текстів ніхто не прочитає.": "The «Comments» block is switched off while the form asks for comments or open answers: nobody will read these texts.",
+ "Два рядки «Керівник» у людини (": "Two “Manager” rows for a person (",
+ ". Запуск неможливий. На сторінці": ". The cycle cannot be launched. On the page",
+ "«Учасники»": "“Participants”",
+ "оберіть цій людині керівника ще раз (зайвий рядок зникне), а другу людину, якщо треба, додайте як другого керівника.": "choose this person’s manager again (the extra row goes), and add the other one as the second manager if needed.",
+ "Кого з тримачів оцінюють у цьому циклі, позначено в списку зірочкою (*). Два тримачі разом технічно можуть відкрити всі відповіді, також про себе, тому краще обирати людей, яких не оцінюють.": "Holders who are rated in this cycle are marked with an asterisk (*) in the list. Two holders together can technically open all answers, also about themselves, so better choose people who are not rated."
 }

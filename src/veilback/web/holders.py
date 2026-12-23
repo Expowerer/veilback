@@ -295,13 +295,22 @@ def needed_keys(conn, email) -> list:
 def list_cycle_holders(conn, cycle_id):
     """The 3 frozen holders; `left` = no longer in the directory (U3-L warning)."""
     return conn.execute(
-        """SELECT h.idx, h.email, h.fingerprint, coalesce(d.display_name, h.email) AS name, d.work_email IS NULL AS "left"
+        """SELECT h.idx, h.email, h.fingerprint, coalesce(d.display_name, h.email) AS name, d.work_email IS NULL AS "left",
+                  EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = h.cycle_id
+                           AND lower(p.reviewee) IN (h.email, lower(d.work_email))) AS rated
              FROM cycle_holder h LEFT JOIN directory d
                ON CASE WHEN h.person_key IS NULL THEN lower(d.work_email) = h.email ELSE d.person_key = h.person_key END
             WHERE h.cycle_id = %s ORDER BY h.idx""", (cycle_id,)).fetchall()
 
 
 NO_PARTICIPANTS = "У циклі немає учасників: спочатку додайте їх у кроці «Учасники»."
+TWO_MANAGERS = ("У когось із оцінюваних два рядки «Керівник»: лишіть одного, а другого зробіть другим керівником "
+                "(крок «Учасники»).")
+# a key holder who is rated in the cycle: a warning, never a refusal
+RATED_HOLDER = ("Обраного тримача ключа оцінюють у цьому циклі: він бере участь у відкритті відповідей, також про себе. "
+                "Краще обрати людину, яку не оцінюють.")
+RATED_HOLDERS = ("Двох тримачів ключа оцінюють у цьому циклі: два тримачі разом технічно можуть відкрити всі відповіді, "
+                 "також про себе. Краще обрати людей, яких не оцінюють.")
 MIN_PEERS_WARN = 3
 MIN_REVIEWERS_WARN = 5  # everyone who answers about a person, self not counted
 LISTED = 20  # names shown in a launch warning
@@ -309,7 +318,8 @@ LISTED = 20  # names shown in a launch warning
 
 def readiness(conn, cycle_id) -> dict:
     """What is unfinished before a 360 launch: {"rows": all participant rows, "thin": names of reviewed people with
-    under 3 approved peers, "pending": names of reviewed people with a proposal not yet approved, "no_manager": names of
+    under 3 approved peers, "two_managers": names with two plain manager rows (refuses the launch), "reviewees": the
+    addresses of everyone rated, "pending": names of reviewed people with a proposal not yet approved, "no_manager": names of
     reviewed people with no manager among the reviewers, "few": [(name, how many reviewers are missing)] of reviewed
     people with under 5 approved reviewers besides themselves}. Names only."""
     rows = conn.execute("SELECT count(*) AS n FROM participant WHERE cycle_id = %s", (cycle_id,)).fetchone()["n"]
@@ -319,11 +329,14 @@ def readiness(conn, cycle_id) -> dict:
                   count(*) FILTER (WHERE p.role = 'peer' AND NOT p.approved)::integer AS pending,
                   bool_or(p.role = 'self') AS reviewed,
                   count(*) FILTER (WHERE p.role = 'manager' AND p.approved)::integer AS managers,
+                  count(DISTINCT lower(p.reviewer)) FILTER (WHERE p.role = 'manager')::integer AS manager_rows,
+                  lower(p.reviewee) AS address,
                   count(*) FILTER (WHERE p.role <> 'self' AND p.approved)::integer AS reviewers
              FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
             WHERE p.cycle_id = %s GROUP BY lower(p.reviewee), COALESCE(d.display_name, p.reviewee) ORDER BY 1""",
         (cycle_id,)).fetchall()
-    return {"rows": rows, "thin": [r["name"] for r in people if r["reviewed"] and r["peers"] < MIN_PEERS_WARN],
+    return {"rows": rows, "reviewees": {r["address"] for r in people},
+            "two_managers": [r["name"] for r in people if r["manager_rows"] > 1], "thin": [r["name"] for r in people if r["reviewed"] and r["peers"] < MIN_PEERS_WARN],
             "pending": [r["name"] for r in people if r["pending"]],
             "no_manager": [r["name"] for r in people if r["reviewed"] and not r["managers"]],
             "few": [(r["name"], MIN_REVIEWERS_WARN - r["reviewers"]) for r in people

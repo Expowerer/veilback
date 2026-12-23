@@ -10,8 +10,9 @@ explicit value (or the other alias) refuses to start. A cycle's name or a flag n
 real one: the mode is read from the environment at start, nowhere else.
 SURVEYS_REAL_CYCLES=1 (default off, real mode only) lets the web app LAUNCH a real cycle; every later step follows the stored
 `cycle.real_run` (core/cycle_kind.py).
-SURVEYS_MANUAL_SCORES=1 (default off, any mode) lets HR change an overall score by hand (calibration); any other value
-is off. Stored manual values stay marked and in use whatever the setting says. Pure: no I/O, no personal data in messages."""
+SURVEYS_MANUAL_SCORES=1 (default off, test and dev only: the web app refuses to start with it in real mode) lets HR
+change an overall score by hand (calibration); any other value is off. A cycle launched as real never accepts a changed
+score, whatever the process. Stored manual values stay marked and in use whatever the setting says. Pure: no I/O, no personal data in messages."""
 import os
 
 ENV_RUN_MODE = "SURVEYS_RUN_MODE"
@@ -20,7 +21,7 @@ ENV_DEV_TEST_LAUNCH = "SURVEYS_DEV_TEST_LAUNCH"  # legacy alias: "1" = dev
 
 ENV_REAL_CYCLES = "SURVEYS_REAL_CYCLES"  # "1" = real cycles may be launched; real mode only, default off
 
-ENV_MANUAL_SCORES = "SURVEYS_MANUAL_SCORES"  # "1" = HR may change a score by hand; default off
+ENV_MANUAL_SCORES = "SURVEYS_MANUAL_SCORES"  # "1" = HR may change a score by hand; default off, never real
 
 REAL, TEST, DEV = "real", "test", "dev"
 MODES = (REAL, TEST, DEV)

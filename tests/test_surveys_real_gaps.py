@@ -204,7 +204,12 @@ def test_a_recalibration_without_a_reason_says_so(conns, monkeypatch):  # noqa: 
         raise repo_calibrate.ReasonNeeded()
 
     monkeypatch.setattr(repo_calibrate, "save_calibration", refuse)
-    c = make_app(web, "real")
+    # a real cycle takes no changed score at all, so the message is reached on a test cycle in a dev process
+    monkeypatch.setattr(repo_calibrate, "get_cycle",
+                        lambda conn, cid: {"id": cid, "name": "TEST r", "status": "closed", "kind": "360", "real_run": False})
+    latest = results.latest_cycle
+    monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {**latest(conn, cycle), "real_run": False})
+    c = make_app(web, "dev")
     c.app.state.manual_scores = True  # SURVEYS_MANUAL_SCORES=1
     r = c.post("/app/results/calibrate", headers=HR,
                                    data={"cycle": str(cid), f"c:{x.emails[0]}": "", f"w:{x.emails[0]}": ""})

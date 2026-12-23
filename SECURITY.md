@@ -119,7 +119,9 @@ These are known and tracked for a later release:
 4. **The web and worker processes hold the full cycle secret for a moment.** During launch the web process
    holds the whole result key before it is split and wrapped to the holders, and during aggregation the job
    holds the rebuilt key in memory. Whoever controls those processes at those moments can read answers; run
-   them on a host with limited administrator access and no debugger or core-dump collection.
+   them on a host with limited administrator access and no debugger or core-dump collection. Whoever runs the manual
+   opening step can read all answers of that cycle in a normal opening, without anybody's collusion: the two holders
+   hand their shares to a process that person controls.
 5. **The participant's browser keeps local traces.** The receipt and its check data stay in the browser's local
    storage, and the browser's history and cache may show that the survey pages were opened. Anyone with access
    to that device or browser profile can see that this person took part (not what they answered, unless a draft or a
@@ -193,8 +195,11 @@ These are known and tracked for a later release:
     page in that browser (for the questions, to that form). Signed out or signed in as somebody else, only the deadline
     removes it. This protects against reading the stored text and a casual look. It does **not** protect against whoever
     uses the same browser profile, a copy of the whole profile (the key is kept in it), a malicious extension, or a
-    changed page script served by the server (item 6). The entry's name shows that a draft exists, for which cycle and
-    reviewee. A browser that cannot do this keeps no draft and no copy, and the form says so.
+    changed page script served by the server (item 6). The names of the draft and of the kept copy are keyed
+    hashes (HMAC with a second non-extractable key in IndexedDB): they show that entries exist and which belong to one
+    cycle, not the cycle, role or reviewee. The same profile can still recompute them, the history of the browser shows
+    the addresses of opened forms, and the code and receipt entries carry the cycle id. A browser without that key store
+    keeps the plain name on an unfinished attempt. A browser that cannot do this keeps no draft and no copy, and the form says so.
 19. **Two managers sign their scores, and their weight is double.** Where a person has a second manager, both managers'
     answers and comments are shown separately and by name to those who open the report, so neither is anonymous, and each
     counts once in the overall average. Which managers open the report is fixed at launch for people of cycles launched

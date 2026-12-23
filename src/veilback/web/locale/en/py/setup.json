@@ -136,5 +136,8 @@
  "Вкажіть назву групи.": "Enter a name for the group.",
  "Група з такою назвою вже є.": "A group with this name already exists.",
  "Другого керівника не додано: ця людина вже має інше місце серед рецензентів цієї особи (колега, підлеглий чи керівник) або ця особа є серед її колег. Приберіть той рядок.": "The second manager was not added: this person already has another place among the reviewers of that person (peer, direct report or manager), or that person is among their peers. Remove that row.",
- "Другого керівника не додано: спершу потрібен перший.": "The second manager was not added: a first manager is needed first."
+ "Другого керівника не додано: спершу потрібен перший.": "The second manager was not added: a first manager is needed first.",
+ "У когось із оцінюваних два рядки «Керівник»: лишіть одного, а другого зробіть другим керівником (крок «Учасники»).": "Someone under review has two “Manager” rows: keep one and make the other the second manager (step “Participants”).",
+ "Обраного тримача ключа оцінюють у цьому циклі: він бере участь у відкритті відповідей, також про себе. Краще обрати людину, яку не оцінюють.": "A chosen key holder is rated in this cycle: they take part in opening the answers, also about themselves. Better choose someone who is not rated.",
+ "Двох тримачів ключа оцінюють у цьому циклі: два тримачі разом технічно можуть відкрити всі відповіді, також про себе. Краще обрати людей, яких не оцінюють.": "Two key holders are rated in this cycle: two holders together can technically open all answers, also about themselves. Better choose people who are not rated."
 }

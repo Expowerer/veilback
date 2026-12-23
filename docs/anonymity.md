@@ -1,8 +1,8 @@
 # Anonymity in plain words
 
-The binding text is [SECURITY.md](../SECURITY.md) and, inside the app, the page «Як захищена анонімність»
-[How anonymity is protected] (`/app/trust`). This page only explains them. Where the wording here and there
-differs, those two win.
+The binding text is [SECURITY.md](../SECURITY.md); where the wording here differs, it wins. Inside the app the page
+«Як захищена анонімність» [How anonymity is protected] (`/app/trust`) explains the same to respondents. A deployment
+can switch that page off; then the app shows neither it nor what it would publish (counts, script hashes, retention).
 
 ## What the design protects, and how
 
@@ -11,15 +11,15 @@ differs, those two win.
 | **Blind-signed ballot** | Before answering, the browser asks for a one-time permission. The server signs it "blind": it sees only a disguised version, so it cannot link the permission to the person who asked. The permission works once, for one person, role and cycle. The scheme is partially blind RSA with public cycle data, after the draft `draft-irtf-cfrg-partially-blind-rsa-02` (not yet an RFC). |
 | **Encryption in the browser** | The answer is encrypted (HPKE) before it leaves the browser and is sent to a separate relay without the session cookie. The relay checks the permission and stores the ciphertext. It never logs a request or an address. |
 | **Key check** | The form checks the cycle's keys against a code. In a real cycle the key holders compute it in their own browsers and post one link for all staff; the app and its mail do not give it. So swapping one person's keys, to recognise their answer, makes their form refuse to send. It does not protect against a changed form script. |
-| **Draft on the device** | A half-filled staff 360 form is saved only in the browser, encrypted, and deleted after sending. Nothing about it goes to the server, so neither the server nor HR learns that a draft exists. It does not protect against whoever uses the same browser profile: see SECURITY.md, limitation 18. |
+| **Draft on the device** | A half-filled staff 360 form is saved only in the browser, encrypted, and deleted after sending. The names of the draft and of the kept copy are keyed hashes: they name no cycle, role or rated person. Nothing about it goes to the server, so neither the server nor HR learns that a draft exists. It does not protect against whoever uses the same browser profile: see SECURITY.md, limitation 18. |
 | **Changing an answer** | Until the deadline the browser that sent an answer can send a later version. No new permit: the ballot carries a one-time key made in the browser, hidden inside the blind signature, and each version is signed with it. A version is stored as one more encrypted record, nothing is overwritten, and aggregation counts only the last one. So nothing shows which earlier record was replaced. |
-| **Split key, 2 of 3** | The key that opens answers is split into three parts at launch (Shamir), each encrypted to one key holder. Any two open the results. Holders are never cycle administrators. |
+| **Split key, 2 of 3** | The key that opens answers is split into three parts at launch (Shamir), each encrypted to one key holder. Any two open the results. Holders are never cycle administrators. The launch page warns, without refusing, when a holder is rated in the cycle: two holders together can technically open all answers, also about themselves. |
 | **Role-split database** | The web role knows who got a permission but cannot read answers. The relay role can add answers but cannot read who is who. Only the aggregation role reads answers. See [operator-guide.md](operator-guide.md#database-roles-and-why-they-are-split). |
 | **Aggregation, then destruction** | When two holders confirm, one transaction builds the reports, then deletes every raw answer, spent permission, signing key and key share. |
 | **Minimum group size** | Peers and direct reports are shown only in groups of at least 3. The threshold rises by one for each re-issued permission and for each reviewer added after launch. A hidden group shows no number. The heatmap and the 9-box apply the same floor of 3 to departments and cells. |
 | **Fixed reviewer list** | From the launch on, the list is closed: nobody can approve, move or replace a reviewer, and the database refuses a new row too. One narrow door exists for an admin, until the deadline: a person who was not under review yet can be added with their whole set of reviewers in one step, and a person already under review can get one more reviewer, which raises the threshold of that group by one. So a group of the launch list that was to stay hidden cannot be opened later: it is shown only if the answers of the launch reviewers alone would have been enough. Outside reviewers cannot be added after launch. |
 | **Locked settings** | Form, participants and visibility settings are locked at launch, and the database enforces it. Free text and outside AI are off by default and shown in the form when on. |
-| **Published counts** | Issued permissions, received, rejected and destroyed answers are published on the trust page for every cycle. |
+| **Published counts** | Issued permissions, received, rejected and destroyed answers are published on the trust page for every cycle, where the deployment has that page on. |
 
 ## Competency figures and the difference column
 
@@ -65,7 +65,8 @@ What it does not prevent:
 While a 360 cycle is open, the progress page can tell HR one thing: «У деяких групах відповідей може бути недостатньо
 для звіту» [In some groups there may not be enough answers for a report]. It names no group and no person and shows no
 number. It is worked out once a day, after 09:00 Kyiv, by a scheduled job, never by opening a page. An anonymous group
-is peers, direct reports, or two or more managers. It needs 3 answers, plus one for each re-issued ballot, outside
+is peers or direct reports: a manager and a second manager sign their scores, so theirs are not counted here (only a
+cycle launched before this version can have two people under the plain manager role, and they count as a group). It needs 3 answers, plus one for each re-issued ballot, outside
 reviewer and reviewer added after launch. The sentence appears when at least **two** groups are short. A cycle with fewer
 than 5 groups that can reach their need gets no warning at all, only a sentence saying why. A form HR marked as done is
 not counted as an answer. A group too small to ever reach 3 is left out: the warning is about answering, not about how
@@ -136,8 +137,7 @@ From the trust page:
 - Every opening of someone else's report (manager, HR, a shared link, and the lists that show several people's scores)
   is written to the audit journal: who, when, and the report's random reference, never a name. A repeat within 10
   minutes counts once.
-- Database backups can hold raw answers until they expire. The trust page states the period the deployment
-  promises.
+- Database backups can hold raw answers until they expire, for as long as the deployment keeps backups.
 - A reviewer can decline one form (not the self review), until the deadline and only before a permission to answer it
   was issued. No reason is asked and no page shows it to anyone else; for progress, counts and thresholds it is a form
   nobody answered. The database does hold the mark until the cycle closes (see SECURITY.md). Taking the form back is
