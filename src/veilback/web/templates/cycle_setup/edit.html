@@ -129,8 +129,8 @@
 <p class="muted small">Крок «Кого оцінюємо?» визначає, про кого будуть звіти. Рецензент лише відповідає про когось (як колега) і власного звіту не отримує.</p>
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/guest" class="row" data-needs-saved>
 <input type="hidden" name="csrf" value="{{ csrf }}">
-<select name="reviewee" aria-label="Кого оцінюватимуть">{% for p in people %}<option value="{{ p.work_email }}">{{ p.display_name }}</option>{% endfor %}</select>
-<select name="reviewer" aria-label="Додатковий рецензент">{% for g in guests %}<option value="{{ g.work_email }}">{{ g.display_name }}</option>{% endfor %}</select>
+<label class="small" for="extra-reviewee">Кого оцінюватимуть</label><select id="extra-reviewee" name="reviewee">{% for p in people %}<option value="{{ p.work_email }}">{{ p.display_name }}</option>{% endfor %}</select>
+<label class="small" for="extra-reviewer">Додатковий рецензент</label><select id="extra-reviewer" name="reviewer">{% for g in guests %}<option value="{{ g.work_email }}">{{ g.display_name }}</option>{% endfor %}</select>
 <button class="btn sm" type="submit" {{ "disabled" if not guests }}>Додати рецензента</button>
 <span class="muted small">{% if guests %}Лише людина з довідника, якої немає в згенерованому списку; людину з-поза компанії запросіть нижче.{% else %}Усі з довідника вже в циклі, тому додаткового рецензента обрати ні з кого. Колегу з учасників циклу додайте на екрані <a data-needs-saved href="/app/nominate?cycle={{ cycle.id }}">«Обрати колег для оцінки»</a>.{% endif %}</span></form></div></details>{% endif %}
 {% include "cycle_setup/_guests.html" %}

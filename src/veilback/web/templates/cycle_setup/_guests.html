@@ -3,7 +3,7 @@
 {% if editable %}<h3 class="mt12">Запросити людину з-поза компанії</h3>
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/guest-invite" class="row" data-needs-saved>
 <input type="hidden" name="csrf" value="{{ csrf }}">
-<select name="reviewee" aria-label="Кого оцінюватиме запрошена людина">{% for p in people %}<option value="{{ p.work_email }}">{{ p.display_name }}</option>{% endfor %}</select>
+<label class="small" for="guest-reviewee">Кого оцінюватиме запрошена людина</label><select id="guest-reviewee" name="reviewee">{% for p in people %}<option value="{{ p.work_email }}">{{ p.display_name }}</option>{% endfor %}</select>
 <input type="text" name="name" maxlength="200" placeholder="Імʼя" aria-label="Імʼя запрошеної людини" required>
 <input type="email" name="email" maxlength="254" placeholder="Пошта" aria-label="Пошта запрошеної людини" required>
 <button class="btn sm" type="submit">Запросити</button>

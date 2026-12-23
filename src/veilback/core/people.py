@@ -12,6 +12,14 @@ GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "
                 "report": "Підлеглі"}
 
 
+_LETTERS = str.maketrans({"ґ": "г\uffff", "є": "е\uffff", "і": "и\uffff", "ї": "и\uffff\uffff"})
+
+
+def name_key(name: str) -> str:
+    """Sort key in the order of the Ukrainian alphabet: by code point ґ, є, і and ї would come after я."""
+    return name.lower().translate(_LETTERS)
+
+
 def group_outlook(group: str, assigned: int, outside: int = 0) -> tuple[str, str]:
     """(chip class, plain words) for one group of one reviewed person with `assigned` approved reviewers, `outside` of
     them from outside the company (each raises the group's threshold by one)."""
@@ -32,7 +40,7 @@ def build(rows) -> dict:
     counted: they get no form until approved."""
     reviewed = {r["reviewee"]: r["reviewee_name"] for r in rows if r["role"] == "self"}
     people = []
-    for email, name in sorted(reviewed.items(), key=lambda kv: (kv[1].lower(), kv[0])):
+    for email, name in sorted(reviewed.items(), key=lambda kv: (name_key(kv[1]), kv[0])):
         mine = [r for r in rows if r["reviewee"] == email]
         groups = []
         for g in ALL_GROUPS if any(r["role"] == SECOND for r in mine) else GROUPS:
@@ -44,7 +52,7 @@ def build(rows) -> dict:
         reviewers = sorted(({"email": r["reviewer"], "name": r["reviewer_name"], "role": r["role"],
                              "title": tr(GROUP_TITLES[r["role"]]), "approved": r["approved"]}
                             for r in mine if r["role"] != "self"),
-                           key=lambda r: (ALL_GROUPS.index(r["role"]), r["name"].lower(), r["email"]))
+                           key=lambda r: (ALL_GROUPS.index(r["role"]), name_key(r["name"]), r["email"]))
         people.append({"email": email, "name": name, "groups": groups, "reviewers": reviewers})
     approved = [r for r in rows if r["approved"]]
     return {"people": people, "count": len(people), "answering": len({r["reviewer"].lower() for r in approved}),

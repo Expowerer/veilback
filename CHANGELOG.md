@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **0.1.15: comments are rewritten in two steps with a check in code.** The model first lists the words that could give
+  the author away, the scale and the tone, then rewrites; the application checks the text (no listed word by stem, no
+  first person, no "author" or "feedback", no number or Latin word outside the scale, at most 300 characters), asks once
+  more and then hides the comment. So a comment takes 2 to 3 requests: default caps are now 30,000 calls and
+  35,000,000 tokens, and 16 comments run at once. New settings `SURVEYS_AI_PARALLEL` and `SURVEYS_OPENROUTER_ZDR`
+  (on by default). It replaces the single instruction and its hide marker.
 - The draft and the kept copy of an answer are stored under keyed hashes, so their names no longer show the cycle, the
   role or the rated person, and the stored ballot no longer holds them in clear. Entries of earlier versions are
   converted at the next visit. The form script, `shell.js` and `signin_ballot.js` changed: regenerate the hash list.

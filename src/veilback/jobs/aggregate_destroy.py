@@ -33,9 +33,9 @@ from veilback.core.hpke import HpkeError, decrypt_answer  # noqa: E402
 from veilback.core.report_crypto import ReportKeyError  # noqa: E402
 from veilback.core.report_build import ConflictingAnswers, build_reports, without_surplus  # noqa: E402
 from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret  # noqa: E402
-from veilback.jobs.ai_paraphrase import (DEFAULT_MAX_CALLS, DEFAULT_MAX_TOKENS, MIN_REPORTS_FOR_HIDDEN_NOTE,  # noqa: E402
-                                        Paraphraser, comment_texts,
-                                         estimate_tokens, make_paraphraser)
+from veilback.jobs.ai_paraphrase import (CALLS_PER_COMMENT, DEFAULT_MAX_CALLS, DEFAULT_MAX_TOKENS,  # noqa: E402
+                                        MIN_REPORTS_FOR_HIDDEN_NOTE, Paraphraser, comment_texts, estimate_tokens,
+                                        make_paraphraser)
 
 ROLE = "surveys_aggregate"
 ENV_DSN = "SURVEYS_AGGREGATE_DATABASE_URL"
@@ -82,13 +82,14 @@ class AiError(AggregateError):
 def check_ai_caps(pp: Paraphraser, payloads: list) -> None:
     """Before the first call: the caps must cover every comment, else nearly all would be lost without a word."""
     texts = comment_texts(payloads)
-    needed = sum(estimate_tokens(t) for t in texts)
+    needed, calls = sum(estimate_tokens(t) for t in texts), CALLS_PER_COMMENT * len(texts)
     if not texts:
         return
-    print(f"ai rewrite: {len(texts)} comments x about {needed // len(texts)} = about {needed} tokens "
+    print(f"ai rewrite: {len(texts)} comments, about {calls} calls; "
+          f"{len(texts)} comments x about {needed // len(texts)} = about {needed} tokens "
           f"(limits: {pp.max_calls} calls, {pp.max_tokens} tokens)", file=sys.stderr)
-    if len(texts) > pp.max_calls or needed > pp.max_tokens:
-        raise AiError(f"AI limit too low, nothing changed: needs {ENV_AI_MAX_CALLS}={len(texts)} and "
+    if calls > pp.max_calls or needed > pp.max_tokens:
+        raise AiError(f"AI limit too low, nothing changed: needs {ENV_AI_MAX_CALLS}={calls} and "
                       f"{ENV_AI_MAX_TOKENS}={needed} or more")
 
 
@@ -120,8 +121,6 @@ def rewrite_comments(pp, payloads) -> None:
     if had < MIN_REPORTS_FOR_HIDDEN_NOTE:
         for p in payloads:
             p.get("ai", {}).pop("hidden_some", None)
-
-
 
 
 def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: int, rng: Any = None,

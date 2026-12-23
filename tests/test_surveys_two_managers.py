@@ -125,6 +125,7 @@ def test_the_database_guards_the_second_manager(admin, dbname):  # noqa: F811
         add("hr", "manager2")
     with web_conn(dbname) as conn:
         assert repo_nominate.holds_fixed_role(conn, cid, who["a"], who["s"])
+        assert repo_nominate.holds_fixed_role(conn, cid, who["s"], who["a"])  # nor the other way round (was a 500)
         assert repo_cycles.set_manager(conn, cid, who["a"], who["s"], "adm") == "peer_conflict"
         assert repo_cycles.set_second_manager(conn, cid, who["a"], who["m"], "adm") == "second_conflict"
         assert repo_cycles.set_second_manager(conn, cid, who["a"], who["hr"], "adm") == "ok"
@@ -166,6 +167,9 @@ def test_a_person_added_after_launch_gets_the_directory_manager_and_a_late_manag
                                         (cid,)).fetchall()] == sorted([who["a"], who["c"]])
     with web_conn(dbname) as conn, pytest.raises(repo_late.Refused):  # a second manager is set in the draft only
         repo_late.add(conn, cid, who["a"], [(who["hr"], "manager2")], False, "adm@x.test", 6)
+    with web_conn(dbname) as conn, pytest.raises(repo_late.Refused) as e:  # a's second manager: a is no colleague of theirs
+        repo_late.add(conn, cid, who["s"], [(who["s"], "self"), (who["a"], "peer")], True, "adm@x.test", 6)
+    assert e.value.code == "second"
 
 
 @pg

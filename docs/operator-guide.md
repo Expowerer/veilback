@@ -107,8 +107,10 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_REPORT_PUBLIC_KEY` | unlock worker, unlock service, aggregation | required | the public half of the [report key](#report-key); without it, or when it does not belong to the key the web app last started with, nothing is aggregated or destroyed |
 | `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI |
 | `SURVEYS_OPENROUTER_PROVIDERS` | same | `anthropic` | comma list of upstream providers, tried in this order; never any other |
-| `SURVEYS_OPENROUTER_REASONING` | same | `off` | `default` for a model that refuses to have reasoning switched off (HTTP 400): the setting is then not sent, and neither is the temperature |
-| `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 12000, 15000000 | hard cap per run, see [AI rewrite of a large cycle](#ai-rewrite-of-a-large-cycle) |
+| `SURVEYS_OPENROUTER_REASONING` | same | `off` | for a model that refuses to have reasoning switched off (HTTP 400): `low` asks for the least effort (cheaper), `default` sends no setting. No temperature is sent with either |
+| `SURVEYS_OPENROUTER_ZDR` | same | on | `off` stops asking for zero data retention. No data collection and no fallback are always asked for |
+| `SURVEYS_AI_PARALLEL` | same | 16 | comments worked on at once, at most 64 |
+| `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 30000, 35000000 | hard cap per run, see [AI rewrite of a large cycle](#ai-rewrite-of-a-large-cycle) |
 | `SURVEYS_AI_PROVIDER` | web, aggregation, unlock service | empty | test and dev only, refused in real mode. `openrouter`: use the OpenRouter key, also in dev mode, where a key is otherwise ignored. `fake`: sample paraphrases and themes with no outside call, wins over every key. Empty: in test mode chosen by the keys above, in dev mode no outside call |
 | `DEPLOYED_IMAGE_SHA` | unlock worker, unlock service | `unknown` | the version string shown to holders on the unlock card; signed by the service |
 | `SURVEYS_UNLOCK_REAL` | unlock service | off | `1` serves real windows; real mode with `SURVEYS_REAL_CYCLES=1` only. See [Real windows without an operator](#real-windows-without-an-operator) |
@@ -157,21 +159,28 @@ manager's comment included; a comment the AI marks as impossible to make safe is
 
 ## AI rewrite of a large cycle
 
-One request per comment, at most 12 at a time, in one random order. 150 people with 6 reviewers and 10 questions
-are up to 9,000 comments.
+Comments go to an outside AI service that the operator chooses (the key, the model and the providers are settings).
 
-- **Before the first request** the job prints an estimate (`comments x about average tokens = total`) and stops,
-  with nothing destroyed, when a cap cannot cover every comment. The message names the needed numbers.
+Each comment takes 2 or 3 requests, rarely 4: one lists what could give the author away, one rewrites, and the
+rewrite is asked for once more when the application's check refuses it. 16 comments are worked on at a time
+(`SURVEYS_AI_PARALLEL`), in one random order. 150 people with 6 reviewers and 10 questions are up to 9,000 comments.
+
+- **Cost.** With a small low-cost model, about 0.07 USD per 1,000 comments at list price (measured on made-up
+  comments). It depends on the model you set: a larger model, the default included, costs many times more.
+- **Before the first request** the job prints an estimate (the calls at 3 per comment, and
+  `comments x about average tokens = total`) and stops, with nothing destroyed, when a cap cannot cover every comment.
+  The message names the needed numbers.
 - **A 429, a 5xx, a timeout or a broken answer** is retried 4 times (after 2, 5, 15 and 40 seconds). If the
   request still fails, on real data the whole run rolls back and the opening can be repeated (the holders send
   their shares again); test data keeps the remaining comments as written and the job says how many.
-- **Duration.** 9,000 requests at 12 in parallel take about 20 to 40 minutes at 1.5 to 3 seconds each (an
+- **Duration.** 9,000 comments are about 18,000 to 27,000 requests; at 16 comments in parallel and 1.5 to 3 seconds
+  per request that is about 30 to 80 minutes (an
   estimate, not a measurement; rate limits make it longer). The unlock window's 48 hours are checked before the
   run starts, not during it. The private key stays in the worker's memory for the whole run, and the run holds
   the cycle transition lock: launching, closing or publishing any cycle answers "busy" until it ends. Do not
   restart the worker meanwhile: the run would roll back.
-- **Routing.** Requests ask for no data collection and zero data retention, with no fallback to a provider you
-  did not list. When OpenRouter has no such endpoint for the model at a listed provider, every request fails
+- **Routing.** Requests ask for no data collection and zero data retention (see `SURVEYS_OPENROUTER_ZDR`), with no
+  fallback to a provider you did not list. When OpenRouter has no such endpoint for the model at a listed provider, every request fails
   and nothing is destroyed. Its public list (`/api/v1/endpoints/zdr`, read 2026-12-23) showed the default model
   with zero data retention at `amazon-bedrock` and `google-vertex`, not at `anthropic`: try one run on test data
   first, and set `SURVEYS_OPENROUTER_PROVIDERS` if it fails.

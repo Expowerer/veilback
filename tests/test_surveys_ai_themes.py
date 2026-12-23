@@ -63,8 +63,10 @@ class Client:
         self.themes, self.fail_theme, self.theme_requests = themes, fail_theme, []
 
     def complete(self, system, text, max_tokens=ap.MAX_OUTPUT_TOKENS):
+        if system == ap.STEP1_PROMPT:
+            return '{"hide": false, "risky": [], "scale": ["0 1 2 3 4 5 6 7 8 9"], "strength": "нейтральний"}', 10
         if system != at.THEME_PROMPT:
-            return "переписано: " + text.split("\n")[1].replace("СИРЕ", "чисте"), 10
+            return "переписано: " + text.split("\n")[-2].replace("СИРЕ", "чисте"), 10
         self.theme_requests.append(text)
         if self.fail_theme:
             raise TimeoutError(f"boom {text}")

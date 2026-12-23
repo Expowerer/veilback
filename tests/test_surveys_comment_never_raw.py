@@ -19,6 +19,8 @@ AS_WRITTEN = "слова дослівно так як їх написано"
 
 class Rewriter:
     def complete(self, system, text, max_tokens=None):
+        if system == ai_paraphrase.STEP1_PROMPT:
+            return '{"hide": false, "risky": [], "scale": [], "strength": "нейтральний"}', 2
         return "переписаний зміст", 5
 
 
