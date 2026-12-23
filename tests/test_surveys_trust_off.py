@@ -37,6 +37,12 @@ def test_no_screen_text_names_the_engine():
             assert not [t for t in english if "veilback" in t.lower()], path.name
 
 
+def test_the_tab_icon_is_the_hosts_own_or_none(client, monkeypatch):  # noqa: F811
+    assert 'rel="icon"' not in client.get("/app/").text
+    monkeypatch.setitem(shell.templates.env.globals, "brand", Branding(icon="/app/static/overlay/img/x.svg"))
+    assert '<link rel="icon" href="/app/static/overlay/img/x.svg">' in client.get("/app/").text
+
+
 def test_a_switched_off_page_is_404_signed_in_or_not(client, msal, host):  # noqa: F811
     assert client.get("/app/trust").status_code == 404
     sign_in(client, msal)

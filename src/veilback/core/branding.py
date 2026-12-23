@@ -11,6 +11,7 @@ class Branding:
     logo_text: str = "Veilback"  # the word next to the sidebar logo
     logo_img: str = ""  # URL of a logo image; empty = text only
     logo_alt: str = ""
+    icon: str = ""  # URL of the browser-tab icon; empty = none
     workspace: str = "Veilback 360"  # the line under the logo
     sso: str = "SSO"  # how the test sign-in page names the real login
     employer: str = "цієї організації"  # "що ви працівник <employer>" on the sign-in page

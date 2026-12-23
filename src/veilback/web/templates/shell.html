@@ -2,7 +2,8 @@
 <html lang="{{ lang() }}"{% if request is defined and request.method != "GET" %} data-posted{% endif %}>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{% block title %}{{ brand.title }}{% endblock %}</title>
-<link rel="stylesheet" href="/app/static/css/surveys.css">
+{% if brand.icon %}<link rel="icon" href="{{ brand.icon }}">
+{% endif %}<link rel="stylesheet" href="/app/static/css/surveys.css">
 {% if brand.extra_css %}<link rel="stylesheet" href="{{ brand.extra_css }}">{% endif %}
 {% block css %}{% endblock %}
 {% if kept_open is not none %}<meta name="sv-open" data-rh="{{ kept_open.rh }}" data-kept-open="{{ kept_open.cycles|tojson|forceescape }}">

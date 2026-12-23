@@ -469,7 +469,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     **({"reminder_days": values["reminder_days"]} if values["reminder_days"] is not None else {}))
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
-                if request.app.state.assistant:  # no box on the page without the setting: the stored value stays
+                if getattr(request.app.state, "assistant", False):  # no box on the page without the setting: the stored value stays
                     await run_in_threadpool(cycles.set_assistant, conn, cycle_id, values["assistant_access"])
                 here = f"/app/admin/cycles/{cycle_id}"
                 if verb == "go":
