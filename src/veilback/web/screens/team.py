@@ -39,7 +39,7 @@ def report_row(r: dict) -> dict:
     avg = _cell({"shown": True, "mean": float(calibrated)} if calibrated is not None else total.get("average"), "avg")
     out["avg"] = avg if avg["shown"] else None
     out["ack"] = date_label(r["acknowledged_at"]) if r["acknowledged_at"] else None
-    out["link"] = f"/app/reports/{r['cycle_id']}/{r['email']}"
+    out["link"] = f"/app/reports/{r['cycle_id']}/{r.get('reviewee') or r['email']}"
     return out
 
 

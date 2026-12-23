@@ -195,7 +195,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap
             head, heat, demo_heat_on = [q["text"] for q in questions], heatmap(questions, reports), False
             perf = performance(reports)
             if tab == "nb":
-                nine_rows = repo_heatmap.load_nine(conn, found["id"])
+                nine_rows = [dict(r, name=f"{r['name']} ({tr('не працює в компанії')})") if r.get("left_company") else r
+                             for r in repo_heatmap.load_nine(conn, found["id"])]  # left after publication
                 nine = ninebox(nine_rows, with_names=is_hr, perf=perf)
                 if is_hr:  # 0096: the named grid places each person by their result
                     repo_viewlog.record(conn, request, email, found["id"], [r["reviewee"] for r in nine_rows],

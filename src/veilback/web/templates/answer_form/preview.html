@@ -1,6 +1,8 @@
 {% extends "answer_form/base.html" %}
 {% block title %}Перегляд форми · {{ brand.title }}{% endblock %}
 {% block body %}
+{% import "answer_form/_send.html" as send %}
+{% set alone = role in ("self", "manager") %}
 {# What a reviewer sees, for the admin: no script, no <form>, no key and no ballot, so nothing can be sent or stored. #}
 <div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>
   <h1>Попередній перегляд форми</h1>
@@ -9,13 +11,15 @@
 <div id="af">
   <div class="card">
     <h2>{{ title }}</h2>
-    <p class="muted">Ви оцінюєте: імʼя людини.</p>
+    <p class="muted">{{ send.who(role, k_min) }}</p>
+    <p class="muted">Ви оцінюєте: імʼя людини{{ send.rated(role) }}.</p>
     {% if closes %}<div class="note">Дедлайн {{ closes }}.</div>{% endif %}
     <div class="small muted">{{ level_text }}</div>
     <div class="small muted">Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }}; групи менші за {{ k_min }} людей приховані.</div>
     {% if cycle.intro %}<div class="intro" id="af-intro">{{ cycle.intro }}</div>{% endif %}
     {% include "answer_form/_questions.html" %}
-    <div class="row mt12"><button class="btn primary" type="button" disabled>Надіслати анонімно</button></div>
+    {{ send.notes(role, alone, preview=true) }}
+    <div class="row mt12"><button class="btn primary" type="button" disabled>{{ send.send_label(alone) }}</button></div>
   </div>
 </div>
 {% endblock %}

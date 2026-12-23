@@ -1,0 +1,17 @@
+{
+ "Самооцінку показано окремо, як самооцінку.": "Your self-review is shown separately, as a self-review.",
+ "Якщо ви єдиний призначений керівник, вашу відповідь показано окремо, як відповідь керівника.": "If you are the only assigned manager, your answer is shown separately, as the manager’s answer.",
+ "Відповіді колег і підлеглих показано лише в групі від": "Answers from peers and direct reports are shown only in a group of at least",
+ "людей.": "people.",
+ "(ваш керівник)": "(your manager)",
+ "(ваш підлеглий)": "(your direct report)",
+ "(колега)": "(peer)",
+ "Текст обробляється в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання змінити відповідь буде неможливо.": "The text is processed in the browser and does not leave your device until you press ‘Send’. After sending, the answer cannot be changed.",
+ "Текст обробляється в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання переглянути й змінити відповідь можна до дедлайну, лише в цьому браузері й лише якщо залишити в ньому копію.": "The text is processed in the browser and does not leave your device until you press ‘Send’. After sending, you can see and change the answer until the deadline, only in this browser and only if you keep a copy in it.",
+ "Залишити копію відповіді в цьому браузері, щоб її можна було змінити. На спільному компʼютері зніміть позначку: хто має доступ до цього браузера, зможе прочитати відповідь.": "Keep a copy of the answer in this browser so that you can change it. On a shared computer untick this: anyone with access to this browser can read the answer.",
+ "Ця відповідь не анонімна.": "This answer is not anonymous.",
+ "Це самооцінка: у звіті її показано окремо.": "This is a self review: the report shows it on its own.",
+ "Ви єдиний призначений керівник: у звіті вашу відповідь показано окремо.": "You are the only assigned manager: the report shows your answer on its own.",
+ "Надіслати": "Send",
+ "Надіслати анонімно": "Send anonymously"
+}

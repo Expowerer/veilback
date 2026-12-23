@@ -18,6 +18,7 @@ from veilback.core import notify
 from veilback.core.aggregate import Answer, aggregate_report
 from veilback.jobs import notify_sender
 from veilback.web import repo_late
+from veilback.web.screens import add_people as add_screen
 from veilback.web.screens import system
 
 pg = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
@@ -298,6 +299,25 @@ def test_added_people_get_the_invitation_mail_once(admin, dbname, notifier):  # 
 
 
 # --- the screen
+def test_the_need_shown_before_confirming_counts_assigned_people_only():
+    peer = [("x@x.test", "peer")]
+    one = add_screen.group_needs(peer, {"peer": 2}, {"peer": 1, "report": 0}, False)
+    assert [(g["now"], g["after"], g["need"], g["short"]) for g in one] == [(2, 3, 5, True)]  # 3 + 1 added before + this one
+    assert not add_screen.group_needs(peer, {"peer": 6}, {}, False)[0]["short"]
+    new = add_screen.group_needs([("a@x.test", "self"), ("b@x.test", "report")] + peer * 3, {}, {}, True)
+    assert [(g["after"], g["need"], g["short"]) for g in new] == [(3, 3, False), (1, 3, True)]
+    assert add_screen.group_needs([("m@x.test", "manager")], {}, {}, False) == []
+
+
+@pg
+def test_the_web_role_reads_the_counts_the_job_adds_to_k(admin, dbname):  # noqa: F811
+    cid, who = seed(admin)
+    with web_conn(dbname) as web:
+        assert repo_late.group_extras(web, cid, who["a"].upper()) == {"peer": 0, "report": 0}
+        add(web, cid, who["a"], [(who["b"], "peer")])
+        assert repo_late.group_extras(web, cid, who["a"]) == {"peer": 1, "report": 0}
+
+
 @pg
 def test_the_screen_shows_what_happens_and_needs_the_typed_word(admin, dbname):  # noqa: F811
     from test_surveys_cycle_setup import SETTINGS, FakeRepo

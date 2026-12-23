@@ -20,6 +20,7 @@ PAGE_PATH = "/app/reports/{cycle_id}/{reviewee}"
 AUDIT_ACTION = "report_export"  # migration 0067
 TOO_FEW = "Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)"
 NOT_ASKED = "не питали"
+NO_ANSWERS = "Немає відповідей, які можна показати."
 NOT_ANONYMOUS = "не анонімно"
 KINDS = {"ai": "перефразовано ШІ", "quote": "цитата (ШІ недоступний)", "sample": "зразок (не ШІ)"}
 # a spreadsheet reads a cell that starts with one of these as a formula (the last four: full-width = + - @)
@@ -116,6 +117,8 @@ def rows_of(ctx):
         return
     yield [tr("Тема"), tr("Група"), tr("Коментар"), tr("Позначка")]
     for q in view["comments"]:
+        if not q["blocks"]:  # an open question: the same line whether nobody answered or too few did
+            yield [question_text(q), "", tr(NO_ANSWERS), ""]
         for b in q["blocks"]:
             themes = b.get("themes")
             for t in themes["items"] if themes else []:

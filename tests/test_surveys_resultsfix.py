@@ -1,6 +1,7 @@
 """RESULTSFIX: overall excludes self, one rounding, complementary band suppression, no-answer
 reviewees. Pure logic, no DB."""
 import decimal
+from datetime import datetime, timezone
 import random
 
 from veilback.web.screens import heatmap, results
@@ -55,3 +56,9 @@ def test_no_report_reviewees_are_counted_and_listed():  # rule: V1
     assert unanswered_count(assigned, {"a@x": {}}) == 1
     rows = results.unanswered_rows([{"reviewee": "b@x", "name": "Bob"}])
     assert results.NO_ANSWERS in rows[0]["name"] and rows[0]["calc"]["shown"] is False
+
+
+def test_the_calibration_date_is_the_kyiv_one():
+    row = {"reviewee": "a", "name": "A", "payload": {}, "calibrated": None, "calibration_reason": None,
+           "released_at": None, "calibrated_by": "HR", "calibrated_at": datetime(2026, 12, 23, 23, 30, tzinfo=timezone.utc)}
+    assert results.calibration([row])[0]["at"].strftime("%d.%m.%Y") == "24.12.2026"

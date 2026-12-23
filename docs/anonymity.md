@@ -38,6 +38,8 @@ What it does not prevent:
 
 - People of one team who pool their own scores and team figures can work out a colleague's score.
 - A share that has expired or been withdrawn is not counted as something the reader knows.
+- A share given after the figure was seen is not foreseen: a reader who saw the team figure and is later given
+  access to some of the averaged reports then knows more of them than the rule assumed, and may work out another.
 - An executive who also reads the heatmap (which leaves leavers out) can compare the two after someone has left.
 
 ## Honest limits

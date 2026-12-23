@@ -3,6 +3,8 @@ door is the database function, which checks the set, raises the group's threshol
 `late_counts` runs as `surveys_aggregate`."""
 import psycopg
 
+from veilback.web.repo_reissue import reissue_counts
+
 REFUSAL_SQLSTATE = "SV401"
 
 
@@ -29,6 +31,24 @@ def add(conn, cycle_id, reviewee, rows, new: bool, actor: str, max_peers: int, p
             raise
         raise Refused(e.diag.message_detail) from None
     return row["n"]
+
+
+def outside_counts(conn, cycle_id) -> dict:
+    """{reviewee lower-case: outside reviewers at launch} (0080), for dict rows."""
+    rows = conn.execute("SELECT reviewee, n FROM outside_reviewer_counts(%s)", (cycle_id,)).fetchall()
+    return {r["reviewee"]: r["n"] for r in rows}
+
+
+def group_extras(conn, cycle_id, reviewee) -> dict:
+    """{role: how many answers more than k the peer / report group of this reviewee needs now}: re-issues, people added
+    after launch and, for peers, outside reviewers. Counts only; the same numbers the aggregate job adds."""
+    who = reviewee.lower()
+    out = {"peer": 0, "report": 0}
+    for (name, role), n in [*reissue_counts(conn, cycle_id).items(), *late_counts(conn, cycle_id).items()]:
+        if name == who and role in out:
+            out[role] += n
+    out["peer"] += outside_counts(conn, cycle_id).get(who, 0)
+    return out
 
 
 def late_counts(conn, cycle_id) -> dict:

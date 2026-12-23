@@ -11,6 +11,7 @@ from veilback.core.team_average import team_average
 from veilback.core.report_crypto import ReportKeyError
 from veilback.web import repo_report, repo_share, repo_viewlog, testkeys
 from veilback.web.screens.report import access, build_view
+from veilback.web.screens.report_export import to_csv
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
 from test_surveys_cycle_setup import FakeRepo
@@ -260,8 +261,53 @@ def test_the_page_and_the_csv_carry_the_team_column(monkeypatch):
     fill(_team((3.0, False), (3.5, False), (4.1, False)))
     html = open_report(monkeypatch, "ann@x.test").text
     assert "<th>Середнє команди</th>" in html and '<span class="chip s4">3.5</span>' in html
-    fill([])
+    one_question = _team((3.0, False), (3.5, False), (4.1, False))
+    for member in one_question:
+        member["payload"]["questions"][1]["average"] = {"shown": False}
+    fill(one_question)
     assert "замало людей" in open_report(monkeypatch, "ann@x.test").text
+    fill([])  # no department, or nobody else in it: no column at all
+    none = open_report(monkeypatch, "ann@x.test").text
+    assert "<th>Середнє команди</th>" not in none and "team-note" not in none
+
+
+def test_the_team_note_names_the_persons_department_for_hr(monkeypatch):
+    init = FakeReports.__init__
+
+    def build(self, **kw):
+        init(self, **kw)
+        self.team = _team((3.0, False), (3.5, False), (4.1, False))
+    monkeypatch.setattr(FakeReports, "__init__", build)
+    assert "відділу цієї людини" in open_report(monkeypatch, "hr@x.test").text
+    assert "вашого відділу" in open_report(monkeypatch, "ann@x.test").text
+
+
+def test_an_open_question_with_nothing_to_show_keeps_one_neutral_line():
+    pl = payload()
+    meta = {"q2": {"scored": False}}
+    seen = []
+    for question in ({}, {"groups": {"peer": {"shown": False}}, "comments": {}}):  # nobody answered / too few did
+        pl["questions"][1] = {"question": "q2", **question}
+        view = build_view(pl, QUESTIONS, True, meta=meta)
+        assert [(q["text"], q["blocks"]) for q in view["no_answers"]] == [(QUESTIONS[1][1], [])]
+        ctx = {"report": {"reviewee_name": "A", "cycle_name": "C", "released_at": datetime.datetime(2026, 12, 1)},
+               "view": view, "cal": None, "comments_allowed": True}
+        seen.append(to_csv(ctx).decode("utf-8-sig"))
+    assert seen[0] == seen[1] and "Немає відповідей, які можна показати." in seen[0]
+    assert build_view(pl, QUESTIONS, False, meta=meta)["no_answers"] == []  # no comment rights: no comment section
+
+
+def test_the_page_shows_the_open_questions_line_in_both_comment_views(monkeypatch):
+    install = FakeReports.install
+
+    def patched(self, mp):
+        install(self, mp)
+        self.row["payload"]["questions"][1] = {"question": "q2"}
+        mp.setattr(repo_report, "get_questions", lambda conn, cid: [
+            {"question_id": i, "text": t, "scored": i != "q2"} for i, t in QUESTIONS])
+    monkeypatch.setattr(FakeReports, "install", patched)
+    page = open_report(monkeypatch, "ann@x.test")
+    assert "Немає відповідей, які можна показати." in page.text
 
 
 def test_a_long_question_is_a_short_title_that_opens_to_the_full_text():
@@ -280,7 +326,7 @@ def test_the_table_folds_the_full_question_and_the_comments_switch_to_by_author(
     assert [(q["text"], b["texts"]) for q, b in by[1]["items"]] == [("Комунікація", [SECRET])]
 
 
-def test_an_empty_comment_leaves_no_block_and_no_question():
+def test_an_empty_comment_leaves_no_block_and_no_scored_question():
     pl = payload()
     pl["questions"][1]["comments"] = {"peer": ["   "]}
     pl["questions"][0]["comments"] = {"peer": [SECRET, ""]}

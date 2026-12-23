@@ -49,6 +49,7 @@
   cycle. No figure with fewer than 3 others, or when the reader could subtract it down to one or two people.
 - 360 report: comments can be listed by competency or by who wrote them. Empty answers and groups with too few answers
   are no longer shown as blank blocks among the comments or in the CSV; the score table still says which are hidden.
+  An open question with nothing to show keeps one line saying so, the same whether nobody answered or too few did.
 - A cycle can carry an intro text (step 1 of the builder): purpose, instructions, how the feedback is used. The
   reviewer reads it above the first question, paragraphs kept. It is copied with the cycle and cannot change after
   launch. New migration 0089: apply it before the new app starts.
@@ -62,10 +63,16 @@
   5 reviewers besides themselves, with how many are missing. Warnings only; the launch is not blocked.
 - In a launched cycle where an administrator chooses the colleagues, the colleague page now says so to its
   participants and managers, not only that there is no cycle. A draft is still not named to anybody.
-- A finished cycle can be archived and restored: it leaves the main list and sits in «Архів»; its reports stay
+- A published or cancelled cycle can be archived and restored: it leaves the main list and sits in «Архів»; its reports stay
   readable and nothing is deleted. The cycle list has a filter by type.
 - The self review and the answer of an only manager say before sending that they are not anonymous; their button reads
-  "Send".
+  "Send". The admin's form preview shows the same notes and button text.
+- The add-people page shows, before confirming, how many reviewers the group has, how many answers it will need, and
+  warns when that is more than the group will have.
+- A person who leaves after publication is shown as no longer with the company (report, report list, 9-box). The team
+  page finds reports by person, so a reused address shows nothing of its previous owner.
+- The team column is left out when there is no department or no figure at all. The calibration date is Kyiv time.
+- Texts that said nobody can be added after launch now name the exception (an admin, until the deadline).
 - A guest account or an account of another organisation is told to use the work account or contact HR.
 - The acknowledge button says that acknowledging is not agreeing; the publication list shows the date.
 - The heatmap has a colour legend and the 9-box prints the result thresholds.

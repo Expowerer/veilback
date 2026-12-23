@@ -120,5 +120,7 @@
  "Компетенція: {name}": "Competency: {name}",
  "Інші питання": "Other questions",
  "Різниця: самооцінка мінус інші": "Difference: self minus others",
- "Звіти зараз недоступні: ключ звітів не налаштований або не той. Зверніться до адміністратора.": "Reports are unavailable now: the report key is not set up or is not the right one. Contact the administrator."
+ "Звіти зараз недоступні: ключ звітів не налаштований або не той. Зверніться до адміністратора.": "Reports are unavailable now: the report key is not set up or is not the right one. Contact the administrator.",
+ "Немає відповідей, які можна показати.": "No answers that can be shown.",
+ "не працює в компанії": "no longer with the company"
 }

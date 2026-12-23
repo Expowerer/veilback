@@ -89,8 +89,8 @@ The database keeps the old version and makes the report version + 1. The person 
 | HR | yes, every published report | only if «HR бачить коментарі» is on and the access level is not «Лише перегляд у порталі» |
 | admin, executive, key holder (by that scope alone) | no | no |
 
-A person who has left the company is shown as «Не працює в компанії» [No longer with the company]. Their
-manager loses access, and they are left out of the heatmap and 9-box.
+A person who has left the company is shown as «Не працює в компанії» [No longer with the company], also when
+they left after publication. Their manager loses access, and they are left out of the heatmap and 9-box.
 
 Groups in every report:
 

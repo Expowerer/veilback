@@ -5,6 +5,7 @@ a real cycle in real mode, a test cycle in test / dev. After release only a reca
 a new report version with a mandatory reason (V3, Q5); there is no un-publish. No cycle = an empty page, no demo data."""
 import uuid
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from zoneinfo import ZoneInfo
 
 import psycopg.errors
 from fastapi import Depends, HTTPException, Request
@@ -105,6 +106,9 @@ def access_manager(report) -> dict:
             "can_reset": by_hr and bool(report.get("dir_manager"))}
 
 
+KYIV = ZoneInfo("Europe/Kyiv")
+
+
 def calibration(reports):
     out = []
     for r in reports:
@@ -118,7 +122,8 @@ def calibration(reports):
                     "self": _cell(g.get("self"), "self"), "manager": _cell(g.get("manager"), "manager"),
                     "peer": _cell(g.get("peer"), "peer"), "calc": calc,
                     "calibrated": fmt1(cal) if cal is not None else None, "reason": r.get("calibration_reason") or "",
-                    "by": r.get("calibrated_by"), "at": r.get("calibrated_at")})
+                    "by": r.get("calibrated_by"),
+                    "at": r["calibrated_at"].astimezone(KYIV) if r.get("calibrated_at") else None})
     return out
 
 

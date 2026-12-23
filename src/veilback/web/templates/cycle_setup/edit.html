@@ -2,7 +2,7 @@
 
 {% block body %}{% set dis = "" if editable else "disabled" %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> ›</div>
-<h1>{{ cycle.name }}</h1> <span class="chip {{ cycle_chip(cycle)[0] }}">{{ cycle_chip(cycle)[1] }}</span>
+<h1>{{ cycle.name }}</h1> <span class="chip {{ cycle_chip(cycle)[0] }}">{{ cycle_chip(cycle)[1] }}</span>{% if cycle.archived_at %} <span class="chip" id="archived">В архіві</span>{% endif %}
 <div class="muted">Конструктор у 4 кроки. Після запуску налаштування заблоковано.</div></div><div class="right row"><a class="btn" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/copy">Копіювати цикл</a> <a class="btn" data-needs-saved href="/app/admin/manage/{{ cycle.id }}">Змінити або скасувати</a></div></div>
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
