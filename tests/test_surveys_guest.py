@@ -532,7 +532,8 @@ def test_the_consent_page_says_what_is_not_private_and_the_form_when_it_closes(e
     admin = staff(app)
     cid = draft_with_peers(env)
     token = re.search(r"/app/guest/i#([A-Za-z0-9_-]+)", invite(admin, cid).text).group(1)
-    env.admin.execute("UPDATE cycle SET closes_at = now() + interval '3 days' WHERE id = %s", (cid,))
+    env.admin.execute("UPDATE cycle SET closes_at = now() + interval '3 days', intro = 'Вступ для гостя.' "
+                      "WHERE id = %s", (cid,))
     launch(env, admin, cid)
     client = guest_client(app)
     only_cookie(client, gpost(client, "/app/guest/i/enter", token=token))
@@ -544,4 +545,6 @@ def test_the_consent_page_says_what_is_not_private_and_the_form_when_it_closes(e
     for page in (client.get("/app/guest/consent").text, gpost(client, "/app/guest/consent").text):
         assert "НЕ анонімні" in page and "жодної гарантії анонімності" in page
     only_cookie(client, gpost(client, "/app/guest/consent", agree="1"))
-    assert "Після цього надіслати відповідь буде неможливо" in client.get("/app/guest/form").text
+    form = client.get("/app/guest/form").text
+    assert "Після цього надіслати відповідь буде неможливо" in form
+    assert 'id="af-intro">Вступ для гостя.</div>' in form

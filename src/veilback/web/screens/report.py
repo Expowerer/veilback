@@ -208,7 +208,7 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
             blocks.append({"group": g, "title": tr(GROUP_TITLES[g]), "texts": [e["text"] for e in entries],
                            "entries": entries, "ai": any(e["kind"] == "ai" for e in entries), "single": single,
                            "themes": _themes(q, g), "n": cell.get("n")})
-        if blocks:
+        if blocks or (is_open and include_comments):  # an open question stays, with one neutral line
             comments.append({"n": row["n"], "open": is_open, "blocks": blocks,
                              **{k: row[k] for k in ("text", "short", "title", "note", "others")}})
     total = payload.get("total") if isinstance(payload.get("total"), dict) else {}
@@ -226,8 +226,10 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
         found = [(q, b) for q in comments for b in q["blocks"] if b["group"] == g]
         if found:
             by_author.append({"title": tr(GROUP_TITLES[g]), "items": found})
-    return {"group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": team is not None,
-            "by_author": by_author,
+    # no column when there is no figure at all (no department = no team, so no figure either)
+    any_team = team is not None and any(r["team"]["shown"] for r in [*rows, totals])
+    return {"group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": any_team,
+            "by_author": by_author, "no_answers": [q for q in comments if not q["blocks"]],
             "radar": radar(rows), "comments": comments, "group_titles": {g: tr(t) for g, t in GROUP_TITLES.items()}}
 
 

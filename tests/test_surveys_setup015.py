@@ -6,7 +6,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from veilback.web import holders, repo_copy, repo_cycles, repo_progress, repo_report
+from veilback.web import holders, repo_copy, repo_cycles, repo_heatmap, repo_progress, repo_report, repo_team
 from veilback.web.screens import cycle_setup
 from veilback.web.web import create_app
 from test_surveys_cycle_setup import SETTINGS, FakeRepo
@@ -188,3 +188,76 @@ def test_archive_restore_and_type_filter(conns, client_on_db):
     assert [r[0] for r in admin.execute("SELECT action FROM cycle_change WHERE cycle_id = %s ORDER BY id",
                                         (ids["annual"],)).fetchall()] == ["archive", "restore"]
     assert client.post(f"/app/admin/cycles/{ids['quarterly']}/archive", data={"csrf": token}).status_code == 409
+
+
+def released_report(admin, cid, reviewee, person, manager_person=None):
+    """A published report, without the launch and release steps."""
+    with admin.transaction():
+        admin.execute("SET LOCAL session_replication_role = replica")
+        admin.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (cid,))
+        admin.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at, reviewee_person, access_manager, "
+                      "access_manager_person) VALUES (%s, %s, '{}', now(), %s, 'm@x.test', %s)",
+                      (cid, reviewee, person, manager_person))
+
+
+def test_a_person_who_left_after_publication_reads_as_left_not_as_waiting(conns):
+    admin, web, _ = conns
+    admin.execute("DELETE FROM directory")
+    admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES ('l@x.test', 'L', 'k-gone')")
+    cid = draft(admin, "TEST gone")
+    released_report(admin, cid, "l@x.test", "k-gone")
+    dict_rows = web
+
+    def state():
+        listed = [r for r in repo_report.list_visible(dict_rows, "hr@x.test", True) if r["cycle_id"] == cid]
+        return (listed[0]["reviewee_left"], repo_report.get_report(dict_rows, cid, "l@x.test")["reviewee_left"],
+                repo_heatmap.load_nine(dict_rows, cid)[0]["left_company"])
+
+    assert state() == (False, False, False)
+    admin.execute("DELETE FROM directory")
+    assert state() == (True, True, True)
+
+
+def test_the_team_page_never_gives_a_reused_address_the_previous_persons_report(conns):
+    admin, web, _ = conns
+    admin.execute("DELETE FROM directory")
+    admin.execute("INSERT INTO directory (work_email, display_name, person_key, manager_email) VALUES "
+                  "('m@x.test', 'M', 'k-boss', NULL), ('l@x.test', 'New L', 'k-new', 'm@x.test'), "
+                  "('renamed@x.test', 'R', 'k-ren', 'm@x.test')")
+    cid = draft(admin, "TEST reuse")
+    released_report(admin, cid, "l@x.test", "k-old", "k-boss")
+    released_report(admin, cid, "r@x.test", "k-ren", "k-boss")  # published under the address before a rename
+    seen = {r["email"]: (r["cycle_id"], r["reviewee"]) for r in repo_team.direct_reports(web, "m@x.test")}
+    assert seen == {"l@x.test": (None, None), "renamed@x.test": (cid, "r@x.test")}
+
+
+def test_only_a_published_or_cancelled_cycle_is_archived_and_its_page_says_so(conns, client_on_db):
+    admin, web, _ = conns
+    cid = draft(admin, "TEST closed-x")
+    with admin.transaction():
+        admin.execute("SET LOCAL session_replication_role = replica")
+        admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+    assert not repo_cycles.set_archived(web, cid, "a@x.test", True)
+    client = client_on_db("ann@x.test", {"surveys_admin"})
+    token = re.search(r'name="csrf" value="([^"]+)"', client.get("/app/admin/cycles").text).group(1)
+    assert client.post(f"/app/admin/cycles/{cid}/archive", data={"csrf": token}).status_code == 409
+    assert f"/app/admin/cycles/{cid}/archive" not in client.get("/app/admin/cycles").text
+    with admin.transaction():
+        admin.execute("SET LOCAL session_replication_role = replica")
+        admin.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (cid,))
+    assert 'id="archived"' not in client.get(f"/app/admin/cycles/{cid}").text
+    assert repo_cycles.set_archived(web, cid, "a@x.test", True)
+    assert 'id="archived"' in client.get(f"/app/admin/cycles/{cid}").text
+
+
+def test_the_preview_carries_the_real_forms_notes_and_button(conns, client_on_db):
+    admin, web, _ = conns
+    cid = draft(admin, "TEST notes")
+    assert repo_cycles.save_draft(web, cid, "TEST notes", "summary", False, None, QUESTIONS)
+    client = client_on_db("ann@x.test", {"surveys_admin"})
+    for role, alone in (("self", True), ("manager", True), ("peer", False), ("report", False)):
+        page = client.get(f"/app/admin/cycles/{cid}/preview?role={role}").text
+        assert ('id="af-named"' in page) is alone, role
+        assert (">Надіслати анонімно</button>" in page) is not alone, role
+        assert (">Надіслати</button>" in page) is alone, role
+        assert 'id="af-keep" type="checkbox" checked disabled' in page

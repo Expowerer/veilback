@@ -10,6 +10,8 @@ ME = "(SELECT d.person_key FROM directory d WHERE lower(d.work_email) = lower(%s
 # For a query with `report r`: the person the report is about is still in the directory (by person key, so a rename
 # keeps it). After they leave, only HR reads the report, also one published before (the manager loses access).
 STILL_HERE = "EXISTS (SELECT 1 FROM directory h WHERE h.person_key = r.reviewee_person)"
+# Left before the release (frozen then) or since: what the pages call «не працює в компанії».
+LEFT = "(r.reviewee_left OR (r.reviewee_person IS NOT NULL AND NOT " + STILL_HERE + ")) AS reviewee_left"
 
 
 def is_manager_of(conn, email, cycle_id, reviewee) -> bool:
@@ -65,7 +67,7 @@ def get_report(conn, cycle_id, reviewee):
         """SELECT c.id AS cycle_id, c.name AS cycle_name, c.manager_report_view, c.hr_sees_comments, c.report_access_level,
                   r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
                   """ + ACKNOWLEDGED + """ AS acknowledged_at,
-                  r.calibrated, r.calibration_reason, r.version, r.corrected_at, r.reviewee_left,
+                  r.calibrated, r.calibration_reason, r.version, r.corrected_at, """ + LEFT + """,
                   r.acknowledged_at IS NOT NULL AS acknowledged_before, r.audit_ref
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
@@ -126,7 +128,7 @@ def get_questions(conn, cycle_id):
 def list_visible(conn, email, is_hr: bool):
     """Released reports this person may open: their own, their direct reports' (approved manager), or all (HR)."""
     return conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, r.reviewee, r.released_at, """ + ACKNOWLEDGED + """ AS acknowledged_at, r.reviewee_left,
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, r.reviewee, r.released_at, """ + ACKNOWLEDGED + """ AS acknowledged_at, """ + LEFT + """,
                   COALESCE(d.display_name, r.reviewee) AS reviewee_name
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)

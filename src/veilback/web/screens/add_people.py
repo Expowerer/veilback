@@ -10,13 +10,15 @@ from fastapi.responses import RedirectResponse
 
 from veilback.core.cycle_kind import step_refusal
 from veilback.i18n import tr
-from veilback.web import repo_cycles, repo_late, repo_nominate
+from veilback.web import repo_cycles, repo_late, repo_nominate, repo_report
+from veilback.web.screens.answer_form import K_MIN
 from veilback.web.screens.nominate import MAX_PEERS, MIN_PEERS
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
 SCOPE = "surveys_admin"
 CONFIRM = "ДОДАТИ"
+GROUP_NAMES = {"peer": "Колеги", "report": "Підлеглі"}
 ROLE_NAMES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колега", "report": "Підлеглий"}
 REFUSALS = {
     "status": "Людей додають лише в запущений цикл, який не скасовують.",
@@ -28,6 +30,22 @@ REFUSALS = {
     "manager": "У цієї людини вже є керівник у циклі: другий сховав би відповіді обох.",
     "peers": "Забагато колег для однієї людини.",
 }
+
+
+def group_needs(rows, assigned, extras, new: bool) -> list:
+    """Per peer / report group the step touches: assigned now, answers needed to be shown after the step, and `short`
+    when that is more than the group will have. Assigned numbers only. A reviewer added to a person already under review
+    raises the need by one; a new person's group needs K_MIN."""
+    out = []
+    for role in ("peer", "report"):
+        added = sum(r == role for _, r in rows)
+        if not added:
+            continue
+        now = 0 if new else assigned.get(role, 0)
+        need = K_MIN if new else K_MIN + extras.get(role, 0) + added
+        out.append({"title": tr(GROUP_NAMES[role]), "now": now, "after": now + added, "need": need,
+                    "short": need > now + added})
+    return out
 
 
 def register(app, repo, get_conn, signed_in_email, mode, cycles=repo_cycles, late=repo_late, people=repo_nominate):
@@ -91,6 +109,9 @@ def register(app, repo, get_conn, signed_in_email, mode, cycles=repo_cycles, lat
                        "rows": [{"email": e, "name": names.get(e, e), "role": r, "role_name": tr(ROLE_NAMES[r])}
                                 for e, r in rows],
                        "thin": kind == "new" and sum(r == "peer" for _, r in rows) < MIN_PEERS}
+            fresh = kind == "new"
+            summary["groups"] = group_needs(rows, {} if fresh else repo_report.assigned_roles(conn, cycle_id, reviewee),
+                                            {} if fresh else late.group_extras(conn, cycle_id, reviewee), fresh)
             error = tr("Щоб підтвердити, введіть слово {word}.", word=tr(CONFIRM)) if typed else None
             return page(request, conn, cycle, 400 if typed else 200, summary=summary, error=error)
 

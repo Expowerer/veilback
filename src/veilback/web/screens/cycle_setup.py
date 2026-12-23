@@ -24,7 +24,7 @@ from veilback.jobs import ai_themes
 from veilback.web.screens.nominate import MAX_PEERS
 
 SCOPE = "surveys_admin"
-FINISHED = ("closed", "released", "abandoned")  # what can be archived
+FINISHED = ("released", "abandoned")  # what can be archived: published or cancelled (0089)
 VIEWS = ("summary", "full")  # R2, default first
 MODES = ("employee", "manager", "approver", "admin")  # reviewer selection mode, default first; locked at launch (0064)
 CYCLE_TYPES = {"annual": "Річний", "half_year": "Піврічний", "quarterly": "Квартальний",
@@ -324,7 +324,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
         on = (await request.form()).get("action") != "restore"
         if cycle["status"] not in FINISHED:
-            raise HTTPException(status_code=409, detail="the cycle is not finished")
+            raise HTTPException(status_code=409, detail="the cycle is not published or cancelled")
         await run_in_threadpool(cycles.set_archived, conn, cycle_id, request.session["email"], on)  # twice = no change
         return RedirectResponse("/app/admin/cycles" + ("" if on else "?view=archive"), status_code=303)
 

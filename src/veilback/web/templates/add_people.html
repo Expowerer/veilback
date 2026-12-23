@@ -17,6 +17,7 @@
 {% if summary.thin %}<div class="note warn" id="thin">Колег менше трьох: їхні відповіді у звіті не покажуться.</div>{% endif %}
 {% elif summary.rows[0].role == "manager" %}<div class="note warn" id="one-manager">У цієї людини не було керівника. Відповідь одного керівника показується у звіті окремо: вона не анонімна.</div>
 {% else %}<div class="note warn" id="raise">Ця група тепер потребуватиме на одну відповідь більше, щоб зʼявитися у звіті. Тому додавання ніколи не відкриє приховану групу, але може приховати ту, яку звіт показав би без нього.</div>{% endif %}
+{% for g in summary.groups %}<div class="note{{ ' warn' if g.short }} group-need">{{ g.title }}: призначено зараз {{ g.now }}, після додавання {{ g.after }}; щоб група зʼявилася у звіті, потрібно відповідей: {{ g.need }}.{% if g.short %} <b>Це більше, ніж людей у групі: її відповіді у звіті не покажуться.</b>{% endif %}</div>{% endfor %}
 <p class="muted">Скасувати додавання не можна. Дію записано в журнал.</p>
 <div class="row"><label>Щоб підтвердити, введіть <b>{{ word }}</b> <input name="confirm" autocomplete="off" required></label><button class="btn primary" type="submit">Додати в цикл</button><a class="btn" href="/app/admin/cycles/{{ cycle.id }}/add-people">Назад</a></div>
 </form>

@@ -71,11 +71,15 @@
  "Звіт оновлено після публікації: перегляньте його й підтвердьте ознайомлення ще раз.": "The report was updated after it was published: look at it and confirm again that you have read it.",
  "замало людей": "too few people",
  "Середнє команди": "Team average",
- "«Середнє команди» показує середнє інших людей вашого відділу в цьому циклі, без людини, про яку звіт. Воно порівнюється зі стовпцем «Середнє». Якщо людей замало, щоб не розкрити чиюсь оцінку, цифри немає.": "«Team average» is the average of the other people of the same department in this cycle, without the person the report is about. Compare it with the «Average» column. When there are too few people to keep each score private, there is no figure.",
  "Відгуки": "Feedback",
- "Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо. Порожні відповіді та групи, де відповідей замало, тут не показуються.": "Comments are shown without names. A «rewritten by AI» mark means the text is not verbatim but a rewording of its content; otherwise it is a verbatim quote. A «sample (not AI)» mark means a test text in place of a comment. Comments under each competency are shuffled separately. Empty answers and groups with too few answers are not shown here.",
  "За компетенціями": "By competency",
  "За авторами": "By who wrote",
  "Повне питання": "Full question",
- "Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату. Ознайомлення не означає, що ви згодні з оцінками.": "Press it when you have read the report. Your manager and HR will see only the fact and the date. Acknowledging does not mean that you agree with the scores."
+ "Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату. Ознайомлення не означає, що ви згодні з оцінками.": "Press it when you have read the report. Your manager and HR will see only the fact and the date. Acknowledging does not mean that you agree with the scores.",
+ "Немає відповідей, які можна показати.": "No answers that can be shown.",
+ "«Середнє команди» показує середнє інших людей": "«Team average» shows the average of the other people of",
+ "вашого відділу": "your department",
+ "відділу цієї людини": "this person’s department",
+ "в цьому циклі, без людини, про яку звіт. Воно порівнюється зі стовпцем «Середнє». Якщо людей замало, щоб не розкрити чиюсь оцінку, цифри немає.": "in this cycle, without the person the report is about. Compare it with the «Average» column. If there are too few people to keep somebody’s score private, there is no figure.",
+ "Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо. Порожні відповіді та групи, де відповідей замало, тут не показуються; відкрите питання, для якого показати нічого, лишається з одним рядком про це.": "Comments are shown without names. A comment marked «paraphrased by AI» is not the original text but the rewritten content; otherwise it is a word-for-word quote. The mark «sample (not AI)» means a test text in place of a comment. Comments are shuffled separately under each competency. Empty answers and groups with too few answers are not shown here; an open question with nothing to show stays with one line saying so."
 }

@@ -53,9 +53,11 @@
  "Вибір колег зараз не відкрито. Якщо люди ще не пропонували колег, спершу": "Peer choice is not open now. If people have not proposed peers yet, first",
  "відкрийте вибір колег": "open peer choice",
  "Цикл уже запускали": "The cycle was launched earlier",
- ": після запуску список колег фіксується, і нікого додати вже не можна.": ": at launch the list of peers is fixed, and nobody can be added afterwards.",
- "Після запуску нікого додати чи затвердити не можна: незатверджені пропозиції участі не візьмуть.": "After launch nobody can be added or approved: proposals that are not approved will take no part.",
  "Немає керівника серед рецензентів (": "No manager among the reviewers (",
  "Менше 5 рецензентів без самооцінки (": "Fewer than 5 reviewers besides the self-review (",
- ": бракує": ": missing"
+ ": бракує": ": missing",
+ ": після запуску список колег фіксується, і забуту людину зможе додати лише адміністратор на сторінці": ": at launch the list of peers is fixed, and only an admin can then add a forgotten person, on the page",
+ "«Додати людей»": "«Add people»",
+ "Після запуску незатверджені пропозиції участі не візьмуть. Забуту людину адміністратор зможе додати до дедлайну на сторінці": "After launch, proposals that are not approved take no part. An admin can add a forgotten person until the deadline on the page",
+ "; групі, до якої її додано, тоді потрібно на одну відповідь більше.": "; the group they are added to then needs one answer more."
 }

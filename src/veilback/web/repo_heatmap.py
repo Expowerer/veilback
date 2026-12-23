@@ -45,7 +45,7 @@ def load_nine(conn, cycle_id):
     """9-box rows: one per released report with a person key: key, shown name, calibrated, payload, potential (or None)."""
     return conn.execute(
         """SELECT r.reviewee_person AS person_key, COALESCE(d.display_name, r.reviewee) AS name, r.calibrated, r.payload,
-                  p.potential
+                  p.potential, d.person_key IS NULL AS left_company
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON d.person_key = r.reviewee_person
              LEFT JOIN report_potential p ON p.cycle_id = r.cycle_id AND p.person_key = r.reviewee_person

@@ -6,11 +6,12 @@
 <script type="module" src="/app/static/js/answer_form.js" integrity="{{ form_js_sri }}"></script>
 {% endblock %}
 {% block body %}
+{% import "answer_form/_send.html" as send %}
 {# A real cycle: the code comes from the key holders' post, never from this app or its mail. #}
 {% set by_holders = request.app.state.run_mode == "real" %}{% set place = request.app.state.announce_place %}
 <div class="pagehead"><div>{% if not guest %}<div class="crumb"><a href="/app/reviews">Форми</a> ›</div>{% endif %}
   <h1>{{ review.cycle_name }}</h1>
-  <div class="muted">{% if closes %}Дедлайн {{ closes }}. {% endif %}{% if review.role == "self" %}Самооцінку показано окремо, як самооцінку.{% elif review.role == "manager" %}Якщо ви єдиний призначений керівник, вашу відповідь показано окремо, як відповідь керівника.{% else %}Відповіді колег і підлеглих показано лише в групі від {{ k_min }} людей.{% endif %}</div>
+  <div class="muted">{% if closes %}Дедлайн {{ closes }}. {% endif %}{{ send.who(review.role, k_min) }}</div>
 </div><div class="right row"></div></div>
 
 <div id="af" data-ns="{{ protocol_namespace }}" data-cycle-id="{{ review.cycle_id }}" data-reviewee="{{ review.reviewee }}" data-role="{{ review.role }}"
@@ -21,7 +22,7 @@
   <div class="card" id="af-card">
     <h2>{{ title }}</h2>
     {% if no_anonymity %}<div class="note bad" id="af-test-keys">{{ no_anonymity }}</div>{% endif %}
-    <p class="muted">Ви оцінюєте: {{ review.reviewee_name }}{% if review.role == "report" %} (ваш керівник){% elif review.role == "manager" %} (ваш підлеглий){% elif review.role == "peer" %} (колега){% endif %}.</p>
+    <p class="muted">Ви оцінюєте: {{ review.reviewee_name }}{{ send.rated(review.role) }}.</p>
     {% if closed %}<div class="banner" id="af-closed"><div><b>Цикл закрито.</b> Відповідь більше не можна надіслати.</div></div>
     {% elif closes and auto_close %}<div class="note" id="af-closes">Відповіді приймаються до {{ closes }}. Після цього надіслати відповідь буде неможливо.</div>
     {% elif closes %}<div class="note" id="af-closes">Дедлайн {{ closes }}. Приймання відповідей припиняється, коли адміністратор закриває цикл.</div>{% endif %}
@@ -38,13 +39,9 @@
     {% if review.intro %}<div class="intro" id="af-intro">{{ review.intro }}</div>{% endif %}
     <form id="af-form" method="dialog" novalidate>
       {% include "answer_form/_questions.html" %}
-      {% if guest %}<div class="note">Текст обробляється в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання змінити відповідь буде неможливо.</div>
-      {% else %}<div class="note">Текст обробляється в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання переглянути й змінити відповідь можна до дедлайну, лише в цьому браузері й лише якщо залишити в ньому копію.</div>
-      <label class="small"><input id="af-keep" type="checkbox" checked> Залишити копію відповіді в цьому браузері, щоб її можна було змінити. На спільному компʼютері зніміть позначку: хто має доступ до цього браузера, зможе прочитати відповідь.</label>
-      {% endif %}
       {% set alone = review.role == "self" or (review.role == "manager" and review.manager_count == 1) %}
-      {% if alone %}<div class="note warn" id="af-named"><b>Ця відповідь не анонімна.</b> {% if review.role == "self" %}Це самооцінка: у звіті її показано окремо.{% else %}Ви єдиний призначений керівник: у звіті вашу відповідь показано окремо.{% endif %}</div>{% endif %}
-      <div class="row"><button id="af-send" class="btn primary" type="submit" disabled>{# answer_form.js turns it on; without the script the browser would put the answers in the address #}{{ "Надіслати" if alone else "Надіслати анонімно" }}</button>
+      {{ send.notes(review.role, alone, guest=guest) }}
+      <div class="row"><button id="af-send" class="btn primary" type="submit" disabled>{# answer_form.js turns it on; without the script the browser would put the answers in the address #}{{ send.send_label(alone) }}</button>
         <button id="af-code-reset" class="btn sm" type="button" hidden>Перевірити код заново</button>
         <button id="af-discard" class="btn sm" type="button" hidden>Скасувати цю спробу</button>
         <button id="af-forget" class="btn sm" type="button" hidden>Видалити копію з цього пристрою</button>

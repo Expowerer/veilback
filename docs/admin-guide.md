@@ -200,8 +200,8 @@ announced], neither the launch mail nor any reminder is sent, so make sure the c
 In test and dev mode the form links carry the code, so respondents never paste it.
 
 Before launch the page lists who has no manager among their reviewers, and who has fewer than 5 reviewers besides
-themselves (and how many are missing). These are warnings: you can still launch, but nobody can be added to a launched
-list.
+themselves (and how many are missing). These are warnings: you can still launch, but after launch a forgotten person can be added
+only by an admin on the «Додати людей» [Add people] page, and the group they join then needs one answer more.
 
 ## 6. During the cycle: progress, reminders, support
 
@@ -304,6 +304,6 @@ undone.
 
 A closed cycle cannot be reopened: its signing keys are gone. Copy it instead.
 
-Archive: a closed, published or cancelled cycle can be moved to «Архів» from the cycle list and brought back with
+Archive: a published or cancelled cycle can be moved to «Архів» from the cycle list and brought back with
 «Відновити». Only the list changes: nothing is deleted and reports stay readable. The list can be filtered by cycle
 type.
