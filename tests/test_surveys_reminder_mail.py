@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from veilback.core import notify
 from veilback.web import repo_calibrate, repo_copy, repo_cycles
 from veilback.web.screens import cycle_setup
+from sealed import sealed
 from test_surveys_add_people import mails, notifier, pg, queue, seed  # noqa: F401  (seeds and the fake notifier)
 from test_pulse_migrations import admin, dbname  # noqa: F401  (fixtures)
 from test_surveys_guards import web_conn
@@ -95,7 +96,8 @@ def publish(admin, web, cid, people):  # noqa: F811
         admin.execute("SET LOCAL session_replication_role = replica")
         admin.execute("UPDATE cycle SET status = 'closed', launched_at = now() - interval '10 days' WHERE id = %s", (cid,))
         for email in people:
-            admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, '{}')", (cid, email))
+            admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s)",
+                          (cid, email, sealed(admin, cid, email, {})))
 
 
 def report_mails(dbname, admin, cid):  # noqa: F811

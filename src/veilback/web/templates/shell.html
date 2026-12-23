@@ -5,7 +5,8 @@
 <link rel="stylesheet" href="/app/static/css/surveys.css">
 {% if brand.extra_css %}<link rel="stylesheet" href="{{ brand.extra_css }}">{% endif %}
 {% block css %}{% endblock %}
-{# Before the page's own scripts: it watches whether they load. #}
+{% if kept_open is not none %}<meta name="sv-open" data-rh="{{ kept_open.rh }}" data-kept-open="{{ kept_open.cycles|tojson|forceescape }}">
+{% endif %}{# Before the page's own scripts: it watches whether they load. #}
 <script src="/app/static/js/shell.js" integrity="{{ shell_js_sri }}"></script>
 {% block head %}{% endblock %}
 </head>

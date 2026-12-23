@@ -287,6 +287,13 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         request.state.view_as = {"name": name, "email": str(target), "csrf": csrf_token(request)}
         return str(target)
 
+    def kept_open(request: Request, email: str, cycles) -> None:
+        """For shell.js: the person's own open cycles and deadlines, so a kept copy of an answer is dropped as soon as
+        its cycle is not open for them. Not while viewing as someone else: the browser is not that person's."""
+        if not getattr(request.state, "view_as", None):
+            request.state.kept_open = {"rh": answer_form.reviewer_hash(email), "cycles": {
+                str(c["id"]): c["closes_at"].isoformat() if c.get("closes_at") else "" for c in cycles}}
+
     def signed_in_email(request: Request, conn=Depends(get_conn)) -> str:
         """W3: the session email, re-checked against the directory copy on every request."""
         email = current_identity(request, conn)
@@ -300,6 +307,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
                         request.url.path, lambda cid, who: repo_report.is_reviewee(conn, email, cid, who)):
                     raise HTTPException(status_code=503, detail=msg)
                 request.state.own_report_only = True  # the report screens then use no scope and no one else's row
+        if request.method == "GET":  # every portal page tidies the browser's kept answer copies
+            kept_open(request, email, repo.list_my_cycles(conn, email))
         return email
 
     @app.get("/app/")
@@ -314,6 +323,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             request.state.scopes = repo.get_scopes(conn, email)
             tasks = repo.list_my_tasks(conn, email)
             my_cycles = repo.list_my_cycles(conn, email)
+            kept_open(request, email, my_cycles)
             ids = answer_form.link_code_cycle_ids([t["cycle_id"] for t in tasks if not t["done"]],
                                                   {str(c["id"]): c["name"] for c in my_cycles},
                                                   test_mode, settings.dev_test_launch)

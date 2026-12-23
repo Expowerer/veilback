@@ -279,14 +279,6 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         return {"public_key": base64.b64encode(bytes(row["hpke_public_key"])).decode(),
                 "fingerprint": row["hpke_fingerprint"]}
 
-    @app.get(FORM_PREFIX + "/{cycle_id}/deadline")
-    def deadline(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        """The date a launched cycle closes now (it can move). shell.js asks before it drops a kept copy whose stored date
-        has passed. null = not a launched 360 cycle, or no date."""
-        row = conn.execute("SELECT closes_at FROM cycle WHERE id = %s AND status = 'launched' AND kind = '360'",
-                           (cycle_id,)).fetchone()
-        return {"closes_at": row["closes_at"].isoformat() if row and row["closes_at"] else None}
-
     def own_review(conn, email, handle):
         row = resolve_handle(list_assignments(conn, email), handle)
         review = None if row is None else get_review(conn, email, row["cycle_id"], row["reviewee"], row["role"])

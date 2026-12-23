@@ -28,7 +28,7 @@ import psycopg
 from veilback.core import db_guard, protocol
 from veilback.core.run_mode import REAL, run_mode
 from veilback.jobs import pulse_aggregate_destroy as pulse_job
-from veilback.jobs.aggregate_destroy import ENV_DSN, destroy_cycle_data, set_published_counts
+from veilback.jobs.aggregate_destroy import ENV_DSN, destroy_cycle_data, set_published_counts, spent_count
 
 WEB_ROLE = "surveys_web"
 ABANDON_ROLE = "surveys_aggregate"
@@ -88,7 +88,10 @@ def _abandon(conn: psycopg.Connection, cycle_id: str, actor: str, holder: str, r
         row = conn.execute("SELECT status, kind FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
         if row is None or row[0] != "closed":
             raise LifecycleError("cycle is not closed")
+        spent = spent_count(conn, cycle_id)  # before the tokens go
         destroyed = destroy_cycle_data(conn, cycle_id)
+        # published as answers, one per spent permit: further versions of a changed answer are not counted
+        destroyed = min(destroyed, spent) or destroyed
         if row[1] == "pulse":  # pulse rule P16: issued from the pulse roster (before it goes), then the roster goes
             pulse_job._publish_counts(conn, cycle_id, destroyed, 0, destroyed)
             conn.execute("SELECT pulse_destroy_roster(%s)", (cycle_id,))

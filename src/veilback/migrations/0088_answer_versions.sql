@@ -15,6 +15,15 @@ GRANT INSERT ON ballot_slot TO surveys_submit;
 CREATE TRIGGER ballot_slot_refuse_flushed BEFORE INSERT ON ballot_slot
     FOR EACH ROW EXECUTE FUNCTION refuse_flushed_cycle();
 
+-- J5/J7: how many permits were spent, count only (the aggregate role cannot read spent_token). Rows of a cycle beyond
+-- one per spent permit are further versions of a changed answer: unreadable ones are not counted (core/report_build.py).
+CREATE FUNCTION spent_count(p_cycle uuid) RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog, public, pg_temp AS $$
+    SELECT count(*)::integer FROM spent_token WHERE cycle_id = p_cycle
+$$;
+REVOKE ALL ON FUNCTION spent_count(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION spent_count(uuid) TO surveys_aggregate;
+
 -- J5: the slots go with the spent tokens (same definer function, same callers; the count stays that of the tokens).
 CREATE OR REPLACE FUNCTION destroy_cycle_spent_tokens(p_cycle uuid) RETURNS integer
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$

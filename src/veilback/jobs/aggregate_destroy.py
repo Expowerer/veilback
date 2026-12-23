@@ -31,7 +31,7 @@ from veilback.core import db_guard, protocol  # noqa: E402
 from veilback.core.run_mode import run_mode  # noqa: E402
 from veilback.core.hpke import HpkeError, decrypt_answer  # noqa: E402
 from veilback.core.report_crypto import ReportKeyError  # noqa: E402
-from veilback.core.report_build import ConflictingAnswers, build_reports  # noqa: E402
+from veilback.core.report_build import ConflictingAnswers, build_reports, without_surplus  # noqa: E402
 from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret  # noqa: E402
 from veilback.jobs.ai_paraphrase import DEFAULT_MAX_CALLS, DEFAULT_MAX_TOKENS, Paraphraser, make_paraphraser  # noqa: E402
 
@@ -158,13 +158,16 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         except ConflictingAnswers:
             raise ConflictError(CONFLICT_MESSAGE) from None
         del secret
+        rows_built = built.received + built.superseded  # every stored row was read
+        # further unreadable versions of one permit count neither for J7 nor in the published numbers
+        received, rejected = without_surplus(built.received, built.rejected, spent_count(conn, cycle_id))
         # 0 valid submissions = no report row. Count only (no names): the results screen lists them for HR.
         no_report = unanswered_count(assigned, built.reports)
         if no_report:
             print(f"assigned reviewees without a report (no valid answers): {no_report}", file=sys.stderr)
         # J7: a bug in the schema or the form must not destroy a whole cycle. Nothing written yet; the
         # raise rolls the transaction back, so nothing is deleted either.
-        if too_many_rejected(built.received, built.rejected):
+        if too_many_rejected(received, rejected):
             raise SchemaCutoffError(SCHEMA_CUTOFF_MESSAGE)
 
         # P1: between decryption and destroy, on the A6-normalised comments; only the paraphrase is stored.
@@ -184,11 +187,11 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             )
         record_cycle_receipts(conn, cycle_id)  # T3: before the spent tokens go
         destroyed = destroy_cycle_data(conn, cycle_id)
-        if destroyed != built.received + built.superseded:
+        if destroyed != rows_built:
             raise AggregateError("submissions changed during the run")
-        destroyed = built.received  # published as answers: how often people changed theirs is not published
-        set_published_counts(conn, cycle_id, built.received, built.rejected, destroyed)
-    return {"received": built.received, "rejected": built.rejected, "destroyed": destroyed, "reports": len(built.reports),
+        destroyed = received  # published as answers: how often people changed theirs is not published
+        set_published_counts(conn, cycle_id, received, rejected, destroyed)
+    return {"received": received, "rejected": rejected, "destroyed": destroyed, "reports": len(built.reports),
             **ai_counts}
 
 
@@ -200,6 +203,11 @@ def unanswered_count(assigned, reports) -> int:
 def too_many_rejected(received: int, rejected: int) -> bool:
     """J7: more than max(2, 5 %) of the submissions failed the J3 schema."""
     return rejected > max(SCHEMA_CUTOFF_MIN, SCHEMA_CUTOFF_FRACTION * received)
+
+
+def spent_count(conn: psycopg.Connection, cycle_id: str) -> int:
+    """Permits spent in the cycle (0088), count only; before `destroy_cycle_data` deletes the tokens."""
+    return conn.execute("SELECT spent_count(%s)", (cycle_id,)).fetchone()[0]
 
 
 def record_cycle_receipts(conn: psycopg.Connection, cycle_id: str) -> None:

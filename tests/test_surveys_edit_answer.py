@@ -21,7 +21,7 @@ from veilback.core import blind_ballot as bb, edit_ballot
 from veilback.core.hpke import decrypt_answer, encrypt_answer
 from veilback.core.report_build import build_reports
 from veilback.core.shamir import new_secret, public_key_fingerprint, split_secret
-from veilback.jobs import aggregate_destroy
+from veilback.jobs import aggregate_destroy, lifecycle
 from veilback.web import relay
 from veilback.web.relay_batch import Accepted, Batcher
 
@@ -51,11 +51,11 @@ class Ballot:
         self.sig = bb.finalize(SK.public_key(), blinded, bb.blind_sign(SK, blinded.blinded_msg, info))
         self.salt = bytes([7]) * 32
 
-    def body(self, version, score=3, *, hpke=HPKE_PUB, key=None):
+    def body(self, version, score=3, *, hpke=HPKE_PUB, key=None, unreadable=False):
         doc = {"v": 3, "reviewee": REVIEWEE, "role": self.role, "salt": b64(self.salt),
                "ballot": b64(edit_ballot.ballot_id(self.message)), "version": version, "attempt": 0,
                "answers": [{"q": "q1", "score": score}]}
-        ct = encrypt_answer(hpke, self.cycle, json.dumps(doc).encode())
+        ct = encrypt_answer(hpke, self.cycle, b"unreadable" if unreadable else json.dumps(doc).encode())
         r, s = utils.decode_dss_signature((key or self.key).sign(
             edit_ballot.signed_bytes(self.message, version, self.salt, ct), ec.ECDSA(hashes.SHA256())))
         return {"cycle_id": self.cycle, "reviewee": REVIEWEE, "role": self.role, "salt": b64(self.salt),
@@ -140,6 +140,40 @@ def test_sending_your_own_answer_again_cannot_force_a_batch_out():
     assert len(written) == 2 and {w.token for w in written[1]} == {b"a", b"d", b"e", b"f"}
 
 
+def _launched(admin, as_role, peers):  # noqa: F811
+    """A launched cycle and `send`, which writes one body through the real relay batch."""
+    secret, pub = _keys()
+    cid = str(admin.execute("INSERT INTO cycle (name) VALUES ('TEST versions') RETURNING id").fetchone()[0])
+    admin.execute("INSERT INTO cycle_question (cycle_id, position, question_id) VALUES (%s, 1, 'q1')", (cid,))
+    for i in range(peers):
+        admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) VALUES (%s, %s, %s, 'peer', true)",
+                      (cid, REVIEWEE, f"p{i}@x"))
+    admin.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
+                  (cid, pub, public_key_fingerprint(secret)))
+    admin.execute("INSERT INTO published_counts (cycle_id) VALUES (%s) ON CONFLICT DO NOTHING", (cid,))
+    admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
+
+    class Pool:
+        @contextlib.contextmanager
+        def connection(self):
+            with as_role("surveys_submit") as conn:
+                yield conn
+
+    batcher = relay._pg_batcher(Pool())
+
+    def send(body):
+        batcher.add(check(body))
+        batcher.flush()
+
+    send.batcher = batcher
+    return cid, secret, pub, send
+
+
+def _close(admin, cid):  # noqa: F811
+    admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+    admin.execute("SELECT relay_mark_flushed(%s)", (cid,))
+
+
 @pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
 def test_versions_in_the_database_and_at_aggregation(admin, as_role, dbname, monkeypatch):  # noqa: F811
     monkeypatch.setenv("SURVEYS_EXPECTED_DB", dbname)
@@ -221,7 +255,7 @@ const code = await af.keysetCode(Object.fromEntries(roles.map((r) => [r, spki]))
 const cfg = { ns: "veilback", cycleId: input.cycle, reviewee: "bob@x", role: "self", rh: "R", gen: "0", keysUrl: "k",
   hpkeUrl: "h", issueUrl: "i", doneUrl: "d", keep: true, until: "2999-01-01T00:00:00+00:00" };
 const store = new Map(), bodies = [], log = { issued: 0, done: 0 };
-let fail = null;
+let fail = null, reply = "stored";
 const io = {
   storage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k),
     get length() { return store.size; }, key: (i) => [...store.keys()][i] },
@@ -229,7 +263,7 @@ const io = {
   getJson: async (u) => u === "k" ? { keys: await Promise.all(roles.map(async (r) => ({ role: r, public_key: af.b64(spki), fingerprint: await show(spki) }))) }
     : { public_key: input.hpke, fingerprint: await show(hpke) },
   postIssue: async (_u, p) => { log.issued++; return af.b64(await brsa.RSAPBSSA.SHA384.PSS.Randomized().blindSign(priv, af.unb64(p.blinded), af.ballotInfo(cfg.cycleId, cfg.reviewee, cfg.role))); },
-  postSubmit: async (body) => { if (fail) throw new af.FlowError(fail); bodies.push(JSON.parse(body)); },
+  postSubmit: async (body) => { if (fail) throw new af.FlowError(fail); bodies.push(JSON.parse(body)); return reply; },
   postDone: async () => { log.done++; },
 };
 const KEY = af.ballotKey(cfg), state = () => JSON.parse(store.get(KEY));
@@ -252,6 +286,19 @@ const lost = state().n;
 fail = null;
 await af.runEdit(cfg, items(4), io);
 assert.ok(bodies.at(-1).version === lost + 1 && !state().unconfirmed);
+// the relay already holds that version or a later one (an older copy of the browser profile): not a success
+reply = "already_stored";
+const tried = state().n;
+await rejects(af.runEdit(cfg, items(2), io), "not-confirmed");
+assert.ok(state().unconfirmed && state().n === tried + 1);
+reply = "stored";
+await af.runEdit(cfg, items(4), io);
+assert.ok(bodies.at(-1).version === tried + 2 && !state().unconfirmed);
+// with the keys checked at page load, saving a change asks the web server for nothing
+const keys = await af.verifyKeys(cfg, io), getJson = io.getJson;
+io.getJson = async () => { throw new Error("a change asked the web server"); };
+await af.runEdit({ ...cfg, keys }, items(4), io);
+io.getJson = getJson;
 const row = `${cfg.cycleId}:self:bob@x`;
 af.wipeStale(io.storage, "R", [], [row]); // done, copy kept: it and the cycle's code stay
 assert.ok(store.has(KEY) && store.has(af.codeKey(cfg)));
@@ -288,3 +335,89 @@ def test_the_browsers_versions_pass_the_python_checks_and_the_last_one_counts(tm
                           cycle_id=cycle, questions=["q1"], manager_counts={}, assigned={(REVIEWEE, "self"): 1}, k=3)
     assert (built.received, built.rejected, built.superseded) == (1, 0, 1)
     assert "c5" in json.dumps(built.reports) and "c1" not in json.dumps(built.reports)
+
+
+@pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
+@pytest.mark.parametrize("other_bad, stops", [(1, False), (2, True)])
+def test_one_permits_many_unreadable_versions_count_once(admin, as_role, dbname, monkeypatch, other_bad, stops):  # noqa: F811
+    """J7 is max(2, 5 %) of bad PERMITS: one permit sending 20 unreadable versions is one of them, not 20."""
+    monkeypatch.setenv("SURVEYS_EXPECTED_DB", dbname)
+    cid, secret, pub, send = _launched(admin, as_role, peers=10)
+    spammer = Ballot(cid)
+    for version in range(1, 21):
+        send(spammer.body(version, hpke=pub, unreadable=True))
+    for _ in range(4):
+        send(Ballot(cid).body(1, hpke=pub))
+    changed = Ballot(cid)  # a readable change beside them is not an extra of the bad ones
+    send(changed.body(1, hpke=pub))
+    send(changed.body(2, 5, hpke=pub))
+    old = Ballot(cid).legacy()  # a second bad permit, of the unchangeable shape: its commitment does not fit
+    old["ciphertext"] = b64(encrypt_answer(pub, cid, b"unreadable"))
+    send(old)
+    if other_bad == 2:
+        send(Ballot(cid).body(1, hpke=pub, unreadable=True))
+    _close(admin, cid)
+    with as_role("surveys_aggregate") as agg:
+        aggregate_destroy.reshuffle(agg, cid)
+        if stops:
+            with pytest.raises(aggregate_destroy.SchemaCutoffError):
+                aggregate_destroy.run(agg, cid, split_secret(secret)[:2], k=3)
+            return
+        counts = aggregate_destroy.run(agg, cid, split_secret(secret)[:2], k=3)
+    assert counts == {"received": 7, "rejected": 2, "destroyed": 7, "reports": 1}
+    assert admin.execute("SELECT received, rejected, destroyed FROM published_counts WHERE cycle_id = %s",
+                         (cid,)).fetchone() == (7, 2, 7)
+
+
+@pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
+def test_an_abandoned_cycle_publishes_one_answer_per_permit(admin, as_role, dbname, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("SURVEYS_EXPECTED_DB", dbname)
+    cid, _secret, pub, send = _launched(admin, as_role, peers=3)
+    mine = Ballot(cid)
+    for version in range(1, 6):
+        send(mine.body(version, hpke=pub))
+    send(Ballot(cid).body(1, hpke=pub))
+    _close(admin, cid)
+    with as_role("surveys_submit") as conn, pytest.raises(Exception, match="permission denied"):
+        conn.execute("SELECT spent_count(%s)", (cid,))
+    with as_role("surveys_aggregate") as agg:
+        counts = lifecycle.abandon_cycle(agg, cid, admin="a@x.test", holder="h@x.test")
+    assert counts == {"received": 2, "rejected": 0, "destroyed": 2}
+
+
+SHELL = r"""
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const shell = readFileSync(JSON.parse(readFileSync(0, "utf8")).root + "/src/veilback/web/static/js/shell.js", "utf8");
+const copy = (until) => JSON.stringify({ sent: true, done: true, answers: [], ...(until ? { until } : {}) });
+const PAST = "2000-01-01T00:00:00+00:00", AHEAD = "2999-01-01T00:00:00+00:00", LATER = "2999-02-01T00:00:00+00:00";
+function visit(entries, meta) {
+  const m = new Map(Object.entries(entries));
+  const ls = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k),
+    get length() { return m.size; }, key: (i) => [...m.keys()][i] };
+  const tag = meta && { getAttribute: (n) => ({ "data-rh": meta.rh, "data-kept-open": JSON.stringify(meta.cycles) })[n] };
+  const doc = { documentElement: { lang: "en", setAttribute() {}, getAttribute: () => null }, querySelectorAll: () => [],
+    querySelector: (s) => (s === 'meta[name="sv-open"]' ? tag : null), getElementById: () => null, readyState: "loading",
+    addEventListener() {} }; // the page is not parsed yet: the copies must be tidied before the form script reads them
+  new Function("window", "document", "localStorage", "sessionStorage", "location", shell)(
+    { localStorage: ls, addEventListener() {}, setTimeout() {}, location: { pathname: "/app/" } }, doc, ls, ls, { pathname: "/app/" });
+  return Object.fromEntries([...m].map(([k, v]) => [k, JSON.parse(v).until ?? ""]));
+}
+const all = { "sv-ballot:R:closed:peer:b": copy(AHEAD), "sv-ballot:R:nodeadline-closed:peer:b": copy(),
+  "sv-ballot:R:moved:peer:b": copy(PAST), "sv-ballot:R:open:peer:b": copy(), "sv-ballot:OTHER:closed:peer:b": copy(AHEAD),
+  "sv-ballot:OTHER:old:peer:b": copy(PAST) };
+assert.deepEqual(visit(all, { rh: "R", cycles: { moved: LATER, open: "" } }), { "sv-ballot:R:moved:peer:b": LATER,
+  "sv-ballot:R:open:peer:b": "", "sv-ballot:OTHER:closed:peer:b": AHEAD });
+// signed out (no list): only the deadline decides
+assert.deepEqual(Object.keys(visit(all, null)).sort(), ["sv-ballot:OTHER:closed:peer:b", "sv-ballot:R:closed:peer:b",
+  "sv-ballot:R:nodeadline-closed:peer:b", "sv-ballot:R:open:peer:b"]);
+"""
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_a_portal_page_drops_the_copies_of_cycles_no_longer_open(tmp_path):
+    script = tmp_path / "shell.mjs"
+    script.write_text(SHELL, encoding="utf-8")
+    r = subprocess.run(["node", str(script)], text=True, capture_output=True, timeout=60,
+                       input=json.dumps({"root": ROOT.as_posix()}))
+    assert r.returncode == 0, r.stderr[-800:]

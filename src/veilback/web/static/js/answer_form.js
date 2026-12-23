@@ -346,7 +346,7 @@ async function sendVersion(cfg, st, items, hpke, io) {
     edit.publicKey = unb64(st.pub);
     edit.signature = await signVersion(cfg.ns, unb64(st.key), prepared, st.n, salt, ciphertext);
   }
-  await io.postSubmit(relayBody({
+  return io.postSubmit(relayBody({
     cycleId: cfg.cycleId, reviewee: cfg.reviewee, role: cfg.role, salt, prepared, sig: unb64(st.sig), ciphertext, edit,
   }));
 }
@@ -357,8 +357,9 @@ export function keptCopy(storage, cfg) {
   return st.sent && st.answers && st.key && st.gen === cfg.gen && !expired(st) ? st : null;
 }
 
-/** A later version of a sent answer, from this browser's copy. No new permit, and "done" is not called again: to the
- *  web server a change looks the same as looking at the form. */
+/** A later version of a sent answer, from this browser's copy. No new permit, and "done" is not called again. The keys
+ *  checked at page load (`cfg.keys`; a launched cycle's keys are fixed) are used again, so saving sends nothing to the
+ *  web server: only the relay, without cookies, hears of it. */
 export function runEdit(cfg, items, io) {
   return io.withLock(ballotKey(cfg), () => editLocked(cfg, items, io));
 }
@@ -366,14 +367,15 @@ async function editLocked(cfg, items, io) {
   const key = ballotKey(cfg), st = keptCopy(io.storage, cfg);
   if (!st) throw new FlowError("no-copy");
   if (st.n >= MAX_VERSIONS) throw new FlowError("too-many");
-  const k = await verifyKeys(cfg, io);
+  const k = cfg.keys || await verifyKeys(cfg, io);
   requireCode(cfg, io, k.code);
   const before = { answers: st.answers, unconfirmed: st.unconfirmed };
   const save = () => io.storage.setItem(key, JSON.stringify(st));
   Object.assign(st, { n: st.n + 1, answers: items, unconfirmed: true });
   save(); // before the send: if the reply is lost, the copy shows what may be counted and the next try is newer
+  let status;
   try {
-    await sendVersion(cfg, st, items, k.hpke, io);
+    status = await sendVersion(cfg, st, items, k.hpke, io);
   } catch (e) {
     if (e.code === "not-accepted") { // refused (closed cycle): the earlier version stays the one that counts
       Object.assign(st, before);
@@ -382,6 +384,9 @@ async function editLocked(cfg, items, io) {
     }
     throw e;
   }
+  // the relay already holds this version or a later one (an older copy of the browser profile): these answers were
+  // not taken. The copy stays marked, and the next try has a higher version.
+  if (status === "already_stored") throw new FlowError("not-confirmed");
   delete st.unconfirmed;
   save();
 }
@@ -483,6 +488,7 @@ const MESSAGES = EN ? {
   "no-copy": "This browser no longer keeps a copy of the answer, so it cannot be changed here. Reload the page.",
   "too-many": "This answer has been changed too many times. The last version sent counts.",
   "change-refused": "Changes are no longer accepted. The version sent earlier stays and counts.",
+  "not-confirmed": "The change is not confirmed. Press ‘Save changes’ again.",
 } : {
   "keys-mismatch": "Не вдалося перевірити захист циклу — нічого не надіслано. Повідомте HR.",
   "need-code": "Спершу відкрийте посилання з кодом циклу або вставте код у поле вище.",
@@ -499,6 +505,7 @@ const MESSAGES = EN ? {
   "no-copy": "У цьому браузері вже немає копії відповіді, тому змінити її тут не можна. Оновіть сторінку.",
   "too-many": "Відповідь змінювали забагато разів. Зараховується остання надіслана версія.",
   "change-refused": "Зміни вже не приймаються. Залишається й зараховується раніше надіслана версія.",
+  "not-confirmed": "Зміну не підтверджено. Натисніть «Зберегти зміни» ще раз.",
 };
 
 function browserIo(cfg) {
@@ -534,6 +541,7 @@ function browserIo(cfg) {
       if (!r.ok) throw new FlowError("server");
       const j = await r.json();
       if (j.status !== "stored" && j.status !== "already_stored") throw new FlowError("server");
+      return j.status;
     },
     async postDone() {
       const r = await post(cfg.doneUrl, new URLSearchParams({ reviewee: cfg.reviewee, role: cfg.role }), "application/x-www-form-urlencoded");
@@ -616,6 +624,7 @@ async function init() {
       code.textContent = s.fingerprint; li.append(`${s.label}: `, code); return li;
     }));
     if (d.done !== "1" || copy) settleCode(cfg, io, fragCode, keys.code); // F2: silent check
+    cfg.keys = keys; // a change is encrypted to the keys checked here
   } catch (e) {
     send.disabled = true; say(MESSAGES[e.code] || MESSAGES.server, "err");
     const reset = document.getElementById("af-code-reset");
@@ -707,7 +716,7 @@ async function init() {
       window.location.assign(d.submittedUrl || "/app/reviews/submitted");
     } catch (e) {
       say(MESSAGES[e.code] || MESSAGES.server, "err");
-      if (e.code === "network" || e.code === "server" || e.code === "busy") {
+      if (e.code === "network" || e.code === "server" || e.code === "busy" || e.code === "not-confirmed") {
         send.disabled = false; // retry-safe
         if (copy) lock(false);
       }

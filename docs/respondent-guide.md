@@ -49,11 +49,13 @@ people, of your direct reports.
 7. You see «Надіслано ✓» [Sent].
 
 **Changing a sent answer.** Until the deadline you can open it again with «Переглянути або змінити відповідь» [See or
-change the answer], change it and press «Зберегти зміни» [Save changes]. Only the last version counts, and nobody can
-tell that the change is yours. It works only in the browser you sent from, because that browser keeps a copy of your
+change the answer], change it and press «Зберегти зміни» [Save changes]. Only the last version counts. The saved change
+goes out without your sign-in, so the stored answers do not say it is yours; server access logs, if your company keeps
+them, can show that you opened a sent form and that something was sent right after. It works only in the browser you sent from, because that browser keeps a copy of your
 answer. The copy is not encrypted: anyone who can use that browser can read it. On a shared computer untick «Залишити
 копію…» [Keep a copy] before sending, or press «Видалити копію з цього пристрою» [Remove the copy from this device];
-after that the answer cannot be seen or changed. An answer sent before this version of the service, and a guest's
+after that the answer cannot be seen or changed. Otherwise the copy goes at the deadline; if the cycle closes earlier,
+when you next open the portal in this browser. An answer sent before this version of the service, and a guest's
 answer, cannot be changed.
 
 **If you cannot assess a person** (for example you hardly worked together), open the form and press «Не можу оцінити

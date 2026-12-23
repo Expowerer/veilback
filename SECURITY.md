@@ -120,19 +120,28 @@ These are known and tracked for a later release:
     rows until the cycle closes.
 
 14. **A kept copy of the answer.** So that a staff member can change a sent 360 answer, the browser keeps it, unencrypted,
-    with what is needed to send a new version, until the deadline (as it stands then: it can be moved) or close (it is removed at the next signed-in visit to the portal
-    after that) or until «remove from this device». The person can choose not to keep it. Whoever can use that browser
-    profile can read and change the answer; someone with power over the person can ask to see it; and a changed page
-    script served by the server (item 6) could read it later, not only while it is typed.
+    with what is needed to send a new version, until the deadline or «remove from this device». When the cycle stops
+    being open for that person (closed early, cancelled), or its deadline moves, the copy is removed or updated at their
+    next visit to a portal page in that browser, signed in as the same person. Signed out, or signed in as somebody else,
+    only the deadline removes it, and a copy of a cycle without a deadline stays. The person can choose not to keep it.
+    Whoever can use that browser profile can read and change the answer; someone with power over the person can ask to
+    see it; and a changed page script served by the server (item 6) could read it later, not only while it is typed.
 15. **Changing an answer.** (a) The database shows how many records of a batch were changes (more records than newly
     spent permits), not which records or whose. (b) Earlier versions stay, encrypted, until aggregation; two key holders
     who collude (item 7) could read them too. (c) A change waits in the relay's memory until the next batch, the close or
-    a normal shutdown; a crash loses it and the earlier version counts. A closing batch can hold a single change. (d) A
-    relay that silently drops a change cannot be detected, as for a first answer. An older version replayed by anyone
-    does not win: the version number is inside the encryption. (e) A respondent can put up to 50 versions of their own
-    answer into the database, one per batch; this cannot add to what is counted. (f) For a cancelled cycle the published
-    number of destroyed answers includes earlier versions. (g) Access logs, where a deployment keeps them, can show that a
-    sent form was opened again and that a send followed. (h) **Not independently reviewed.**
+    a normal shutdown; a crash loses it and the earlier version counts. A closing batch can hold a single change. A batch
+    right after a relay restart can hold a single answer too: repeats of already stored ballots count towards the batch
+    size and write nothing. (d) A relay that silently drops a change cannot be detected, as for a first answer. An older
+    version replayed by anyone does not win: the version number is inside the encryption. A browser whose profile was
+    restored from an older copy is told "not confirmed" while the relay remembers the later version; after a relay
+    restart it no longer does, so such a change can be reported as sent and not be stored. (e) A respondent can put up
+    to 50 versions of their own answer into the database, one per batch; this cannot add to what is counted. Versions
+    that cannot be read are counted once per permit at most, both for the stop on too many bad answers and in the
+    published numbers, so one person cannot stop a cycle with them. The same rule means that changes which all failed
+    because of a faulty form script would not stop the cycle either: the earlier versions would count. (f) For a
+    cancelled cycle nothing is read, and the published number of destroyed answers is at most one per spent permit.
+    (g) Access logs, where a deployment keeps them, can show that a sent form was opened again and that a send followed.
+    (h) **Not independently reviewed.**
 16. **An address longer than work e-mails can change the stored length of an answer.** With 60 questions and a reviewee
     address of more than about 320 bytes, the ciphertext falls into a larger size class, which can hint at the role.
 17. **A declined form is recorded until the cycle closes.** So that reminders stop and the form can be taken back, the

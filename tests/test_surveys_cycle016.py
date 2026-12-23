@@ -114,22 +114,9 @@ def test_a_copy_keeps_hand_made_changes_and_names_who_is_left_out(conns, dbname)
     assert 'id="left-people"' in page and "gone@x.test → ann@x.test" in page and "gone@x.test → bob@x.test" in page
 
 
-@db
-def test_the_current_deadline_is_told_only_to_a_signed_in_person(conns, dbname):  # noqa: F811
-    admin, _, _ = conns
-    cid, _ = cycle(admin, "launched", closes=later(48))
-    c = client(dbname)
-    assert datetime.fromisoformat(c.get(f"/app/reviews/{cid}/deadline").json()["closes_at"]) == closes(admin, cid)
-    assert c.get(f"/app/reviews/{cycle(admin)[0]}/deadline").json() == {"closes_at": None}  # a draft says nothing
-    c.cookies.clear()
-    assert c.get(f"/app/reviews/{cid}/deadline").status_code == 401
-
-
 NODE = r"""
-import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
-import vm from "node:vm";
 import { register } from "node:module";
 const dir = process.argv[2], key = "sv-ballot:R:C1:self:bob@x";
 const hpkeAt = pathToFileURL(dir + "/../vendor/hpke-common-1.13.0/esm/mod.js").href;
@@ -139,30 +126,6 @@ const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store
   get length() { return store.size; }, key: (i) => [...store.keys()][i] };
 const put = (until) => { store.clear(); store.set(key, JSON.stringify({ answers: [1], until })); };
 const PAST = "2000-01-01T00:00:00+00:00", LATER = "2999-01-01T00:00:00+00:00";
-
-async function page(answer) { // one page load of shell.js; `answer` = what the server says, undefined = unreachable
-  const link = { hidden: true }, none = { hidden: false }, asked = [];
-  const el = { getAttribute: () => key, querySelectorAll: (s) => (s === "[data-edit-link]" ? [link] : [none]) };
-  const nothing = () => {};
-  const document = { readyState: "complete", addEventListener: nothing, getElementById: () => null, querySelector: () => null,
-    querySelectorAll: (s) => (s === "[data-edit-key]" ? [el] : []), documentElement: { setAttribute: nothing, getAttribute: () => null, lang: "uk" } };
-  const window = { localStorage: storage, sessionStorage: storage, location: { pathname: "/app/" }, addEventListener: nothing, setTimeout: nothing, matchMedia: () => ({ matches: false }),
-    fetch: async (url) => { asked.push(url); if (answer === undefined) throw new Error("offline"); return { ok: answer !== null, json: async () => answer }; } };
-  vm.runInNewContext(readFileSync(dir + "/shell.js", "utf8"), { window, document, localStorage: storage, location: { protocol: "https:", pathname: "/app/" },
-    setTimeout: nothing, sessionStorage: storage, encodeURIComponent, URLSearchParams });
-  for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
-  return { link, asked };
-}
-put(PAST);
-let p = await page({ closes_at: LATER }); // moved since the copy was made: kept, with the new date
-assert.deepEqual(p.asked, ["/app/reviews/C1/deadline"]);
-assert.ok(JSON.parse(store.get(key)).until === LATER && p.link.hidden === false);
-p = await page({ closes_at: LATER });
-assert.deepEqual(p.asked, []); // not past: nothing is asked
-put(PAST); await page(undefined); assert.ok(store.has(key)); // offline or signed out: decided later
-put(PAST); await page(null); assert.ok(store.has(key));
-put(PAST); await page({ closes_at: null }); assert.ok(!store.has(key));
-put(PAST); await page({ closes_at: PAST }); assert.ok(!store.has(key));
 
 const af = await import(pathToFileURL(dir + "/answer_form.js").href);
 put(PAST);
