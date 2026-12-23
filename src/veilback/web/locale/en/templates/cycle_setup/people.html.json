@@ -39,5 +39,16 @@
  "· менше": "· fewer than",
  "Нікого не знайдено.": "Nobody found.",
  "Вибір колег відкрито: люди вже бачать цей цикл.": "Peer choice is open: people already see this cycle.",
- "Там само ви відкриваєте вибір колег: до того люди цей цикл не бачать.": "You also open peer choice there: until then people do not see this cycle."
+ "Там само ви відкриваєте вибір колег: до того люди цей цикл не бачать.": "You also open peer choice there: until then people do not see this cycle.",
+ "Другий керівник для": "Second manager for",
+ "— без другого керівника —": "— no second manager —",
+ "Хто відкриє звіт як керівник (після запуску не змінюється)": "Who opens the report as a manager (does not change after the launch)",
+ "Другий керівник": "Second manager",
+ "Зберегти другого керівника і доступ": "Save the second manager and access",
+ "Другий керівник:": "Second manager:",
+ "Звіт відкриє:": "The report will be opened by:",
+ "обидва керівники": "both managers",
+ "керівник": "the manager",
+ "другий керівник": "the second manager",
+ "жоден керівник": "neither manager"
 }

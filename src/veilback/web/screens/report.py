@@ -22,7 +22,10 @@ from veilback.web.security import csrf_token
 
 HR_SCOPE = "surveys_hr"
 GROUPS = ("self", "manager", "peer", "report")  # A7 fixed group order
-GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}
+ALL_GROUPS = ("self", "manager", "manager2", "peer", "report")
+MANAGERS = ("manager", "manager2")  # each a labelled single answer when one person holds the role
+GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "manager2": "Другий керівник", "peer": "Колеги",
+                "report": "Підлеглі"}
 BAND_TITLES = {"agree": "оцінки збігаються", "mixed": "думки різняться", "split": "думки розділились"}
 RADAR_SIZE, RADAR_R = 320, 110
 RADAR_PAD, LABEL_LEN = 130, 22  # room beside the chart for the axis names; longer ones are cut
@@ -42,6 +45,13 @@ ACCESS_LEVELS = {  # cycle.report_access_level (migration 0050, lane S): title +
 SHARE_MESSAGES = {  # ?share=<code>: a fixed text only, the address bar cannot put words on the page
     "ok": "Доступ відкрито.", "withdrawn": "Доступ забрано.", "already": "Ця людина вже має доступ від вас.",
     "recipient": "Цій людині не можна передати звіт. Виберіть іншу людину зі списку."}
+
+
+def groups_of(payload) -> tuple:
+    """The groups of one published report: with `manager2` only when the person had a second manager."""
+    total = payload.get("total") if isinstance(payload, dict) else None
+    found = total.get("groups") if isinstance(total, dict) else None
+    return ALL_GROUPS if isinstance(found, dict) and "manager2" in found else GROUPS
 
 
 def access(is_own, is_manager, scopes, view, hr_sees_comments, level="share"):
@@ -70,7 +80,7 @@ def _cell(raw, group):
     band = raw.get("band")
     return {"shown": True, "mean": mean, "text": f"{mean:.1f}", "cls": f"s{min(5, max(1, round(mean)))}",
             "n": n if isinstance(n, int) and not isinstance(n, bool) else None,
-            "single": group == "self" or (group == "manager" and n == 1),  # A3: a labelled single answer
+            "single": group == "self" or (group in MANAGERS and n == 1),  # A3: a labelled single answer
             "band": tr(BAND_TITLES[band]) if band in BAND_TITLES else None}
 
 
@@ -82,17 +92,17 @@ def calibrated_view(value, reason=None):
     return {"text": f"{v:.1f}", "cls": f"s{min(5, max(1, round(v)))}", "reason": reason or None}
 
 
-def _cells(raw_groups, assigned=None):
+def _cells(raw_groups, assigned=None, groups=GROUPS):
     """`assigned` = {role: assigned raters} or None (unknown). A hidden group with 0 ASSIGNED raters is `none` («немає»)."""
     raw_groups = raw_groups if isinstance(raw_groups, dict) else {}
-    out = {g: _cell(raw_groups.get(g), g) for g in GROUPS}
+    out = {g: _cell(raw_groups.get(g), g) for g in groups}
     for g, cell in out.items():
         if assigned is not None and g != "self" and not cell["shown"] and assigned.get(g, 0) == 0:
             cell["none"] = True
     return out
 
 
-def radar(rows, sections=()):
+def radar(rows, sections=(), titles=None):
     """A8: one axis per competency when the form has three or more named ones (their figures are the table's
     competency row), else one per question. A series per group from SHOWN cells only (scale 0-5), plus the «others»
     line = the table's average column. A series with a hidden axis is drawn through its shown points only, never as 0.
@@ -119,12 +129,13 @@ def radar(rows, sections=()):
         cut = name if len(name) <= LABEL_LEN else name[:LABEL_LEN - 1].rstrip() + "…"
         labels.append({"text": cut if by_competency else f"{i + 1}. {cut}", "full": full, "x": x, "y": y, "side": side})
     series = []
-    lines = [(g, GROUP_TITLES[g], [figures["cells"][g] for _, _, figures in axes]) for g in GROUPS]
-    lines.append(("avg", "Інші разом", [figures["average"] for _, _, figures in axes]))
+    lines = [(g, (titles or {}).get(g) or tr(GROUP_TITLES[g]), [figures["cells"][g] for _, _, figures in axes])
+             for g in axes[0][2]["cells"]]
+    lines.append(("avg", tr("Інші разом"), [figures["average"] for _, _, figures in axes]))
     for key, title, cells in lines:
         pts = [point(i, cell["mean"]) for i, cell in enumerate(cells) if cell["shown"]]
         if pts:
-            series.append({"group": key, "title": tr(title), "closed": len(pts) == n, "points": pts,
+            series.append({"group": key, "title": title, "closed": len(pts) == n, "points": pts,
                            "path": " ".join(f"{x},{y}" for x, y in pts)})
     return {"size": RADAR_SIZE, "pad": RADAR_PAD, "c": c, "rings": rings, "spokes": spokes, "labels": labels,
             "series": series, "by_competency": by_competency}
@@ -193,7 +204,7 @@ def _diff(value):
 
 def _competency_head(rows, team: bool):
     """The figures of one competency, made only from the figures its rows show."""
-    cells = {g: _shown(competency.summary([r["cells"][g] for r in rows])) for g in GROUPS}
+    cells = {g: _shown(competency.summary([r["cells"][g] for r in rows])) for g in rows[0]["cells"]}
     average = _shown(competency.summary([r["average"] for r in rows]))
     pairs = [(r["cells"]["self"], r["average"]) for r in rows]
     head = {"cells": cells, "average": average, "diff": _diff(competency.difference(cells["self"], average, pairs))}
@@ -243,12 +254,16 @@ def development_tips(sections):
                  for name, f in topics])
 
 
-def build_view(payload, questions, include_comments, assigned=None, meta=None, team=None, previous=None):
+def build_view(payload, questions, include_comments, assigned=None, meta=None, team=None, previous=None, names=None):
     """Published payload + the cycle form -> everything the template shows. `questions` = [(id, text)] in
     form order. Comments are included only when `include_comments` (R2/R3); otherwise they never reach the page.
     `meta` = {id: the question's row} (0075): an open question has no score row and no number, only comments.
     `team` = the other reports of the department (repo_report.team_reports) or None = no team column."""
     payload = payload if isinstance(payload, dict) else {}
+    groups = groups_of(payload)
+    titles = {g: tr(GROUP_TITLES[g]) for g in groups}
+    if "manager2" in groups:  # two managers sign their scores: the name stands with the role
+        titles.update({g: f"{titles[g]}: {name}" for g, name in (names or {}).items() if g in MANAGERS and name})
     by_id = {q.get("question"): q for q in payload.get("questions", []) if isinstance(q, dict)}
     rows, comments = [], []
     meta = meta or {}
@@ -260,7 +275,7 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
         m = meta.get(qid, {})
         is_open = m.get("scored") is False
         row = {"n": None if is_open else len(rows) + 1, "text": text or qid, **wording(m),
-               "cells": _cells(q.get("groups"), assigned), "average": _cell(q.get("average"), "avg")}
+               "cells": _cells(q.get("groups"), assigned, groups), "average": _cell(q.get("average"), "avg")}
         row["short"] = short_title(row["title"], row["text"])
         row["competency"] = item["competency"]
         row["diff"] = _diff(competency.difference(row["cells"]["self"], row["average"]))
@@ -272,13 +287,13 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
                 got = raw.get(g) if isinstance(raw.get(g), dict) else {}
                 if got.get("shown") is True:
                     n = got.get("n")
-                    cell.update(shown=True, n=n, single=g == "self" or (g == "manager" and n == 1))
+                    cell.update(shown=True, n=n, single=g == "self" or (g in MANAGERS and n == 1))
                     cell.pop("none", None)
         else:
             rows.append(row)
         raw_comments = q.get("comments") if include_comments and isinstance(q.get("comments"), dict) else {}
         blocks = []
-        for g in GROUPS:
+        for g in groups:
             items = [s for s in raw_comments.get(g, []) if isinstance(s, str)]  # published order: shuffled once (A6)
             marks = (q.get("comment_src") or {}).get(g) if isinstance(q.get("comment_src"), dict) else None
             marks = marks if isinstance(marks, list) and len(marks) == len(items) else []  # P3: "ai" | "quote"
@@ -288,8 +303,8 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
                 continue
             cell = row["cells"][g]
             # A3: a lone assigned manager's comment can exist while the score is blank (cell hidden)
-            single = cell["single"] if cell["shown"] else g in ("self", "manager")
-            blocks.append({"group": g, "title": tr(GROUP_TITLES[g]), "texts": [e["text"] for e in entries],
+            single = cell["single"] if cell["shown"] else g in ("self", *MANAGERS)
+            blocks.append({"group": g, "title": titles[g], "texts": [e["text"] for e in entries],
                            "entries": entries, "ai": any(e["kind"] == "ai" for e in entries), "single": single,
                            "themes": _themes(q, g), "n": cell.get("n")})
         if blocks or (is_open and include_comments):  # an open question stays, with one neutral line
@@ -299,10 +314,10 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
     # a payload has a not-asked cell exactly when the groups' question sets differ (every role has a question)
     mixed_roles = any(c.get("asked") is False for r in rows for c in r["cells"].values())
     group_n = {}  # the mock puts n in the column header: the largest published n of the group (None = hidden)
-    for g in GROUPS:
+    for g in groups:
         ns = [r["cells"][g]["n"] for r in rows if r["cells"][g]["shown"] and r["cells"][g]["n"] is not None]
         group_n[g] = max(ns) if ns else None
-    totals = {"cells": _cells(total.get("groups"), assigned), "average": _cell(total.get("average"), "avg")}
+    totals = {"cells": _cells(total.get("groups"), assigned, groups), "average": _cell(total.get("average"), "avg")}
     if team is not None:
         totals["team"] = _team_cell(team, None)
     totals["diff"] = _diff(competency.difference(totals["cells"]["self"], totals["average"],
@@ -311,21 +326,26 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
                 for name, block in competency.arrange(rows)]
     grouped = any(i["competency"] for i in form)
     by_author = []  # the same blocks, listed under who wrote them; each question keeps its own shuffled list
-    for g in GROUPS:
+    for g in groups:
         found = [(q, b) for q in comments for b in q["blocks"] if b["group"] == g]
         if found:
-            by_author.append({"title": tr(GROUP_TITLES[g]), "items": found})
+            by_author.append({"title": titles[g], "items": found})
     # no column when there is no figure at all (no department = no team, so no figure either)
     any_team = team is not None and any(r["team"]["shown"] for r in [*rows, totals])
     return {"sections": sections, "grouped": grouped, "trend": comparison(sections, previous),
             "tips": development_tips(sections),
             "has_diff": any(r["diff"] is not None for r in rows), "group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": any_team,
             "by_author": by_author, "no_answers": [q for q in comments if not q["blocks"]],
-            "radar": radar(rows, sections), "comments": comments, "group_titles": {g: tr(t) for g, t in GROUP_TITLES.items()}}
+            "radar": radar(rows, sections, titles), "comments": comments, "group_titles": titles}
 
 
 def register(app, repo, report_repo, get_conn, signed_in_email):
     """Mounts the routes. `repo` = the web repo (grant copy, W4); `report_repo` = veilback.web.repo_report."""
+    def _manager_names(conn, cycle_id, report):
+        if "manager2" not in groups_of(report["payload"]):
+            return None
+        return report_repo.manager_names(conn, cycle_id, report["reviewee"])
+
     def page(request, name, **ctx):
         return templates.TemplateResponse(request, name, {"csrf": csrf_token(request), **ctx})
 
@@ -386,8 +406,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                     view=build_view(report["payload"], questions, comments,
                                     report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
                                     {q["question_id"]: q for q in form},
-                                    report_repo.team_reports(conn, cycle_id, report["reviewee"], email,
-                                                             HR_SCOPE in scopes), previous))
+                                    names=_manager_names(conn, cycle_id, report), team=report_repo.team_reports(conn, cycle_id, report["reviewee"], email,
+                                                             HR_SCOPE in scopes), previous=previous))
 
     @app.post("/app/reports/{cycle_id}/{reviewee}/share")
     def share_report(cycle_id: uuid.UUID, reviewee: str, recipient: str = Form(""),

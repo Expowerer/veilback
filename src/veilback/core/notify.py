@@ -165,8 +165,18 @@ _CODE_AT_EN = ("\n\nBefore you answer, open the link with the cycle code that th
 _ANYWHERE_EN = "in a message to all employees"
 
 
+# The launch mail of a cycle where somebody has a second manager (0104).
+_TWO_MANAGERS = ("\n\nУ цьому опитуванні в частини людей двоє керівників: керівник і другий керівник. Оцінки керівників "
+                 "підписані: отримувачі звіту бачать, хто з них яку оцінку поставив. Хто відкриє звіт про людину, "
+                 "сказано у формі перед відповіддю.")
+_TWO_MANAGERS_EN = ("\n\nIn this survey some people have two managers: a manager and a second manager. Managers' scores are "
+                    "signed: those who receive the report see which of them gave which score. The form says, before you "
+                    "answer, who will open the report about a person.")
+
+
 def render(kind: str, cycle_name: str, link: str, real_run: bool = False, announce_place: str = "",
-           lang: str = "uk", open_forms: int | None = None, deadline: datetime | None = None) -> tuple[str, str]:
+           lang: str = "uk", open_forms: int | None = None, deadline: datetime | None = None,
+           two_managers: bool = False) -> tuple[str, str]:
     """(subject, plain text) in `lang` ('en', anything else is Ukrainian). Only the cycle name, the link, in a reminder
     the deadline and the reader's own count of open forms, and in a real cycle's launch mail the place of the code;
     whitespace in the name and the place is collapsed, so neither can add a line break."""
@@ -180,6 +190,8 @@ def render(kind: str, cycle_name: str, link: str, real_run: bool = False, announ
     if kind in REMINDER_KINDS and open_forms:  # the reader's own forms only
         text += (f"\n\nYour forms still to fill in: {open_forms}." if en
                  else f"\n\nНезаповнених форм у вас залишилося: {open_forms}.")
+    if kind == LAUNCHED and two_managers:
+        text += _TWO_MANAGERS_EN if en else _TWO_MANAGERS
     if kind == LAUNCHED and real_run:
         where = (f"here: {place}" if en else f"тут: {place}") if place else (_ANYWHERE_EN if en else _ANYWHERE)
         text += (_CODE_AT_EN if en else _CODE_AT).format(where=where)

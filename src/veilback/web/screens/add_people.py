@@ -19,7 +19,8 @@ from veilback.web.security import csrf_token
 SCOPE = "surveys_admin"
 CONFIRM = "ДОДАТИ"
 GROUP_NAMES = {"peer": "Колеги", "report": "Підлеглі"}
-ROLE_NAMES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колега", "report": "Підлеглий"}
+ROLE_NAMES = {"self": "Самооцінка", "manager": "Керівник", "manager2": "Другий керівник", "peer": "Колега",
+              "report": "Підлеглий"}
 REFUSALS = {
     "status": "Людей додають лише в запущений цикл, який не скасовують.",
     "deadline": "Дедлайн уже минув: додати нікого не можна.",

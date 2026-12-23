@@ -14,7 +14,7 @@ from fastapi.responses import Response
 from veilback.i18n import tr
 from veilback.web import holders, repo_report, report_seal, testkeys
 from veilback.web.screens import report_export
-from veilback.web.screens.report import HR_SCOPE, build_view
+from veilback.web.screens.report import HR_SCOPE, build_view, groups_of
 
 AUDIT_ACTION = "cycle_export"  # migration 0101
 HEAD = ("Особа", "Відділ", "Компетенція", "Тема", "Середнє", "Самооцінка", "Керівник", "Колеги", "Підлеглі",
@@ -45,13 +45,16 @@ def _value(cell):
     return report_export.number(cell["text"]) if cell.get("shown") is True else report_export.score(cell)
 
 
-def person_rows(report, view):
-    """The CSV lines of one person, from the view the report page would show HR."""
+def person_rows(report, view, second=False):
+    """The CSV lines of one person, from the view the report page would show HR. `second`: somebody in the cycle has
+    two managers, so the file has the second one's column (empty for a person with one)."""
     def line(competency, title, row, calibrated=""):
-        manager = row["cells"]["manager"]
-        single = tr("так") if manager.get("shown") is True and manager.get("n") == 1 else ""
+        single = tr("так") if any(c.get("shown") is True and c.get("n") == 1
+                                  for g, c in row["cells"].items() if g in ("manager", "manager2")) else ""
         return [report["name"], report["department"] or tr("Без відділу"), competency, title, _value(row["average"]),
-                *(_value(row["cells"][g]) for g in ("self", "manager", "peer", "report")), single, calibrated]
+                *(_value(row["cells"][g]) for g in ("self", "manager")),
+                *([_value(row["cells"]["manager2"]) if "manager2" in row["cells"] else ""] if second else []),
+                *(_value(row["cells"][g]) for g in ("peer", "report")), single, calibrated]
 
     for section in view["sections"]:
         name = section["name"] or ""
@@ -64,10 +67,11 @@ def person_rows(report, view):
                "" if cal is None else report_export.number(f"{float(cal):.1f}"))
 
 
-def to_csv(cycle_name, rows, warning=None) -> bytes:
+def to_csv(cycle_name, rows, warning=None, second=False) -> bytes:
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_ALL, lineterminator="\r\n")
-    head = [[tr("Цикл"), cycle_name], *([[tr("Увага"), warning]] if warning else []), [], [tr(h) for h in HEAD]]
+    head = [[tr("Цикл"), cycle_name], *([[tr("Увага"), warning]] if warning else []), [],
+            [tr(h) for h in (HEAD if not second else (*HEAD[:7], "Другий керівник", *HEAD[7:]))]]
     for row in [*head, *rows]:
         writer.writerow([report_export.safe(v) for v in row])
     return out.getvalue().encode("utf-8-sig")
@@ -89,12 +93,13 @@ def register(app, repo, get_conn, signed_in_email):
         questions = [(q["question_id"], q["text"]) for q in form]
         meta = {q["question_id"]: q for q in form}
         reports, rows = load_reports(conn, cycle), []
+        second = any("manager2" in groups_of(r["payload"]) for r in reports)
         for report in reports:
             view = build_view(report["payload"], questions, False,
                               repo_report.assigned_roles(conn, cycle, report["reviewee"]), meta)
-            rows.extend(person_rows(report, view))
+            rows.extend(person_rows(report, view, second))
         warning = tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle) else None
-        data = to_csv(found["name"], rows, warning)
+        data = to_csv(found["name"], rows, warning, second)
         holders.audit(conn, cycle, AUDIT_ACTION, email, f"report 360 cycle csv; reports: {len(reports)}")
         return Response(data, media_type="text/csv; charset=utf-8", headers={
             "Content-Disposition": f'attachment; filename="cycle-360-{cycle}.csv"', "Cache-Control": "no-store"})

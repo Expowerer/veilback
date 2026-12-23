@@ -13,5 +13,14 @@
  "Це самооцінка: у звіті її показано окремо.": "This is a self review: the report shows it on its own.",
  "Ви єдиний призначений керівник: у звіті вашу відповідь показано окремо.": "You are the only assigned manager: the report shows your answer on its own.",
  "Надіслати": "Send",
- "Надіслати анонімно": "Send anonymously"
+ "Надіслати анонімно": "Send anonymously",
+ "Ви другий керівник: вашу відповідь показано окремо, як відповідь другого керівника.": "You are the second manager: the report shows your answer on its own, as the answer of the second manager.",
+ "У цієї людини двоє керівників: керівник і другий керівник. Оцінки керівників підписані: отримувачі звіту бачать, хто з них яку оцінку поставив.": "This person has two managers: the manager and the second manager. Managers’ scores are signed: those who receive the report see which of them gave which score.",
+ "Звіт відкриють: сама людина, HR і обидва керівники.": "The report will be opened by the person, HR and both managers.",
+ "Звіт відкриють: сама людина, HR і другий керівник. Керівник його не відкриє.": "The report will be opened by the person, HR and the second manager. The manager will not open it.",
+ "Звіт відкриють: сама людина, HR і керівник. Другий керівник його не відкриє.": "The report will be opened by the person, HR and the manager. The second manager will not open it.",
+ "Звіт відкриють: сама людина, HR і її керівник.": "The report will be opened by the person, HR and their manager.",
+ "Звіт відкриють: сама людина і HR. Керівники його не відкриють.": "The report will be opened by the person and HR. The managers will not open it.",
+ "Після запуску це не змінюється.": "This does not change after the launch.",
+ "Ваша оцінка підписана: отримувачі звіту бачать, що це оцінка саме вашої ролі.": "Your score is signed: those who receive the report see that it is the score given in your role."
 }

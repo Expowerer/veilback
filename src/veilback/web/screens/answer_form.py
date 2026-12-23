@@ -29,7 +29,7 @@ from veilback.core.run_mode import mode_for
 STATIC = pathlib.Path(__file__).resolve().parent.parent / "static"
 FORM_PREFIX = "/app/reviews"
 ROLE_TITLES = Translated({
-    "self": "Самооцінка", "manager": "Оцінка підлеглого", "peer": "Оцінка колеги",
+    "self": "Самооцінка", "manager": "Оцінка підлеглого", "manager2": "Оцінка підлеглого (другий керівник)", "peer": "Оцінка колеги",
     "report": "Оцінка керівника",
 })
 SCALE = ("Зовсім не погоджуюсь", "Скоріше не погоджуюсь", "Нейтрально", "Скоріше погоджуюсь", "Повністю погоджуюсь")
@@ -70,6 +70,12 @@ def get_review(conn, email, cycle_id, reviewee, role):
                   c.report_access_level, c.share_announced, c.real_run, c.intro,
                   (SELECT count(*) FROM participant m WHERE m.cycle_id = p.cycle_id AND m.reviewee = p.reviewee
                                     AND m.role = 'manager')::integer AS manager_count,  -- 1 = shown alone (A3)
+                  EXISTS (SELECT 1 FROM participant m WHERE m.cycle_id = p.cycle_id AND m.reviewee = p.reviewee
+                           AND m.role = 'manager2') AS second, c.recipients_fixed,  -- 0104: who signs, who opens
+                  EXISTS (SELECT 1 FROM report_recipient x WHERE x.cycle_id = p.cycle_id
+                           AND x.reviewee = lower(p.reviewee) AND x.role = 'manager') AS opens_first,
+                  EXISTS (SELECT 1 FROM report_recipient x WHERE x.cycle_id = p.cycle_id
+                           AND x.reviewee = lower(p.reviewee) AND x.role = 'manager2') AS opens_second,
                   (SELECT count(*) FROM ballot_reissue b WHERE (b.cycle_id, b.reviewer, b.reviewee, b.role)
                                     = (p.cycle_id, p.reviewer, p.reviewee, p.role))::integer AS issue_gen  -- L5 generation
              FROM participant p JOIN cycle c ON c.id = p.cycle_id

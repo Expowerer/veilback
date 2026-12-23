@@ -236,6 +236,9 @@ def test_report_access_takes_only_a_directory_person_and_can_return_to_the_direc
     person(admin, me, manager=boss)
     cid = cycle(admin, "TEST access " + uuid.uuid4().hex, status="launched", rows=[(me, me, "self")])
     admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+    with admin.transaction():  # a cycle launched before 0104: only there HR may still name the manager
+        admin.execute("SET LOCAL session_replication_role = replica")
+        admin.execute("UPDATE cycle SET recipients_fixed = false WHERE id = %s", (cid,))
     client = signed_in(web, hr)
     csrf = token(client)
 

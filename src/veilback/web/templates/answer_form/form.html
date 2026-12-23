@@ -36,11 +36,12 @@
     <div class="small muted" id="af-level">{{ level_text }}</div>
     <div class="small muted" id="af-r4" data-manager-view="{{ review.manager_report_view }}" data-hr-comments="{{ 1 if review.hr_sees_comments else 0 }}">
       Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }}; групи менші за {{ k_min }} людей приховані.{% if not guest %} <a href="/app/trust">Як захищена анонімність</a>{% endif %}</div>
+    {{ send.managers(review) }}
     {% if review.intro %}<div class="intro" id="af-intro">{{ review.intro }}</div>{% endif %}
     <form id="af-form" method="dialog" novalidate>
       {% include "answer_form/_questions.html" %}
-      {% set alone = review.role == "self" or (review.role == "manager" and review.manager_count == 1) %}
-      {{ send.notes(review.role, alone, guest=guest) }}
+      {% set alone = review.role in ("self", "manager2") or (review.role == "manager" and review.manager_count == 1) %}
+      {{ send.notes(review.role, alone, guest=guest, second=review.second) }}
       <div class="row"><button id="af-send" class="btn primary" type="submit" disabled>{# answer_form.js turns it on; without the script the browser would put the answers in the address #}{{ send.send_label(alone) }}</button>
         <button id="af-code-reset" class="btn sm" type="button" hidden>Перевірити код заново</button>
         <button id="af-discard" class="btn sm" type="button" hidden>Скасувати цю спробу</button>

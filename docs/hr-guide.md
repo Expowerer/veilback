@@ -55,16 +55,16 @@ the person or their manager.
 
 Tab «Публікація й доступ» [Publication and access]. Admins see this tab; only HR can press its buttons.
 
-1. Optional, before a report is published: type a manager e-mail in «керівник для доступу» [manager for
-   access] and press «Задати» [Set]. This names who gets manager access to that report instead of the
-   directory manager. It is audited, and refused once the report is published.
+1. Who opens each report as a manager was chosen by the administrator before the launch (step 3) and is shown under the
+   status. It cannot be changed or widened. Only for a cycle launched before this version may you still type a manager
+   e-mail in «керівник для доступу» [manager for access] and press «Задати» [Set] before publication (audited).
 2. Publish one person with «Опублікувати» [Publish], or everyone with «Опублікувати весь цикл (N)» [Publish
    the whole cycle].
    - Publishing one by one leaves the cycle «Завершено».
    - Publishing the whole cycle moves it to «Опубліковано».
    - Publishing the whole cycle is refused until the cycle is aggregated.
-3. At publication the manager who gets access is fixed: the HR override, otherwise the directory manager at
-   that moment.
+3. If a chosen manager has left the company by publication, nobody replaces them. If they were the only one, among
+   managers nobody opens the report; the person and HR still do.
 
 The status column shows «Ще не опубліковано» [Not yet published], «Опубліковано» [Published] and
 «Ознайомлено» [Acknowledged] once the person pressed «Ознайомився» [I have read it].
@@ -103,7 +103,7 @@ The database keeps the old version and makes the report version + 1. The person 
 | Viewer | Figures | Comments |
 |---|---|---|
 | the person | yes | yes, always |
-| the manager fixed at publication | yes | only if the manager view is «Повний звіт» and the access level is not «Лише перегляд у порталі» |
+| the manager or managers chosen before the launch | yes | only if the manager view is «Повний звіт» and the access level is not «Лише перегляд у порталі» |
 | HR | yes, every published report | only if «HR бачить коментарі» is on and the access level is not «Лише перегляд у порталі» |
 | admin, executive, key holder (by that scope alone) | no | no |
 
@@ -116,6 +116,8 @@ Groups in every report:
 - a hidden group shows no number at all;
 - the self review is always shown on its own;
 - a single assigned manager is shown on their own;
+- with a second manager, each of the two is shown on their own and by name, and each answer counts once in the overall
+  average, so two managers weigh more than one;
 - a group with 5 or more answers also shows how far the answers agree.
 
 When the person the report is about leaves the company (no longer in the directory), only HR can open it, also a

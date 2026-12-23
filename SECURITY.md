@@ -148,6 +148,12 @@ These are known and tracked for a later release:
     database marks the row as declined. No page, export or audit row shows it to anybody but the reviewer, but whoever
     can read the database (or its backups), the web server's access log (the request paths) or the mail system (a
     person with nothing left to do gets no reminder) can notice it. Closing or cancelling the cycle erases the mark.
+18. **Two managers sign their scores, and their weight is double.** Where a person has a second manager, both managers'
+    answers and comments are shown separately and by name to those who open the report, so neither is anonymous, and each
+    counts once in the overall average. Which managers open the report is fixed at launch for people of cycles launched
+    from this version on; a reviewed person may still show the scores without comments to another person where sharing is
+    enabled (see the access level), which includes a manager who was not chosen. Cycles launched earlier keep the old
+    rule (the directory manager at publication, or the one HR names).
 
 Fixed and no longer limitations: the sign-in `state` is bound to the browser that started it (a pre-auth nonce
 cookie checked in constant time), the launch-time check that a key holder is not an administrator of the same

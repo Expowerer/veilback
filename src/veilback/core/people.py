@@ -5,10 +5,11 @@ manager's answer are shown as one answer; every other group needs `MIN_K` answer
 counted here, so a group of `MIN_K` or more still needs that many of them to answer."""
 import re
 
-from veilback.core.aggregate import GROUPS, MIN_K
+from veilback.core.aggregate import ALL_GROUPS, GROUPS, MIN_K, SECOND
 from veilback.i18n import tr
 
-GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}
+GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "manager2": "Другий керівник", "peer": "Колеги",
+                "report": "Підлеглі"}
 
 
 def group_outlook(group: str, assigned: int, outside: int = 0) -> tuple[str, str]:
@@ -16,7 +17,7 @@ def group_outlook(group: str, assigned: int, outside: int = 0) -> tuple[str, str
     them from outside the company (each raises the group's threshold by one)."""
     if not assigned:
         return "", tr("немає: нікого не призначено")
-    if group == "self" or (group == "manager" and assigned == 1):
+    if group in ("self", SECOND) or (group == "manager" and assigned == 1):
         return "ok", tr("покажеться, якщо буде відповідь (окрема відповідь)")
     need = MIN_K + outside
     why = tr(" (запрошених з-поза компанії: {outside}, тому поріг {min_k} + {outside})", outside=outside, min_k=MIN_K) if outside else ""
@@ -34,7 +35,7 @@ def build(rows) -> dict:
     for email, name in sorted(reviewed.items(), key=lambda kv: (kv[1].lower(), kv[0])):
         mine = [r for r in rows if r["reviewee"] == email]
         groups = []
-        for g in GROUPS:
+        for g in ALL_GROUPS if any(r["role"] == SECOND for r in mine) else GROUPS:
             n = sum(1 for r in mine if r["role"] == g and r["approved"])
             out = sum(1 for r in mine if r["role"] == g == "peer" and r.get("outside"))
             cls, text = group_outlook(g, n, out)
@@ -43,7 +44,7 @@ def build(rows) -> dict:
         reviewers = sorted(({"email": r["reviewer"], "name": r["reviewer_name"], "role": r["role"],
                              "title": tr(GROUP_TITLES[r["role"]]), "approved": r["approved"]}
                             for r in mine if r["role"] != "self"),
-                           key=lambda r: (GROUPS.index(r["role"]), r["name"].lower(), r["email"]))
+                           key=lambda r: (ALL_GROUPS.index(r["role"]), r["name"].lower(), r["email"]))
         people.append({"email": email, "name": name, "groups": groups, "reviewers": reviewers})
     approved = [r for r in rows if r["approved"]]
     return {"people": people, "count": len(people), "answering": len({r["reviewer"].lower() for r in approved}),
@@ -146,6 +147,8 @@ def table(directory, rows) -> dict:
         boss = next((r for r in person["reviewers"] if r["role"] == "manager"), None)
         manager = boss["email"].lower() if boss else ""
         peers_need = MIN_K + next(g["outside"] for g in person["groups"] if g["group"] == "peer")
+        second = next((r for r in person["reviewers"] if r["role"] == SECOND), None)
+        person.update(second=second["email"].lower() if second else "", second_name=second["name"] if second else "")
         usual = own["manager"] if own and own["manager"] in info and own["manager"] != own["email"] else ""
         person.update(key=person["email"].lower(), department=own["department"] if own else "", manager=manager,
                       manager_name=boss["name"] if boss else "", changed=bool(own) and manager != usual,

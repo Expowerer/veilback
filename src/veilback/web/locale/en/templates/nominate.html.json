@@ -50,5 +50,15 @@
  "Зараз немає циклу 360°, для якого можна обирати колег. Список зʼявиться тут, коли адміністратор відкриє вибір колег. Якщо в циклі колег призначає адміністратор, вам обирати нікого не потрібно.": "There is no 360° cycle to choose peers for right now. The list will appear here when an administrator opens peer choice. If an administrator chooses the colleagues in a cycle, you do not need to choose anybody.",
  "Цикл ще не запущено. Колег обирають до запуску: після запуску затвердити чи прибрати колегу не можна, а додати забуту людину може лише адміністратор.": "The cycle has not been launched yet. Peers are chosen before launch: after launch a peer cannot be approved or removed, and only an admin can add a forgotten person.",
  "Цикл уже запущено: список колег зафіксовано, тут нікого додати чи затвердити не можна. Виняток: забуту людину адміністратор може додати до дедлайну. Групі, до якої додали людину, потрібно на одну відповідь більше, щоб зʼявитися у звіті, тому прихована група так не відкриється. Незатверджені пропозиції участі не беруть.": "The cycle is already launched: the list of peers is fixed, nobody can be added or approved here. One exception: an admin can add a forgotten person until the deadline. The group a person is added to needs one more answer to appear in the report, so a hidden group cannot be opened this way. Proposals that are not approved take no part.",
- "Додати людей": "Add people"
+ "Додати людей": "Add people",
+ "Хто відкриє мій звіт": "Who will open my report",
+ "Другий керівник:": "Second manager:",
+ ". Оцінки керівників підписані: отримувачі звіту бачать, хто з них яку оцінку поставив.": ". Managers’ scores are signed: those who receive the report see which of them gave which score.",
+ "Звіт відкриють: я, HR і обидва керівники.": "The report will be opened by me, HR and both managers.",
+ "Звіт відкриють: я, HR і другий керівник. Керівник його не відкриє.": "The report will be opened by me, HR and the second manager. The manager will not open it.",
+ "Звіт відкриють: я, HR і керівник. Другий керівник його не відкриє.": "The report will be opened by me, HR and the manager. The second manager will not open it.",
+ "Звіт відкриють: я, HR і мій керівник.": "The report will be opened by me, HR and my manager.",
+ "Звіт відкриють: я і HR. Керівники його не відкриють.": "The report will be opened by me and HR. The managers will not open it.",
+ "Після запуску це не змінюється.": "This does not change after the launch.",
+ "Це можна змінити лише до запуску.": "It can be changed only before the launch."
 }

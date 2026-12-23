@@ -15,6 +15,9 @@ from typing import Any, Collection, Iterable, Mapping, Sequence
 from veilback.core.rounding import round_half_up
 
 GROUPS: tuple[str, ...] = ("self", "manager", "peer", "report")  # A7 fixed group order
+SECOND = "manager2"  # the second manager: a group of one, present only in a report of a person who has one
+ALL_GROUPS: tuple[str, ...] = ("self", "manager", SECOND, "peer", "report")
+MANAGERS: tuple[str, ...] = ("manager", SECOND)
 BAND_MIN_N = 5  # A4: agreement band only from this n
 BAND_MIXED_FROM = 0.8  # A4: SD < 0.8 -> "agree"
 BAND_SPLIT_FROM = 1.3  # A4: SD >= 1.3 -> "split"; between -> "mixed"
@@ -74,7 +77,7 @@ def _cell(scores: list[int], is_shown: bool) -> Cell:
 
 def _is_single(group: str, manager_count: int) -> bool:
     # A3: self, and a lone assigned manager, are labelled single answers
-    return group == "self" or (group == "manager" and manager_count == 1)
+    return group in ("self", SECOND) or (group == "manager" and manager_count == 1)
 
 
 def _group_shown(group: str, n: int, k: int, manager_count: int) -> bool:
@@ -103,6 +106,7 @@ def aggregate_report(
     allow_comments: bool = True,
     question_roles: Mapping[str, Collection[str]] | None = None,
     unscored: Collection[str] = (),
+    second_manager: bool = False,
 ) -> Report:
     """Aggregate one reviewee's answers. `questions` gives the form order (A7).
 
@@ -117,6 +121,9 @@ def aggregate_report(
 
     `allow_comments` False (a cycle with free text off) refuses any answer that carries comment text.
 
+    `second_manager` True: the person has a second manager, a group of its own (`manager2`), asked whatever the manager
+    is asked and treated as a lone manager is: a labelled single answer, never hidden by the threshold.
+
     `manager_count` is the number of ASSIGNED managers from the cycle setup (A3), never
     derived from the answers. `rng` needs `.shuffle(list)`; default is
     `secrets.SystemRandom()` (A6).
@@ -130,14 +137,17 @@ def aggregate_report(
     if len(qset) != len(questions):
         raise ValueError("duplicate question ids")
     rng = rng if rng is not None else secrets.SystemRandom()
+    groups_here = ALL_GROUPS if second_manager else GROUPS
     asked = {q: GROUPS if question_roles is None else question_roles.get(q, GROUPS) for q in questions}
+    if second_manager:
+        asked = {q: (*roles, SECOND) if "manager" in roles else roles for q, roles in asked.items()}
 
     scores: dict[tuple[str, str], list[int]] = {}
     comments: dict[tuple[str, str], list[str]] = {}
     self_seen: set[tuple[str, str]] = set()
-    manager_rows: dict[str, int] = {}
+    manager_rows: dict[tuple[str, str], int] = {}
     for a in answers:
-        if a.role not in GROUPS:
+        if a.role not in groups_here:
             raise ValueError(f"unknown role {a.role!r}")
         if a.question_id not in qset:
             raise ValueError(f"unknown question {a.question_id!r}")
@@ -148,9 +158,10 @@ def aggregate_report(
             if key in self_seen:
                 raise ValueError(f"more than one self answer for question {a.question_id!r}")
             self_seen.add(key)
-        if a.role == "manager":  # A3: more answers than assigned managers is an input error
-            manager_rows[a.question_id] = manager_rows.get(a.question_id, 0) + 1
-            if manager_rows[a.question_id] > manager_count + r.get("manager", 0):
+        if a.role in MANAGERS:  # A3: more answers than assigned managers is an input error
+            seen = (a.question_id, a.role)
+            manager_rows[seen] = manager_rows.get(seen, 0) + 1
+            if manager_rows[seen] > (manager_count if a.role == "manager" else 1) + r.get(a.role, 0):
                 raise ValueError(f"more manager answers than assigned managers for {a.question_id!r}")
         if a.score is not None and a.question_id not in unscored:  # A5: blank dropped
             if type(a.score) is not int or not 1 <= a.score <= 5:  # A4: ints only, no 4.0/True
@@ -164,14 +175,14 @@ def aggregate_report(
                 comments.setdefault(key, []).append(text)
 
     results: list[QuestionResult] = []
-    raw_group: dict[str, list[float]] = {g: [] for g in GROUPS}  # unrounded means: rounded once, at the Total
+    raw_group: dict[str, list[float]] = {g: [] for g in groups_here}  # unrounded means: rounded once, at the Total
     raw_avg: list[float] = []
     for qid in questions:
         cells: dict[str, Cell] = {}
         pooled: list[int] = []
         shown_comments: dict[str, tuple[str, ...]] = {}
         if qid in unscored:
-            for g in GROUPS:
+            for g in groups_here:
                 cs = sorted(comments.get((qid, g), []))
                 if g not in asked[qid]:
                     cells[g] = NOT_ASKED
@@ -183,7 +194,7 @@ def aggregate_report(
                     cells[g] = HIDDEN
             results.append(QuestionResult(qid, cells, HIDDEN, shown_comments, open=True))
             continue
-        for g in GROUPS:
+        for g in groups_here:
             if g not in asked[qid]:
                 cells[g] = NOT_ASKED
                 continue
@@ -208,7 +219,7 @@ def aggregate_report(
         results.append(QuestionResult(qid, cells, avg, shown_comments))
 
     total_cells: dict[str, Cell] = {}
-    for g in GROUPS:
+    for g in groups_here:
         means = raw_group[g]
         total_cells[g] = Cell(True, _round1(sum(means) / len(means))) if means else HIDDEN
     total_avg = Cell(True, _round1(sum(raw_avg) / len(raw_avg))) if raw_avg else HIDDEN

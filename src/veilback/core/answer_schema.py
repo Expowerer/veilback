@@ -21,8 +21,8 @@ from dataclasses import dataclass
 from typing import Any, Collection, Mapping
 
 from veilback.core import edit_ballot, protocol
-from veilback.core.aggregate import GROUPS, Answer
-from veilback.core.blind_ballot import ballot_info
+from veilback.core.aggregate import ALL_GROUPS, GROUPS, Answer
+from veilback.core.blind_ballot import ballot_info, key_role
 
 SCHEMA_VERSION = 2
 CHANGEABLE_VERSION = 3
@@ -110,7 +110,7 @@ def _check(doc: Any, questions: Collection[str], cycle_id: str, commit: bytes, a
     if type(doc["v"]) is not int or doc["v"] not in (SCHEMA_VERSION, CHANGEABLE_VERSION):
         raise AnswerSchemaError()
     reviewee, role, salt_b64, attempt = doc["reviewee"], doc["role"], doc["salt"], doc["attempt"]
-    if type(reviewee) is not str or not 0 < len(reviewee) <= MAX_REVIEWEE_CHARS or role not in GROUPS:
+    if type(reviewee) is not str or not 0 < len(reviewee) <= MAX_REVIEWEE_CHARS or role not in ALL_GROUPS:
         raise AnswerSchemaError()
     if type(attempt) is not int or not 0 <= attempt <= MAX_ATTEMPT or type(salt_b64) is not str:
         raise AnswerSchemaError()
@@ -134,7 +134,7 @@ def _check(doc: Any, questions: Collection[str], cycle_id: str, commit: bytes, a
         raise AnswerSchemaError()
     qset = set(questions)
     if question_roles is not None:  # only the questions asked to the role the commitment has just proven
-        qset = {q for q in qset if role in question_roles.get(q, GROUPS)}
+        qset = {q for q in qset if key_role(role) in question_roles.get(q, GROUPS)}
     seen: set[str] = set()
     out: list[Answer] = []
     for a in answers:

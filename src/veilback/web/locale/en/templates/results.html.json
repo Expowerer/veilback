@@ -78,5 +78,8 @@
  "людей, не показано:": "people and are not listed:",
  "Завантажити CSV усього циклу": "Download the CSV of the whole cycle",
  "Лише оцінки, які HR бачить у звітах; без коментарів. Завантаження записується в журнал.": "Only the scores HR sees in the reports; no comments. The download is written to the log.",
- "CSV усього циклу доступний лише з рівнем доступу «Перегляд, передавання й експорт».": "The CSV of the whole cycle is available only with the access level «View, share and export»."
+ "CSV усього циклу доступний лише з рівнем доступу «Перегляд, передавання й експорт».": "The CSV of the whole cycle is available only with the access level «View, share and export».",
+ "другий:": "second:",
+ "Звіт відкриє як керівник (зафіксовано під час запуску):": "Opens the report as a manager (fixed at launch):",
+ "ніхто": "nobody"
 }

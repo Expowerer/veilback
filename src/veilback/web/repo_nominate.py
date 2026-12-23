@@ -112,7 +112,7 @@ def list_rejected(conn, cycle_id, reviewee):
 def holds_fixed_role(conn, cycle_id, reviewee, reviewer) -> bool:
     """W4 (anonymity): the colleague already holds a manager or direct-report row for this reviewee in the cycle, so a
     peer row would put one person in two groups and the 'colleagues' group could unmask them."""
-    return conn.execute("SELECT 1 FROM participant f WHERE f.cycle_id = %s AND f.role IN ('manager', 'report') "
+    return conn.execute("SELECT 1 FROM participant f WHERE f.cycle_id = %s AND f.role IN ('manager', 'manager2', 'report') "
                         "AND lower(f.reviewee) = %s AND lower(f.reviewer) = %s",
                         (cycle_id, reviewee.lower(), reviewer.lower())).fetchone() is not None
 
@@ -130,7 +130,7 @@ def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_pee
                            AND lower(s.reviewee) = %(rv)s)
               AND (SELECT count(*) FROM participant q WHERE q.cycle_id = c.id AND q.role = 'peer'
                     AND lower(q.reviewee) = %(rv)s) < %(mx)s
-              AND NOT EXISTS (SELECT 1 FROM participant f WHERE f.cycle_id = c.id AND f.role IN ('manager', 'report')
+              AND NOT EXISTS (SELECT 1 FROM participant f WHERE f.cycle_id = c.id AND f.role IN ('manager', 'manager2', 'report')
                                AND lower(f.reviewee) = %(rv)s AND lower(f.reviewer) = %(rr)s)
            ON CONFLICT DO NOTHING RETURNING cycle_id),
            cleared AS (DELETE FROM peer_rejection x USING added a
@@ -161,7 +161,7 @@ def approve(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
                AND NOT EXISTS (SELECT 1 FROM cycle a WHERE a.id = p.cycle_id AND a.reviewer_mode = 'approver'
                                 AND lower(a.peer_approver) = %(actor)s AND lower(p.reviewee) = %(actor)s)
                AND NOT EXISTS (SELECT 1 FROM participant f WHERE f.cycle_id = p.cycle_id
-                                AND f.role IN ('manager', 'report')
+                                AND f.role IN ('manager', 'manager2', 'report')
                                 AND lower(f.reviewee) = lower(p.reviewee) AND lower(f.reviewer) = lower(p.reviewer))
              RETURNING 1""",
         {"cid": cycle_id, "rv": reviewee.lower(), "rr": reviewer.lower(), "actor": actor.lower(),
@@ -196,3 +196,25 @@ def remove(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
            SELECT 1 FROM gone""",
         {"cid": cycle_id, "rv": reviewee.lower(), "rr": reviewer.lower(), "actor": actor.lower(),
          "admin": is_admin}).fetchone() is not None
+
+
+def manager_access(conn, cycle_id, person) -> dict:
+    """What the person is told about their own report (0104): {"second": the second manager's name or None, "first",
+    "both": who opens it as a manager, "fixed": the cycle is launched}."""
+    row = conn.execute(
+        """SELECT c.status <> 'draft' AS fixed, c.recipients_fixed,
+                  (SELECT COALESCE(d.display_name, p.reviewer) FROM participant p
+                     LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewer)
+                    WHERE p.cycle_id = c.id AND lower(p.reviewee) = %(me)s AND p.role = 'manager2' LIMIT 1) AS second,
+                  CASE WHEN c.status = 'draft' THEN COALESCE((SELECT m.open_first FROM manager_recipient_choice m
+                                          WHERE m.cycle_id = c.id AND m.reviewee = %(me)s), true)
+                       ELSE EXISTS (SELECT 1 FROM report_recipient x WHERE x.cycle_id = c.id AND x.reviewee = %(me)s
+                                     AND x.role = 'manager') END AS first,
+                  CASE WHEN c.status = 'draft' THEN COALESCE((SELECT m.open_second FROM manager_recipient_choice m
+                                          WHERE m.cycle_id = c.id AND m.reviewee = %(me)s), false)
+                       ELSE EXISTS (SELECT 1 FROM report_recipient x WHERE x.cycle_id = c.id AND x.reviewee = %(me)s
+                                     AND x.role = 'manager2') END AS other
+             FROM cycle c WHERE c.id = %(cid)s""", {"cid": cycle_id, "me": person.lower()}).fetchone()
+    if row is None or (row["fixed"] and not row["recipients_fixed"]):
+        return {}
+    return dict(row)

@@ -4,7 +4,7 @@ of that reviewee (R2) (the same test as `repo_report.is_manager_of`), so a link 
 payload leaves SQL only for a RELEASED report (an unreleased one is "not released", R2)."""
 
 from veilback.web import report_seal
-from veilback.web.repo_report import ACKNOWLEDGED, ME
+from veilback.web.repo_report import ACKNOWLEDGED, ME, RECIPIENT
 
 
 def direct_reports(conn, email):
@@ -21,13 +21,16 @@ def direct_reports(conn, email):
                          CASE WHEN c.status IN ('closed', 'released') AND r.released_at IS NOT NULL THEN r.calibrated END AS calibrated
                     FROM report r JOIN cycle c ON c.id = r.cycle_id
                    WHERE r.reviewee_person = d.person_key
-                     AND r.access_manager_person = """ + ME + """ AND NOT r.reviewee_left
+                     AND """ + RECIPIENT + """ AND NOT r.reviewee_left
                    ORDER BY (c.status IN ('closed', 'released') AND r.released_at IS NOT NULL) DESC,
                             r.released_at DESC NULLS LAST, c.name DESC
                    LIMIT 1) x ON true
             WHERE lower(d.manager_email) = lower(%s)
+               OR EXISTS (SELECT 1 FROM report r JOIN cycle c ON c.id = r.cycle_id
+                           WHERE r.reviewee_person = d.person_key AND c.recipients_fixed AND NOT r.reviewee_left
+                             AND r.released_at IS NOT NULL AND """ + RECIPIENT + """)
             ORDER BY d.display_name""",
-        (email, email),
+        (email, email, email),
     ).fetchall()
     seals, out = {}, []
     for row in rows:

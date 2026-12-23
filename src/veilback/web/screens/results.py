@@ -59,6 +59,12 @@ def load(conn, cycle_id):
                   r.calibrated, r.calibration_reason, r.calibrated_at,
                   coalesce((SELECT display_name FROM directory WHERE lower(work_email) = lower(r.calibrated_by)),
                            r.calibrated_by) AS calibrated_by, """ + repo_report.ACKNOWLEDGED + """ AS acknowledged_at, r.access_manager, lower(d.manager_email) AS dir_manager,
+                  r.access_manager2, c.recipients_fixed,
+                  (SELECT string_agg(COALESCE(m.display_name, x.person_key), ', ' ORDER BY x.role)
+                     FROM report_recipient x LEFT JOIN directory m ON m.person_key = x.person_key
+                    WHERE x.cycle_id = r.cycle_id AND x.reviewee = lower(r.reviewee)) AS chosen_names,
+                  (SELECT string_agg(COALESCE(m.display_name, m.work_email), ', ' ORDER BY m.work_email = r.access_manager2)
+                     FROM directory m WHERE lower(m.work_email) IN (r.access_manager, r.access_manager2)) AS opened_by,
                   (SELECT o.manager_email FROM report_access_override o
                     WHERE o.cycle_id = r.cycle_id AND o.reviewee = lower(r.reviewee)) AS override_manager,
                   (SELECT m.display_name FROM directory m WHERE lower(m.work_email) = COALESCE(
@@ -67,7 +73,8 @@ def load(conn, cycle_id):
                              WHERE o.cycle_id = r.cycle_id AND o.reviewee = lower(r.reviewee)) END,
                       CASE WHEN r.released_at IS NULL THEN lower(d.manager_email) END)
                     ORDER BY m.work_email LIMIT 1) AS access_name
-             FROM report r LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
+             FROM report r JOIN cycle c ON c.id = r.cycle_id
+             LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
             WHERE r.cycle_id = %s ORDER BY name""", (cycle_id,)).fetchall()
     if reports:
         seal = report_seal.for_cycle(conn, cycle_id)
@@ -88,11 +95,12 @@ def load_managers(conn, cycle_id):
     """The assigned manager of every reviewee who has exactly one: only then is the report's manager figure that
     person's own."""
     return conn.execute(
-        """SELECT m.reviewee, COALESCE((SELECT d.display_name FROM directory d WHERE lower(d.work_email) = m.manager
-                                         ORDER BY d.work_email LIMIT 1), m.manager) AS name, m.manager
-             FROM (SELECT lower(reviewee) AS reviewee, min(lower(reviewer)) AS manager FROM participant
-                    WHERE cycle_id = %s AND role = 'manager' AND approved
-                    GROUP BY lower(reviewee) HAVING count(*) = 1) m""", (cycle_id,)).fetchall()
+        """SELECT m.reviewee, m.role, COALESCE((SELECT d.display_name FROM directory d
+                                                 WHERE lower(d.work_email) = m.manager
+                                                 ORDER BY d.work_email LIMIT 1), m.manager) AS name, m.manager
+             FROM (SELECT lower(reviewee) AS reviewee, role, min(lower(reviewer)) AS manager FROM participant
+                    WHERE cycle_id = %s AND role IN ('manager', 'manager2') AND approved
+                    GROUP BY lower(reviewee), role HAVING count(*) = 1) m""", (cycle_id,)).fetchall()
 
 
 def manager_hints(reports, load_assigned):
@@ -102,13 +110,14 @@ def manager_hints(reports, load_assigned):
     for r in reports:
         total = _payload(r).get("total")
         groups = total.get("groups") if isinstance(total, dict) else None
-        cell = _cell(groups.get("manager") if isinstance(groups, dict) else None, "manager")
-        if cell["shown"]:
-            figures.append((r["reviewee"].lower(), cell["mean"]))
+        for role in ("manager", "manager2"):  # each manager's own figure counts for that manager
+            cell = _cell(groups.get(role) if isinstance(groups, dict) else None, role)
+            if cell["shown"]:
+                figures.append(((r["reviewee"].lower(), role), cell["mean"]))
     if len(figures) < MIN_K:
         return None
     managers = load_assigned()
-    by_reviewee = {m["reviewee"]: m for m in managers}
+    by_reviewee = {(m["reviewee"], m.get("role", "manager")): m for m in managers}
     names = {m["manager"]: m["name"] for m in managers}
     hints = calibration_hints((by_reviewee[who]["manager"], mean) for who, mean in figures if who in by_reviewee)
     if hints:
@@ -136,6 +145,9 @@ def _payload(report):
 def access_manager(report) -> dict:
     """Who will read (or reads) the report as the manager, and whether HR named that person."""
     released = report.get("released_at") is not None
+    if report.get("recipients_fixed"):  # chosen before the launch: nothing to change here
+        names = report.get("opened_by") if released else report.get("chosen_names")
+        return {"fixed": True, "email": report.get("access_manager"), "name": names, "by_hr": False, "can_reset": False}
     chosen = report.get("access_manager") if released else report.get("override_manager") or report.get("dir_manager")
     by_hr = not released and bool(report.get("override_manager")) and report["override_manager"] != report.get("dir_manager")
     return {"email": chosen, "name": report.get("access_name") or chosen, "by_hr": by_hr,
@@ -156,6 +168,7 @@ def calibration(reports):
         out.append({"reviewee": r["reviewee"], "locked": r.get("released_at") is not None, "name": r["name"],
                     "calc_value": _calc_value(_payload(r)),
                     "self": _cell(g.get("self"), "self"), "manager": _cell(g.get("manager"), "manager"),
+                    "manager2": _cell(g.get("manager2"), "manager2") if "manager2" in g else None,
                     "peer": _cell(g.get("peer"), "peer"), "calc": calc,
                     "calibrated": fmt1(cal) if cal is not None else None, "reason": r.get("calibration_reason") or "",
                     "by": r.get("calibrated_by"),
@@ -368,7 +381,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         try:
             await run_in_threadpool(repo_report.set_access_override, conn, cycle_id, reviewee, manager, email)
         except psycopg.errors.RaiseException:  # the DB guard: already released
-            raise HTTPException(status_code=409, detail="the report is already released")
+            raise HTTPException(status_code=409, detail="the report is already released, or who opens it was fixed at launch")
         return back(cycle_id, "rel")
 
     @app.post("/app/results/release")

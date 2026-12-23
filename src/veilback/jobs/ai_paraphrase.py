@@ -35,7 +35,7 @@ TIMEOUT_SECONDS = 20
 DEFAULT_MAX_CALLS = 300
 DEFAULT_MAX_TOKENS = 150_000
 MAX_PARAPHRASE_CHARS = 1000
-GROUPS = ("self", "manager", "peer", "report")  # A7 order
+GROUPS = ("self", "manager", "manager2", "peer", "report")  # A7 order
 
 SYSTEM_PROMPT = (
     "Ти переписуєш короткий відгук колеги так, щоб автора не можна було впізнати. "
@@ -155,7 +155,7 @@ class Paraphraser:
             comments = q.get("comments") or {}
             for g in GROUPS:
                 texts = comments.get(g) or []
-                if g == "self" or (g == "manager" and len(texts) == 1):
+                if g == "self" or (g in ("manager", "manager2") and len(texts) == 1):
                     self.skipped += len(texts)
                     continue
                 slots.extend((bi, g, i) for i in range(len(texts)))

@@ -176,6 +176,7 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
     counts = {"sent": 0, "dropped_dev": 0, "failed": 0, "retry": 0, "blocked": 0}
     rows = conn.execute(
         "SELECT o.id, o.cycle_id, o.kind, o.recipient, o.slot, o.attempts, o.secret, c.name, c.real_run, c.closes_at, "
+        "EXISTS (SELECT 1 FROM participant m WHERE m.cycle_id = o.cycle_id AND m.role = 'manager2') AS two_managers, "
         # the person's saved language, read now; kept nowhere else (no outbox column, audit row or log line)
         "(SELECT l.lang FROM directory d JOIN person_language l ON l.person_key = d.person_key "
         "WHERE lower(d.work_email) = o.recipient LIMIT 1) AS lang FROM notify_outbox o "
@@ -215,7 +216,8 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
             subject, text = n.render_guest(r["kind"], r["name"], link, r["secret"])
         else:
             subject, text = n.render(r["kind"], r["name"], link, r["real_run"], cfg.get("announce_place", ""),
-                                     lang=r["lang"] or "uk", open_forms=open_forms, deadline=deadline)
+                                     lang=r["lang"] or "uk", open_forms=open_forms, deadline=deadline,
+                                     two_managers=r["two_managers"])
         payload = {"kind": r["kind"], "template": r["kind"], "recipient_email": r["recipient"], "subject": subject,
                    "text": text, "cycle_name": r["name"], "link": link}
         if cfg.get("teams") and r["kind"] in n.REMINDER_KINDS:  # one call, one row: the host's notifier adds the chat copy

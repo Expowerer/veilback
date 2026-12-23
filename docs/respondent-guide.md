@@ -112,6 +112,8 @@ When HR publishes your report, it appears under «Мій звіт» [My report].
 
 - Your **self review** is shown on its own, as your self review.
 - If you are someone's **only** manager, your review is shown on its own, as the manager's review.
+- If a person has **two managers**, each manager's score is signed: those who receive the report see which of them gave
+  which score. The form says this, and who will open the report, before you answer.
 - **Comments** (when a cycle allows them) are shown word for word, unless a cycle uses AI rewording. Your
   wording or an example can give you away. Write only what you are comfortable being recognised by.
 - **Small groups**: if everyone in a group of three gives the same score, anyone who knows who was in the group

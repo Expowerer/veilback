@@ -122,8 +122,8 @@ def test_a_real_cycle_goes_from_close_to_receipts_in_a_real_process(conns):
     page = client.get(f"/app/results?tab=cal&cycle={cid}", headers=HR).text
     assert "Редагування вимкнено" not in page and "<select disabled" not in page
     form = {"cycle": str(cid), "reviewee": who, "manager": x.emails[1], "all": "1", f"c:{who}": "4.5", f"w:{who}": "причина"}
-    for path in ("calibrate", "access", "release"):
-        assert client.post(f"/app/results/{path}", data=form, headers=HR).status_code == 303, path
+    for path, expected in (("calibrate", 303), ("access", 409), ("release", 303)):  # 0104: no other manager after launch
+        assert client.post(f"/app/results/{path}", data=form, headers=HR).status_code == expected, path
     assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "released"
     admin.execute("INSERT INTO receipt (cycle_id, receipt_hash) VALUES (%s, %s)", (cid, b"\x02" * 32))
     got = client.get(f"/app/cycles/{cid}/receipts", headers=holder).json()
