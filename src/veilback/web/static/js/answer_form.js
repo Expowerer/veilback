@@ -138,14 +138,35 @@ export async function finalizeBallot(spki, prepared, info, blindSig, inv) {
 // --- answer plaintext (veilback/core/answer_schema.py) and HPKE envelope (H1/H2)
 // Schema v2: the target and a per-answer salt live only inside the encrypted payload; the stored row
 // holds SHA-256(cycle|reviewee|role|salt) that the relay derives from the same salt. `salt` is base64 of 32 bytes.
-export function buildAnswer(reviewee, role, items, salt, attempt) {
+export function buildAnswer(reviewee, role, items, salt, attempt, edit) {
   const answers = items.map((i) => {
     const a = { q: i.q, score: i.score };
     const c = (i.comment ?? "").trim();
     if (c) a.comment = c;
     return a;
   });
-  return JSON.stringify({ v: 2, reviewee, role, salt, attempt, answers });
+  // v3: an answer that can be changed also says which ballot it is and which version (both encrypted with it)
+  return JSON.stringify(edit ? { v: 3, reviewee, role, salt, ballot: edit.ballot, version: edit.version, attempt, answers }
+    : { v: 2, reviewee, role, salt, attempt, answers });
+}
+
+// --- a changeable ballot: veilback/core/edit_ballot.py has the same labels and layouts
+export const MAX_VERSIONS = 50;
+const ECDSA = { name: "ECDSA", namedCurve: "P-256" };
+const sha256 = async (u8) => new Uint8Array(await crypto.subtle.digest("SHA-256", u8));
+const editLabel = (ns, name) => enc.encode(`${labelPrefix(ns, 2)}${name}\u0000`);
+export const editNonce = (ns, publicKey) => sha256(cat([editLabel(ns, "edit-key"), publicKey]));
+export const editBallotId = (ns, prepared) => sha256(cat([editLabel(ns, "edit-id"), prepared]));
+/** The ballot's own one-time key pair: the public half is hashed into the ballot, the private half signs each version. */
+export async function newEditKey() {
+  const pair = await crypto.subtle.generateKey(ECDSA, true, ["sign", "verify"]);
+  const raw = async (format, key) => new Uint8Array(await crypto.subtle.exportKey(format, key));
+  return { key: b64(await raw("pkcs8", pair.privateKey)), pub: b64(await raw("raw", pair.publicKey)) };
+}
+export async function signVersion(ns, pkcs8, prepared, version, salt, ciphertext) {
+  const data = cat([editLabel(ns, "edit-sig"), await sha384(prepared), Uint8Array.of(version), salt, await sha256(ciphertext)]);
+  const key = await crypto.subtle.importKey("pkcs8", pkcs8, ECDSA, false, ["sign"]);
+  return new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, data));
 }
 /** H5: trailing spaces up to the next bucket (veilback/core/answer_schema.py PAD_BUCKETS; 46 KiB on top, as 48 KiB can't fit the relay body). */
 export const PAD_BUCKETS = [2, 4, 8, 16, 32, 46].map((k) => k * 1024);
@@ -165,11 +186,13 @@ export async function encryptAnswer(hpkeRaw, ns, cycleId, plaintext) {
   out[0] = SUITE_BYTE; out.set(new Uint8Array(e), 1); out.set(new Uint8Array(ct), 1 + e.byteLength);
   return out;
 }
-/** Relay body (veilback/web/relay.py docstring); `message` is the prepared message the signature covers. */
-export function relayBody({ cycleId, reviewee, role, salt, prepared, sig, ciphertext }) {
+/** Relay body (veilback/web/relay.py docstring); `message` is the prepared message the signature covers. `edit`
+ *  ({publicKey, version, signature}) makes it the body of a changeable ballot, the same on the first send and later. */
+export function relayBody({ cycleId, reviewee, role, salt, prepared, sig, ciphertext, edit }) {
   return JSON.stringify({
     cycle_id: cycleId, reviewee, role, salt: b64(salt), message: b64(prepared), signature: b64(sig),
     ciphertext: b64(ciphertext),
+    ...(edit ? { key: b64(edit.publicKey), version: edit.version, version_signature: b64(edit.signature) } : {}),
   });
 }
 
@@ -249,14 +272,25 @@ export const ballotKey = (cfg) => `sv-ballot:${cfg.rh}:${cfg.cycleId}:${cfg.role
 export const codeKey = (cfg) => `sv-code:${cfg.rh}:${cfg.cycleId}`;
 const wipe = (st) => { for (const f of Object.keys(st)) delete st[f]; };
 
-/** F6: page load. Drops this reviewer's entries whose row is done or whose cycle is not launched
- *  (`openRows` = "cycle:role:reviewee" of the rows that are launched and not done). */
-export function wipeStale(storage, rh, openRows) {
-  const open = new Set(openRows), cycles = new Set(openRows.map((r) => r.split(":")[0]));
+/** A copy of a sent answer that is past the cycle's deadline is not kept (shell.js does the same on every page). */
+const expired = (st) => !!st.until && Date.parse(st.until) < Date.now();
+
+/** F6: page load. Drops this reviewer's entries of rows that are done (except a kept copy of the answer, until its
+ *  deadline) or whose cycle is not launched (`openRows` / `sentRows` = "cycle:role:reviewee" of the launched rows
+ *  that are not done / done). */
+export function wipeStale(storage, rh, openRows, sentRows = []) {
+  const open = new Set(openRows), sent = new Set(sentRows), cycles = new Set(openRows.map((r) => r.split(":")[0]));
+  const prefix = `sv-ballot:${rh}:`;
   for (let i = storage.length - 1; i >= 0; i--) {
     const k = storage.key(i);
-    if (k.startsWith(`sv-ballot:${rh}:`) && !open.has(k.slice(`sv-ballot:${rh}:`.length))) storage.removeItem(k);
-    else if (k.startsWith(`sv-code:${rh}:`) && !cycles.has(k.slice(`sv-code:${rh}:`.length))) storage.removeItem(k);
+    if (!k.startsWith(prefix)) continue;
+    const row = k.slice(prefix.length), st = open.has(row) || sent.has(row) ? load(storage, k) : null;
+    if (st?.answers && !expired(st)) cycles.add(row.split(":")[0]); // its cycle's code is still needed to change it
+    if (!st || (st.answers ? expired(st) : !open.has(row))) storage.removeItem(k);
+  }
+  for (let i = storage.length - 1; i >= 0; i--) {
+    const k = storage.key(i);
+    if (k.startsWith(`sv-code:${rh}:`) && !cycles.has(k.slice(`sv-code:${rh}:`.length))) storage.removeItem(k);
   }
 }
 /** T2: receipt of one ballot = SHA-256("<namespace>/v1/receipt/" + SHA-384(finalized message)), hex.
@@ -278,20 +312,82 @@ export function addReceipt(storage, rh, cycleId, hash) {
 /** F6: "discard this attempt". */
 export const discardAttempt = (storage, cfg) => storage.removeItem(ballotKey(cfg));
 
-/** F4. Retry-safe: the blinded message, the signature and the salt are stored before the call that needs them, so a
- *  retry sends the SAME ballot and commitment. The answer is never stored, not even encrypted (P5): every try encrypts
- *  it afresh (the relay accepts the same ballot once, so a fresh ciphertext of a retry is harmless).
+/** F4. Retry-safe: the blinded message, the signature, the ballot's key and the salt are stored before the call that
+ *  needs them, so a retry sends the SAME ballot. Each try is a new version and is encrypted afresh; the version is
+ *  saved before the send, so no two different answers ever carry the same one.
  *  F6: one send at a time (Web Lock), "not accepted" is final, a re-issued ballot starts clean.
- *  L1: right after "stored" everything but `sent` is wiped, before "done" is called. */
+ *  L1: the answer is never stored before the relay has it. After "stored" everything but `sent` is wiped, before
+ *  "done" is called; only with `cfg.keep` (the person's choice) a copy of the answer and what is needed to send a
+ *  later version stays until the deadline, the close or "remove from this device". */
 export function runSubmit(cfg, items, io) {
   return io.withLock(ballotKey(cfg), () => submitLocked(cfg, items, io));
 }
+
+/** One version, encrypted and posted. `st` has the ballot (prepared, sig, salt; key, pub, n for a changeable one). */
+async function sendVersion(cfg, st, items, hpke, io) {
+  const prepared = unb64(st.prepared), salt = unb64(st.salt), edit = st.key ? { version: st.n } : null;
+  if (edit) edit.ballot = b64(await editBallotId(cfg.ns, prepared));
+  // J8: attempt = ballot generation; re-encrypted on every try, held in memory only
+  const ciphertext = await encryptAnswer(hpke, cfg.ns, cfg.cycleId,
+    buildAnswer(cfg.reviewee, cfg.role, items, st.salt, Number(cfg.gen) || 0, edit));
+  if (edit) {
+    edit.publicKey = unb64(st.pub);
+    edit.signature = await signVersion(cfg.ns, unb64(st.key), prepared, st.n, salt, ciphertext);
+  }
+  await io.postSubmit(relayBody({
+    cycleId: cfg.cycleId, reviewee: cfg.reviewee, role: cfg.role, salt, prepared, sig: unb64(st.sig), ciphertext, edit,
+  }));
+}
+
+/** The kept copy of this ballot's sent answer, or null (none, or of an earlier ballot generation). */
+export function keptCopy(storage, cfg) {
+  const st = load(storage, ballotKey(cfg));
+  return st.sent && st.answers && st.key && st.gen === cfg.gen && !expired(st) ? st : null;
+}
+
+/** A later version of a sent answer, from this browser's copy. No new permit, and "done" is not called again: to the
+ *  web server a change looks the same as looking at the form. */
+export function runEdit(cfg, items, io) {
+  return io.withLock(ballotKey(cfg), () => editLocked(cfg, items, io));
+}
+async function editLocked(cfg, items, io) {
+  const key = ballotKey(cfg), st = keptCopy(io.storage, cfg);
+  if (!st) throw new FlowError("no-copy");
+  if (st.n >= MAX_VERSIONS) throw new FlowError("too-many");
+  const k = await verifyKeys(cfg, io);
+  requireCode(cfg, io, k.code);
+  const before = { answers: st.answers, unconfirmed: st.unconfirmed };
+  const save = () => io.storage.setItem(key, JSON.stringify(st));
+  Object.assign(st, { n: st.n + 1, answers: items, unconfirmed: true });
+  save(); // before the send: if the reply is lost, the copy shows what may be counted and the next try is newer
+  try {
+    await sendVersion(cfg, st, items, k.hpke, io);
+  } catch (e) {
+    if (e.code === "not-accepted") { // refused (closed cycle): the earlier version stays the one that counts
+      Object.assign(st, before);
+      save();
+      throw new FlowError("change-refused");
+    }
+    throw e;
+  }
+  delete st.unconfirmed;
+  save();
+}
+/** Only on the person's own click. Without the copy the sent answer can no longer be seen or changed. */
+export function removeCopy(storage, cfg) {
+  const st = load(storage, ballotKey(cfg));
+  // "done" not yet told to the server: only the note that the answer is sent stays, so the next press can finish
+  if (st.sent && !st.done) storage.setItem(ballotKey(cfg), JSON.stringify({ gen: st.gen, sent: true }));
+  else storage.removeItem(ballotKey(cfg));
+}
+
 async function submitLocked(cfg, items, io) {
   const key = ballotKey(cfg);
   const st = load(io.storage, key);
   const save = () => io.storage.setItem(key, JSON.stringify(st));
   if (st.gen !== undefined && st.gen !== cfg.gen) wipe(st); // F6: state of an earlier ballot generation (re-issue)
   if (st.failed) throw new FlowError("not-accepted"); // F6: final until the person discards the attempt
+  if (st.sent && st.done) throw new FlowError("already-sent"); // another tab sent it: reload to see or change it
   if (!st.sent) {
     const k = await verifyKeys(cfg, io); // F1: before anything is blinded or encrypted
     requireCode(cfg, io, k.code);
@@ -299,9 +395,10 @@ async function submitLocked(cfg, items, io) {
     const info = ballotInfo(cfg.cycleId, cfg.reviewee, cfg.role); // B7: the metadata the signer signs for
     if (!st.sig) {
       if (!st.blinded) {
-        const msg = ballotMessage(cfg.cycleId, cfg.reviewee, cfg.role, crypto.getRandomValues(new Uint8Array(32)));
+        const pair = await newEditKey(); // the nonce is its hash: the ballot carries the key, blinded
+        const msg = ballotMessage(cfg.cycleId, cfg.reviewee, cfg.role, await editNonce(cfg.ns, unb64(pair.pub)));
         const { prepared, blindedMsg, inv } = await blindBallot(roleKey, msg, info);
-        Object.assign(st, { gen: cfg.gen, prepared: b64(prepared), blinded: b64(blindedMsg), inv: b64(inv) });
+        Object.assign(st, { gen: cfg.gen, prepared: b64(prepared), blinded: b64(blindedMsg), inv: b64(inv), ...pair });
         save();
       }
       let blindSig;
@@ -319,23 +416,23 @@ async function submitLocked(cfg, items, io) {
       save();
     }
     delete st.ciphertext; // a state saved by an older build: drop it, the answer is encrypted afresh below
-    // J8: attempt = ballot generation; re-encrypted on every try, held in memory only
-    const ciphertext = await encryptAnswer(k.hpke, cfg.ns, cfg.cycleId, buildAnswer(cfg.reviewee, cfg.role, items, st.salt, Number(cfg.gen) || 0));
+    // a permit taken by an older build has no key: it is sent the old way and cannot be changed
+    if (st.key) { st.n = (st.n || 0) + 1; save(); }
+    if (st.n > MAX_VERSIONS) throw new FlowError("too-many");
     const receipt = cfg.receipt ? await receiptHash(unb64(st.prepared), cfg.ns) : null; // T2, TEST cycles only (T7)
     try {
-      await io.postSubmit(relayBody({
-        cycleId: cfg.cycleId, reviewee: cfg.reviewee, role: cfg.role, salt: unb64(st.salt),
-        prepared: unb64(st.prepared), sig: unb64(st.sig), ciphertext,
-      }));
+      await sendVersion(cfg, st, items, k.hpke, io);
     } catch (e) {
       if (e.code === "not-accepted") { wipe(st); st.failed = true; save(); }
       throw e;
     }
     if (receipt) addReceipt(io.storage, cfg.rh, cfg.cycleId, receipt); // L1 exception (T4): the hash only
-    wipe(st); st.sent = true; save(); // L1
+    const copy = cfg.keep && st.key ? { gen: st.gen, prepared: st.prepared, sig: st.sig, salt: st.salt, key: st.key,
+      pub: st.pub, n: st.n, answers: items, ...(cfg.until ? { until: cfg.until } : {}) } : {};
+    wipe(st); Object.assign(st, copy, { sent: true }); save(); // L1
   }
   await io.postDone(); // G5; on failure the next try skips straight here
-  io.storage.removeItem(key);
+  if (st.answers) { st.done = true; save(); } else io.storage.removeItem(key);
 }
 
 export const hasPending = (storage, cfg) => !!storage.getItem(ballotKey(cfg));
@@ -364,6 +461,10 @@ const MESSAGES = EN ? {
   "not-accepted": "The answer was not accepted, this attempt is finished. Press ‘Discard this attempt’; to send an answer again, contact HR (a new anonymous permit is needed).",
   "busy": "This answer is already being sent in another tab.",
   "code-format": "The code must have 64 hexadecimal characters (spaces can stay).",
+  "already-sent": "This answer has already been sent. Reload the page to see or change it.",
+  "no-copy": "This browser no longer keeps a copy of the answer, so it cannot be changed here. Reload the page.",
+  "too-many": "This answer has been changed too many times. The last version sent counts.",
+  "change-refused": "Changes are no longer accepted. The version sent earlier stays and counts.",
 } : {
   "keys-mismatch": "Не вдалося перевірити захист циклу — нічого не надіслано. Повідомте HR.",
   "need-code": "Спершу відкрийте посилання з кодом циклу або вставте код у поле вище.",
@@ -376,6 +477,10 @@ const MESSAGES = EN ? {
   "not-accepted": "Відповідь не прийнято, ця спроба завершена. Натисніть «Скасувати цю спробу»; щоб надіслати відповідь знову, зверніться до HR (потрібен новий анонімний дозвіл).",
   "busy": "Ця відповідь уже надсилається в іншій вкладці.",
   "code-format": "Код має містити 64 шістнадцяткові символи (пробіли можна лишити).",
+  "already-sent": "Цю відповідь уже надіслано. Оновіть сторінку, щоб переглянути або змінити її.",
+  "no-copy": "У цьому браузері вже немає копії відповіді, тому змінити її тут не можна. Оновіть сторінку.",
+  "too-many": "Відповідь змінювали забагато разів. Зараховується остання надіслана версія.",
+  "change-refused": "Зміни вже не приймаються. Залишається й зараховується раніше надіслана версія.",
 };
 
 function browserIo(cfg) {
@@ -419,26 +524,63 @@ function browserIo(cfg) {
   };
 }
 
+/** Put the kept answers back into the fields. */
+function prefill(form, answers) {
+  const byQuestion = new Map(answers.map((a) => [a.q, a]));
+  for (const fs of form.querySelectorAll("fieldset.q")) {
+    const a = byQuestion.get(fs.dataset.q);
+    if (!a) continue;
+    const radio = a.score === null ? null : fs.querySelector(`input[type=radio][value="${Number(a.score)}"]`);
+    if (radio) { radio.checked = true; radio.dispatchEvent(new Event("change", { bubbles: true })); }
+    const box = fs.querySelector("textarea");
+    if (box) box.value = a.comment || "";
+  }
+}
+
 async function init() {
   const root = document.getElementById("af");
   if (!root) return; // imported by pulse_form.js: that page has its own form
   const d = root.dataset;
   const cfg = {
     ns: d.ns, cycleId: d.cycleId, reviewee: d.reviewee, role: d.role, csrf: d.csrf, rh: d.rh, gen: d.gen, receipt: d.receipt === "1",
+    until: d.until || "",
     // a guest page names its own routes (data-*); a staff page uses these
     keysUrl: d.keysUrl || `/app/cycles/${d.cycleId}/keys`, hpkeUrl: d.hpkeUrl || `/app/reviews/${d.cycleId}/hpke-key`,
     issueUrl: d.issueUrl || `/app/cycles/${d.cycleId}/ballots`,
     doneUrl: d.doneUrl || `/app/cycles/${d.cycleId}/done`,
   };
   const form = document.getElementById("af-form"), send = document.getElementById("af-send"), status = document.getElementById("af-status");
-  const discard = document.getElementById("af-discard");
-  const say = (text, cls) => { status.textContent = text; status.className = "small " + (cls || ""); };
+  const discard = document.getElementById("af-discard"), forget = document.getElementById("af-forget");
+  const keep = document.getElementById("af-keep"); // staff page only; a guest's answer is not kept
+  const say =(text, cls) => { status.textContent = text; status.className = "small " + (cls || ""); };
   const io = browserIo(cfg);
-  const lock = (on) => { for (const el of form.elements) if (el !== send && el !== discard) el.disabled = on; };
+  const lock = (on) => { for (const el of form.elements) if (el !== send && el !== discard && el !== forget) el.disabled = on; };
 
   const fragCode = ownLinkCode(d, takeFragmentCode(window.location, window.history)); // first: the code leaves the address bar
-  wipeStale(io.storage, cfg.rh, JSON.parse(d.open || "[]")); // F6: done rows and closed cycles leave nothing behind
+  // F6: done rows (but a kept copy) and closed cycles leave nothing behind
+  wipeStale(io.storage, cfg.rh, JSON.parse(d.open || "[]"), JSON.parse(d.sent || "[]"));
   if (d.closed === "1") { send.disabled = true; lock(true); return; } // F8: the page already says so
+  const stored = load(io.storage, ballotKey(cfg));
+  if (stored.answers && stored.gen !== cfg.gen) removeCopy(io.storage, cfg); // re-issued: the old copy is not edited
+  const copy = d.done === "1" ? keptCopy(io.storage, cfg) : null; // present = the sent answer can be changed here
+  if (copy && keep) keep.closest("label").hidden = true; // the choice was made; "remove" undoes it
+
+  form.addEventListener("change", (ev) => { // the mock's "Оберіть оцінку" line follows the pick
+    const stat = ev.target.type === "radio" && ev.target.closest("fieldset.q")?.querySelector(".stat");
+    const none = ev.target.value === "";
+    if (stat) stat.textContent = EN ? (none ? "No score" : "Score chosen") : (none ? "Без оцінки" : "Оцінку обрано");
+  });
+  const shown = load(io.storage, ballotKey(cfg)).answers; // the kept copy, shown before anything else is checked
+  if (shown) {
+    prefill(form, shown);
+    forget.hidden = false;
+    forget.addEventListener("click", () => {
+      if (!window.confirm(EN ? "Remove the copy? You will no longer be able to see or change this answer."
+        : "Видалити копію? Переглянути чи змінити цю відповідь більше не вийде.")) return;
+      removeCopy(io.storage, cfg);
+      window.location.reload();
+    });
+  }
 
   if (!(await x25519Supported())) { // F3
     document.getElementById("af-unsupported").hidden = false;
@@ -452,7 +594,7 @@ async function init() {
       const li = document.createElement("li"), code = document.createElement("code");
       code.textContent = s.fingerprint; li.append(`${s.label}: `, code); return li;
     }));
-    if (d.done !== "1") settleCode(cfg, io, fragCode, keys.code); // F2: silent check
+    if (d.done !== "1" || copy) settleCode(cfg, io, fragCode, keys.code); // F2: silent check
   } catch (e) {
     send.disabled = true; say(MESSAGES[e.code] || MESSAGES.server, "err");
     const reset = document.getElementById("af-code-reset");
@@ -464,7 +606,7 @@ async function init() {
     return;
   }
 
-  if (d.done !== "1") { // F2 (amended): the code comes from the announcement; the matched state stays on the page
+  if (d.done !== "1" || copy) { // F2 (amended): the code comes from the announcement; the matched state stays on the page
     const ask = document.getElementById("af-ask"), input = document.getElementById("af-code"), msg = document.getElementById("af-code-msg");
     const okLine = document.getElementById("af-code-done"), secure = document.getElementById("af-secure");
     const showMatched = () => {
@@ -485,6 +627,11 @@ async function init() {
       okLine.hidden = true; secure.hidden = true; ask.hidden = false; send.disabled = true; input.value = ""; input.focus();
     });
   }
+  if (d.done === "1" && !copy && keep) { // a guest's page keeps its own "already sent" line
+    lock(true); send.disabled = true;
+    say(EN ? "You have sent this answer. It can be seen and changed only in the browser it was sent from, if a copy was kept there."
+      : "Ви вже надіслали цю відповідь. Переглянути й змінити її можна лише в браузері, з якого її надіслано, якщо там залишено копію.");
+  }
   const earlier = d.done === "1" ? null : earlierTry(io.storage, cfg);
   if (earlier === "failed") { // F6: final; the only way on is to discard
     lock(true); send.disabled = true; say(MESSAGES["not-accepted"], "err");
@@ -498,11 +645,14 @@ async function init() {
   discard.addEventListener("click", () => { discardAttempt(io.storage, cfg); window.location.reload(); });
   if (earlier === "failed") offerDiscard();
 
-  form.addEventListener("change", (ev) => { // the mock's "Оберіть оцінку" line follows the pick
-    const stat = ev.target.type === "radio" && ev.target.closest("fieldset.q")?.querySelector(".stat");
-    const none = ev.target.value === "";
-    if (stat) stat.textContent = EN ? (none ? "No score" : "Score chosen") : (none ? "Без оцінки" : "Оцінку обрано");
-  });
+  if (copy) {
+    send.textContent = EN ? "Save changes" : "Зберегти зміни";
+    say(copy.unconfirmed
+      ? (EN ? "The last change may not have arrived: press ‘Save changes’ again."
+        : "Остання зміна могла не дійти: натисніть «Зберегти зміни» ще раз.")
+      : (EN ? "The answer is sent. Below is the copy kept in this browser: change it and press ‘Save changes’."
+        : "Відповідь надіслано. Нижче копія з цього браузера: змініть її й натисніть «Зберегти зміни»."));
+  }
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -513,12 +663,22 @@ async function init() {
       return { q: fs.dataset.q, score: picked && picked.value !== "" ? Number(picked.value) : null, comment: box ? box.value : "" };
     });
     send.disabled = true; lock(true); say(EN ? "Sending…" : "Надсилаємо…");
+    cfg.keep = !!keep?.checked;
     try {
+      if (copy) { // a change: stay on the page, no request that would tell the web server about it
+        await runEdit(cfg, items, io);
+        lock(false); send.disabled = false;
+        say(EN ? "Changes sent. Only the last version counts." : "Зміни надіслано. Зараховується лише остання версія.");
+        return;
+      }
       await runSubmit(cfg, items, io);
       window.location.assign(d.submittedUrl || "/app/reviews/submitted");
     } catch (e) {
       say(MESSAGES[e.code] || MESSAGES.server, "err");
-      if (e.code === "network" || e.code === "server" || e.code === "busy") send.disabled = false; // retry-safe
+      if (e.code === "network" || e.code === "server" || e.code === "busy") {
+        send.disabled = false; // retry-safe
+        if (copy) lock(false);
+      }
       if (e.code === "not-accepted") offerDiscard();
     }
   });

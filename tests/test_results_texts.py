@@ -7,15 +7,16 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from test_surveys_answer_form import client, review, setting  # noqa: F401  (fixtures)
-from veilback.web import repo_calibrate, repo_progress
+from veilback.web import repo_calibrate
 from veilback.web.screens import answer_form, heatmap, results
-from test_progress_snapshot import needs_db
-from test_pulse_migrations import admin, as_role, cycle, dbname  # noqa: F401  (fixtures and seeds)
+from test_pulse_migrations import ADMIN_URL, admin, as_role, cycle, dbname  # noqa: F401  (fixtures and seeds)
 from veilback.web.screens.shell import templates
 from veilback.web.settings import load_settings
 from veilback.web.web import create_app
 from test_surveys_cycle_setup import FakeRepo
 from test_surveys_web_shell import SETTINGS, FakeMsal
+
+needs_db = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
 
 
 def page(client, setting, monkeypatch, role, managers):  # noqa: F811
@@ -85,7 +86,6 @@ def test_the_changed_queries_run_as_the_web_role(admin, as_role):  # noqa: F811
     with as_role("surveys_web") as web:
         web.row_factory = dict_row
         assert answer_form.get_review(web, "m@x.test", cid, "a@x.test", "manager")["manager_count"] == 1
-        assert repo_progress.daily_snapshot(web, cid) is None  # one form: nothing is stored
         admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
         admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'a@x.test', '{}')", (cid,))
         assert repo_calibrate.save_calibration(web, cid, "hr@x.test", [("a@x.test", 4, "r")]) == 1

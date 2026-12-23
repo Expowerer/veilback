@@ -177,8 +177,9 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             )
         record_cycle_receipts(conn, cycle_id)  # T3: before the spent tokens go
         destroyed = destroy_cycle_data(conn, cycle_id)
-        if destroyed != built.received:
+        if destroyed != built.received + built.superseded:
             raise AggregateError("submissions changed during the run")
+        destroyed = built.received  # published as answers: how often people changed theirs is not published
         set_published_counts(conn, cycle_id, built.received, built.rejected, destroyed)
     return {"received": built.received, "rejected": built.rejected, "destroyed": destroyed, "reports": len(built.reports),
             **ai_counts}

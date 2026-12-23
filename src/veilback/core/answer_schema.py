@@ -6,6 +6,8 @@ Plaintext v2 (UTF-8 JSON object, then only trailing spaces as padding, H5):
 `comment` may be left out. Any other key, type or value is refused. The stored row names no target: it holds
 `target_commit(cycle, reviewee, role, salt)` and the payload must reproduce it (J3). Errors carry a
 fixed message and never any of the content (J3: the content is never logged).
+v3 (an answer that can be changed, core/edit_ballot.py) is v2 plus "ballot" (base64 of 32 bytes) and "version"
+(int 1-50), and must reproduce `edit_ballot.commit(...)` instead.
 """
 
 from __future__ import annotations
@@ -18,11 +20,12 @@ import json
 from dataclasses import dataclass
 from typing import Any, Collection, Mapping
 
-from veilback.core import protocol
+from veilback.core import edit_ballot, protocol
 from veilback.core.aggregate import GROUPS, Answer
 from veilback.core.blind_ballot import ballot_info
 
 SCHEMA_VERSION = 2
+CHANGEABLE_VERSION = 3
 MAX_PLAINTEXT_BYTES = 64 * 1024  # same bound as the relay's body limit (G2)
 MAX_COMMENT_CHARS = 4000
 MAX_REVIEWEE_CHARS = 320  # the relay's bound (veilback/web/relay.py)
@@ -45,6 +48,8 @@ class ParsedAnswer:
     role: str
     attempt: int
     answers: list[Answer]
+    ballot: bytes | None = None  # v3 only: the same for every version of one ballot
+    version: int = 0
 
 
 def target_commit(cycle_id: str, reviewee: str, role: str, salt: bytes) -> bytes:
@@ -98,9 +103,11 @@ def parse_answer(
 
 def _check(doc: Any, questions: Collection[str], cycle_id: str, commit: bytes, allow_comments: bool = True,
            question_roles: Mapping[str, Collection[str]] | None = None) -> ParsedAnswer:
-    if type(doc) is not dict or set(doc) != {"v", "reviewee", "role", "salt", "attempt", "answers"}:
+    keys = {"v", "reviewee", "role", "salt", "attempt", "answers"}
+    changeable = type(doc) is dict and type(doc.get("v")) is int and doc["v"] == CHANGEABLE_VERSION
+    if type(doc) is not dict or set(doc) != (keys | {"ballot", "version"} if changeable else keys):
         raise AnswerSchemaError()
-    if type(doc["v"]) is not int or doc["v"] != SCHEMA_VERSION:
+    if type(doc["v"]) is not int or doc["v"] not in (SCHEMA_VERSION, CHANGEABLE_VERSION):
         raise AnswerSchemaError()
     reviewee, role, salt_b64, attempt = doc["reviewee"], doc["role"], doc["salt"], doc["attempt"]
     if type(reviewee) is not str or not 0 < len(reviewee) <= MAX_REVIEWEE_CHARS or role not in GROUPS:
@@ -111,7 +118,16 @@ def _check(doc: Any, questions: Collection[str], cycle_id: str, commit: bytes, a
         salt = base64.b64decode(salt_b64, validate=True)
     except (binascii.Error, ValueError):
         raise AnswerSchemaError() from None
-    if len(salt) != SALT_BYTES or not hmac.compare_digest(target_commit(cycle_id, reviewee, role, salt), commit):
+    ballot, version = None, 0
+    if changeable:
+        ballot_b64, version = doc["ballot"], doc["version"]
+        if type(ballot_b64) is not str or type(version) is not int:
+            raise AnswerSchemaError()
+        ballot = base64.b64decode(ballot_b64, validate=True)  # a bad one raises: parse_answer turns it into the same error
+        expected = edit_ballot.commit(cycle_id, reviewee, role, ballot, version, salt)
+    else:
+        expected = target_commit(cycle_id, reviewee, role, salt)
+    if not hmac.compare_digest(expected, commit):
         raise AnswerSchemaError()
     answers = doc["answers"]
     if type(answers) is not list:
@@ -135,4 +151,4 @@ def _check(doc: Any, questions: Collection[str], cycle_id: str, commit: bytes, a
         if not allow_comments and comment and comment.strip():  # free text is off for this cycle
             raise AnswerSchemaError()
         out.append(Answer(role, q, score, comment))
-    return ParsedAnswer(reviewee, role, attempt, out)
+    return ParsedAnswer(reviewee, role, attempt, out, ballot, version)

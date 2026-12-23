@@ -247,7 +247,8 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
                                   {str(r["cycle_id"]): r["cycle_name"] for r in reviews}, test_mode, dev_launch)
         codes = cycle_codes(conn, email, ids) if ids else None
         reviews = [{**r, "href": form_href(r["cycle_id"], r["role"], r["reviewee"], codes)} for r in reviews]
-        return render(request, "reviews.html", email=email, reviews=reviews, role_titles=ROLE_TITLES)
+        return render(request, "reviews.html", email=email, reviews=reviews, role_titles=ROLE_TITLES,
+                      rhash=reviewer_hash(email))
 
     @app.get(f"{FORM_PREFIX}/submitted")
     def submitted(request: Request, email: str = Depends(signed_in_email)):
@@ -271,11 +272,13 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         cycle_id, role = row["cycle_id"], row["role"]
         level = review.get("report_access_level") or "share"
         request.state.af_form = True  # this page carries the import map: its hash goes into the CSP
-        open_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in list_reviews(conn, email) if not r["done"]]
+        rows = list_reviews(conn, email)
+        open_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in rows if not r["done"]]
+        sent_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in rows if r["done"]]  # a kept copy stays
         return render(request, "form.html", email=email, review=review, title=ROLE_TITLES[role],
                       closed=review["cycle_status"] != "launched", closes=closes_label(review["closes_at"]),
                       auto_close=auto_closes(review, mode),
-                      rhash=reviewer_hash(email), open_rows=open_rows,
+                      rhash=reviewer_hash(email), open_rows=open_rows, sent_rows=sent_rows,
                       receipt=step_refusal({"name": review["cycle_name"], "real_run": review["real_run"]}, mode) is None,  # T7
                       questions=get_questions(conn, cycle_id, role), scale=[tr(x) for x in SCALE], k_min=K_MIN, importmap=importmap,
                       form_js_sri=form_js_sri, r4=r4_texts(review["manager_report_view"], review["hr_sees_comments"], level),

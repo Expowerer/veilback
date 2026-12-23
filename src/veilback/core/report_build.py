@@ -24,8 +24,9 @@ class ConflictingAnswers(ValueError):
 @dataclass(frozen=True)
 class BuildResult:
     reports: dict[str, dict[str, Any]]  # reviewee -> JSON-ready payload, sorted by reviewee
-    received: int  # every submission seen (superseded J8 rows included)
+    received: int  # every answer seen (superseded J8 rows included; earlier versions of a changed answer not)
     rejected: int  # failed decryption, the J3 schema or the commitment
+    superseded: int = 0  # submissions that were an earlier (or replayed) version of a changed answer
 
 
 def _cell(c: Cell) -> dict[str, Any]:
@@ -64,6 +65,27 @@ def over_cap(stored: Mapping[tuple[str, str], int], assigned: Mapping[tuple[str,
     which pair or how many."""
     r = reissues or {}
     return any(n > assigned.get(key, 0) + r.get((key[0].lower(), key[1]), 0) for key, n in stored.items())
+
+
+def _keep_latest_version(parsed: list[ParsedAnswer]) -> tuple[list[ParsedAnswer], int]:
+    """A changed answer arrives as one more submission with the same ballot id: only the highest version counts,
+    whatever order the rows are read in. Returns (kept, number of superseded submissions). Two different answers under
+    one ballot and version cannot come from the relay, so they are tampering."""
+    latest: dict[bytes, ParsedAnswer] = {}
+    kept: list[ParsedAnswer] = []
+    superseded = 0
+    for p in parsed:
+        if p.ballot is None:
+            kept.append(p)
+            continue
+        other = latest.get(p.ballot)
+        if other is not None:
+            superseded += 1
+            if other.version == p.version and other.answers != p.answers:
+                raise ConflictingAnswers()
+        if other is None or p.version > other.version:
+            latest[p.ballot] = p
+    return kept + list(latest.values()), superseded
 
 
 def _keep_highest_attempt(parsed: list[ParsedAnswer], manager_counts: Mapping[str, int]) -> list[ParsedAnswer]:
@@ -121,7 +143,9 @@ def build_reports(
                                        question_roles=question_roles))
         except AnswerSchemaError:
             rejected += 1  # J3: counted, never aggregated, content not kept
-    kept = _keep_highest_attempt(parsed, manager_counts)
+    current, superseded = _keep_latest_version(parsed)
+    received -= superseded  # published: answers, not versions of them
+    kept = _keep_highest_attempt(current, manager_counts)
     counts: dict[tuple[str, str], int] = {}
     for p in kept:
         counts[(p.reviewee, p.role)] = counts.get((p.reviewee, p.role), 0) + 1
@@ -156,4 +180,4 @@ def build_reports(
         )
         for reviewee in sorted(by_reviewee)
     }
-    return BuildResult(reports, received, rejected)
+    return BuildResult(reports, received, rejected, superseded)

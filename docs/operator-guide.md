@@ -127,7 +127,7 @@ Migrations create six roles, all `NOLOGIN`. Giving each a login and password is 
 | Role | Can | Cannot |
 |---|---|---|
 | `surveys_web` | cycles, participants, issuance rows, reports, holder public keys, unlock windows | read answers (`submission`), spent tokens, or write a window's worker key |
-| `surveys_submit` | insert answers and spent tokens; read the public keys of launched cycles | read participants, issuance, the directory or reports |
+| `surveys_submit` | insert answers, spent tokens and ballot slots (opaque hashes that let a changed answer be sent again); read the public keys of launched cycles | read participants, issuance, the directory or reports |
 | `surveys_aggregate` | read and delete answers, write reports, run reshuffle and abandon | read issuance rows or the re-issue table (counts only, through functions) |
 | `surveys_sync` | replace the directory and grants copies | everything else |
 | `surveys_notify` | the mail outbox and the recipients it needs | answers, issuance, done flags |

@@ -89,8 +89,8 @@ These are known and tracked for a later release:
    them on a host with limited administrator access and no debugger or core-dump collection.
 5. **The participant's browser keeps local traces.** The receipt and its check data stay in the browser's local
    storage, and the browser's history and cache may show that the survey pages were opened. Anyone with access
-   to that device or browser profile can see that this person took part (not what they answered). Use a private
-   window on a shared device, or clear the site data after the survey.
+   to that device or browser profile can see that this person took part (not what they answered, unless a copy of
+   the answer is kept, item 14). Use a private window on a shared device, or clear the site data after the survey.
 6. **The server serves the code that runs in the browser.** Whoever has full control of the server, or of what it
    serves, can change the form script. The verification code catches swapped keys, not a changed script. It also
    does not catch one key set, the same for everyone, whose secret was kept at launch (item 4).
@@ -113,7 +113,21 @@ These are known and tracked for a later release:
     leaves no row), but the notifier, its relay and their logs see the recipients, and the database holds the queued
     rows until the cycle closes.
 
-14. **An address longer than work e-mails can change the stored length of an answer.** With 60 questions and a reviewee
+14. **A kept copy of the answer.** So that a staff member can change a sent 360 answer, the browser keeps it, unencrypted,
+    with what is needed to send a new version, until the deadline or close (it is removed at the next visit to the portal
+    after that) or until «remove from this device». The person can choose not to keep it. Whoever can use that browser
+    profile can read and change the answer; someone with power over the person can ask to see it; and a changed page
+    script served by the server (item 6) could read it later, not only while it is typed.
+15. **Changing an answer.** (a) The database shows how many records of a batch were changes (more records than newly
+    spent permits), not which records or whose. (b) Earlier versions stay, encrypted, until aggregation; two key holders
+    who collude (item 7) could read them too. (c) A change waits in the relay's memory until the next batch, the close or
+    a normal shutdown; a crash loses it and the earlier version counts. A closing batch can hold a single change. (d) A
+    relay that silently drops a change cannot be detected, as for a first answer. An older version replayed by anyone
+    does not win: the version number is inside the encryption. (e) A respondent can put up to 50 versions of their own
+    answer into the database, one per batch; this cannot add to what is counted. (f) For a cancelled cycle the published
+    number of destroyed answers includes earlier versions. (g) Access logs, where a deployment keeps them, can show that a
+    sent form was opened again and that a send followed. (h) **Not independently reviewed.**
+16. **An address longer than work e-mails can change the stored length of an answer.** With 60 questions and a reviewee
     address of more than about 320 bytes, the ciphertext falls into a larger size class, which can hint at the role.
 
 Fixed and no longer limitations: the sign-in `state` is bound to the browser that started it (a pre-auth nonce

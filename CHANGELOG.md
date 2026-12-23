@@ -39,6 +39,13 @@
 - Reminders (manual and before the deadline) now go only to people who still have an open form, and say how many of their
   own forms are left. They write no recipient count to the audit journal.
 - New migration 0087: apply it before the new app, the aggregation job and the mail sender start.
+- A sent 360 answer can be seen and changed until the deadline, in the browser it was sent from. The form keeps a copy
+  there unless the person unticks it (for a shared computer), and «Видалити копію з цього пристрою» removes it. Only the
+  last version counts. Nothing in the database or the screens says whose answer changed: a change is one more encrypted
+  record, sent the same way as the first one, and no new permit is issued, so thresholds stay as they are. See the limits
+  in SECURITY.md. Answers sent by 0.1.14 or earlier cannot be changed; guests and pulse waves are unchanged.
+  Migration 0088. The form script changed. Do not go back to an earlier version while a cycle with changed answers is
+  open: it cannot read them.
 
 ## v0.1.14
 
