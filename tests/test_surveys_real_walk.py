@@ -119,7 +119,7 @@ def test_a_real_cycle_from_holder_keys_to_the_report(conns, dbname, monkeypatch,
     seed_people(admin)
     import contextlib
     import dataclasses
-    app = create_app(dataclasses.replace(SETTINGS, real_cycles=True, announce_place="канал «Усі»"),
+    app = create_app(dataclasses.replace(SETTINGS, real_cycles=True, manual_scores=True, announce_place="канал «Усі»"),
                      connect=lambda: contextlib.nullcontext(web), msal_app=(msal := FakeMsal()), master_key=MASTER)
     app.state.fake_msal = msal
     pages = {}

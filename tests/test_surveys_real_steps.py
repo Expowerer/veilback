@@ -37,6 +37,7 @@ def make_app(web, mode, test_keys=False):
         return request.headers["x-user"]
 
     app, get_conn = FastAPI(), lambda: web
+    app.state.manual_scores = True  # as with SURVEYS_MANUAL_SCORES=1
     test, dev = mode == "test", mode == "dev"
     app.add_middleware(SessionMiddleware, secret_key="s" * 32)
     cycle_setup.register(app, Repo(), repo_cycles, get_conn, me, test, dev_launch=dev)
