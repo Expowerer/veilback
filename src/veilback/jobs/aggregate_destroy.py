@@ -183,7 +183,7 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             pp = paraphraser if paraphraser is not None else make_paraphraser(None)
             pp.apply_all(list(built.reports.values()))  # F-b: one shuffle across every report of the cycle
             pp.log_summary()  # counts only
-            if pp.drop_on_fallback and pp.fallback > pp.skipped:  # skipped = self / lone manager: never sent, by design
+            if pp.drop_on_fallback and pp.fallback:  # a hidden comment is not a fallback
                 raise AiRewriteError(AI_REWRITE_MESSAGE)
             ai_counts = pp.counts()
 
