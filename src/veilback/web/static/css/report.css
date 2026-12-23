@@ -10,5 +10,7 @@ svg.radar{display:block;margin:0 auto;width:100%;max-width:440px;height:auto}
 .radar polygon.series{fill:var(--c);fill-opacity:.08}.radar .dot{fill:var(--c)}
 .ser-self{--c:var(--c-self)}.ser-manager{--c:var(--c-manager)}.ser-peer{--c:var(--c-peer)}.ser-report{--c:var(--c-report)}
 details.sec.inner{box-shadow:none}
+details.qtext summary{cursor:pointer}
+details.qtext>div{margin-top:4px}
 .avatar.lg{flex:none}
 @media(max-width:600px){.top-row h1{font-size:20px}}

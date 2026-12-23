@@ -80,6 +80,25 @@ def assigned_roles(conn, cycle_id, reviewee) -> dict:
     return {r["role"]: r["n"] for r in rows}
 
 
+def team_reports(conn, cycle_id, reviewee, email, is_hr: bool):
+    """The OTHER released reports of the reviewee's department in this cycle (the department frozen at release, M8):
+    rows of (payload, known), `known` = this viewer can open that report or could before. Only a `released` cycle: the
+    whole team is published at once. Leavers STAY in (unlike the heatmap): dropping one later would change the figure
+    between two views and give that person's score by subtraction. No department = no team."""
+    return conn.execute(
+        """SELECT r.payload,
+                  COALESCE(%s OR r.reviewee_person = """ + ME + """ OR r.access_manager_person = """ + ME + """
+                           OR EXISTS (SELECT 1 FROM report_share_live s WHERE s.cycle_id = r.cycle_id
+                                        AND lower(s.reviewee) = lower(r.reviewee) AND s.recipient_person = """ + ME + """),
+                           false) AS known
+             FROM report t JOIN cycle c ON c.id = t.cycle_id
+             JOIN report r ON r.cycle_id = t.cycle_id AND r.department = t.department
+            WHERE t.cycle_id = %s AND lower(t.reviewee) = lower(%s) AND t.released_at IS NOT NULL
+              AND c.status = 'released' AND r.released_at IS NOT NULL AND lower(r.reviewee) <> lower(t.reviewee)""",
+        (is_hr, email, email, email, cycle_id, reviewee),
+    ).fetchall()
+
+
 def acknowledge(conn, cycle_id, email) -> bool:
     """E1/E2: stamp the person's OWN released report, once per version. False = nothing changed (already acknowledged, not
     released, or no such report). The predicate is scoped by the signed-in email, never by a posted reviewee."""

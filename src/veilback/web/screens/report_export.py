@@ -48,6 +48,10 @@ def score(cell) -> str:
     return tr("немає") if cell.get("none") else tr(TOO_FEW)
 
 
+def team_score(cell) -> str:
+    return number(cell["text"]) if cell["shown"] else tr("замало людей")
+
+
 def column(view, group) -> str:
     n = view["group_n"][group]
     title = view["group_titles"][group]
@@ -77,11 +81,14 @@ def rows_of(ctx):
     if ctx.get("no_anonymity"):
         yield [tr("Увага"), ctx["no_anonymity"]]
     yield []
-    yield [tr("Тема"), tr("Середнє"), *(column(view, g) for g in groups)]
+    team = view["team"]
+    yield [tr("Тема"), tr("Середнє"), *([tr("Середнє команди")] if team else []), *(column(view, g) for g in groups)]
     for r in view["rows"]:
-        yield [f"{r['n']}. {question_text(r)}", score(r["average"]), *(score(r["cells"][g]) for g in groups)]
+        yield [f"{r['n']}. {question_text(r)}", score(r["average"]), *([team_score(r["team"])] if team else []),
+               *(score(r["cells"][g]) for g in groups)]
     total = view["total"]
-    yield [tr("Загалом"), score(total["average"]), *(score(total["cells"][g]) for g in groups)]
+    yield [tr("Загалом"), score(total["average"]), *([team_score(total["team"])] if team else []),
+           *(score(total["cells"][g]) for g in groups)]
     if cal:
         yield [tr("Після калібрування"), number(cal["text"])]
         if cal.get("reason"):  # the page gives it to HR only
@@ -93,9 +100,6 @@ def rows_of(ctx):
     yield [tr("Тема"), tr("Група"), tr("Коментар"), tr("Позначка")]
     for q in view["comments"]:
         for b in q["blocks"]:
-            if b["hidden"]:
-                yield [question_text(q), block_title(b), tr(TOO_FEW)]
-                continue
             themes = b.get("themes")
             for t in themes["items"] if themes else []:
                 yield [q["text"], block_title(b), f"{t['title']}. {t['summary']}",
