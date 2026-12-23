@@ -81,5 +81,7 @@
  "Інші питання": "Other questions",
  "Різниця: самооцінка мінус інші": "Difference: self minus others",
  "Рядок компетенції це середнє показаних цифр її питань у тому самому стовпці. Приховані цифри в нього не входять.": "A competency row is the mean of the figures shown for its questions in the same column. Hidden figures are not part of it.",
- "Різницю показано лише там, де видно і самооцінку, і середнє інших за тими самими питаннями.": "The difference is shown only where both the self score and the others' average are shown for the same questions."
+ "Різницю показано лише там, де видно і самооцінку, і середнє інших за тими самими питаннями.": "The difference is shown only where both the self score and the others' average are shown for the same questions.",
+ "Друк цього звіту вимкнено рівнем доступу циклу.": "Printing this report is switched off by the access level of the cycle.",
+ "Завантажити чи надрукувати цей звіт не можна: так налаштовано рівень доступу циклу.": "This report cannot be downloaded or printed: the access level of the cycle is set this way."
 }

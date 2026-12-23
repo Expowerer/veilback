@@ -27,7 +27,7 @@ REF = uuid.UUID("00000000-0000-4000-8000-00000000a0d1")  # the report's audit_re
 COMMENTS = {"self": ["своє-самооцінка"], "manager": ["слово-керівника"], "peer": [SECRET]}
 
 
-def signed_in(monkeypatch, email, released=True, level=None, view="summary", hr=False, calibrated=None, mutate=None):
+def signed_in(monkeypatch, email, released=True, level="full", view="summary", hr=False, calibrated=None, mutate=None):
     fake = FakeReports(released=released, view=view, hr=hr)
     if fake.row:
         fake.row["payload"]["questions"][0]["comments"] = COMMENTS
@@ -75,7 +75,7 @@ def csv_table(rows):
     return [[re.sub(r"\((?!потрібно)(.*?)\)$", r"\1", re.sub(r"^([+\u2212]?\d),(\d)", r"\1.\2", c)) for c in r] for r in rows[start:end]]
 
 
-VIEWERS = [*(("ann@x.test", {"level": lv}) for lv in (None, "view", "share", "full")),
+VIEWERS = [("ann@x.test", {}),
            *(("mgr@x.test", {"view": v, "level": "full"}) for v in ("summary", "full")),
            *(("hr@x.test", {"hr": h, "level": "full"}) for h in (False, True))]
 
@@ -98,11 +98,14 @@ def test_the_export_holds_exactly_what_the_page_shows_this_viewer(monkeypatch, e
 
 
 @pytest.mark.parametrize("email,kw", [
+    *(("ann@x.test", {"level": lv}) for lv in (None, "view", "share", "everything")),
     *(("mgr@x.test", {"view": v, "level": lv}) for v in ("summary", "full") for lv in (None, "view", "share")),
     *(("hr@x.test", {"hr": h, "level": lv}) for h in (False, True) for lv in (None, "view", "share"))])
-def test_below_full_only_the_person_exports_their_report(monkeypatch, email, kw):
+def test_below_full_nobody_exports_or_prints_the_person_included(monkeypatch, email, kw):
     client, url, _, audits = signed_in(monkeypatch, email, **kw)
-    assert client.get(url).status_code == 200
+    page = client.get(url)
+    assert page.status_code == 200 and "noexport" in page.text and "id=\"no-export\"" in page.text
+    assert "export.csv" not in page.text and "data-print" not in page.text
     for path in ("/export.csv", "/print"):
         response = client.get(url + path)
         assert response.status_code == 403 and SECRET not in response.text
@@ -171,7 +174,7 @@ def test_under_view_as_the_audit_row_names_the_real_person_and_the_viewed_one(mo
 
     app = type("App", (), {"routes": [], "get": lambda self, path: (lambda f: self.routes.append(f) or f)})()
     app.routes.append(type("R", (), {"path": report_export.PAGE_PATH, "methods": {"GET"}, "endpoint": staticmethod(
-        lambda **kw: type("P", (), {"body": b"<head></head>", "context": {"own": True, "report": {"audit_ref": REF}}})())})())
+        lambda **kw: type("P", (), {"body": b"<head></head>", "context": {"own": True, "report": {"audit_ref": REF, "report_access_level": "full"}}})())})())
     report_export.register(app, None, None)
     app.routes[-1](cycle_id=uuid.uuid4(), reviewee="ann@x.test", request=Request(), email="ann@x.test", conn=None)
     assert seen == [("adm@x.test", f"report 360 print; report {REF}; view-as ann@x.test")]

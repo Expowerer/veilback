@@ -2,8 +2,8 @@
 
 Both are made from the report page itself: the page's own endpoint runs first, so the access check, the «published
 only» rule and the viewer-filtered data are the page's, not a copy of them. The export only re-formats what that
-endpoint handed to its template (CSV) or the HTML it rendered (print). On top of the page's check: a person exports
-their own report at every `report_access_level`, anyone else only at `full`. Each export writes one audit row; it says
+endpoint handed to its template (CSV) or the HTML it rendered (print). On top of the page's check: the file and the print view exist only at
+`report_access_level` `full`, for everyone, the person the report is about included. Each export writes one audit row; it says
 whose report it was by the report's `audit_ref` (migration 0084), never by a name or an address."""
 import csv
 import io
@@ -151,8 +151,8 @@ def register(app, get_conn, signed_in_email):
 
     def export_page(**kw):
         page = report_page(**kw)  # 403 / 404
-        # «Перегляд, передавання й експорт»: `own` and the level are the page's own context; a missing level refuses
-        if not (page.context["own"] or page.context["report"].get("report_access_level") == "full"):
+        # «Перегляд, передавання й експорт»: the level is the page's own context; a missing or unknown level refuses
+        if page.context["report"].get("report_access_level") != "full":
             raise HTTPException(status_code=403, detail="not allowed")
         return page
 

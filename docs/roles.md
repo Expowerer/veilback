@@ -58,10 +58,12 @@ at launch. It only narrows the two older settings (manager view, HR sees comment
 |---|---|
 | «Лише перегляд у порталі» [View in the portal only] (`view`) | manager and HR see figures but no comments, whatever the other settings say |
 | «Перегляд і передавання» [View and share] (`share`, default) | the manager-view and HR-comments settings apply as set |
-| «Перегляд, передавання й експорт» [View, share and export] (`full`) | as `share`, and those who may open the report can also export it (CSV, print view) |
+| «Перегляд, передавання й експорт» [View, share and export] (`full`) | as `share`, and those who may open the report, the reviewed person included, can also export it (CSV, print view, print button) |
 
-The person's own report is never narrowed. The answer form states the level before the person answers. A person can always export
-their own report. The browser's own print works at every level.
+What the person sees on their own report is never narrowed. The answer form states the level before the person answers.
+Downloading and printing exist only at `full`, also for the person the report is about; `view` also has no sharing. Below
+`full` the page hides itself from the browser's print. That is a deterrent only: whoever can read a page can copy it or
+take a screenshot.
 
 ## Passing a report to another person
 
