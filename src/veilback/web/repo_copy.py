@@ -10,7 +10,8 @@ PEOPLE = ("none", "reviewed", "peers")  # default first
 # Every column of the three setup tables is in exactly one list: a new column fails a test until somebody decides.
 COPIED = {
     "cycle": ("manager_report_view", "hr_sees_comments", "ai_paraphrase", "free_text", "reviewer_mode",
-              "report_access_level", "cycle_type", "peer_approver", "intro"),
+              "report_access_level", "cycle_type", "peer_approver", "intro",
+              "reminder_days"),
     "cycle_question": ("position", "question_id", "text", "has_comment", "roles", "title", "note", "text_self", "text_manager",
                        "text_report", "scored"),
     "participant": ("reviewee", "reviewer", "role", "approved", "nominated_by"),
@@ -47,7 +48,7 @@ def copy_cycle(conn, source_id, name, people, actor, max_peers, ai_allowed) -> d
                             ELSE c.reviewer_mode END,
                        c.report_access_level, c.cycle_type,
                        CASE WHEN c.reviewer_mode = 'approver' AND {_APPROVER_HERE} THEN c.peer_approver END,
-                       c.intro
+                       c.intro, c.reminder_days
                   FROM cycle c WHERE c.id = %(src)s
                 RETURNING id, reviewer_mode""", {"name": name, "ai": bool(ai_allowed), "src": source_id}).fetchone()
         cid = new["id"]

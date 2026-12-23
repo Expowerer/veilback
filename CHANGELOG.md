@@ -6,6 +6,11 @@
   deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
   filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration
   0094: apply it before the new app starts.
+- Each cycle has its own reminder schedule (step 2 of the builder): days before the deadline, 0 is the deadline day.
+  The default is the old one, two days and one day before. A reminder now names the deadline and links to the reader's
+  own list of forms. New migration 0092: apply it before the new app and the mail sender start.
+- Fixed: the «your report is available» mail is no longer sent about a person who has left, and goes to the person's
+  current address, never to a new owner of an old one.
 - 360 report: a question shows its short title (or its first words); the full text opens on a click, and the print view
   has it in full.
 - 360 report: a new column «Team average» compares each average with the other people of the same department in the

@@ -70,6 +70,9 @@
 <div class="field"><label for="closes_at">Дедлайн (за Києвом, необовʼязково)</label>
 <input id="closes_at" type="datetime-local" name="closes_at" value="{{ closes_value }}">
 <span class="muted small">Респонденти бачать його у формі відповіді. {% if request.app.state.run_mode != 'real' and not cycle.real_run %}Невдовзі після дедлайну приймання відповідей закриється саме; без дедлайну цикл закриває лише адміністратор.{% else %}Лише підказка: цикл закриває адміністратор.{% endif %}</span></div>
+<div class="field"><label for="reminder_days">За скільки днів до дедлайну нагадувати (через кому; 0 означає день дедлайну)</label>
+<input id="reminder_days" type="text" name="reminder_days" value="{{ reminder_value }}" inputmode="numeric" maxlength="40">
+<span class="muted small">Типово 2, 1. Лист о 10:00 (Київ) отримують лише ті, в кого лишилися незаповнені форми; дата на вихідному переноситься на пʼятницю. Без дедлайну нагадувань немає.</span></div>
 <div class="field"><label for="view">Що менеджер бачить у звіті підлеглого</label>
 <select id="view" name="manager_report_view">
 <option value="summary" {{ "selected" if cycle.manager_report_view == "summary" }}>Стислий звіт (за замовчуванням)</option>

@@ -50,6 +50,8 @@
  "Респонденти бачать його у формі відповіді.": "Respondents see it on the answer form.",
  "Невдовзі після дедлайну приймання відповідей закриється саме; без дедлайну цикл закриває лише адміністратор.": "Shortly after the deadline, answer collection closes by itself; without a deadline only an administrator closes the cycle.",
  "Лише підказка: цикл закриває адміністратор.": "A hint only: an administrator closes the cycle.",
+ "За скільки днів до дедлайну нагадувати (через кому; 0 означає день дедлайну)": "Days before the deadline to send a reminder (comma-separated; 0 is the deadline day)",
+ "Типово 2, 1. Лист о 10:00 (Київ) отримують лише ті, в кого лишилися незаповнені форми; дата на вихідному переноситься на пʼятницю. Без дедлайну нагадувань немає.": "The default is 2, 1. The mail goes at 10:00 (Kyiv) only to people who still have an open form; a date on a weekend moves to Friday. Without a deadline there are no reminders.",
  "Що менеджер бачить у звіті підлеглого": "What a manager sees in a direct report’s report",
  "Стислий звіт (за замовчуванням)": "Short report (default)",
  "Повний звіт": "Full report",

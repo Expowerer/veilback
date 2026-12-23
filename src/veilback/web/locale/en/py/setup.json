@@ -102,6 +102,7 @@
  "Скасовується": "Being cancelled",
  "Дедлайн уже минув: змініть його в налаштуваннях циклу.": "The deadline has already passed: change it in the cycle settings.",
  "Вступний текст: до {n} символів.": "Intro text: up to {n} characters.",
+ "Дні нагадувань: до {count} цілих чисел від 0 до {days} через кому.": "Reminder days: up to {count} whole numbers from 0 to {days}, separated by commas.",
  "Співробітники": "Employees",
  "Ще жодного разу не входив(ла) в сервіс": "Has never signed in to the service",
  "Одна пошта в кількох активних записах: такої людини в списку немає": "One email on several active records: this person is not in the list",
