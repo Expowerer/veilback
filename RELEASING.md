@@ -3,6 +3,9 @@
 Releases are manual and tagged. Deployments pin an exact wheel by sha256; nothing updates on its own.
 
 1. `main` is green: `python -m pytest tests -q` in a clean venv with the package installed from a wheel.
+   Run it on Linux with Node, in parallel (`-n auto --dist loadfile`), against a **new, empty** PostgreSQL server that also has
+   a second message language (`localedef -i de_DE -f UTF-8 de_DE.UTF-8` before the server starts). **A skipped test counts
+   as a failure:** a deployment's CI may refuse it, and a guard that did not run proves nothing.
 2. Pre-publish scan (every push is public): no deployment-specific names, hosts, emails or secrets
    (`trufflehog filesystem .` reports nothing verified; placeholders never look like credentials).
 3. Update `CHANGELOG.md` and the version in `pyproject.toml`.
