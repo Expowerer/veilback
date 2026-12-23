@@ -124,6 +124,12 @@ def real_cycle(world, monkeypatch, *, close=True, comments=False):
     r = boss.post(f"/app/admin/cycles/{cid}/launch",
                   data={"csrf": csrf(boss), **{f"holder{i}": h for i, h in enumerate(HOLDERS, 1)}})
     assert r.status_code == 303, r.text
+    for _ in range(600):  # the launch job may outlive the request: making signing keys takes a random time
+        if admin.execute("SELECT status, real_run FROM cycle WHERE id = %s", (cid,)).fetchone() == ("launched", True):
+            break
+        time.sleep(0.2)
+    else:
+        pytest.fail("the cycle did not launch")
     holder = world.who[HOLDERS[0]]
     keys = holder.get(f"/app/holder/code/{cid}/keys")
     assert keys.status_code == 200, keys.text
