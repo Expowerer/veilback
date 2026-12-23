@@ -23,7 +23,7 @@ NOT_COPIED = {
               "peers_open",  # a new draft starts closed to people (0083)
               "archived_at"),
     "cycle_question": ("cycle_id",),
-    "participant": ("cycle_id", "done"),
+    "participant": ("declined", "cycle_id", "done"),
 }
 
 _APPROVER_HERE = "EXISTS (SELECT 1 FROM directory d WHERE lower(d.work_email) = lower(c.peer_approver))"
