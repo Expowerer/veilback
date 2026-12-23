@@ -14,11 +14,12 @@ from veilback.web.demo import results as demo
 from veilback.web.screens.report import _cell
 from veilback.web.screens.shell import templates
 from veilback.core.aggregate import MIN_K
+from veilback.core.cycle_summary import summary
 from veilback.core.rounding import round_half_up
 
 K_MIN = MIN_K  # M1: the A1 threshold for 360 groups
 HEAT_SCOPES = {"surveys_exec", "surveys_hr"}  # R6: HR + the executive scope; managers never
-TABS = (("hm", "Теплова карта"), ("nb", "9-box"))
+TABS = (("hm", "Теплова карта"), ("nb", "9-box"), ("sum", "Підсумок"))
 
 
 def heat_class(mean):
@@ -190,10 +191,13 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap
         tab = tab if tab in dict(TABS) else "hm"
         found = repo_heatmap.latest_cycle(conn, cycle)
         nine, nine_rows, is_hr = None, [], "surveys_hr" in scopes
+        digest = None
         if found:
             questions, reports = repo_heatmap.load(conn, found["id"])
             head, heat, demo_heat_on = [q["text"] for q in questions], heatmap(questions, reports), False
             perf = performance(reports)
+            if tab == "sum":
+                digest = summary(questions, heat)
             if tab == "nb":
                 nine_rows = repo_heatmap.load_nine(conn, found["id"])
                 nine = ninebox(nine_rows, with_names=is_hr, perf=perf)
@@ -202,7 +206,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap
             perf = None
         ctx = {"tabs": [(key, tr(title)) for key, title in TABS], "tab": tab, "cycle_name": found["name"] if found else (demo.CYCLE_NAME if test_mode else None),
                "heat": heat, "heat_head": head, "demo": demo_heat_on, "k": K_MIN,
-               "nine": nine, "perf": perf, "real_cycle": bool(found), "is_hr": is_hr, "csrf": csrf_token(request),
+               "nine": nine, "summary": digest, "perf": perf, "real_cycle": bool(found), "is_hr": is_hr, "csrf": csrf_token(request),
                "cycles": repo_heatmap.released_cycles(conn),
                "cycle_id": found["id"] if found else None, "people": nine_rows if is_hr else [],
                "potentials": [(key, tr(POTENTIAL_TITLES[key])) for key in NINE_POTENTIAL],

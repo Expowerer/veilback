@@ -62,5 +62,21 @@
  "без калібрування": "not calibrated",
  "без змін": "no change",
  "Змін немає: нічого не збережено.": "No changes: nothing was saved.",
- "Змінено:": "Changed by"
+ "Змінено:": "Changed by",
+ "замало даних": "too little data",
+ "Підказки для калібрування": "Calibration hints",
+ "Середня оцінка, яку ставив керівник, поруч із середнім по компанії:": "The average score a manager gave, next to the company average:",
+ ". Позначено різницю від": ". A difference is marked from",
+ ". Бачить лише HR. Оцінки автоматично не змінюються, рішення приймає HR.": ". Only HR sees this. No score is changed automatically, HR decides.",
+ "Оцінених людей": "People rated",
+ "Середнє керівника": "Manager average",
+ "Різниця з компанією": "Difference from the company",
+ "Підказка": "Hint",
+ "вище за компанію": "above the company",
+ "нижче за компанію": "below the company",
+ "Враховано лише звіти, де керівник один. Керівників, які оцінили менше ніж": "Only reports with one manager are counted. Managers who rated fewer than",
+ "людей, не показано:": "people and are not listed:",
+ "Завантажити CSV усього циклу": "Download the CSV of the whole cycle",
+ "Лише оцінки, які HR бачить у звітах; без коментарів. Завантаження записується в журнал.": "Only the scores HR sees in the reports; no comments. The download is written to the log.",
+ "CSV усього циклу доступний лише з рівнем доступу «Перегляд, передавання й експорт».": "The CSV of the whole cycle is available only with the access level «View, share and export»."
 }

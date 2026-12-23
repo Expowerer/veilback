@@ -119,5 +119,11 @@
  "замало людей": "too few people",
  "Компетенція: {name}": "Competency: {name}",
  "Інші питання": "Other questions",
- "Різниця: самооцінка мінус інші": "Difference: self minus others"
+ "Різниця: самооцінка мінус інші": "Difference: self minus others",
+ "Підсумок": "Summary",
+ "Особа": "Person",
+ "Відділ": "Department",
+ "Керівник: не анонімно": "Manager: not anonymous",
+ "Разом за компетенцією": "Competency total",
+ "так": "yes"
 }

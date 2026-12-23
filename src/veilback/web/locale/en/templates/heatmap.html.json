@@ -38,5 +38,21 @@
  "Колір середньої оцінки:": "Colour of the average score:",
  "до 3,3": "up to 3.3",
  "від 4,3": "4.3 and above",
- "Пороги результату: високий від 4,0; середній від 3,5 до 4,0; низький нижче 3,5. Потенціал (низький, середній, високий) задає HR вручну.": "Result thresholds: high from 4.0; medium from 3.5 to below 4.0; low below 3.5. Potential (low, medium, high) is set by HR by hand."
+ "Пороги результату: високий від 4,0; середній від 3,5 до 4,0; низький нижче 3,5. Потенціал (низький, середній, високий) задає HR вручну.": "Result thresholds: high from 4.0; medium from 3.5 to below 4.0; low below 3.5. Potential (low, medium, high) is set by HR by hand.",
+ "Складено за правилами лише з чисел теплової карти, без ШІ, без імен і коментарів. Оцінка компетенції тут є середнім показаних відділів, де кожен відділ рахується один раз; це не середнє по компанії.": "Made by rules from the figures of the heatmap only, without AI, names or comments. A competency score here is the mean of the departments shown, each counted once; it is not the company average.",
+ "Підсумок циклу для керівництва": "Cycle summary for management",
+ "Участь": "Participation",
+ "Відділів на карті:": "Departments on the map:",
+ ", опублікованих звітів у них:": ", published reports in them:",
+ ". Відділів із замалими даними:": ". Departments with too little data:",
+ ". Видані та отримані відповіді:": ". Issued and received answers:",
+ "сторінка захисту анонімності": "the anonymity protection page",
+ "Сильні сторони": "Strengths",
+ "Зони розвитку": "Areas to develop",
+ "Відмінності між відділами": "Differences between departments",
+ "Компетенція": "Competency",
+ "Найвище": "Highest",
+ "Найнижче": "Lowest",
+ "Різниця": "Difference",
+ "Опублікованого циклу ще немає.": "There is no published cycle yet."
 }

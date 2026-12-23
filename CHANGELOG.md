@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- HR can download one CSV of a whole published cycle (figures only, needs the export access level, audited). New
+  migration 0101: apply it before the new app starts.
+- A summary tab next to the heatmap, made by rules from the heatmap's figures: participation, strong and weak
+  competencies, differences between departments.
+- Calibration hints for HR: each manager's average next to the company average. No score changes by itself.
 - A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back until the
   deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
   filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration

@@ -14,11 +14,14 @@ from starlette.concurrency import run_in_threadpool
 from veilback.i18n import tr
 from veilback.web import repo_calibrate, repo_report
 from veilback.web.labels import status_chip
+from veilback.web.screens.cycle_export import available as export_available
 from veilback.web.screens.heatmap import HEAT_SCOPES
 from veilback.web.screens.report import ACCESS_LEVELS, _cell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
+from veilback.core.aggregate import MIN_K
 from veilback.core.cycle_kind import step_refusal
+from veilback.core.cycle_summary import calibration_hints
 from veilback.core.rounding import fmt1
 from veilback.core.run_mode import mode_for
 
@@ -75,6 +78,39 @@ def load_unanswered(conn, cycle_id):
              FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
             WHERE p.cycle_id = %s AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = p.cycle_id AND r.reviewee = p.reviewee)
             GROUP BY p.reviewee, d.display_name ORDER BY name""", (cycle_id,)).fetchall()
+
+
+def load_managers(conn, cycle_id):
+    """The assigned manager of every reviewee who has exactly one: only then is the report's manager figure that
+    person's own."""
+    return conn.execute(
+        """SELECT m.reviewee, COALESCE((SELECT d.display_name FROM directory d WHERE lower(d.work_email) = m.manager
+                                         ORDER BY d.work_email LIMIT 1), m.manager) AS name, m.manager
+             FROM (SELECT lower(reviewee) AS reviewee, min(lower(reviewer)) AS manager FROM participant
+                    WHERE cycle_id = %s AND role = 'manager' AND approved
+                    GROUP BY lower(reviewee) HAVING count(*) = 1) m""", (cycle_id,)).fetchall()
+
+
+def manager_hints(reports, load_assigned):
+    """Calibration hints from the «Керівник» column of the calibration table (HR only): shown figures only.
+    `load_assigned` () -> `load_managers` rows; not asked for when there are too few figures for any hint."""
+    figures = []
+    for r in reports:
+        total = _payload(r).get("total")
+        groups = total.get("groups") if isinstance(total, dict) else None
+        cell = _cell(groups.get("manager") if isinstance(groups, dict) else None, "manager")
+        if cell["shown"]:
+            figures.append((r["reviewee"].lower(), cell["mean"]))
+    if len(figures) < MIN_K:
+        return None
+    managers = load_assigned()
+    by_reviewee = {m["reviewee"]: m for m in managers}
+    names = {m["manager"]: m["name"] for m in managers}
+    hints = calibration_hints((by_reviewee[who]["manager"], mean) for who, mean in figures if who in by_reviewee)
+    if hints:
+        for row in hints["rows"]:
+            row["name"] = names[row["manager"]]
+    return hints
 
 
 NO_ANSWERS = "немає відповідей"
@@ -235,7 +271,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                 if entered and f"c:{row['reviewee']}" in entered:
                     row["calibrated"] = (entered.get(f"c:{row['reviewee']}") or "").strip().replace(",", ".")
                     row["reason"] = (entered.get(f"w:{row['reviewee']}") or "").strip()
-            real = {"cal": cal_rows,
+            hints = manager_hints(reports, lambda: load_managers(conn, found["id"])) if tab == "cal" else None
+            real = {"cal": cal_rows, "hints": hints,
                     "rel": [{"reviewee": r["reviewee"], "name": r["name"], "released": r["released_at"] is not None,
                              "acked": r.get("acknowledged_at"), "manager": access_manager(r)} for r in reports]}
         for row in (real or {}).get("cal", []):  # the refusal of a calibration names the person, not the address
@@ -243,7 +280,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                 error = row["name"] + error[len(row["reviewee"]):]
         ctx = {"tabs": tabs, "tab": tab, "cycles": [dict(c, status_label=status_chip(c.get("status"))[1]) for c in result_cycles(conn)],
                "status": status_chip(found.get("status")) if found else None, "cycle_name": found["name"] if found else None,
-               "cal": real["cal"] if real else [], "rel": real["rel"] if real else [],
+               "cal": real["cal"] if real else [], "hints": real["hints"] if real else None,
+               "cycle_csv": WRITE_SCOPE in scopes and export_available(found),
+               "cycle_csv_off": bool(WRITE_SCOPE in scopes and found and found.get("status") == "released" and not export_available(found)),
+               "rel": real["rel"] if real else [],
                "csrf": csrf_token(request), "cycle_id": found["id"] if found else None,
                "write_off": None if not real else write_off(scopes, found, mode),
                "cal_off": None if not real else cal_write_off(scopes, found, mode),
