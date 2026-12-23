@@ -124,8 +124,12 @@
  "Обовʼязкове": "Required",
  "В архіві": "Archived",
  "Зробити шаблоном": "Make a template",
- "Лише звужує те, що вже дозволяють налаштування звіту вище. Після запуску не змінюється. Завантажити й надрукувати звіт, зокрема самому працівникові, можна лише на рівні «Перегляд, передавання й експорт».": "It only narrows what the report settings above already allow. It does not change after launch. A report can be downloaded and printed, also by the employee, only at the level «View, share and export».",
+ "Лише звужує те, що вже дозволяють налаштування звіту вище. Після запуску не змінюється.": "It only narrows what the report settings above already allow. It does not change after launch.",
+ "Завантажити й надрукувати звіт, зокрема самому працівникові, можна лише на рівні «Перегляд, передавання й експорт».": "A report can be downloaded and printed, also by the employee, only at the level «View, share and export».",
  "Блоки звіту та їхній порядок:": "Report blocks and their order:",
  "налаштувати": "set up",
- "(спершу збережіть чернетку).": "(save the draft first)."
+ "(спершу збережіть чернетку).": "(save the draft first).",
+ "Перегляд за налаштуваннями (за замовчуванням)": "View as set (default)",
+ "Перегляд і експорт": "View and export",
+ "Завантажити й надрукувати звіт, зокрема самому працівникові, можна лише на рівні «Перегляд і експорт».": "A report can be downloaded and printed, also by the employee, only at the level «View and export»."
 }

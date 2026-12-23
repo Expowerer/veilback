@@ -25,6 +25,7 @@ def client(monkeypatch):
     monkeypatch.setattr(progress.repo_progress, "list_cycles", lambda conn: [CYCLE])
     monkeypatch.setattr(progress.repo_progress, "get_cycle", lambda conn, cid: CYCLE if cid == CID else None)
     monkeypatch.setattr(progress.repo_progress, "reviewer_rows", lambda conn, cid: ROWS)
+    monkeypatch.setattr(progress.repo_progress, "answers_warning", lambda conn, cid: None)  # SQL: test_surveys_answers_warning
     msal = FakeMsal()
     app_repo = FakeRepo()
     app = create_app(SETTINGS, connect=contextlib.nullcontext, repo=app_repo, msal_app=msal, cycles_repo=FakeCycles())

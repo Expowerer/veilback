@@ -28,6 +28,7 @@ def state(monkeypatch):
     monkeypatch.setattr(progress.repo_progress, "list_cycles", lambda conn: [s["cycle"]])
     monkeypatch.setattr(progress.repo_progress, "get_cycle", lambda conn, cid: s["cycle"] if cid == CID else None)
     monkeypatch.setattr(progress.repo_progress, "reviewer_rows", lambda conn, cid: [])
+    monkeypatch.setattr(progress.repo_progress, "answers_warning", lambda conn, cid: None)
     monkeypatch.setattr(dev_fake_fill, "plan", lambda conn, cid, share: ["a", "b"])
     monkeypatch.setattr(dev_fake_fill, "audit", lambda conn, cid, actor, share, n: s.setdefault("audit", (actor, share, n)))
     monkeypatch.setattr(dev_fake_fill, "start_background", lambda connect, key, cid, todo: s["started"].append(todo) or True)

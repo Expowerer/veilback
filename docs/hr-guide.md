@@ -103,7 +103,7 @@ group: a group appears in a report only with 3 answers, and not everyone answers
 On the «Публікація й доступ» [Publication and access] tab, HR downloads one file for a published cycle
 («Завантажити CSV усього циклу»): one line per person and question, competency and total, with the figures HR sees
 in each report. A hidden group has words instead of a number. No comments, no calibration reasons, no names of
-reviewers. It needs the access level «Перегляд, передавання й експорт», like the export of one report. Each
+reviewers. It needs the access level «Перегляд, передавання й експорт», like the export of one report (with report links off this level is called «Перегляд і експорт»). Each
 download writes one audit row. It is not available while viewing as another person.
 
 ## Recalibration after publication
@@ -115,6 +115,15 @@ download writes one audit row. It is not available while viewing as another pers
 
 The database keeps the old version and makes the report version + 1. The person sees «оновлено <date>»
 [updated]. Each save is audited. Recalibration still works when the whole cycle is «Опубліковано».
+
+## Warning about too few answers
+
+On the progress page of an open cycle you may see «У деяких групах відповідей може бути недостатньо для звіту. Подумайте
+про продовження дедлайну.» [In some groups there may not be enough answers for a report. Consider extending the
+deadline.] It is checked once a day, after 09:00 (Kyiv), from the first morning after the launch. It never says which
+group, which person or how many. It appears when at least two groups are short, so **no warning does not promise that
+every group will be in the reports**. A cycle with fewer than 5 anonymous groups shows no warning, only a sentence saying
+why. No mail or chat message is sent about it. What it can and cannot reveal: [anonymity.md](anonymity.md#warning-about-too-few-answers).
 
 ## Who sees a published report
 

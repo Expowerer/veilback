@@ -158,7 +158,7 @@ def test_teams_marks_only_reminders_and_changes_nothing_else_in_the_payload(admi
     now = utc(2027, 3, 3, 10, 0)
     admin.execute("UPDATE cycle SET closes_at = %s WHERE id = %s", (utc(2027, 4, 3, 10, 0), cid))
     cfg = {"mode": "live", "webhook_url": "u", "link": "https://x.test/app", "allowlist": frozenset(), "secret": None,
-           "dev_env": False}
+           "dev_env": False, "share_links": True}
 
     def payloads(kind, teams):
         sent = []

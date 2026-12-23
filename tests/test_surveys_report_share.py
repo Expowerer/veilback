@@ -1,6 +1,7 @@
 """Report sharing (migration 0072, screens/report.py) on a real Postgres: every refusal is tried through the route and
 against the SQL itself, as `surveys_web`. Needs VEILBACK_TEST_PG_DSN."""
 import contextlib
+import dataclasses
 import json
 import os
 import re
@@ -21,7 +22,8 @@ pytestmark = pytest.mark.skipif(not PG, reason="VEILBACK_TEST_PG_DSN not set")
 
 ANN, MGR, BOB, CAT, EVE, HR = (f"{w}@x.test" for w in ("ann", "mgr", "bob", "cat", "eve", "hr"))
 SECRET = "ТАЄМНИЙ-КОМЕНТАР"
-SETTINGS = Settings("postgresql://surveys_web@h/surveys_dev", "", "", "", "s" * 32, "http://testserver", test_mode=True)
+SETTINGS = Settings("postgresql://surveys_web@h/surveys_dev", "", "", "", "s" * 32, "http://testserver", test_mode=True,
+                    share_links=True)
 PAYLOAD = {"questions": [{"question": "q1", "groups": {"peer": {"shown": True, "mean": 4.2, "n": 4}},
                           "comments": {"peer": [SECRET]}}], "total": {}}
 
@@ -105,13 +107,13 @@ class Env:
         return [(r["action"], r["actor"], r["detail"]) for r in self.db.execute(
             "SELECT action, actor, detail FROM cycle_audit WHERE action LIKE 'report_share%%' ORDER BY id").fetchall()]
 
-    def client(self, email):
+    def client(self, email, settings=SETTINGS):
         @contextlib.contextmanager
         def connect():
             with self.web() as conn:
                 yield conn
 
-        client = TestClient(create_app(SETTINGS, connect=connect), follow_redirects=False)
+        client = TestClient(create_app(settings, connect=connect), follow_redirects=False)
         token = re.search(r'name="csrf" value="([^"]+)"', client.get("/app/login").text).group(1)
         assert client.post("/app/test-login", data={"email": email, "csrf": token}).status_code == 303
         client.csrf = re.search(r'name="csrf" value="([^"]+)"', client.get("/app/reports").text).group(1)
@@ -293,7 +295,8 @@ def test_the_reviewee_is_mailed_when_the_manager_shares_and_not_about_their_own(
     with env.web() as conn:
         conn.execute("RESET ROLE")
         conn.execute("SET ROLE surveys_notify")
-        queued = notify_sender.queue_events(conn, datetime.now(timezone.utc))
+        assert notify_sender.queue_events(conn, datetime.now(timezone.utc))[n.REPORT_SHARED] == 0  # links off
+        queued = notify_sender.queue_events(conn, datetime.now(timezone.utc), share_links=True)
     assert queued[n.REPORT_SHARED] == 1  # one mail a day, whatever the number of shares
     rows = env.db.execute("SELECT recipient FROM notify_outbox WHERE kind = 'report_shared'").fetchall()
     assert [r["recipient"] for r in rows] == [ANN]
@@ -323,3 +326,24 @@ def test_the_reviewee_also_sees_withdrawn_and_ended_accesses(env):  # migration 
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         env.sql("SELECT count(*) FROM report_share")
 
+
+
+def test_report_links_off_by_default(env):
+    """SURVEYS_SHARE_LINKS unset: no share section, a hand-made POST is refused, an old link stops opening and names
+    nobody (the same page as for an id that never existed)."""
+    cid = env.report("full")
+    assert env.create(ANN, cid, BOB) == "ok"
+    share = env.shares()[0]["id"]
+    off = dataclasses.replace(SETTINGS, share_links=False)
+    assert Settings(*["x"] * 6).share_links is False
+    ann, bob = env.client(ANN, off), env.client(BOB, off)
+    page = ann.get(base(cid) + "?share=ok").text
+    assert "Поділитися звітом" not in page and 'id="share"' not in page and "Доступ відкрито" not in page
+    assert post(ann, base(cid) + "/share", recipient=CAT).status_code == 403
+    assert len(env.shares()) == 1
+    assert "Спільні зі мною" not in bob.get("/app/reports").text
+    old, never = bob.get(f"/app/shared/{share}"), bob.get("/app/shared/987654")
+    assert old.status_code == never.status_code == 403
+    assert "вимкнено" in old.text and "Ann" not in old.text and ANN not in old.text and "TEST share" not in old.text
+    assert old.text.split("<h1")[1].split("</main>")[0] == never.text.split("<h1")[1].split("</main>")[0]
+    assert [a for a, _, _ in env.audits()] == ["report_share"]  # no view was recorded

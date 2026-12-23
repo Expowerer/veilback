@@ -60,6 +60,32 @@ What it does not prevent:
 - An executive who also reads the heatmap (which leaves out people who had left by publication, but keeps those who
   leave later) can compare the two when somebody had left by publication.
 
+## Warning about too few answers
+
+While a 360 cycle is open, the progress page can tell HR one thing: «У деяких групах відповідей може бути недостатньо
+для звіту» [In some groups there may not be enough answers for a report]. It names no group and no person and shows no
+number. It is worked out once a day, after 09:00 Kyiv, by a scheduled job, never by opening a page. An anonymous group
+is peers, direct reports, or two or more managers. It needs 3 answers, plus one for each re-issued ballot, outside
+reviewer and reviewer added after launch. The sentence appears when at least **two** groups are short. A cycle with fewer
+than 5 groups that can reach their need gets no warning at all, only a sentence saying why. A form HR marked as done is
+not counted as an answer. A group too small to ever reach 3 is left out: the warning is about answering, not about how
+the cycle was set up.
+
+Why two: with one short group as the trigger, no warning would say that everyone in every group of exactly three had
+answered. Together with the progress ranges (0% / 1-49% / 50-99% / 100%, not started 0 / 1-4 / 5 or more), a missing
+warning now says at most that all groups but one, not known which, have enough answers. At 100% the range itself already
+says that everyone answered.
+
+What it does not prevent:
+
+- A single short group gives no warning.
+- Someone who knows that one group is short (for example, they are in it and have not answered) reads a missing warning
+  as «every other group has enough», which in a group of exactly three means all three answered. A person who arranges
+  groups for this purpose, by setting up the cycle or adding people after launch, can do the same.
+- A change from one day to the next says that some answers arrived in between, not whose.
+- A re-issue counts only if it was carried out, so a warning that appears the next day can suggest that the form had been
+  opened and not sent.
+
 ## Honest limits
 
 From [SECURITY.md](../SECURITY.md) (known limitations):

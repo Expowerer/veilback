@@ -15,6 +15,7 @@ from veilback.core.report_blocks import chosen
 from veilback.core.tips import tips
 from veilback.core.team_average import team_average
 from veilback.i18n import tr
+from veilback.web.settings import share_links_on
 from veilback.web import repo_share, repo_viewlog, testkeys
 from veilback.web.screens.receipt import receipt_context
 from veilback.web.screens.shell import templates
@@ -38,6 +39,21 @@ ACCESS_LEVELS = {  # cycle.report_access_level (migration 0050, lane S): title +
     "full": ("Перегляд, передавання й експорт", "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. "
                      "Хто бачить звіт, той може його завантажити й надрукувати."),
 }
+
+ACCESS_LEVELS_NO_SHARE = {  # report links off for the whole deployment
+    "view": ("Лише перегляд у порталі", "Керівник і HR бачать оцінки, але не коментарі, навіть якщо налаштування циклу їх дозволяють. "
+                     "Працівник бачить свій звіт повністю. Завантажити чи надрукувати звіт не може ніхто."),
+    "share": ("Перегляд за налаштуваннями", "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. "
+                     "Звіт не можна завантажити чи надрукувати."),
+    "full": ("Перегляд і експорт", ACCESS_LEVELS["full"][1]),
+}
+
+SHARE_OFF = ("Посилання на звіти вимкнено", "Доступ до звітів за посиланням вимкнено, тому це посилання не відкривається.")
+
+
+def access_levels(share_links) -> dict:
+    return ACCESS_LEVELS if share_links else ACCESS_LEVELS_NO_SHARE
+
 
 SHARE_MESSAGES = {  # ?share=<code>: a fixed text only, the address bar cannot put words on the page
     "ok": "Доступ відкрито.", "withdrawn": "Доступ забрано.", "already": "Ця людина вже має доступ від вас.",
@@ -339,7 +355,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         if own_only:
             reports = [r for r in reports if report_repo.is_reviewee(conn, email, r["cycle_id"], r["reviewee"])]
         return page(request, "report_list.html", reports=reports,
-                    shared=[] if own_only else repo_share.shared_with_me(conn, email))
+                    shared=[] if own_only or not share_links_on(request) else repo_share.shared_with_me(conn, email))
 
     @app.post("/app/reports/{cycle_id}/{reviewee}/ack")
     def report_ack(cycle_id: uuid.UUID, reviewee: str, email: str = Depends(signed_in_email),
@@ -395,13 +411,16 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                     no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
                     own=own, **receipt_context(request, email),
                     by_author=request.query_params.get("comments") == "author",
-                    share=repo_share.section(conn, email, cycle_id, report["reviewee"]) if own or manager else None,
+                    share=repo_share.section(conn, email, cycle_id, report["reviewee"])
+                    if share_links_on(request) and (own or manager) else None,
                     share_message=tr(SHARE_MESSAGES.get(request.query_params.get("share"), "")), view=view)
 
     @app.post("/app/reports/{cycle_id}/{reviewee}/share")
-    def share_report(cycle_id: uuid.UUID, reviewee: str, recipient: str = Form(""),
+    def share_report(cycle_id: uuid.UUID, reviewee: str, request: Request, recipient: str = Form(""),
                      email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         """The reviewee or their approved manager, level share / full: decided by the database (0072), 403 otherwise."""
+        if not share_links_on(request):
+            raise HTTPException(status_code=403, detail="not allowed")
         result = repo_share.share(conn, email, cycle_id, reviewee, recipient.strip())
         if result not in SHARE_MESSAGES:
             raise HTTPException(status_code=403, detail="not allowed")
@@ -419,6 +438,9 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
     def shared_report(request: Request, share_id: int = Path(ge=1, le=2**63 - 1),
                       email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         """The recipient: figures without comments, no export, no forms. One audit row per view."""
+        if not share_links_on(request):  # before any lookup: the same page for every id, naming nobody
+            return templates.TemplateResponse(request, "error.html", {
+                "heading": tr(SHARE_OFF[0]), "text": tr(SHARE_OFF[1]), "back": "/app/"}, status_code=403)
         real = request.session.get("email") if request.session.get("view_as") else None
         live = repo_share.open_shared(conn, real or email, share_id, email if real else None)
         report = report_repo.get_report(conn, live["cycle_id"], live["reviewee"]) if live else None

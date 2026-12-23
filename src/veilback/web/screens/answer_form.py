@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
+from veilback.web.settings import share_links_on
 from veilback.web import repo_cycles, repo_web
 from veilback.i18n import tr
 from veilback.web.labels import Translated
@@ -116,15 +117,26 @@ LEVEL_TEXTS = {  # cycle.report_access_level: the one sentence a respondent read
              "налаштування цього циклу."),
 }
 
+LEVEL_TEXTS_NO_SHARE = {  # report links off for the whole deployment: the level names promise no passing on
+    **LEVEL_TEXTS,
+    "share": ("Рівень доступу до звіту «Перегляд за налаштуваннями»: керівник і HR бачитимуть те, що дозволяють "
+              "налаштування цього циклу."),
+    "full": ("Рівень доступу до звіту «Перегляд і експорт»: керівник і HR бачитимуть те, що дозволяють "
+             "налаштування цього циклу."),
+}
+
 PASS_ON = {  # cycle.share_announced (migration 0079): what the respondent is told about passing the report on
     True: "Оцінки зі звіту без коментарів працівник і його керівник можуть показати іншій людині в порталі.",
     False: "Передавання звіту іншій людині в цьому циклі вимкнено.",
 }
 
 
-def level_text(level, share_announced) -> str:
-    text = tr(LEVEL_TEXTS.get(level, LEVEL_TEXTS["view"]))
-    return f"{text} {tr(PASS_ON[bool(share_announced)])}" if level in ("share", "full") else text
+def level_text(level, share_announced, share_links=False) -> str:
+    texts = LEVEL_TEXTS if share_links else LEVEL_TEXTS_NO_SHARE
+    text = tr(texts.get(level, texts["view"]))
+    if share_links and level in ("share", "full"):
+        return f"{text} {tr(PASS_ON[bool(share_announced)])}"
+    return text
 
 
 def auto_closes(review, mode) -> bool:
@@ -337,5 +349,5 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
                       receipt=step_refusal({"name": review["cycle_name"], "real_run": review["real_run"]}, mode) is None,  # T7
                       questions=get_questions(conn, cycle_id, role), scale=[tr(x) for x in SCALE], k_min=K_MIN, importmap=importmap,
                       form_js_sri=form_js_sri, r4=r4_texts(review["manager_report_view"], review["hr_sees_comments"], level),
-                      level_text=level_text(level, review.get("share_announced", True)),
+                      level_text=level_text(level, review.get("share_announced", True), share_links_on(request)),
                       no_anonymity=tr(NO_ANONYMITY) if review.get("test_keys") else None)  # test keys (migration 0057)

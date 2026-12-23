@@ -39,6 +39,7 @@ class Settings:
     support_contact: str = ""  # SURVEYS_SUPPORT_CONTACT: who to write to about a problem (plain text shown to everyone)
     support_response: str = ""  # SURVEYS_SUPPORT_RESPONSE: the promised reaction time (plain text), shown beside it
     pulse_segments: bool = False  # SURVEYS_PULSE_SEGMENTS=1: a pulse wave launched now also gets results by department (test/dev)
+    share_links: bool = False  # SURVEYS_SHARE_LINKS=1: a published report may be passed to another person by link
 
 
 TEST_DB_NAME = "surveys_dev"
@@ -76,6 +77,18 @@ ENV_ANNOUNCE_PLACE = "SURVEYS_ANNOUNCE_PLACE"
 ENV_SUPPORT_CONTACT = "SURVEYS_SUPPORT_CONTACT"
 ENV_SUPPORT_RESPONSE = "SURVEYS_SUPPORT_RESPONSE"
 ENV_PULSE_SEGMENTS = "SURVEYS_PULSE_SEGMENTS"  # "1" = pulse results by department; test / dev run mode only
+
+
+ENV_SHARE_LINKS = "SURVEYS_SHARE_LINKS"  # "1" = report links on; default off. The mail sender reads it too
+
+
+def share_links_enabled(env) -> bool:
+    return env.get(ENV_SHARE_LINKS) == "1"
+
+
+def share_links_on(request) -> bool:
+    """What a screen asks: an app that was not told (a screen registered on its own) has report links off."""
+    return getattr(request.app.state, "share_links", False)
 
 
 def pulse_segments_enabled(env) -> bool:
@@ -164,6 +177,7 @@ def load_settings(env=None) -> Settings:
             base_url=need("SURVEYS_BASE_URL").rstrip("/"), test_mode=True, view_as_admins=view_as,
             impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
             announce_place=announce_place, pulse_segments=pulse_segments, manual_scores=manual_scores_enabled(env),
+            share_links=share_links_enabled(env),
             support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
             support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
         )
@@ -182,6 +196,7 @@ def load_settings(env=None) -> Settings:
         impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
         real_cycles=real_cycles, announce_place=announce_place, pulse_segments=pulse_segments,
         manual_scores=manual_scores_enabled(env),
+        share_links=share_links_enabled(env),
         support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
         support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
     )

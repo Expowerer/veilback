@@ -65,7 +65,7 @@
 {% else %}<tr><td colspan="4" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
 <p class="muted small">Опублікований звіт заморожено: відкликати не можна.{% if manual %} Виправлення (калібрування) створює нову версію, стара зберігається, людина бачить «оновлено».{% endif %}</p>
 {% if cycle_csv %}<div class="row" id="cycle-csv"><a class="btn" href="/app/results/export.csv?cycle={{ cycle_id }}">Завантажити CSV усього циклу</a><span class="muted small">Лише оцінки, які HR бачить у звітах; без коментарів. Завантаження записується в журнал.</span></div>
-{% elif cycle_csv_off %}<p class="muted small" id="cycle-csv">CSV усього циклу доступний лише з рівнем доступу «Перегляд, передавання й експорт».</p>{% endif %}</div>
+{% elif cycle_csv_off %}<p class="muted small" id="cycle-csv">{% if request.app.state.share_links %}CSV усього циклу доступний лише з рівнем доступу «Перегляд, передавання й експорт».{% else %}CSV усього циклу доступний лише з рівнем доступу «Перегляд і експорт».{% endif %}</p>{% endif %}</div>
 <div class="card"><h2>Рівень доступу до звітів</h2>
 {% if access %}<p><b>{{ access.title }}</b></p><p class="muted small">{{ access.text }}</p>
 <p class="muted small">Налаштування циклу: керівник бачить {{ access.manager }} звіт; HR {{ "бачить" if access.hr_comments else "не бачить" }} коментарі. Рівень задається в чернетці циклу й після запуску не змінюється; він лише звужує, а не розширює ці налаштування.</p>{% endif %}
