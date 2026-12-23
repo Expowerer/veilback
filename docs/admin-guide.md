@@ -90,6 +90,9 @@ address, agree to the terms and see only their own form. The link is also shown 
 never is. An address of the company's own domain is refused. «Відкликати запрошення» [Withdraw the invitation] ends the access.
 Real run mode has no guests.
 
+The page «Співробітники» (surveys_admin and surveys_hr) lists the directory copy: name, email, department, manager,
+the time of the last refresh and the mismatch list. Read only: fix people in the HR system.
+
 ## 4. Settings (step 4, «Налаштування»)
 
 | Setting | Values | Default | Notes |

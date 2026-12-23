@@ -1,0 +1,15 @@
+{% extends "shell.html" %}
+{% block title %}Співробітники · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Співробітники</h1>
+<div class="muted" id="synced">{% if synced %}Остання синхронізація довідника: {{ synced }}.{% else %}Довідник ще не синхронізовано.{% endif %} Тут лише перегляд: людей додають, змінюють і звільняють у кадровій системі.</div></div></div>
+<div class="card" id="mismatches"><h2>Розбіжності ({{ mismatches|length }})</h2>
+{% if mismatches %}<div class="tablewrap"><table><tr><th>Імʼя</th><th>Пошта</th><th>Причина</th></tr>
+{% for m in mismatches %}<tr><td>{{ m.display_name }}</td><td>{{ m.work_email }}</td><td>{{ m.why }}</td></tr>{% endfor %}
+</table></div>{% else %}<p class="muted">Розбіжностей немає.</p>{% endif %}</div>
+<div class="card" id="employees"><h2>Довідник ({{ people|length }})</h2>
+<div class="tablewrap"><table><tr><th>Імʼя</th><th>Пошта</th><th>Відділ</th><th>Керівник</th></tr>
+{% for p in people %}<tr><td>{{ p.display_name }}</td><td>{{ p.work_email }}</td><td>{{ p.department or "—" }}</td><td>{{ p.manager or "—" }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">Людей ще немає.</td></tr>{% endfor %}
+</table></div></div>
+{% endblock %}

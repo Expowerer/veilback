@@ -81,3 +81,19 @@ def test_preview_shows_the_roles_own_questions_and_nothing_to_send(conns, client
     assert "<form method" not in page.split('id="af"')[1] and "answer_form.js" not in page
     assert "Лише колегам?" not in client.get(f"/app/admin/cycles/{cid}/preview?role=self").text
     assert client_on_db("bob@x.test", {"surveys_hr"}).get(f"/app/admin/cycles/{cid}/preview").status_code == 403
+
+
+def test_employee_list_for_admin_and_hr_only(conns, client_on_db):
+    admin = conns[0]
+    admin.execute("DELETE FROM directory")
+    admin.execute("INSERT INTO directory (work_email, display_name, department, manager_email) VALUES "
+                  "('boss@x.test', 'Boss B', 'Ops', NULL), ('ann@x.test', 'Ann A', 'Dev', 'boss@x.test')")
+    admin.execute("INSERT INTO directory_mismatch (work_email, display_name, reason) "
+                  "VALUES ('dup@x.test', 'Dup D', 'ambiguous_address')")
+    admin.execute("INSERT INTO sync_status (sync_type, last_success_at) VALUES ('directory', '2026-12-23 08:00+00') "
+                  "ON CONFLICT (sync_type) DO UPDATE SET last_success_at = excluded.last_success_at")
+    for scope in ("surveys_admin", "surveys_hr"):
+        page = client_on_db("h@x.test", {scope}).get("/app/admin/employees").text
+        for piece in ("ann@x.test", "Boss B", "Dev", "dup@x.test", "23.12.2026 10:00"):
+            assert piece in page
+    assert client_on_db("ann@x.test", set()).get("/app/admin/employees").status_code == 403
