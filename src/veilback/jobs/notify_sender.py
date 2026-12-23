@@ -89,7 +89,7 @@ def _queue_reopened(conn, now) -> int:
     return queued
 
 
-def queue_events(conn, now) -> dict[str, int]:
+def queue_events(conn, now, share_links=False) -> dict[str, int]:
     """Derive every due event from the cycle / report state and the manual requests. Returns {kind: rows queued}."""
     out = dict.fromkeys(n.KINDS, 0)
     for c in conn.execute("SELECT c.id, c.status, c.closes_at, c.reminder_days, c.launched_at, c.real_run, a.announced_at "
@@ -123,7 +123,8 @@ def queue_events(conn, now) -> dict[str, int]:
                                          row["released_at"].astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S"))
     # the manager shared a report: its person is told, at most once per cycle and Kyiv day, never whom it was shared with
     for row in conn.execute("SELECT cycle_id, reviewee, created_at FROM report_share "
-                            "WHERE relation = 'manager' AND created_at > %s", (now - EVENT_WINDOW,)).fetchall():
+                            "WHERE relation = 'manager' AND created_at > %s AND %s",
+                            (now - EVENT_WINDOW, bool(share_links))).fetchall():
         out[n.REPORT_SHARED] += _queue(conn, n.REPORT_SHARED, row["cycle_id"], [row["reviewee"]],
                                        n.slot_label(n.today_kyiv(row["created_at"])))
     for req in conn.execute("SELECT cycle_id, slot FROM notify_request WHERE processed_at IS NULL").fetchall():
@@ -190,6 +191,9 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
         reminder = r["kind"] in n.REMINDER_KINDS
         link = cfg["link"]
         open_forms = deadline = None
+        if r["kind"] == n.REPORT_SHARED and not cfg.get("share_links"):  # links switched off since it was queued
+            conn.execute("DELETE FROM notify_outbox WHERE id = %s", (r["id"],))
+            continue
         if r["kind"] == n.REPORT_RELEASED and conn.execute(  # read again now: the person may have left since
                 "SELECT 1 FROM (" + RELEASED_SQL + " AND r.cycle_id = %s) x WHERE email = %s LIMIT 1",
                 (r["cycle_id"], r["recipient"])).fetchone() is None:
@@ -259,6 +263,7 @@ def config_from_env(env=os.environ) -> dict:
            "allowlist": n.parse_allowlist(env.get("SURVEYS_NOTIFY_ALLOWLIST")),
            "announce_place": (env.get("SURVEYS_ANNOUNCE_PLACE") or "").strip(),  # the web app's setting, read here too
            "teams": (env.get("SURVEYS_NOTIFY_TEAMS") or "").strip() == "1",
+           "share_links": env.get("SURVEYS_SHARE_LINKS") == "1",  # the web app's setting, read here too
            "dev_env": notifier.dev_env()}  # X9: a dev process forces live down to allowlist
     if mode != "off" and not cfg["link"]:
         raise RuntimeError("SURVEYS_NOTIFY_APP_URL (the surveys home link in the mail) is required unless mode is off")
@@ -274,9 +279,15 @@ def mode_for_database(mode: str, db_name: str | None) -> str:
     return "allowlist" if mode == "live" and db_name != PROD_DB_NAME else mode
 
 
+def refresh_warnings(conn) -> None:
+    """0105: HR's «too few answers» sentence. The database decides when (once a day after 09:00 Kyiv) and what."""
+    conn.execute("SELECT refresh_answers_warnings()")
+
+
 def run_pass(conn, now, cfg, send=None) -> dict:
+    refresh_warnings(conn)
     tidy(conn, now)
-    queued = queue_events(conn, now)
+    queued = queue_events(conn, now, cfg.get("share_links", False))
     return {"queued": queued, "sent": send_pending(conn, now, cfg, send)}
 
 
@@ -288,6 +299,9 @@ def main() -> int:
     from psycopg.rows import dict_row
     cfg = config_from_env()
     if cfg["mode"] == "off":
+        if os.environ.get("SURVEYS_NOTIFY_DATABASE_URL"):  # the daily warning does not depend on mail
+            with db_guard.connect(os.environ["SURVEYS_NOTIFY_DATABASE_URL"], autocommit=True) as conn:
+                refresh_warnings(conn)
         print("notify_sender: mode off, nothing queued, nothing sent")
         return 0
     with db_guard.connect(os.environ["SURVEYS_NOTIFY_DATABASE_URL"], row_factory=dict_row, autocommit=True) as conn:

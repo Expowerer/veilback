@@ -172,6 +172,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     app.state.run_mode = mode  # with core/cycle_kind.py: launch_refusal(cycle, run_mode, real_cycles), step_refusal(cycle, run_mode)
     app.state.real_cycles = settings.real_cycles  # gates LAUNCH only
     app.state.announce_place = settings.announce_place  # where the holders post the cycle code
+    app.state.share_links = settings.share_links  # off: no screen offers or opens a report link
     app.state.support = (settings.support_contact, settings.support_response)  # menu and error pages
     app.add_middleware(  # W2
         SessionMiddleware, secret_key=settings.session_secret, session_cookie=SESSION_COOKIE_NAME,

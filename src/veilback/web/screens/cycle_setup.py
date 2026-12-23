@@ -11,6 +11,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
+from veilback.web.settings import share_links_on
 from veilback.web import repo_people, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.once import Once
@@ -352,7 +353,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         return templates.TemplateResponse(request, "answer_form/preview.html", {
             "csrf": csrf_token(request), "cycle": cycle, "role": role, "title": answer_form.ROLE_TITLES[role],
             "role_titles": answer_form.ROLE_TITLES, "closes": answer_form.closes_label(cycle["closes_at"]),
-            "level_text": answer_form.level_text(level, cycle.get("share_announced", True)), "k_min": answer_form.K_MIN,
+            "level_text": answer_form.level_text(level, cycle.get("share_announced", True),
+                                                 share_links_on(request)), "k_min": answer_form.K_MIN,
             "r4": answer_form.r4_texts(cycle["manager_report_view"], cycle["hr_sees_comments"], level),
             "review": {"free_text": cycle["free_text"]}, "scale": [tr(x) for x in answer_form.SCALE],
             "questions": cycles.get_questions(conn, cycle_id, role)})

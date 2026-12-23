@@ -127,6 +127,7 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
         return templates.TemplateResponse(request, "progress.html", {
             "cycle": cycle, "cycles": [dict(c, status_label=labels.status_chip(c["status"])[1]) for c in cycles],
             "status": labels.status_chip(cycle["status"]), "cycles_link": cycles_link(request),
+            "warning": repo_progress.answers_warning(conn, cycle_id) if cycle["status"] == "launched" else None,
             "deadline": deadline_line(cycle["closes_at"], status=cycle["status"]),
             "dev_fill": dev_launch and cycle["status"] == "launched", "shares": dev_fake_fill.SHARES,
             "default_share": dev_fake_fill.DEFAULT_SHARE,

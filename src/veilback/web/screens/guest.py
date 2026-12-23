@@ -25,6 +25,7 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from veilback.core.cycle_kind import step_refusal
 from veilback.i18n import tr
+from veilback.web.settings import share_links_on
 from veilback.web import issuance, repo_guest, repo_web
 from veilback.web.screens import answer_form as af
 from veilback.web.screens.nominate import MAX_PEERS
@@ -229,7 +230,7 @@ def register(app, repo, get_conn, signed_in_email, *, mode, secret, base_url, ma
             "questions": af.get_questions(conn, cycle_id, "peer"), "scale": [tr(x) for x in af.SCALE], "k_min": af.K_MIN,
             "importmap": importmap, "form_js_sri": form_js_sri,
             "r4": af.r4_texts(review["manager_report_view"], review["hr_sees_comments"], level),
-            "level_text": af.level_text(level, review.get("share_announced", True)),
+            "level_text": af.level_text(level, review.get("share_announced", True), share_links_on(request)),
             "no_anonymity": tr(af.NO_ANONYMITY) if review.get("test_keys") else None})
 
     @app.get(PREFIX + "keys")

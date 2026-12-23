@@ -31,5 +31,7 @@
  "Далі: закрити цикл": "Next: close the cycle",
  "Коли всі, хто хотів, відповіли.": "When everyone who wanted to has answered.",
  "Ймовірно, звільнився": "Probably left the company",
- "Немає в довіднику": "Not in the directory"
+ "Немає в довіднику": "Not in the directory",
+ "У деяких групах відповідей може бути недостатньо для звіту. Подумайте про продовження дедлайну. Перевіряється раз на добу, о 09:00 (Київ).": "In some groups there may not be enough answers for a report. Consider extending the deadline. Checked once a day, at 09:00 (Kyiv).",
+ "Попередження про брак відповідей для цього циклу не показується: анонімних груп менше пʼяти, і воно могло б видати окремі відповіді.": "No warning about missing answers is shown for this cycle: it has fewer than five anonymous groups, so a warning could give single answers away."
 }

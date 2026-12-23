@@ -67,6 +67,15 @@ take a screenshot.
 
 ## Passing a report to another person
 
+**Off by default.** It exists only when the deployment sets `SURVEYS_SHARE_LINKS=1`
+([operator guide](operator-guide.md#settings)). While it is off there is no share section, a request to share is refused,
+and a link made earlier does not open (the page says that links are off and nothing about whose report it was). Accesses
+already given are kept and work again, until they expire, if the setting is turned on. The access levels keep their other
+meaning, and their names change: `share` reads «Перегляд за налаштуваннями» [View as set] (the manager-view and
+HR-comments settings apply, no download), `full` reads «Перегляд і експорт» [View and export].
+
+With the setting on:
+
 At the levels `share` and `full`, «Поділитися звітом» [Share the report] on a published report gives one named person from
 the directory access to it. The reviewed person can share their own report; the manager with approved access can share a
 direct report's. The recipient sees figures without comments, cannot export the report and cannot pass it on. The

@@ -67,6 +67,7 @@ check to their own database URL.
 | `SURVEYS_ALLOW_IMPERSONATION` | off | `1` lets view-as exist (test/dev only) |
 | `SURVEYS_TEST_KEYS` | off | `1` offers [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) on TEST cycles: no anonymity; test/dev only, a real-mode process refuses to start |
 | `SURVEYS_REAL_CYCLES` | off | `1` lets real mode launch real 360 cycles. Gates the launch only. The process refuses to start with it in test or dev mode, without `SURVEYS_MASTER_KEY`, or when the database URL names `surveys_dev` or no database. See [Real cycles](#real-cycles) |
+| `SURVEYS_SHARE_LINKS` | off | `1` lets a published report be passed to another person by link ([roles.md](roles.md#passing-a-report-to-another-person)). Off: no share section, sharing is refused, earlier links do not open. Set the same value for the web app and the notification sender |
 | `SURVEYS_SUPPORT_CONTACT` | empty | plain text: who to write to about a problem. Shown to everyone in the menu and on error pages; empty shows nothing |
 | `SURVEYS_SUPPORT_RESPONSE` | empty | plain text: the promised response time, shown beside the contact (say there if it is shorter for critical errors during a cycle) |
 | `SURVEYS_ANNOUNCE_PLACE` | empty | plain text: where the key holders post the cycle code, for example the name of an all-staff channel. Set the same value for the web app and the notification sender |
@@ -94,6 +95,7 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_NOTIFY_APP_URL` | notification sender | required unless `off` | the link in every mail |
 | `SURVEYS_NOTIFY_WEBHOOK_URL`, `SURVEYS_NOTIFY_WEBHOOK_SECRET`, `SURVEYS_NOTIFY_ALLOWLIST` | notification sender | empty | passed to your notifier |
 | `SURVEYS_ANNOUNCE_PLACE` | notification sender | empty | named in the launch mail of a real cycle |
+| `SURVEYS_SHARE_LINKS` | notification sender | off | the web app's setting; off means no «your report was shared» mail |
 | `SURVEYS_NOTIFY_TEAMS` | notification sender | off | `1` asks your notifier to send reminders in Teams too, see [Reminders in Teams](#reminders-in-teams) |
 | `SURVEYS_AGGREGATE_DATABASE_URL` | reshuffle, unlock worker, aggregation, abandon | required | as `surveys_aggregate` |
 | `SURVEYS_REPORT_PUBLIC_KEY` | unlock worker, unlock service, aggregation | required | the public half of the [report key](#report-key); without it, or when it does not belong to the key the web app last started with, nothing is aggregated or destroyed |
@@ -195,7 +197,7 @@ that ever holds a person's identity next to a ballot request.
 | directory sync | `directory_sync --directory` | hourly | replaces the directory copy with the active people; a person who left loses sign-in at the next run; an empty result is refused, the old copy stays |
 | grants sync | `directory_sync --grants` | every 5 minutes or less | copies only `surveys_*` grants; a grant whose address now belongs to another person is withheld |
 | relay close flush | built into the relay | every 15 s while the relay runs | writes a closed cycle's remaining answers and its close marker; the unlock window needs the marker |
-| notification sender | `notify_sender` | every 5 minutes | derives due mails from cycle state and sends them |
+| notification sender | `notify_sender` | every 5 minutes | derives due mails from cycle state and sends them; also refreshes HR's once-a-day warning about too few answers (also with mail off, if `SURVEYS_NOTIFY_DATABASE_URL` is set), so without this job there is no warning |
 | reshuffle | `aggregate_destroy --cycle <id> --reshuffle` | once per cycle, after close and the close marker, before the unlock window | rewrites the cycle's answer rows in random order with new ids; then run `VACUUM FULL submission` to drop the old row versions |
 | unlock worker | `unlock_worker --window <id>` | once per unlock window | see below |
 | retention purge | `retention_purge` | daily | see below |

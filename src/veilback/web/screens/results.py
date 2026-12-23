@@ -13,11 +13,12 @@ from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from veilback.i18n import tr
+from veilback.web.settings import share_links_on
 from veilback.web import report_seal, repo_calibrate, repo_report, repo_viewlog
 from veilback.web.labels import status_chip
 from veilback.web.screens.cycle_export import available as export_available
 from veilback.web.screens.heatmap import HEAT_SCOPES
-from veilback.web.screens.report import ACCESS_LEVELS, _cell
+from veilback.web.screens.report import _cell, access_levels
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 from veilback.core.aggregate import MIN_K
@@ -236,11 +237,12 @@ def write_off(scopes, cycle, mode):
     return None
 
 
-def access_card(cycle):
+def access_card(cycle, share_links=False):
     """The read-only card of the results tab: the cycle's access level (set in the draft, locked at launch) and the two
     older settings it narrows. A value outside the known three is shown as the narrowest one, as `report.access` treats it."""
     level = cycle.get("report_access_level", "share")
-    title, text = ACCESS_LEVELS.get(level) or ACCESS_LEVELS["view"]
+    levels = access_levels(share_links)
+    title, text = levels.get(level) or levels["view"]
     return {"title": tr(title), "text": tr(text),
             "manager": tr("повний") if cycle.get("manager_report_view") == "full" else tr("стислий"),
             "hr_comments": cycle.get("hr_sees_comments") is True}
@@ -299,7 +301,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                "write_off": None if not real else write_off(scopes, found, mode),
                "cal_off": None if not real else cal_write_off(scopes, found, mode),
                "recalibrating": bool(found and found.get("status") == "released"),
-               "access": access_card(found) if found else None,
+               "access": access_card(found, share_links_on(request)) if found else None,
                "saved": request.query_params.get("saved"), "heat_link": bool(scopes & HEAT_SCOPES),
                "error": error}
         return templates.TemplateResponse(request, "results.html", ctx, status_code=status)

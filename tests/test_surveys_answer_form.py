@@ -62,7 +62,8 @@ def setting(monkeypatch):
 
 @pytest.fixture
 def client(setting):
-    app = create_app(SETTINGS, connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=(msal := FakeMsal()))
+    app = create_app(dataclasses.replace(SETTINGS, share_links=True), connect=contextlib.nullcontext, repo=FakeRepo(),
+                     msal_app=(msal := FakeMsal()))
     c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
     sign_in(c, msal)
     c.msal = msal

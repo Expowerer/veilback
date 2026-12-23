@@ -151,5 +151,11 @@
  "Взяти завдання, де ця сторона потрібна більше, ніж зазвичай, або допомогти з нею колезі.": "Take a task that needs this more than usual, or help a colleague with it.",
  "Нова складніша ситуація пройшла без допомоги, а колега, якому допомагали, застосовує пораду.": "A new, harder situation went through without help, and the colleague who was helped uses the advice.",
  "Самооцінка вища за оцінку інших: спитати двох людей, якої саме поведінки їм бракує.": "The self score is higher than the others': ask two people which behaviour exactly they miss.",
- "Інші оцінюють вище, ніж самооцінка: записати, що вже виходить, і обговорити це з керівником.": "Others score higher than the self score: note what already works and discuss it with the manager."
+ "Інші оцінюють вище, ніж самооцінка: записати, що вже виходить, і обговорити це з керівником.": "Others score higher than the self score: note what already works and discuss it with the manager.",
+ "Перегляд за налаштуваннями": "View as set",
+ "Перегляд і експорт": "View and export",
+ "Керівник і HR бачать оцінки, але не коментарі, навіть якщо налаштування циклу їх дозволяють. Працівник бачить свій звіт повністю. Завантажити чи надрукувати звіт не може ніхто.": "The manager and HR see the scores but not the comments, even if the cycle settings allow them. The employee sees their own report in full. Nobody can download or print it.",
+ "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. Звіт не можна завантажити чи надрукувати.": "The cycle settings apply: which report the manager sees and whether HR sees comments. The report cannot be downloaded or printed.",
+ "Посилання на звіти вимкнено": "Report links are off",
+ "Доступ до звітів за посиланням вимкнено, тому це посилання не відкривається.": "Access to reports by link is switched off, so this link does not open."
 }
