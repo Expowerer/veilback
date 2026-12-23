@@ -12,6 +12,7 @@ from veilback.web.screens import answer_form
 from veilback.web.screens.cycle_setup import OPEN_NEEDS_TEXT, apply_action, parse_form, validate
 from veilback.web.screens.report import build_view
 from veilback.web.screens.report_export import to_csv
+from sealed import opened
 from test_surveys_report_export import signed_in
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname, draft  # noqa: F401  (fixtures)
 from test_surveys_testkeys_walk import ADMIN, as_, make_app, relay_for, seed_cycle
@@ -131,6 +132,7 @@ def test_open_question_end_to_end(conns, dbname, monkeypatch):  # noqa: F811
 
     reviewee, payload = admin.execute("SELECT reviewee, payload FROM report WHERE cycle_id = %s ORDER BY reviewee LIMIT 1",
                                       (cid,)).fetchone()
+    payload = opened(admin, cid, reviewee, payload)
     scored = [q for q in payload["questions"] if not q.get("open")]
     open_q = next(q for q in payload["questions"] if q.get("open"))
     assert scored and open_q["question"] == "q9" and open_q["comments"]["self"]

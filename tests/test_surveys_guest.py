@@ -27,6 +27,7 @@ from veilback.web import dev_fake_fill, repo_cycles, repo_guest
 from veilback.web.screens import guest
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
+from sealed import opened
 
 SECRET = "s" * 32
 
@@ -486,7 +487,8 @@ def test_each_guest_raises_the_peer_threshold(env, dbname, monkeypatch, guests, 
             agg.execute("SELECT * FROM external_reviewer")
         aggregate_destroy.reshuffle(agg, str(cid))
         aggregate_destroy.run(agg, str(cid), split_secret(bytes.fromhex(priv))[:2], k=3)
-    payload = env.admin.execute("SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()[0]
+    payload = opened(env.admin, cid, ANN, env.admin.execute(
+        "SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()[0])
     cell = payload["questions"][0]["groups"]["peer"]
     assert (cell["shown"], cell.get("n")) == ((True, guests + staff_peers) if shown else (False, None)), cell
 

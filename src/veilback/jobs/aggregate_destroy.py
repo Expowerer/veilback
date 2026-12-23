@@ -23,12 +23,14 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
 
 import psycopg  # noqa: E402
 
+from veilback.web import report_seal  # noqa: E402
 from veilback.web.repo_guest import outside_counts  # noqa: E402
 from veilback.web.repo_late import late_counts  # noqa: E402
 from veilback.web.repo_reissue import reissue_counts  # noqa: E402
 from veilback.core import db_guard, protocol  # noqa: E402
 from veilback.core.run_mode import run_mode  # noqa: E402
 from veilback.core.hpke import HpkeError, decrypt_answer  # noqa: E402
+from veilback.core.report_crypto import ReportKeyError  # noqa: E402
 from veilback.core.report_build import ConflictingAnswers, build_reports  # noqa: E402
 from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret  # noqa: E402
 from veilback.jobs.ai_paraphrase import DEFAULT_MAX_CALLS, DEFAULT_MAX_TOKENS, Paraphraser, make_paraphraser  # noqa: E402
@@ -107,6 +109,10 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         # J1: a second run would overwrite the published counts with 0 and block the release (V4).
         if conn.execute("SELECT 1 FROM published_counts WHERE cycle_id = %s AND destroyed > 0", (cycle_id,)).fetchone():
             raise AggregateError("cycle is already aggregated (J1)")
+        try:  # 0095: reports are stored encrypted; without a key the web app can open, nothing is read or destroyed
+            report_public = report_seal.job_public_key(conn)
+        except ReportKeyError as exc:
+            raise AggregateError(str(exc)) from None
 
         # J2: rebuild the private key in memory (S3 checks the shares and their own fingerprint).
         secret = reconstruct_secret(list(shares))
@@ -170,10 +176,11 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             ai_counts = pp.counts()
 
         # J5: reports in, everything sensitive out, counts set.
+        seal = report_seal.new_cycle_key(conn, cycle_id, report_public) if built.reports else None
         for reviewee, payload in built.reports.items():
             conn.execute(
                 "INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s::jsonb)",
-                (cycle_id, reviewee, json.dumps(payload, ensure_ascii=False)),
+                (cycle_id, reviewee, seal.seal(reviewee, "payload", payload)),
             )
         record_cycle_receipts(conn, cycle_id)  # T3: before the spent tokens go
         destroyed = destroy_cycle_data(conn, cycle_id)
@@ -280,6 +287,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SchemaCutoffError:
         print(SCHEMA_CUTOFF_MESSAGE, file=sys.stderr)
         return EXIT_SCHEMA_CUTOFF
+    except AggregateError as exc:  # fixed messages of this module and of the report key: no content, no key material
+        print(f"aggregate_destroy refused: {exc}", file=sys.stderr)
+        return 1
     except Exception as exc:  # never print the cause chain: it could carry content
         print(f"aggregate_destroy failed: {type(exc).__name__}", file=sys.stderr)
         return 1

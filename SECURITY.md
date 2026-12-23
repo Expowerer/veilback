@@ -105,9 +105,15 @@ These are known and tracked for a later release:
 11. **The operator's name in an abandon is self-stated.** Whoever holds the job's database credential can type any
     work e-mail as `--operator`.
 
-12. **Finished reports are stored readable in the database.** Raw answers are encrypted, but the report built from them is
-    not: whoever can read the database can read every report, including the self review, a single manager's answers and
-    the comments word for word.
+12. **Finished reports are encrypted in the database, but the web server can read them.** A report (with the calibrated
+    score, its reason and the 9-box potential) is stored as AES-256-GCM ciphertext under a per-cycle key that is wrapped
+    to a report key kept outside the database. Someone who has only the database, a dump or a backup reads no report.
+    Whoever runs code in the web process, or is root on its host, has the key and the database login and reads every
+    retained report. Still readable in the database: who was reviewed in which cycle, publication and acknowledgement
+    times, the department, the version count, whether a score was calibrated, who set it and when, and the length of
+    the ciphertext (a hint at how much comment text there is). A database writer could put an older ciphertext of the
+    same person back. A lost key means every retained report is lost. Pulse results are not encrypted. This design
+    has had no independent review.
 13. **Reminders show who had not finished, to whoever reads the mail system.** They go only to people with an open
     form. The application shows no list and no count (no audit row for a reminder, and a mail that is no longer needed
     leaves no row), but the notifier, its relay and their logs see the recipients, and the database holds the queued

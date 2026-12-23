@@ -114,6 +114,8 @@ STEPS: dict[str, list[tuple[str, str, str]]] = {
         ("report_access_override", f"EXISTS ({_REPORT_AGED.format(t='report_access_override')})", "cycle_id"),
         ("report_version", f"EXISTS ({_REPORT_AGED.format(t='report_version')})", "cycle_id"),
         ("report", "released_at < %(cut)s", "cycle_id"),
+        ("cycle_report_key", "NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = cycle_report_key.cycle_id)",
+         "cycle_id"),  # 0095: the cycle's data key goes with its last report
     ],
     "receipts": [("receipt", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],
     "pulse_results": [("pulse_result", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],

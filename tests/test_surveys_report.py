@@ -8,7 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from veilback.core.team_average import team_average
-from veilback.web import repo_report, repo_share, testkeys
+from veilback.core.report_crypto import ReportKeyError
+from veilback.web import repo_report, repo_share, repo_viewlog, testkeys
 from veilback.web.screens.report import access, build_view
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
@@ -84,10 +85,12 @@ class FakeReports:
         monkeypatch.setattr(repo_share, "shared_with_me", lambda conn, email: [])
 
 
-def open_report(monkeypatch, email, owner=None, **kw):
+def open_report(monkeypatch, email, owner=None, broken_get=None, **kw):
     fake = FakeReports(**kw)
     fake.owner = owner or fake.owner
     fake.install(monkeypatch)
+    if broken_get:
+        monkeypatch.setattr(repo_report, "get_report", broken_get)
     repo = FakeRepo()
     repo.scopes = {"ann@x.test": set(), "mgr@x.test": set(), "hr@x.test": {"surveys_hr"}, "eve@x.test": set(), "ann.new@x.test": set()}
     msal = FakeMsal()
@@ -107,6 +110,26 @@ def test_r2_r3_the_page_shows_comments_only_where_the_right_says(monkeypatch, em
     assert r.status_code == 200
     assert (SECRET in r.text) == sees_comments
     assert "n=5" in r.text and "<svg" in r.text and "http" not in r.text  # no third-party chart code
+
+
+def test_the_page_asks_for_the_view_log_before_it_shows_a_report(monkeypatch):  # 0096
+    seen = []
+    monkeypatch.setattr(repo_viewlog, "record", lambda conn, request, email, cid, who, via: seen.append((email, who, via)))
+    assert open_report(monkeypatch, "mgr@x.test").status_code == 200
+    assert seen == [("mgr@x.test", ["ann@x.test"], repo_viewlog.PAGE)]
+
+    def broken(*a):
+        raise RuntimeError("cannot write the audit row")
+    monkeypatch.setattr(repo_viewlog, "record", broken)
+    with pytest.raises(RuntimeError):  # no row, no report
+        open_report(monkeypatch, "mgr@x.test")
+
+
+def test_a_missing_report_key_is_a_503_page_that_shows_nothing(monkeypatch):  # 0095
+    def closed(conn, cid, reviewee):
+        raise ReportKeyError("SURVEYS_REPORT_KEY is not set")
+    r = open_report(monkeypatch, "ann@x.test", broken_get=closed)
+    assert r.status_code == 503 and SECRET not in r.text and "ключ звітів" in r.text
 
 
 def test_a_report_of_a_cycle_on_test_keys_says_there_is_no_anonymity(monkeypatch):

@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from veilback.web import holders, repo_report
 from veilback.web.screens import report_export, view_as
 from veilback.web.web import create_app
+from sealed import sealed
 from test_surveys_cycle_setup import FakeRepo
 from test_surveys_report import SETTINGS, SECRET, FakeReports
 from test_surveys_web_shell import STATE, FakeMsal
@@ -201,8 +202,8 @@ def test_db_the_web_role_may_write_the_export_audit_row_for_a_360_cycle(monkeypa
         with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as db:
             cid = db.execute("INSERT INTO cycle (name, status) VALUES ('TEST x', 'released') RETURNING id").fetchone()["id"]
             for who in ("ann@x.test", "bob@x.test"):
-                db.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, %s, '{}', now())",
-                           (cid, who))
+                db.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, %s, %s, now())",
+                           (cid, who, sealed(db, cid, who, {})))
             db.execute("SET ROLE surveys_web")
             ref = repo_report.get_report(db, cid, "ann@x.test")["audit_ref"]
             holders.audit(db, cid, report_export.AUDIT_ACTION, "hr@x.test", f"report 360 csv; report {ref}")
@@ -254,7 +255,7 @@ def test_db_the_team_rows_are_the_others_of_the_department_of_a_released_cycle(m
                            (who, who + "@x.test", who, dep))
                 if dep:
                     db.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, %s, %s, now())",
-                               (cid, who + "@x.test", '{"who": "%s"}' % who))
+                               (cid, who + "@x.test", sealed(db, cid, who + "@x.test", {"who": who})))
             db.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
             db.execute("INSERT INTO published_counts (cycle_id, received, destroyed) VALUES (%s, 1, 1)", (cid,))
             db.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (cid,))  # freezes the departments

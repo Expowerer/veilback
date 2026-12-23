@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from veilback.jobs import aggregate_destroy, unlock_worker
 from veilback.web import dev_fake_fill
 from veilback.web.screens import progress
+from sealed import opened
 import test_surveys_testkeys_walk as walk
 from test_surveys_testkeys import conns, dbname  # noqa: F401  (module fixtures)
 from test_surveys_view_as import ADMIN, DEV, SETTINGS, csrf_of, make, msal, sign_in, start  # noqa: F401  (fixtures)
@@ -150,6 +151,7 @@ def test_q10_fake_fill_of_a_role_split_cycle_aggregates_with_nothing_rejected(co
     assert unlock_worker.poll_once(agg, wid, priv) == "done"
     assert admin.execute("SELECT received, rejected FROM published_counts WHERE cycle_id = %s",
                          (cid,)).fetchone() == (4, 0)
-    q1, q2 = admin.execute("SELECT payload FROM report WHERE cycle_id = %s", (cid,)).fetchone()[0]["questions"]
+    who, stored = admin.execute("SELECT reviewee, payload FROM report WHERE cycle_id = %s", (cid,)).fetchone()
+    q1, q2 = opened(admin, cid, who, stored)["questions"]
     assert q1["groups"]["self"]["shown"] and q1["groups"]["peer"] == {"shown": False, "asked": False}
     assert q2["groups"]["peer"]["n"] == 3 and q2["groups"]["self"] == {"shown": False, "asked": False}

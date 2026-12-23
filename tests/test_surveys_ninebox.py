@@ -14,6 +14,7 @@ from veilback.jobs import apply_migrations, retention_purge as rp
 from veilback.web import repo_heatmap
 from veilback.web.screens import results
 from veilback.web.screens import heatmap
+from sealed import sealed
 from test_surveys_web_shell import client, repo, msal, sign_in, csrf_of  # noqa: F401  (fixtures)
 from test_surveys_heatmap import Q, get
 
@@ -21,7 +22,7 @@ CYC = uuid.uuid4()
 
 
 def person(name, potential, calibrated):
-    return {"person_key": "k-" + name, "name": name, "department": "X", "calibrated": calibrated, "payload": {}, "potential": potential}
+    return {"person_key": "k-" + name, "reviewee": name, "name": name, "department": "X", "calibrated": calibrated, "payload": {}, "potential": potential}
 
 
 # high row: 3 high-potential people (a cell at k) and 1 low-potential; 1 low/low (under k); 1 without potential (not in the grid)
@@ -184,7 +185,8 @@ def seed(admin, status="released", released=True, left=False, released_at=NOW):
     cid = uuid.uuid4()
     admin.execute("INSERT INTO cycle (id, name, status) VALUES (%s, 'c', %s)", (cid, status))
     admin.execute("INSERT INTO report (cycle_id, reviewee, reviewee_person, payload, released_at, reviewee_left) "
-                  "VALUES (%s, 'p@example.test', 'pk1', '{}', %s, %s)", (cid, released_at if released else None, left))
+                  "VALUES (%s, 'p@example.test', 'pk1', %s, %s, %s)",
+                  (cid, sealed(admin, cid, "p@example.test", {}), released_at if released else None, left))
     return cid
 
 
@@ -225,7 +227,7 @@ def test_set_change_clear_is_audited_without_naming_anyone(admin, web):
     assert repo_heatmap.set_potential(web, cid, "pk1", "high", "hr@example.test") is True
     assert repo_heatmap.set_potential(web, cid, "pk1", None, "hr@example.test") is True
     rows = admin.execute("SELECT actor, detail FROM cycle_audit WHERE action = 'potential' ORDER BY id").fetchall()
-    assert [r["detail"] for r in rows] == ["потенціал: - -> low", "потенціал: low -> high", "потенціал: high -> -"]
+    assert [r["detail"] for r in rows] == ["потенціал змінено"] * 3  # 0095: no value in the plain-text audit
     assert {r["actor"] for r in rows} == {"hr@example.test"}
     assert not any("pk1" in r["detail"] or "example.test" in r["detail"] for r in rows)
     assert admin.execute("SELECT count(*) AS n FROM report_potential").fetchone()["n"] == 0
@@ -255,7 +257,7 @@ def test_unknown_person_is_refused_and_load_nine_returns_the_set_potential(admin
 @db
 def test_retention_purge_of_the_report_removes_the_potential(admin, dbname):
     cid = seed(admin, released_at=NOW - dt.timedelta(days=rp.DEFAULT_DAYS["reports"]) - dt.timedelta(hours=1))
-    admin.execute("INSERT INTO report_potential (cycle_id, person_key, potential) VALUES (%s, 'pk1', 'mid')", (cid,))
+    admin.execute("INSERT INTO report_potential (cycle_id, person_key, potential) VALUES (%s, 'pk1', %s)", (cid, sealed(admin, cid, "pk1", "mid", "potential")))
     with psycopg.connect(psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=dbname), autocommit=True) as job:
         job.execute("SET ROLE surveys_retention")
         rp.run(job, dict(rp.DEFAULT_DAYS), now=NOW)

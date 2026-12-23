@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from veilback.web import holders, repo_copy, repo_cycles, repo_progress, repo_report
 from veilback.web.screens import cycle_setup
 from veilback.web.web import create_app
+from sealed import sealed
 from test_surveys_cycle_setup import SETTINGS, FakeRepo
 from test_surveys_web_shell import STATE, FakeMsal
 from test_surveys_testkeys import conns, db, dbname  # noqa: F401  (fixtures)
@@ -112,7 +113,7 @@ def test_after_a_person_leaves_the_manager_loses_their_report_and_progress_marks
         admin.execute("SET LOCAL session_replication_role = replica")
         admin.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (cid,))
         admin.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at, reviewee_person, access_manager, "
-                      "access_manager_person) VALUES (%s, 'l@x.test', '{}', now(), 'k-l', 'm@x.test', 'k-m')", (cid,))
+                      "access_manager_person) VALUES (%s, 'l@x.test', %s, now(), 'k-l', 'm@x.test', 'k-m')", (cid, sealed(admin, cid, "l@x.test", {})))
 
     def manager_sees():
         one = repo_report.is_manager_of(web, "m@x.test", cid, "l@x.test")

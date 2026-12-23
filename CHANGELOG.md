@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Finished 360 reports are encrypted in the database: the report, the calibrated score, its reason and the 9-box
+  potential. The key stays outside the database ([operator guide](docs/operator-guide.md#report-key)). New settings
+  `SURVEYS_REPORT_KEY` (web app) and `SURVEYS_REPORT_PUBLIC_KEY` (jobs). Migration 0095 **deletes all existing test
+  reports** and refuses to run if a real cycle has one. The 9-box audit row no longer holds the old and new value.
+- Every opening of someone else's report is written to the audit journal by the report's reference, never a name
+  (migration 0096). A repeat within 10 minutes counts once.
 - 360 report: a question shows its short title (or its first words); the full text opens on a click, and the print view
   has it in full.
 - 360 report: a new column «Team average» compares each average with the other people of the same department in the

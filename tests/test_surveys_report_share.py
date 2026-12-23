@@ -14,6 +14,7 @@ from veilback.core import notify as n
 from veilback.jobs import apply_migrations, notify_sender
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
+from sealed import sealed
 
 PG = os.environ.get("VEILBACK_TEST_PG_DSN")
 pytestmark = pytest.mark.skipif(not PG, reason="VEILBACK_TEST_PG_DSN not set")
@@ -72,7 +73,9 @@ class Env:
         for status in ("launched", "closed"):
             self.db.execute("UPDATE cycle SET status = %s WHERE id = %s", (status, cid))
         self.db.execute("INSERT INTO report (cycle_id, reviewee, payload, calibrated, calibration_reason) "
-                        "VALUES (%s, %s, %s, 3.8, 'ПРИЧИНА')", (cid, ANN, json.dumps(PAYLOAD)))
+                        "VALUES (%s, %s, %s, %s, %s)",
+                        (cid, ANN, sealed(self.db, cid, ANN, PAYLOAD), sealed(self.db, cid, ANN, 3.8, "calibrated"),
+                         sealed(self.db, cid, ANN, "ПРИЧИНА", "calibration_reason")))
         if released:
             self.db.execute("UPDATE report SET released_at = now() WHERE cycle_id = %s", (cid,))
         return cid
@@ -149,6 +152,11 @@ def test_the_reviewee_shares_and_the_recipient_sees_figures_only(env):
     assert env.create(BOB, cid, EVE) == "refused" and len(env.shares()) == 1
     assert env.audits() == [("report_share", ANN, f"share #{share['id']}"),
                             ("report_share_view", BOB, f"share #{share['id']}")]
+    # 0096: the recipient's opening is logged by the report's reference; the person's own openings above are not
+    ref = env.db.execute("SELECT audit_ref FROM report WHERE cycle_id = %s", (cid,)).fetchone()["audit_ref"]
+    assert [(r["actor"], r["detail"]) for r in env.db.execute(
+        "SELECT actor, detail FROM cycle_audit WHERE action = 'report_view'").fetchall()] == [
+        (BOB, f"report 360 shared link; report {ref}")]
 
 
 def test_the_manager_shares_and_both_may_withdraw(env):

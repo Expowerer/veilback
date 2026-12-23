@@ -19,6 +19,7 @@ from veilback.core import cycle_kind
 from veilback.jobs import aggregate_destroy, lifecycle, unlock_worker
 from veilback.web import repo_cycles, repo_unlock
 from veilback.web.screens import cycle_setup, pulse, receipt, results, unlock
+from sealed import sealed
 
 ADM, HR = {"x-user": "admin@x.test"}, {"x-user": "hr@x.test"}
 TEST_LABELS = ("аудит безпеки ще не пройдено", "естові цикли", "естових циклів", "естового циклу")
@@ -50,7 +51,8 @@ def aggregated(admin, cid, reviewee):
     admin.execute("INSERT INTO published_counts (cycle_id, received, destroyed) VALUES (%s, 1, 1) ON CONFLICT (cycle_id) "
                   "DO UPDATE SET received = 1, destroyed = 1", (cid,))
     admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s)",
-                  (cid, reviewee, json.dumps({"questions": [], "total": {"groups": {}, "average": {"shown": True, "mean": 4.0}}})))
+                  (cid, reviewee, sealed(admin, cid, reviewee,
+                                         {"questions": [], "total": {"groups": {}, "average": {"shown": True, "mean": 4.0}}})))
 
 
 def later_steps(cid, holder):

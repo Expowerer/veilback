@@ -26,6 +26,7 @@ from test_surveys_testkeys import MASTER, conns, db, dbname  # noqa: F401  (fixt
 from test_surveys_testkeys_walk import relay_for
 from test_surveys_web_shell import SETTINGS, FakeMsal
 from veilback.web.web import create_app
+from sealed import opened
 
 ADMIN, HR, ANN, BOSS = "admin@x.test", "hr@x.test", "ann@x.test", "boss@x.test"
 PEERS = ["p1@x.test", "p2@x.test", "p3@x.test"]
@@ -224,7 +225,8 @@ console.log(JSON.stringify(await u.prepareConfirmation({ file: input.file, passp
     assert admin.execute("SELECT count(*) FROM unlock_share WHERE window_id = %s", (wid,)).fetchone()[0] == 0
     assert admin.execute("SELECT count(*), count(sign_private_key_enc) FROM cycle_role_key WHERE cycle_id = %s",
                          (cid,)).fetchone() == (4, 0)
-    groups = admin.execute("SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()[0]["total"]["groups"]
+    groups = opened(admin, cid, ANN, admin.execute(
+        "SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()[0])["total"]["groups"]
     assert groups["peer"]["shown"] is True and groups["report"]["shown"] is False  # the threshold of 3
 
     # calibrate, name the manager with access, release; the reviewee reads it
