@@ -12,7 +12,7 @@ export function labelPrefix(ns, version) {
   return `${ns}/v${version}/`;
 }
 const SUITE_BYTE = 0x01; // H1
-const enc = new TextEncoder();
+const enc = new TextEncoder(), dec = new TextDecoder();
 
 export class FlowError extends Error {
   constructor(code) { super(code); this.code = code; }
@@ -21,6 +21,60 @@ export class FlowError extends Error {
 export const b64 = (u8) => { let s = ""; for (const x of u8) s += String.fromCharCode(x); return btoa(s); };
 export const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const hex = (u8) => [...u8].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+// --- what the browser keeps of the person's own answer (the draft of an unsent form, the copy of a sent one) is
+// encrypted: AES-GCM with a non-extractable WebCrypto key kept in IndexedDB, one key per signed-in person, a new random
+// nonce every time, the name of the entry (person, cycle, role, reviewee) as additional data. It guards the stored text
+// against a casual look and reading the browser's storage, not against whoever uses the same browser profile: the key is
+// in that profile too. shell.js writes the same format when it converts an old plain copy; a test compares the two.
+/** The key store in IndexedDB. `add` keeps the key that is already there, so two tabs end up with the same one. */
+export function idbKeys(factory = globalThis.indexedDB) {
+  const request = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  async function inStore(mode, run) {
+    const open = factory.open("sv-seal", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("keys");
+    const db = await request(open);
+    try { return await run(db.transaction("keys", mode).objectStore("keys")); } finally { db.close(); }
+  }
+  return {
+    get: (name) => inStore("readonly", (s) => request(s.get(name))),
+    add: (name, key) => inStore("readwrite", async (s) => {
+      const held = await request(s.get(name));
+      if (held) return held;
+      await request(s.put(key, name));
+      return key;
+    }),
+  };
+}
+
+export function makeVault(keys) {
+  const params = (iv, aad) => ({ name: "AES-GCM", iv, additionalData: enc.encode(aad) });
+  return {
+    async seal(person, aad, value) {
+      const key = (await keys.get(person))
+        || (await keys.add(person, await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"])));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const data = await crypto.subtle.encrypt(params(iv, aad), key, enc.encode(JSON.stringify(value)));
+      return { iv: b64(iv), data: b64(new Uint8Array(data)) };
+    },
+    /** The value, or null when it cannot be read (no key, another entry's data, changed data). Throws only when the key
+     *  store itself does not answer, so that a passing fault does not delete anything. */
+    async open(person, aad, box) {
+      const key = await keys.get(person);
+      if (!key) return null;
+      try {
+        return JSON.parse(dec.decode(await crypto.subtle.decrypt(params(unb64(box.iv), aad), key, unb64(box.data))));
+      } catch { return null; }
+    },
+  };
+}
+
+export const browserVault = () => makeVault(idbKeys());
+
+/** True if this browser can encrypt, keep the key and read it back. */
+export async function vaultWorks(vault) {
+  try { return (await vault.open("probe", "probe", await vault.seal("probe", "probe", 1))) === 1; } catch { return false; }
+}
 
 // --- F1/F2: fingerprints (S2 display: first 16 hex chars of SHA-256 as 4 groups of 4)
 export async function sha256hex(bytes) { return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))); }
@@ -271,19 +325,30 @@ const load = (st, key) => { const v = st.getItem(key); return v ? JSON.parse(v) 
 export const ballotKey = (cfg) => `sv-ballot:${cfg.rh}:${cfg.cycleId}:${cfg.role}:${cfg.reviewee}`;
 export const codeKey = (cfg) => `sv-code:${cfg.rh}:${cfg.cycleId}`;
 const wipe = (st) => { for (const f of Object.keys(st)) delete st[f]; };
+/** An entry holds a copy of the sent answer: encrypted (`sealed`), or in plain text as an earlier version left it. */
+const hasCopy = (st) => !!(st.sealed || st.answers);
+/** The answers, encrypted for this entry, or null when this browser cannot do it (then no copy is kept). */
+async function sealFor(cfg, io, answers) {
+  try { return await io.vault.seal(cfg.rh, ballotKey(cfg), answers); } catch { return null; }
+}
+/** The answers of the kept copy, or null when there is none or it cannot be read. */
+export async function openCopy(cfg, io) {
+  const st = load(io.storage, ballotKey(cfg));
+  if (!st.sealed) return st.answers || null;
+  try { return await io.vault.open(cfg.rh, ballotKey(cfg), st.sealed); } catch { return null; }
+}
 
 /** A copy of a sent answer that is past the cycle's deadline is not kept (shell.js does the same on every page). */
 const expired = (st) => !!st.until && Date.parse(st.until) < Date.now();
 
-/** A deadline can move after an answer was sent: the kept copies of this reviewer take the date the page carries now
+/** A deadline can move after an answer was sent: the drafts and kept copies of this reviewer take the date the page carries now
  *  (`deadlines` = cycle id -> ISO date), before anything is judged as past it. */
 export function moveDeadlines(storage, rh, deadlines) {
-  const prefix = `sv-ballot:${rh}:`;
   for (let i = storage.length - 1; i >= 0; i--) {
-    const k = storage.key(i);
-    if (!k.startsWith(prefix)) continue;
-    const st = load(storage, k), until = deadlines[k.slice(prefix.length).split(":")[0]];
-    if (st.answers && until && st.until !== until) storage.setItem(k, JSON.stringify({ ...st, until }));
+    const k = storage.key(i), draft = k.startsWith(`sv-draft:${rh}:`);
+    if (!draft && !k.startsWith(`sv-ballot:${rh}:`)) continue;
+    const st = load(storage, k), until = deadlines[k.split(":")[2]];
+    if ((draft || hasCopy(st)) && until && st.until !== until) storage.setItem(k, JSON.stringify({ ...st, until }));
   }
 }
 
@@ -292,13 +357,16 @@ export function moveDeadlines(storage, rh, deadlines) {
  *  that are not done / done). */
 export function wipeStale(storage, rh, openRows, sentRows = []) {
   const open = new Set(openRows), sent = new Set(sentRows), cycles = new Set(openRows.map((r) => r.split(":")[0]));
-  const prefix = `sv-ballot:${rh}:`;
+  const prefix = `sv-ballot:${rh}:`, drafts = `sv-draft:${rh}:`;
   for (let i = storage.length - 1; i >= 0; i--) {
     const k = storage.key(i);
+    // a draft goes once its row is sent, not open any more, or the deadline has passed
+    if (k.startsWith(drafts) && (!open.has(k.slice(drafts.length)) || expired(load(storage, k)))) storage.removeItem(k);
     if (!k.startsWith(prefix)) continue;
     const row = k.slice(prefix.length), st = open.has(row) || sent.has(row) ? load(storage, k) : null;
-    if (st?.answers && !expired(st)) cycles.add(row.split(":")[0]); // its cycle's code is still needed to change it
-    if (!st || (st.answers ? expired(st) : !open.has(row))) storage.removeItem(k);
+    const copy = !!st && hasCopy(st);
+    if (copy && !expired(st)) cycles.add(row.split(":")[0]); // its cycle's code is still needed to change it
+    if (!st || (copy ? expired(st) : !open.has(row))) storage.removeItem(k);
   }
   for (let i = storage.length - 1; i >= 0; i--) {
     const k = storage.key(i);
@@ -354,7 +422,7 @@ async function sendVersion(cfg, st, items, hpke, io) {
 /** The kept copy of this ballot's sent answer, or null (none, or of an earlier ballot generation). */
 export function keptCopy(storage, cfg) {
   const st = load(storage, ballotKey(cfg));
-  return st.sent && st.answers && st.key && st.gen === cfg.gen && !expired(st) ? st : null;
+  return st.sent && hasCopy(st) && st.key && st.gen === cfg.gen && !expired(st) ? st : null;
 }
 
 /** A later version of a sent answer, from this browser's copy. No new permit, and "done" is not called again. The keys
@@ -369,9 +437,12 @@ async function editLocked(cfg, items, io) {
   if (st.n >= MAX_VERSIONS) throw new FlowError("too-many");
   const k = cfg.keys || await verifyKeys(cfg, io);
   requireCode(cfg, io, k.code);
-  const before = { answers: st.answers, unconfirmed: st.unconfirmed };
+  const sealed = await sealFor(cfg, io, items);
+  if (!sealed) throw new FlowError("no-seal");
+  const before = { sealed: st.sealed, answers: st.answers, unconfirmed: st.unconfirmed };
   const save = () => io.storage.setItem(key, JSON.stringify(st));
-  Object.assign(st, { n: st.n + 1, answers: items, unconfirmed: true });
+  Object.assign(st, { n: st.n + 1, sealed, unconfirmed: true });
+  delete st.answers;
   save(); // before the send: if the reply is lost, the copy shows what may be counted and the next try is newer
   let status;
   try {
@@ -437,6 +508,7 @@ async function submitLocked(cfg, items, io) {
     if (st.key) { st.n = (st.n || 0) + 1; save(); }
     if (st.n > MAX_VERSIONS) throw new FlowError("too-many");
     const receipt = cfg.receipt ? await receiptHash(unb64(st.prepared), cfg.ns) : null; // T2, TEST cycles only (T7)
+    const sealed = cfg.keep && st.key ? await sealFor(cfg, io, items) : null; // held in memory until the relay has it
     try {
       await sendVersion(cfg, st, items, k.hpke, io);
     } catch (e) {
@@ -444,12 +516,62 @@ async function submitLocked(cfg, items, io) {
       throw e;
     }
     if (receipt) addReceipt(io.storage, cfg.rh, cfg.cycleId, receipt); // L1 exception (T4): the hash only
-    const copy = cfg.keep && st.key ? { gen: st.gen, prepared: st.prepared, sig: st.sig, salt: st.salt, key: st.key,
-      pub: st.pub, n: st.n, answers: items, ...(cfg.until ? { until: cfg.until } : {}) } : {};
+    const copy = sealed ? { gen: st.gen, prepared: st.prepared, sig: st.sig, salt: st.salt, key: st.key,
+      pub: st.pub, n: st.n, sealed, ...(cfg.until ? { until: cfg.until } : {}) } : {};
     wipe(st); Object.assign(st, copy, { sent: true }); save(); // L1
+    io.storage.removeItem(draftKey(cfg)); // the relay has the answer: the draft goes
   }
   await io.postDone(); // G5; on failure the next try skips straight here
-  if (st.answers) { st.done = true; save(); } else io.storage.removeItem(key);
+  if (hasCopy(st)) { st.done = true; save(); } else io.storage.removeItem(key);
+}
+
+// --- the draft of an unsent form. Browser only: no request, nothing the server could see. Encrypted like the kept copy
+// (above), with the form's version added to the additional data.
+export const draftKey = (cfg) => `sv-draft:${cfg.rh}:${cfg.cycleId}:${cfg.role}:${cfg.reviewee}`;
+const draftAad = (cfg) => `${draftKey(cfg)}\n${cfg.form}`;
+/** Changes when the questions do. `shape` = one list per question: id, open, required, wording, has a comment box. */
+export const formVersion = (shape) => sha256hex(enc.encode(JSON.stringify(shape)));
+
+/** The draft's fields ([{q, v, c}]), or null. One that belongs to other questions, is past the deadline or cannot be
+ *  read is deleted. */
+export async function loadDraft(cfg, io) {
+  const name = draftKey(cfg), raw = io.storage.getItem(name);
+  if (!raw) return null;
+  let fields = null;
+  try {
+    const st = JSON.parse(raw);
+    if (st.form === cfg.form && !expired(st)) fields = await io.vault.open(cfg.rh, draftAad(cfg), st);
+  } catch (e) {
+    if (!(e instanceof SyntaxError)) return null; // the key store did not answer: keep it for later
+  }
+  if (!fields) io.storage.removeItem(name);
+  return fields;
+}
+
+/** Saves one after another; `stop` and `remove` also cancel a save that is still encrypting. `tell` gets the state:
+ *  "saved", "past" (deadline), "failed" or "" (nothing is kept). */
+export function drafter(cfg, io, tell = () => {}) {
+  let turn = 0, stopped = false, chain = Promise.resolve();
+  const drop = (state) => { io.storage.removeItem(draftKey(cfg)); tell(state); };
+  const stale = (mine) => stopped || mine !== turn || !!load(io.storage, ballotKey(cfg)).sent;
+  return {
+    save(fields) {
+      const mine = ++turn;
+      chain = chain.then(async () => {
+        if (stale(mine)) return;
+        if (expired(cfg)) return drop("past");
+        if (fields.every((f) => f.v === null && !f.c)) return drop("");
+        const box = await io.vault.seal(cfg.rh, draftAad(cfg), fields);
+        if (stale(mine)) return;
+        io.storage.setItem(draftKey(cfg), JSON.stringify({ form: cfg.form, ...(cfg.until ? { until: cfg.until } : {}), ...box }));
+        tell("saved");
+      }).catch(() => tell("failed"));
+      return chain;
+    },
+    stop() { stopped = true; turn++; },
+    resume() { stopped = false; },
+    remove() { turn++; drop(""); },
+  };
 }
 
 export const hasPending = (storage, cfg) => !!storage.getItem(ballotKey(cfg));
@@ -512,6 +634,7 @@ const MESSAGES = EN ? {
   "too-many": "This answer has been changed too many times. The last version sent counts.",
   "change-refused": "Changes are no longer accepted. The version sent earlier stays and counts.",
   "not-confirmed": "The change is not confirmed. Press ‘Save changes’ again.",
+  "no-seal": "This browser cannot encrypt the copy on the device, so the change was not sent.",
 } : {
   "keys-mismatch": "Не вдалося перевірити захист циклу — нічого не надіслано. Повідомте HR.",
   "need-code": "Спершу відкрийте посилання з кодом циклу або вставте код у поле вище.",
@@ -529,7 +652,48 @@ const MESSAGES = EN ? {
   "too-many": "Відповідь змінювали забагато разів. Зараховується остання надіслана версія.",
   "change-refused": "Зміни вже не приймаються. Залишається й зараховується раніше надіслана версія.",
   "not-confirmed": "Зміну не підтверджено. Натисніть «Зберегти зміни» ще раз.",
+  "no-seal": "Цей браузер не може зашифрувати копію на пристрої, тому зміну не надіслано.",
 };
+
+const DRAFT_TEXT = EN ? {
+  saved: "Draft saved on this device, not sent.",
+  restored: "Filled in from the draft saved on this device, not sent.",
+  deleted: "The draft is deleted. It is not saved again until you open this page anew.",
+  elsewhere: "The draft was removed in another tab and is not saved here any more.",
+  past: "The deadline has passed: no draft is kept.",
+  failed: "The draft could not be saved on this device.",
+  cannot: "This browser cannot encrypt on the device: no draft is saved and no copy of a sent answer is kept.",
+} : {
+  saved: "Чернетку збережено на цьому пристрої, її не надіслано.",
+  restored: "Заповнено з чернетки, збереженої на цьому пристрої; її не надіслано.",
+  deleted: "Чернетку видалено. Доки ви не відкриєте цю сторінку заново, вона не зберігатиметься.",
+  elsewhere: "Чернетку видалено в іншій вкладці, тут вона більше не зберігається.",
+  past: "Дедлайн минув: чернетка не зберігається.",
+  failed: "Не вдалося зберегти чернетку на цьому пристрої.",
+  cannot: "Цей браузер не може шифрувати дані на пристрої: чернетка не зберігається, і копію надісланої відповіді не буде залишено.",
+};
+
+/** The questions as the page shows them, for formVersion. The "required" chip is a translated word: left out. */
+const shapeOf = (form) => [...form.querySelectorAll("fieldset.q")].map((fs) => [fs.dataset.q, fs.dataset.open || "",
+  fs.dataset.required || "",
+  [...fs.querySelector("legend").childNodes].filter((n) => !n.classList?.contains("chip")).map((n) => n.textContent).join("")
+    .replace(/\s+/g, " ").trim(),
+  !!fs.querySelector("textarea")]);
+/** What is typed and picked: v = the radio's value ("" = cannot judge), null = no choice. */
+const readFields = (form) => [...form.querySelectorAll("fieldset.q")].map((fs) => ({
+  q: fs.dataset.q, v: fs.querySelector("input[type=radio]:checked")?.value ?? null, c: fs.querySelector("textarea")?.value ?? "",
+}));
+function fillFields(form, fields) {
+  const byQuestion = new Map(fields.map((f) => [f.q, f]));
+  for (const fs of form.querySelectorAll("fieldset.q")) {
+    const f = byQuestion.get(fs.dataset.q);
+    if (!f) continue;
+    const radio = f.v === null ? null : fs.querySelector(`input[type=radio][value="${f.v}"]`);
+    if (radio) { radio.checked = true; radio.dispatchEvent(new Event("change", { bubbles: true })); }
+    const box = fs.querySelector("textarea");
+    if (box) box.value = f.c;
+  }
+}
 
 function browserIo(cfg) {
   const call = async (url, init) => {
@@ -538,6 +702,7 @@ function browserIo(cfg) {
   const post = (url, body, type) => call(url, { method: "POST", headers: { "x-csrf-token": cfg.csrf, "content-type": type }, body });
   return {
     storage: window.localStorage,
+    vault: browserVault(),
     withLock(name, fn) { // F6: two tabs can't send the same row at once
       if (!navigator.locks) return fn();
       return navigator.locks.request("sv:" + name, { ifAvailable: true }, (lock) => {
@@ -638,8 +803,11 @@ async function init() {
   moveDeadlines(io.storage, cfg.rh, JSON.parse(d.deadlines || "{}"));
   wipeStale(io.storage, cfg.rh, JSON.parse(d.open || "[]"), JSON.parse(d.sent || "[]"));
   if (d.closed === "1") { send.disabled = true; lock(true); return; } // F8: the page already says so
+  await window.svSealed; // shell.js converts a copy an earlier version left in plain text
+  const canSeal = await vaultWorks(io.vault);
+  if (!canSeal && keep) { keep.checked = false; keep.disabled = true; }
   const stored = load(io.storage, ballotKey(cfg));
-  if (stored.answers && stored.gen !== cfg.gen) removeCopy(io.storage, cfg); // re-issued: the old copy is not edited
+  if (hasCopy(stored) && stored.gen !== cfg.gen) removeCopy(io.storage, cfg); // re-issued: the old copy is not edited
   const copy = d.done === "1" ? keptCopy(io.storage, cfg) : null; // present = the sent answer can be changed here
   if (copy && keep) keep.closest("label").hidden = true; // the choice was made; "remove" undoes it
 
@@ -648,15 +816,46 @@ async function init() {
     const none = ev.target.value === "";
     if (stat) stat.textContent = EN ? (none ? "No score" : "Score chosen") : (none ? "Без оцінки" : "Оцінку обрано");
   });
-  const shown = load(io.storage, ballotKey(cfg)).answers; // the kept copy, shown before anything else is checked
-  if (shown) {
-    prefill(form, shown);
+  let unreadable = false;
+  if (hasCopy(load(io.storage, ballotKey(cfg)))) { // the kept copy, shown before anything else is checked
+    const shown = await openCopy(cfg, io);
+    if (shown) prefill(form, shown);
+    else unreadable = true;
     forget.hidden = false;
     forget.addEventListener("click", () => {
       if (!window.confirm(EN ? "Remove the copy? You will no longer be able to see or change this answer."
         : "Видалити копію? Переглянути чи змінити цю відповідь більше не вийде.")) return;
       removeCopy(io.storage, cfg);
       window.location.reload();
+    });
+  }
+
+  const earlier = d.done === "1" ? null : earlierTry(io.storage, cfg);
+  let draft = null, timer = 0, restored = false;
+  const note = document.getElementById("af-draft"), noteBox = document.getElementById("af-draft-box");
+  const tell = (state) => { // a polite live region: written only when the text changes, not on every save
+    if (!note) return;
+    const text = state ? DRAFT_TEXT[state] : "";
+    if (note.textContent !== text) note.textContent = text;
+    noteBox.hidden = !(state === "saved" || state === "restored");
+  };
+  const autosave = () => { clearTimeout(timer); return draft?.save(readFields(form)); };
+  if (d.done === "1" || earlier === "sent") io.storage.removeItem(draftKey(cfg));
+  else if (d.draft === "1" && !canSeal) tell("cannot");
+  else if (d.draft === "1") { // never on a guest's page or under "view as"
+    cfg.form = await formVersion(shapeOf(form));
+    draft = drafter(cfg, io, tell);
+    const fields = earlier === "failed" ? null : await loadDraft(cfg, io);
+    if (fields) { restored = true; fillFields(form, fields); tell("restored"); }
+    const later = () => { clearTimeout(timer); timer = setTimeout(autosave, 1000); };
+    form.addEventListener("input", later);
+    form.addEventListener("change", later);
+    document.addEventListener("visibilitychange", () => { if (timer && document.hidden) autosave(); });
+    window.addEventListener("storage", (ev) => {
+      if (ev.key === draftKey(cfg) && ev.newValue === null) { clearTimeout(timer); draft?.stop(); draft = null; tell("elsewhere"); }
+    });
+    document.getElementById("af-draft-delete").addEventListener("click", () => {
+      clearTimeout(timer); draft?.remove(); draft = null; tell("deleted"); // for the rest of this page
     });
   }
 
@@ -711,14 +910,16 @@ async function init() {
     say(EN ? "You have sent this answer. It can be seen and changed only in the browser it was sent from, if a copy was kept there."
       : "Ви вже надіслали цю відповідь. Переглянути й змінити її можна лише в браузері, з якого її надіслано, якщо там залишено копію.");
   }
-  const earlier = d.done === "1" ? null : earlierTry(io.storage, cfg);
   if (earlier === "failed") { // F6: final; the only way on is to discard
     lock(true); send.disabled = true; say(MESSAGES["not-accepted"], "err");
   } else if (earlier === "sent") { // the relay has it, only the last step is missing: nothing to fill in
     lock(true); say(EN ? "The answer is already sent: press ‘Send’ once more to finish." : "Відповідь уже надіслано: натисніть «Надіслати» ще раз, щоб завершити.");
-  } else if (earlier === "refill") { // only the permit is kept, never the answer (P5): the fields stay open
-    say(EN ? "The last try was not finished, and the browser does not keep answers. Fill in the form again and press ‘Send’: the permit is the same, only one answer counts."
-      : "Минулу спробу не завершено, а відповіді браузер не зберігає. Заповніть форму ще раз і натисніть «Надіслати»: дозвіл той самий, зарахується лише одна відповідь.", "err");
+  } else if (earlier === "refill" && restored) {
+    say(EN ? "The last try was not finished. Check the form and press ‘Send’: the permit is the same, only one answer counts."
+      : "Минулу спробу не завершено. Перевірте форму й натисніть «Надіслати»: дозвіл той самий, зарахується лише одна відповідь.", "err");
+  } else if (earlier === "refill") { // only the permit is kept (P5) and there is no draft: the fields stay open
+    say(EN ? "The last try was not finished, and there is no draft on this device. Fill in the form again and press ‘Send’: the permit is the same, only one answer counts."
+      : "Минулу спробу не завершено, а чернетки на цьому пристрої немає. Заповніть форму ще раз і натисніть «Надіслати»: дозвіл той самий, зарахується лише одна відповідь.", "err");
   }
   const offerDiscard = () => { discard.hidden = false; };
   discard.addEventListener("click", () => { discardAttempt(io.storage, cfg); window.location.reload(); });
@@ -726,7 +927,10 @@ async function init() {
 
   if (copy) {
     send.textContent = EN ? "Save changes" : "Зберегти зміни";
-    say(copy.unconfirmed
+    say(unreadable
+      ? (EN ? "The copy kept in this browser cannot be read. To change the answer, fill in the form again and press ‘Save changes’."
+        : "Копію з цього браузера не вдалося прочитати. Щоб змінити відповідь, заповніть форму заново й натисніть «Зберегти зміни».")
+      : copy.unconfirmed
       ? (EN ? "The last change may not have arrived: press ‘Save changes’ again."
         : "Остання зміна могла не дійти: натисніть «Зберегти зміни» ще раз.")
       : (EN ? "The answer is sent. Below is the copy kept in this browser: change it and press ‘Save changes’."
@@ -769,6 +973,8 @@ async function init() {
     });
     send.disabled = true; lock(true); say(EN ? "Sending…" : "Надсилаємо…");
     cfg.keep = !!keep?.checked;
+    if (draft && earlier !== "sent") await autosave(); // a send that fails keeps the latest text
+    draft?.stop(); // nothing is written while the answer is on its way
     try {
       if (copy) { // a change: stay on the page, no request that would tell the web server about it
         await runEdit(cfg, items, io);
@@ -779,6 +985,7 @@ async function init() {
       await runSubmit(cfg, items, io);
       window.location.assign(d.submittedUrl || "/app/reviews/submitted");
     } catch (e) {
+      draft?.resume();
       say(MESSAGES[e.code] || MESSAGES.server, "err");
       if (e.code === "network" || e.code === "server" || e.code === "busy" || e.code === "not-confirmed") {
         send.disabled = false; // retry-safe

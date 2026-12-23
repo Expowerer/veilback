@@ -244,6 +244,8 @@ const at = (p) => pathToFileURL(root + "/src/veilback/web/static/" + p).href;
 register("data:text/javascript," + encodeURIComponent(`export async function resolve(s, c, n) { return s === "@hpke/common" ? { url: ${JSON.stringify(at("vendor/hpke-common-1.13.0/esm/mod.js"))}, shortCircuit: true } : n(s, c); }`));
 const af = await import(at("js/answer_form.js"));
 const brsa = await import(at("vendor/blindrsa-ts-0.4.6/lib/src/index.js"));
+const keyStore = new Map();
+const vault = af.makeVault({ get: async (n) => keyStore.get(n), add: async (n, k) => keyStore.get(n) || (keyStore.set(n, k), k) });
 const alg = { name: "RSA-PSS", hash: "SHA-384" };
 const priv = await crypto.subtle.importKey("jwk", input.jwk, alg, true, ["sign"]);
 const pub = await crypto.subtle.importKey("jwk", { kty: "RSA", alg: "PS384", n: input.jwk.n, e: input.jwk.e }, alg, true, ["verify"]);
@@ -257,6 +259,7 @@ const cfg = { ns: "veilback", cycleId: input.cycle, reviewee: "bob@x", role: "se
 const store = new Map(), bodies = [], log = { issued: 0, done: 0 };
 let fail = null, reply = "stored";
 const io = {
+  vault,
   storage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k),
     get length() { return store.size; }, key: (i) => [...store.keys()][i] },
   withLock: (_n, fn) => fn(),
@@ -271,17 +274,18 @@ const items = (score) => [{ q: "q1", score, comment: "c" + score }];
 const rejects = (p, c) => assert.rejects(p, (e) => e.code === c);
 store.set(af.codeKey(cfg), code);
 await af.runSubmit(cfg, items(1), io);
-assert.ok(state().answers && state().done && !("inv" in state()) && !("blinded" in state()));
+const score = async () => (await af.openCopy(cfg, io))[0].score;
+assert.ok(state().sealed && !("answers" in state()) && state().done && !("inv" in state()) && !("blinded" in state()));
 await rejects(af.runSubmit(cfg, items(2), io), "already-sent"); // a second tab that still shows the empty form
 await af.runEdit(cfg, items(5), io);
 assert.deepEqual([log.issued, log.done, bodies.length, state().n], [1, 1, 2, 2]); // no new permit, no second "done"
 assert.deepEqual(Object.keys(bodies[0]).sort(), Object.keys(bodies[1]).sort()); // a change looks like a first send
 fail = "not-accepted"; // the cycle closed: the earlier version stays the kept one
 await rejects(af.runEdit(cfg, items(3), io), "change-refused");
-assert.equal(state().answers[0].score, 5);
+assert.equal(await score(), 5);
 fail = "network"; // reply lost: keep what may be counted, and never reuse its version
 await rejects(af.runEdit(cfg, items(4), io), "network");
-assert.ok(state().unconfirmed && state().answers[0].score === 4);
+assert.ok(state().unconfirmed && (await score()) === 4);
 const lost = state().n;
 fail = null;
 await af.runEdit(cfg, items(4), io);
