@@ -4,7 +4,7 @@
 {% block body %}
 <div class="pagehead"><div><h1>Мої оцінювання</h1><div class="muted">Лише ваші власні завдання.</div></div><div class="right row"></div></div>
 <div id="announced-note" class="note" role="status" hidden></div>
-<div class="card"><div class="tablewrap"><table>
+<div class="card"><div class="tablewrap"><table class="stack">
 <tr><th>Форма</th><th>Тип</th><th>Цикл</th><th></th></tr>
 {% for r in reviews %}
 <tr><td><div class="row"><span class="avatar">{{ r.reviewee_name|initials }}</span><b>{{ r.reviewee_name }}</b></div></td>

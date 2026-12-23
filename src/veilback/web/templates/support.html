@@ -11,7 +11,7 @@
 {% if flash %}<div class="note {{ flash[0] }}" id="flash">{{ flash[1] }}</div>{% endif %}
 <form method="get" action="/app/admin/support" class="card row wrap">
 {% if cycles|length > 1 %}<select name="cycle">{% for c in cycles %}<option value="{{ c.id }}"{{ ' selected' if c.id == cycle.id else '' }}>{{ c.name }}{{ ' (пульс)' if c.kind == 'pulse' else '' }}</option>{% endfor %}</select>{% else %}<input type="hidden" name="cycle" value="{{ cycle.id }}"><b>{{ cycle.name }}{{ ' (пульс)' if cycle.kind == 'pulse' else '' }}</b>{% endif %}
-<input type="text" name="q" value="{{ q }}" placeholder="повна email-адреса працівника" size="34">
+<label>Email працівника <input type="text" name="q" value="{{ q }}" placeholder="повна email-адреса працівника" size="34"></label>
 <button class="btn" type="submit">Знайти</button></form>
 {% if gone %}<div class="note warn" id="cycle-gone">Цикл, який ви відкрили, уже не приймає відповідей. Оберіть цикл і знайдіть людину ще раз.</div>{% endif %}
 {% if blank %}<div class="note warn" id="blank">Впишіть повну адресу працівника й натисніть «Знайти».</div>{% endif %}

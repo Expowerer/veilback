@@ -10,7 +10,6 @@
  "Без розбивки": "No breakdown",
  "вимкнена на цьому сервері": "turned off on this server",
  "Кого опитати:": "Who to ask:",
- "У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому та dev режимах.": "Pulse is turned off in real mode: waves are launched only in test and dev modes.",
  "Запуск триває": "Launch in progress",
  "Система створює ключі. Це може тривати кілька хвилин.": "The system is creating keys. This can take a few minutes.",
  "Нічого не натискайте: сторінка оновлюється сама й покаже, коли хвилю запущено. Її можна закрити, запуск продовжиться.": "Do not click anything: the page refreshes itself and will show when the wave is launched. You can close it, the launch will continue.",
@@ -55,5 +54,6 @@
  ": тримачів-людей у цієї хвилі немає; після закриття адміністратор відкриває результати кнопкою «Відкрити результати».": ": this wave has no human key holders; after closing, an administrator opens the results with the “Open the results” button.",
  "Тримачі ключа": "Key holders",
  "Частина": "Share",
- "відбиток": "fingerprint"
+ "відбиток": "fingerprint",
+ "У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому режимі.": "Pulse is turned off in real mode: waves are launched only in test mode."
 }

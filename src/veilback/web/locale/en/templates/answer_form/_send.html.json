@@ -7,7 +7,6 @@
  "(ваш підлеглий)": "(your direct report)",
  "(колега)": "(peer)",
  "Текст обробляється в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання змінити відповідь буде неможливо.": "The text is processed in the browser and does not leave your device until you press ‘Send’. After sending, the answer cannot be changed.",
- "Текст обробляється в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання переглянути й змінити відповідь можна до дедлайну, лише в цьому браузері й лише якщо залишити в ньому копію.": "The text is processed in the browser and does not leave your device until you press ‘Send’. After sending, you can see and change the answer until the deadline, only in this browser and only if you keep a copy in it.",
  "Залишити копію відповіді в цьому браузері, щоб її можна було змінити. На спільному компʼютері зніміть позначку: хто має доступ до цього браузера, зможе прочитати відповідь.": "Keep a copy of the answer in this browser so that you can change it. On a shared computer untick this: anyone with access to this browser can read the answer.",
  "Ця відповідь не анонімна.": "This answer is not anonymous.",
  "Це самооцінка: у звіті її показано окремо.": "This is a self review: the report shows it on its own.",
@@ -18,11 +17,14 @@
  "Надіслати анонімно": "Send anonymously",
  "Ви другий керівник: вашу відповідь показано окремо, як відповідь другого керівника.": "You are the second manager: the report shows your answer on its own, as the answer of the second manager.",
  "У цієї людини двоє керівників: керівник і другий керівник. Оцінки керівників підписані: отримувачі звіту бачать, хто з них яку оцінку поставив.": "This person has two managers: the manager and the second manager. Managers’ scores are signed: those who receive the report see which of them gave which score.",
- "Звіт відкриють: сама людина, HR і обидва керівники.": "The report will be opened by the person, HR and both managers.",
- "Звіт відкриють: сама людина, HR і другий керівник. Керівник його не відкриє.": "The report will be opened by the person, HR and the second manager. The manager will not open it.",
- "Звіт відкриють: сама людина, HR і керівник. Другий керівник його не відкриє.": "The report will be opened by the person, HR and the manager. The second manager will not open it.",
- "Звіт відкриють: сама людина, HR і її керівник.": "The report will be opened by the person, HR and their manager.",
  "Звіт відкриють: сама людина і HR. Керівники його не відкриють.": "The report will be opened by the person and HR. The managers will not open it.",
  "Після запуску це не змінюється.": "This does not change after the launch.",
- "Ваша оцінка підписана: отримувачі звіту бачать, що це оцінка саме вашої ролі.": "Your score is signed: those who receive the report see that it is the score given in your role."
+ "Ваша оцінка підписана: отримувачі звіту бачать, що це оцінка саме вашої ролі.": "Your score is signed: those who receive the report see that it is the score given in your role.",
+ "Звіт відкриють: сама людина, обидва керівники і HR.": "The report will be opened by the person, both managers and HR.",
+ "Звіт відкриють: сама людина, другий керівник і HR. Керівник його не відкриє.": "The report will be opened by the person, the second manager and HR. The manager will not open it.",
+ "Звіт відкриють: сама людина, керівник і HR. Другий керівник його не відкриє.": "The report will be opened by the person, the manager and HR. The second manager will not open it.",
+ "Звіт відкриють: сама людина, її керівник і HR.": "The report will be opened by the person, their manager and HR.",
+ "Текст обробляється в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання переглянути й змінити відповідь можна лише в цьому браузері й лише якщо залишити в ньому копію.": "The text is processed in the browser and does not leave your device until you press ‘Send’. After sending, you can see and change the answer only in this browser and only if you keep a copy in it.",
+ "Змінити можна до дедлайну.": "You can change it until the deadline.",
+ "Змінити можна до закриття циклу.": "You can change it until the cycle closes."
 }

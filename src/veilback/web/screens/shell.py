@@ -69,9 +69,12 @@ def trust_page_on() -> bool:
     return templates.env.globals["brand"].trust_page
 
 
-def nav_groups(scopes, path):
+def nav_groups(scopes, path, email=None):
     """Groups visible to a person with these scopes; each item gets `on` when `path` is under one of its prefixes
     (a prefix in EXACT matches only exactly, otherwise it would be current on its sub-pages)."""
+    own_report = bool(email) and path.startswith("/app/reports/") and path.lower().endswith("/" + email.lower())
+    # HR has both report items: the own report belongs to «Мій звіт», everything else to «Звіти 360°»
+    both = "surveys_hr" in scopes
     out = []
     seen = set()  # W3: a person with several scopes sees each (label, link) once, in the first group that has it
     for title, scope, items in GROUPS:
@@ -85,6 +88,8 @@ def nav_groups(scopes, path):
                 continue
             seen.add((label, href))
             on = any(path == p if p in EXACT else path.startswith(p) for p in prefixes)
+            if both and href == "/app/reports":
+                on = on and (label == "Мій звіт") == own_report
             rows.append({"label": i18n.tr(label), "href": href, "icon": icon, "on": on})
         if rows:
             out.append({"title": i18n.tr(title), "items": rows})
@@ -106,7 +111,7 @@ def shell_context(request):
     email = (getattr(request.state, "view_as", None) or {}).get("email") or request.scope.get("session", {}).get("email")
     scopes = getattr(request.state, "scopes", frozenset())
     return {"csrf": request.scope.get("session", {}).get("csrf", ""),  # the session's own token: forms in any shell page
-            "nav_groups": nav_groups(scopes, request.url.path) if email else [], "nav_email": email,
+            "nav_groups": nav_groups(scopes, request.url.path, email) if email else [], "nav_email": email,
             "nav_initials": initials(email) if email else "",
             "support": getattr(request.app.state, "support", ("", "")), "shell_js_sri": SHELL_JS_SRI,
             "kept_open": getattr(request.state, "kept_open", None),  # which kept answer copies the browser may hold

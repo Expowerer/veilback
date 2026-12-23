@@ -100,7 +100,10 @@ def test_hints_are_plain_rules_over_the_text(tmp_path):
              ("Коли впав реліз, швидко знайшла причину й пояснила команді", False, []),
              ("Завжди допомагає команді та добре пояснює задачі", True, []),
              ("He is rude to people in the team", False, ["example", "person"]),
-             ("In May 2026 she rewrote the release checklist", False, [])]
+             ("In May 2026 she rewrote the release checklist", False, []),
+             ("У лютому після наради вона сама переписала чекліст релізу", False, []),
+             ("On the project she rewrote the release checklist herself", False, []),
+             ("Абсолютно завжди допомагає команді та пояснює задачі", False, ["example"])]
     script = tmp_path / "hints.mjs"
     script.write_text(SCRIPT, encoding="utf-8")
     r = subprocess.run(["node", str(script), ROOT.as_posix(), json.dumps([c[:2] for c in cases])], text=True,

@@ -4,9 +4,7 @@
  "Ви увійшли як": "You are signed in as",
  "Тестові цикли, ключі яких тримає система:": "Test cycles whose keys are held by the system:",
  ". Анонімність у них не гарантується, пишіть лише вигадані відповіді.": ". Anonymity is not guaranteed in them, write only made-up answers.",
- "Ваші відповіді анонімні": "Your answers are anonymous",
  "в інших циклах": "in other cycles",
- "Система знає лише, що ви взяли участь.": "The system only knows that you took part.",
  "Докладніше: як захищена анонімність": "Read more: how anonymity is protected",
  "Форми до заповнення": "Forms to fill in",
  "Форма": "Form",
@@ -46,5 +44,7 @@
  "Вам повторно відкрили форму:": "A form has been opened for you again:",
  "Заповніть і надішліть її ще раз.": "Fill it in and send it once more.",
  "Вам повторно відкрили форму пульсу. Заповніть і надішліть її ще раз.": "A pulse form has been opened for you again. Fill it in and send it once more.",
- "Самооцінка й відповідь керівника показуються окремо.": "The self review and a manager’s answer are shown separately."
+ "Відповіді колег і підлеглих": "Answers of colleagues and direct reports",
+ "показують лише групою.": "are shown only as a group.",
+ "Самооцінка й відповіді керівників не анонімні.": "The self review and managers’ answers are not anonymous."
 }

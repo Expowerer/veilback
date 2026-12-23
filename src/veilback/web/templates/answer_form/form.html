@@ -9,7 +9,7 @@
 {% import "answer_form/_send.html" as send %}
 {# A real cycle: the code comes from the key holders' post, never from this app or its mail. #}
 {% set by_holders = request.app.state.run_mode == "real" %}{% set place = request.app.state.announce_place %}
-<div class="pagehead"><div>{% if not guest %}<div class="crumb"><a href="/app/reviews">Форми</a> ›</div>{% endif %}
+<div class="pagehead"><div>{% if not guest %}<div class="crumb"><a href="/app/reviews">Мої оцінювання</a> ›</div>{% endif %}
   <h1>{{ review.cycle_name }}</h1>
   <div class="muted">{% if closes %}Дедлайн {{ closes }}. {% endif %}{{ send.who(review.role, k_min) }}</div>
 </div><div class="right row"></div></div>
@@ -23,7 +23,7 @@
     <h2>{{ title }}</h2>
     {% if no_anonymity %}<div class="note bad" id="af-test-keys">{{ no_anonymity }}</div>{% endif %}
     <p class="muted">Ви оцінюєте: {{ review.reviewee_name }}{{ send.rated(review.role) }}.</p>
-    {% if closed %}<div class="banner" id="af-closed"><div><b>Цикл закрито.</b> Відповідь більше не можна надіслати.</div></div>
+    {% if closed %}<div class="banner" id="af-closed"><div><b>Цикл закрито.</b> {% if review.done %}Вашу відповідь надіслано.{% elif review.declined %}Ви відмовилися оцінювати цю людину.{% else %}Відповідь більше не можна надіслати.{% endif %}</div></div>
     {% elif closes and auto_close %}<div class="note" id="af-closes">Відповіді приймаються до {{ closes }}. Після цього надіслати відповідь буде неможливо.</div>
     {% elif closes %}<div class="note" id="af-closes">Дедлайн {{ closes }}. Приймання відповідей припиняється, коли адміністратор закриває цикл.</div>{% endif %}
     <div class="small af-secure" id="af-secure" hidden title="Ключі циклу збігаються з кодом {{ "від тримачів ключів" if by_holders else "із повідомлення про запуск" }}, тому ніхто не міг підмінити їх, щоб вас впізнати.">✓ Відповідь надсилається зашифрованою</div>
@@ -40,16 +40,18 @@
     {% if review.real_run and review.free_text %}<div class="note warn" id="af-comments-unread">Коментарі цього циклу не показують нікому: дослівний текст у звіт не потрапляє.</div>{% endif %}
     {{ send.managers(review) }}
     {% if review.intro %}<div class="intro" id="af-intro">{{ review.intro }}</div>{% endif %}
+    {% if closed and (review.done or review.declined) %}<div hidden>{% endif %}
     <form id="af-form" method="dialog" novalidate>
       {% include "answer_form/_questions.html" %}
       {% set alone = review.role in ("self", "manager2") or (review.role == "manager" and review.manager_count == 1) %}
-      {{ send.notes(review.role, alone, guest=guest, second=review.second) }}
-      <div class="row"><button id="af-send" class="btn primary" type="submit" disabled>{# answer_form.js turns it on; without the script the browser would put the answers in the address #}{{ send.send_label(alone) }}</button>
+      {{ send.notes(review.role, alone, guest=guest, second=review.second, deadline=closes) }}
+      <div class="row"><button id="af-send" class="btn primary" type="submit" disabled>{# answer_form.js turns it on; without the script the browser would put the answers in the address #}{{ send.send_label(alone or no_anonymity) }}</button>
         <button id="af-code-reset" class="btn sm" type="button" hidden>Перевірити код заново</button>
         <button id="af-discard" class="btn sm" type="button" hidden>Скасувати цю спробу</button>
         <button id="af-forget" class="btn sm" type="button" hidden>Видалити копію з цього пристрою</button>
         <span id="af-status" class="muted small" role="status" aria-live="polite">{% if review.done %}Ви вже надіслали цю відповідь.{% endif %}</span></div>
     </form>
+    {% if closed and (review.done or review.declined) %}</div>{% endif %}
     {% if draft %}<p class="small muted"><span id="af-draft" role="status" aria-live="polite"></span>
       <span id="af-draft-box" hidden><button id="af-draft-delete" class="btn sm" type="button">Видалити чернетку</button>
       Чернетка зашифрована й нікуди не надсилається. Це захищає від побіжного погляду, але не від того, хто користується цим самим профілем браузера.</span></p>{% endif %}

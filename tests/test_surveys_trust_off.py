@@ -44,7 +44,7 @@ def test_a_switched_off_page_is_404_signed_in_or_not(client, msal, host):  # noq
     for url in ("/app/", "/app/account"):
         assert "/app/trust" not in client.get(url).text, url
     # with no anonymity page the home banner says itself what is not anonymous
-    assert "Самооцінка й відповідь керівника показуються окремо." in client.get("/app/").text
+    assert "Самооцінка й відповіді керівників не анонімні." in client.get("/app/").text
 
 
 def test_the_cycle_summary_drops_the_pointer_sentence(monkeypatch, host):

@@ -211,3 +211,11 @@ td.acts{white-space:nowrap}
 .trust li{margin-bottom:6px}.trust .soon{opacity:.6}.trust .badge-soon{font-size:11.5px;color:var(--muted);font-style:italic}
 
 .af-secure{color:var(--ok);font-weight:600;margin:8px 0;cursor:help}.fp summary{cursor:pointer}
+/* narrow screens: one form per block, so the button is in view without sideways scrolling */
+@media(max-width:760px){
+  table.stack,table.stack tbody,table.stack tr,table.stack td{display:block;width:auto}
+  table.stack tr:has(th){display:none}
+  table.stack tr{padding:8px 0;border-bottom:1px solid var(--line)}
+  table.stack td{border:0;padding:3px 0}
+}
+.drop .it .pills{margin:6px 0 0;display:flex;width:max-content}

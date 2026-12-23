@@ -31,7 +31,7 @@ from veilback.web.security import csrf_token
 ADMIN, HR = "surveys_admin", "surveys_hr"
 PREFIX = "/app/pulse"
 NOT_AGGREGATED = "Результат з'явиться після закриття хвилі й підсумку."
-REAL_OFF = "У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому та dev режимах."
+REAL_OFF = "У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому режимі."
 
 
 HIDDEN_CELL = "приховано"
