@@ -20,7 +20,7 @@ PATH = "/app/reports/{cycle_id}/{reviewee}"
 
 def request(view_as=False):
     session = {"view_as": {"email": "x"}, "email": ADMIN} if view_as else {}
-    return SimpleNamespace(session=session, state=SimpleNamespace(), query_params={})
+    return SimpleNamespace(session=session, state=SimpleNamespace(), query_params={}, app=SimpleNamespace(state=SimpleNamespace()))
 
 
 def payload(mean):
