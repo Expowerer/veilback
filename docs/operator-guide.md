@@ -93,6 +93,7 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_NOTIFY_APP_URL` | notification sender | required unless `off` | the link in every mail |
 | `SURVEYS_NOTIFY_WEBHOOK_URL`, `SURVEYS_NOTIFY_WEBHOOK_SECRET`, `SURVEYS_NOTIFY_ALLOWLIST` | notification sender | empty | passed to your notifier |
 | `SURVEYS_ANNOUNCE_PLACE` | notification sender | empty | named in the launch mail of a real cycle |
+| `SURVEYS_NOTIFY_TEAMS` | notification sender | off | `1` asks your notifier to send reminders in Teams too, see [Reminders in Teams](#reminders-in-teams) |
 | `SURVEYS_AGGREGATE_DATABASE_URL` | reshuffle, unlock worker, aggregation, abandon | required | as `surveys_aggregate` |
 | `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI |
 | `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 300, 150000 | hard cap per run |
@@ -101,6 +102,20 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_RETENTION_DATABASE_URL` | retention purge | required | as `surveys_retention` |
 | `SURVEYS_RETENTION_*_DAYS` | retention purge | see [Retention purge](#retention-purge) | periods |
 | `SURVEYS_OWNER_DATABASE_URL`, `SURVEYS_OWNER_ROLE` | migrations | required, the database owner | who may run DDL |
+
+## Reminders in Teams
+
+Off by default. The engine does not talk to Teams and holds no Teams secret: with `SURVEYS_NOTIFY_TEAMS=1` the
+payload of the two reminders (before the deadline, and the one HR asks for) carries
+`"channels": ["mail", "teams"]`. Recipient, subject, text and link are those of the mail. No other mail has the key.
+A notifier or workflow that ignores it sends the mail only, so make it handle the key first:
+
+- send the mail, then a personal (one-to-one) Teams message to `recipient_email` with `text`;
+- answer success once the mail has left, even if the chat message failed: an error makes the sender try again, and
+  the mail would go twice. The engine does not learn whether the Teams message arrived;
+- the mode and allow-list of the mail cover the chat message too, as long as it goes out through the same `send`;
+- send from a service or bot account that HR, administrators and managers cannot open. Its chats (and read marks),
+  like a mail system's logs, show who was reminded, so who had not finished. Do not keep saved workflow executions.
 
 A real cycle cannot launch with outside AI on, so its comments are shown word for word. On other real data with
 AI on, a comment that the AI did not reword is dropped.

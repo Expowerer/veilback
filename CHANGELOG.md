@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reminders can also go to Teams: `SURVEYS_NOTIFY_TEAMS=1` (off by default) adds `"channels": ["mail", "teams"]` to
+  the two reminders handed to your notifier, with the same recipients, text and link. The engine sends nothing to Teams
+  itself and needs no new secret: your notifier or workflow must handle the key (operator guide, «Reminders in Teams»).
 - A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back until the
   deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
   filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration

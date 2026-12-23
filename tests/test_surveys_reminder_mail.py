@@ -1,8 +1,12 @@
 """Reminder schedule of a cycle (0092) and the «your report is available» mail, publication to outbox to payload. The
 database rows need VEILBACK_TEST_PG_ADMIN_URL (skipped without it). Nothing is ever sent: `send` is a list."""
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
 
 from veilback.core import notify
+from veilback.jobs import notify_sender
 from veilback.web import repo_calibrate, repo_copy, repo_cycles
 from veilback.web.screens import cycle_setup
 from test_surveys_add_people import mails, notifier, pg, queue, seed  # noqa: F401  (seeds and the fake notifier)
@@ -137,3 +141,37 @@ def test_the_report_mail_follows_the_person_not_the_address_and_is_checked_again
     assert [to for to, kind, _ in mails(dbname, admin, cid, now) if kind == "report_released"] == [moved]
     left = admin.execute("SELECT count(*) FROM notify_outbox WHERE cycle_id = %s AND recipient = %s", (cid, who["b"]))
     assert left.fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("raw,on", [(None, False), ("", False), ("0", False), (" 1 ", True)])
+def test_teams_reminders_are_off_unless_set_to_1(monkeypatch, raw, on):
+    monkeypatch.setattr(notify_sender.wiring, "notifier",
+                        lambda: SimpleNamespace(modes=("off",), dev_env=lambda: None))
+    assert notify_sender.config_from_env({} if raw is None else {"SURVEYS_NOTIFY_TEAMS": raw})["teams"] is on
+
+
+@pg
+def test_teams_marks_only_reminders_and_changes_nothing_else_in_the_payload(admin, dbname, notifier):  # noqa: F811
+    cid, who = seed(admin)
+    now = utc(2027, 3, 3, 10, 0)
+    admin.execute("UPDATE cycle SET closes_at = %s WHERE id = %s", (utc(2027, 4, 3, 10, 0), cid))
+    cfg = {"mode": "live", "webhook_url": "u", "link": "https://x.test/app", "allowlist": frozenset(), "secret": None,
+           "dev_env": False}
+
+    def payloads(kind, teams):
+        sent = []
+        admin.execute("DELETE FROM notify_outbox WHERE cycle_id = %s", (cid,))
+        admin.execute("INSERT INTO notify_outbox (kind, cycle_id, recipient, slot) VALUES (%s, %s, %s, '2027-03-03')",
+                      (kind, cid, who["p0"]))
+        with web_conn(dbname, "surveys_notify") as conn:
+            notify_sender.send_pending(conn, now, {**cfg, "teams": teams},
+                                       lambda url, p, **kw: sent.append(p) or SimpleNamespace(status="sent"))
+        return [p for p in sent if p["recipient_email"] == who["p0"]]
+
+    for kind in notify.KINDS:
+        if kind == notify.REPORT_RELEASED:
+            continue  # goes only to a published report; it is not a reminder kind
+        [plain], [marked] = payloads(kind, False), payloads(kind, True)
+        assert "channels" not in plain
+        extra = {"channels": ["mail", "teams"]} if kind in notify.REMINDER_KINDS else {}
+        assert marked == {**plain, **extra}, kind

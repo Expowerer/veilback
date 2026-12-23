@@ -196,6 +196,8 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
                                      lang=r["lang"] or "uk", open_forms=open_forms, deadline=deadline)
         payload = {"kind": r["kind"], "template": r["kind"], "recipient_email": r["recipient"], "subject": subject,
                    "text": text, "cycle_name": r["name"], "link": link}
+        if cfg.get("teams") and r["kind"] in n.REMINDER_KINDS:  # one call, one row: the host's notifier adds the chat copy
+            payload["channels"] = ["mail", "teams"]
         try:
             outcome = send(cfg["webhook_url"], payload, mode=cfg["mode"], allowlist=cfg["allowlist"],
                            shared_secret=cfg["secret"], dev_env=cfg["dev_env"])
@@ -227,6 +229,7 @@ def config_from_env(env=os.environ) -> dict:
            "secret": env.get("SURVEYS_NOTIFY_WEBHOOK_SECRET") or None, "link": (env.get("SURVEYS_NOTIFY_APP_URL") or "").strip(),
            "allowlist": n.parse_allowlist(env.get("SURVEYS_NOTIFY_ALLOWLIST")),
            "announce_place": (env.get("SURVEYS_ANNOUNCE_PLACE") or "").strip(),  # the web app's setting, read here too
+           "teams": (env.get("SURVEYS_NOTIFY_TEAMS") or "").strip() == "1",
            "dev_env": notifier.dev_env()}  # X9: a dev process forces live down to allowlist
     if mode != "off" and not cfg["link"]:
         raise RuntimeError("SURVEYS_NOTIFY_APP_URL (the surveys home link in the mail) is required unless mode is off")

@@ -111,7 +111,7 @@ These are known and tracked for a later release:
 13. **Reminders show who had not finished, to whoever reads the mail system.** They go only to people with an open
     form. The application shows no list and no count (no audit row for a reminder, and a mail that is no longer needed
     leaves no row), but the notifier, its relay and their logs see the recipients, and the database holds the queued
-    rows until the cycle closes.
+    rows until the cycle closes. With reminders in Teams on, the sending account's chats and read marks show the same.
 
 14. **A kept copy of the answer.** So that a staff member can change a sent 360 answer, the browser keeps it, unencrypted,
     with what is needed to send a new version, until the deadline (as it stands then: it can be moved) or close (it is removed at the next signed-in visit to the portal

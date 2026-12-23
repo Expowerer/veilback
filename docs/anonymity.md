@@ -54,7 +54,8 @@ From [SECURITY.md](../SECURITY.md) (known limitations):
    person keeps a copy so as to change the answer (the default for staff, can be unticked or removed), the answer
    itself is there, unencrypted, until the deadline or close: see SECURITY.md, limitation 14.
 6. Reminders go only to people with an open form. The application shows nobody who or how many that is, but
-   whoever can read the logs of the mail system can see who was reminded, so who had not finished.
+   whoever can read the logs of the mail system can see who was reminded, so who had not finished. If reminders also
+   go to Teams, the same is true of the sending account's chats and read marks.
 
 From the trust page:
 
