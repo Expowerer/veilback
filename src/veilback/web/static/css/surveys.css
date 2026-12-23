@@ -12,6 +12,7 @@
   --r:10px;--shadow:0 1px 2px rgba(29,29,27,.04);
 }
 [data-theme=dark]{
+  color-scheme:dark;
   --bg:#161615;--panel:#1D1D1B;--ink:#F3F3F2;--muted:#a3a3a0;--line:#3a3a38;--soft:#2a2a28;
   --brand:#F93C16;--brand-ink:#fff;--brand-soft:#2a2a28;
   --ok:#6CC79A;--warn:#E0A84C;--bad:#F08A83;--ok-soft:#173a2b;--warn-soft:#3b2f14;--bad-soft:#40201f;--shadow:none;
