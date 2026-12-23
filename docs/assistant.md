@@ -83,6 +83,8 @@ within 10 minutes counts once. The secret and the figures are never written to t
 are accepted with 202. No sessions and no server-sent events. Only the bearer secret is read: a browser cookie is never
 accepted here. A request is at most 16 KB; a connection may make 60 calls a minute (counted per web process).
 
+Archiving a cycle only takes it off the administrators' list: its published reports stay readable on the screens, and here too.
+
 ## Turning it off
 
 - For everyone: remove `SURVEYS_ASSISTANT` and restart the web app. Connections stay in the database and work again if

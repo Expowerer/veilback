@@ -1,14 +1,14 @@
 # Changelog
 
-## Unreleased
+## v0.1.18 (2026-12-23)
 
 - Cycle setup, participants: every question ("remove the selected", "remove all", remove one person or reviewer, add the
   whole company on top) is brought on screen below the header, with the focus; each way of choosing people stays on
   its own section.
 - A test cycle whose reports migration 0095 removed says so instead of offering to publish; a published one can be
   archived from there. The opening page no longer says there that the reports were created.
-- **Changed:** the test-fill buttons need `SURVEYS_TEST_FILL=1` (default off, test and dev mode only; real mode refuses
-  to start with it). A dev or test deployment that wants them must now set it.
+- **Changed:** the test-fill buttons need `SURVEYS_TEST_FILL=1` (default off; the 360 ones exist in dev mode only, the
+  pulse ones in test and dev mode; real mode refuses to start with it). A dev or test deployment that wants them must now set it.
 - New: «Екрани учасника», a read-only preview of an ordinary participant's screens with made-up data, for cycle admins.
 - New, off by default (`SURVEYS_ASSISTANT=1`): a person may connect their own AI assistant (MCP, read-only) to read the
   scores they already see. Scores only, never comments; only cycles that allow it at launch and are at the `full` report

@@ -5,7 +5,7 @@ Nothing is decided here a second time. A report is what the report page's own en
 heat map and the summary are what the heat map screen's endpoint handed to its template, the lists are the report
 list's query; the endpoints are called with an empty session. From that context only the figures are copied out,
 field by field (an allow list): no comment, theme, open answer, reason or count of them has a path to the answer.
-The bearer secret is the only credential: no cookie is read, and no other route loses its CSRF check."""
+The bearer secret is the only credential: no cookie grants anything here, and no other route loses its CSRF check."""
 import json
 import logging
 import secrets
