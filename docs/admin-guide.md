@@ -290,3 +290,7 @@ undone.
 | «Скасувати цикл» [Cancel the cycle] | test and dev, launched or closed, results not open | type the name and give a reason. The unlock service destroys the answers unread; only the counts stay |
 
 A closed cycle cannot be reopened: its signing keys are gone. Copy it instead.
+
+Archive: a closed, published or cancelled cycle can be moved to «Архів» from the cycle list and brought back with
+«Відновити». Only the list changes: nothing is deleted and reports stay readable. The list can be filtered by cycle
+type.

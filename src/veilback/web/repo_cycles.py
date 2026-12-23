@@ -8,11 +8,16 @@ from veilback.web.repo_guest import list_guests as list_external  # noqa: F401  
 def list_cycles(conn):
     return conn.execute(
         """SELECT c.id, c.name, c.status, c.kind, c.real_run, c.manager_report_view, c.hr_sees_comments, c.cycle_type,
-                  c.reviewer_mode, c.peers_open,
+                  c.reviewer_mode, c.peers_open, c.archived_at,
                   EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = c.id) AS cancelling,
                   (SELECT count(*) FROM cycle_question q WHERE q.cycle_id = c.id)::integer AS question_count
              FROM cycle c WHERE c.kind = '360' ORDER BY c.name, c.id"""  # pulse waves live on the pulse pages only
     ).fetchall()
+
+
+def set_archived(conn, cycle_id, actor, on: bool) -> bool:
+    """0089: archive / restore a finished 360 cycle. False = not finished, or already in that state."""
+    return conn.execute("SELECT set_cycle_archived(%s, %s, %s) AS ok", (cycle_id, actor, on)).fetchone()["ok"]
 
 
 def create_draft(conn, name) -> str:

@@ -14,5 +14,14 @@
  "Копіювати цикл": "Copy cycle",
  "Циклів ще немає.": "No cycles yet.",
  "Новий цикл": "New cycle",
- "Назва циклу": "Cycle name"
+ "Назва циклу": "Cycle name",
+ "Архів циклів": "Archived cycles",
+ "Тип циклу": "Cycle type",
+ "Усі типи": "All types",
+ "← До списку циклів": "← Back to the cycles",
+ "Архів (": "Archive (",
+ "Відновити": "Restore",
+ "Архівувати": "Archive",
+ "В архіві циклів немає.": "No archived cycles.",
+ "Циклів цього типу немає.": "No cycles of this type."
 }

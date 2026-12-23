@@ -1,5 +1,6 @@
 """0.1.15 setup rows over a real Postgres as surveys_web (VEILBACK_TEST_PG_ADMIN_URL): cycle intro text (0089), form preview."""
 import contextlib
+import re
 
 import psycopg
 import pytest
@@ -163,3 +164,27 @@ def test_a_launched_admin_picks_cycle_says_who_chooses_instead_of_no_cycle(conns
         with admin.transaction():
             admin.execute("SET LOCAL session_replication_role = replica")
             admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+
+
+def test_archive_restore_and_type_filter(conns, client_on_db):
+    admin, web, _ = conns
+    ids = {}
+    for name, kind in (("TEST annual-x", "annual"), ("TEST quarter-x", "quarterly")):
+        ids[kind] = draft(admin, name)
+        admin.execute("UPDATE cycle SET cycle_type = %s WHERE id = %s", (kind, ids[kind]))
+    assert not repo_cycles.set_archived(web, ids["annual"], "a@x.test", True)  # a draft is not finished
+    with admin.transaction():
+        admin.execute("SET LOCAL session_replication_role = replica")
+        admin.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (ids["annual"],))
+    client = client_on_db("ann@x.test", {"surveys_admin"})
+    token = re.search(r'name="csrf" value="([^"]+)"', client.get("/app/admin/cycles").text).group(1)
+    url = f"/app/admin/cycles/{ids['annual']}/archive"
+    assert client.post(url, data={"csrf": token}).status_code == 303
+    assert "TEST annual-x" not in client.get("/app/admin/cycles").text
+    assert "TEST annual-x" in client.get("/app/admin/cycles?view=archive").text
+    assert client.post(url, data={"csrf": token, "action": "restore"}).status_code == 303
+    page = client.get("/app/admin/cycles?type=annual").text
+    assert "TEST annual-x" in page and "TEST quarter-x" not in page
+    assert [r[0] for r in admin.execute("SELECT action FROM cycle_change WHERE cycle_id = %s ORDER BY id",
+                                        (ids["annual"],)).fetchall()] == ["archive", "restore"]
+    assert client.post(f"/app/admin/cycles/{ids['quarterly']}/archive", data={"csrf": token}).status_code == 409
