@@ -14,6 +14,7 @@ from veilback.core.report_blocks import comments_unread
 from veilback.core.run_mode import REAL, mode_for
 from veilback.i18n import tr
 from veilback.web import holders as holders_repo, launch_jobs, repo_cycles, testkeys
+from veilback.web.screens.holder_code import announce_state
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -98,7 +99,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         shown = holders.list_cycle_holders(conn, cycle_id) if cycle["status"] != "draft" else []
         flagged = bool(cycle.get("test_keys"))  # the flag alone: the warning stays even if the setting is later turned off
         draft = cycle["status"] == "draft"
-        return page(request, cycle=cycle, refused=None, no_questions=draft and not holders.question_count(conn, cycle_id),
+        return page(request, cycle=cycle, refused=None,
+                    announce=announce_state(conn, cycle_id) if cycle["status"] == "launched" else None, no_questions=draft and not holders.question_count(conn, cycle_id),
                     launching=draft and launch_jobs.is_running(cycle_id),
                     error=launch_jobs.failure(cycle_id) if draft else None, candidates=candidates_for_launch(conn),
                     ready=holders.readiness(conn, cycle_id) if cycle["status"] == "draft" else None,
@@ -152,6 +154,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
             if e.message == holders.NOT_DRAFT:  # a second click on a launch that already went through
                 return RedirectResponse(f"/app/admin/progress/{cycle_id}", status_code=303)
             return page(request, e.status, cycle=cycle, refused=None, error=e.message, frozen=[],
+                        picks=None if form.get("test_keys") == "1" else picks,
                         ready=await run_in_threadpool(holders.readiness, conn, cycle_id),
                         candidates=await run_in_threadpool(candidates_for_launch, conn),
                         test_keys_option=test_keys, no_anonymity=testkeys.NO_ANONYMITY)

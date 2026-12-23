@@ -33,6 +33,9 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
     state = state or {}
     directory, rows = data.directory(conn), data.rows(conn, cycle["id"])
     shown = outlook.table(directory, rows)
+    if not any(p["manager"] for p in shown["people"]):  # no manager form in this cycle: nothing was «changed»
+        for p in shown["people"]:
+            p["changed"] = False
     access = data.recipient_choices(conn, cycle["id"]) if hasattr(data, "recipient_choices") else {}
     for p in shown["people"]:
         p["open_first"], p["open_second"] = access.get(p["key"], (True, False))

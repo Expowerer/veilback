@@ -10,7 +10,7 @@
 <td><span class="chip {{ r.chip[0] }}">{{ r.chip[1] }}</span></td>
 <td><div class="nom-actions">
 {% if cycle.status == "draft" and can_decide and not r.approved %}<form class="nom-inline" method="post" action="/app/nominate/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ reviewee }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="action" value="approve"><button class="btn primary" type="submit">Затвердити</button></form>{% endif %}
-{% if (can_decide and not r.approved) or cycle.status == "draft" and (can_decide or not r.approved) %}<form class="nom-inline" method="post" action="/app/nominate/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ reviewee }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="action" value="remove"><button class="btn" type="submit">Прибрати</button></form>{% endif %}
+{% if (can_decide and not r.approved) or cycle.status == "draft" and (can_decide or not r.approved) %}<form class="nom-inline" method="post" action="/app/nominate/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle.id }}"><input type="hidden" name="reviewee" value="{{ reviewee }}"><input type="hidden" name="reviewer" value="{{ r.reviewer }}"><input type="hidden" name="action" value="remove"><button class="btn" type="submit">{{ "Відхилити" if can_decide and not r.approved else "Прибрати" }}</button></form>{% endif %}
 </div></td></tr>
 {% else %}<tr><td colspan="4" class="muted">Список порожній.</td></tr>{% endfor %}
 </table></div>
@@ -58,16 +58,18 @@
 {% set pending = mine|selectattr("approved", "equalto", false)|list|length %}
 {% if access %}<div class="card" id="nom-managers"><h2>Хто відкриє мій звіт</h2>
 {% if access.second %}<p>Другий керівник: <b>{{ access.second }}</b>. Оцінки керівників підписані: отримувачі звіту бачать, хто з них яку оцінку поставив.</p>{% endif %}
-<p class="muted">{% if access.first and access.other %}Звіт відкриють: я, HR і обидва керівники.{% elif access.other %}Звіт відкриють: я, HR і другий керівник. Керівник його не відкриє.{% elif access.first and access.second %}Звіт відкриють: я, HR і керівник. Другий керівник його не відкриє.{% elif access.first %}Звіт відкриють: я, HR і мій керівник.{% else %}Звіт відкриють: я і HR. Керівники його не відкриють.{% endif %}{% if access.fixed %} Після запуску це не змінюється.{% else %} Це можна змінити лише до запуску.{% endif %}</p></div>{% endif %}
+<p class="muted">{% if access.first and access.other %}Звіт відкриють: я, HR і обидва керівники.{% elif access.other %}Звіт відкриють: я, HR і другий керівник. Керівник його не відкриє.{% elif access.first and access.second %}Звіт відкриють: я, HR і керівник. Другий керівник його не відкриє.{% elif access.first and person and person.manager_name %}Звіт відкриють: я, HR і мій керівник.{% elif access.first %}Звіт відкриють: я, HR і керівник, якщо його призначено в цьому циклі.{% else %}Звіт відкриють: я і HR. Керівники його не відкриють.{% endif %}{% if access.fixed %} Після запуску це не змінюється.{% else %} Це можна змінити лише до запуску.{% endif %}</p></div>{% endif %}
 {% if mode == "approver" %}<div class="card"><h2>Хто затверджує список</h2>
 {% if approver %}<p class="muted">Ви затверджуєте списки колег у цьому циклі. Ваш власний список затверджує адміністратор.</p>
 {% else %}<div class="row"><b>{{ approver_name or "Призначена людина" }}</b>
-{% if mine %}{% if pending %}<span class="chip warn right">перевіряє список</span>{% else %}<span class="chip ok right">список затверджено</span>{% endif %}{% endif %}</div>
+{% if mine %}{% if pending %}<span class="chip warn right">перевіряє список</span>{% elif mode != "manager" or mine|length >= min_peers %}<span class="chip ok right">список затверджено</span>{% endif %}{% endif %}</div>
 {% if cycle.status == "draft" %}<p class="muted small nom-mt">Пропозиції затверджує або відхиляє призначена людина, а не керівник. Ви побачите рішення тут.</p>{% endif %}{% endif %}</div>
+{% elif admin_picks %}<div class="card"><h2>Ваш керівник</h2>
+<p class="muted">У цьому циклі колег призначає адміністратор, керівник список не затверджує.</p></div>
 {% else %}<div class="card"><h2>Ваш керівник</h2>
 {% if person and person.manager_name %}
 <div class="row"><span class="avatar">{{ initials(person.manager_name) }}</span><div><b>{{ person.manager_name }}</b><div class="muted small">{{ person.manager_department or "" }}</div></div>
-{% if mine %}{% if pending %}<span class="chip warn right">перевіряє список</span>{% else %}<span class="chip ok right">список затверджено</span>{% endif %}{% endif %}</div>
+{% if mine %}{% if pending %}<span class="chip warn right">перевіряє список</span>{% elif mode != "manager" or mine|length >= min_peers %}<span class="chip ok right">список затверджено</span>{% endif %}{% endif %}</div>
 {% elif mode == "manager" %}<p class="muted">Керівника в довіднику не знайдено: колег додає адміністратор.</p>
 {% else %}<p class="muted">Керівника в довіднику не знайдено: список затверджує адміністратор.</p>{% endif %}
 {% if cycle.status == "draft" %}<p class="muted small nom-mt">{% if mode == "manager" %}Керівник додає колег у ваш список. Ви побачите його тут.{% else %}Керівник може затвердити, відхилити або додати колег. Ви побачите рішення тут.{% endif %}</p>{% endif %}</div>{% endif %}

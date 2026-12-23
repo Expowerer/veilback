@@ -9,8 +9,9 @@ from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from veilback.i18n import tr
-from veilback.web import dev_fake_fill, labels, repo_progress
+from veilback.web import dev_fake_fill, labels, launch_jobs, repo_progress
 from veilback.web.screens import shell
+from veilback.web.screens.holder_code import announce_state
 from veilback.web.screens.shell import templates
 from veilback.core.rounding import round_half_up
 
@@ -122,6 +123,11 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
 
     @app.get("/app/admin/progress/{cycle_id}")
     def show(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        if launch_jobs.is_running(cycle_id):
+            starting = repo_progress.get_cycle(conn, cycle_id)
+            if starting is not None and starting["status"] == "draft":
+                return templates.TemplateResponse(request, "progress.html", {
+                    "cycle": None, "cycles": [], "cycles_link": cycles_link(request), "starting": starting})
         cycle, cycles = cycle_360(conn, cycle_id)
         data = build(repo_progress.reviewer_rows(conn, cycle_id), exact=cycle["status"] != "launched")  # N8
         return templates.TemplateResponse(request, "progress.html", {
@@ -129,6 +135,7 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
             "status": labels.status_chip(cycle["status"]), "cycles_link": cycles_link(request),
             "warning": repo_progress.answers_warning(conn, cycle_id) if cycle["status"] == "launched" else None,
             "deadline": deadline_line(cycle["closes_at"], status=cycle["status"]),
+            "announce": announce_state(conn, cycle_id) if cycle["status"] == "launched" else None,
             "dev_fill": dev_launch and cycle["status"] == "launched", "shares": dev_fake_fill.SHARES,
             "default_share": dev_fake_fill.DEFAULT_SHARE,
             "fill_result": dev_fake_fill.last_result(cycle_id), **data})

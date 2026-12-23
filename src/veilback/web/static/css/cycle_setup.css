@@ -38,3 +38,11 @@ table.chosen ul{padding-left:16px;margin:6px 0}
   table.chosen td.name{padding-right:28px}
   table.chosen td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:12px}
 }
+
+/* open/close marks of the people step: a real arrow */
+#people-flow details.sec>summary::before{content:"\25B8";transform:none}
+#people-flow details.sec[open]>summary::before{content:"\25BE"}
+/* spacing: cycle list filter and actions, step buttons */
+#type-filter{margin-bottom:12px}
+#type-filter+.card td form{margin-top:8px}
+[data-pane]>.row{margin-top:12px}

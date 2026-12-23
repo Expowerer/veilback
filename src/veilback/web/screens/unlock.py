@@ -22,6 +22,7 @@ from veilback.core.shamir import display_fingerprint
 from veilback.i18n import tr
 from veilback.web import holders as holders_repo, labels, repo_cycles, repo_unlock, testkeys
 from veilback.web.screens import answer_form
+from veilback.web.screens.answer_form import closes_label
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -281,3 +282,6 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         except holders_repo.Refused as e:
             return refusal(e)
         return {"ok": True}
+
+
+templates.env.filters["kyiv_time"] = closes_label  # the opening page shows Kyiv time

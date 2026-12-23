@@ -90,7 +90,7 @@
  "У цьому циклі колег для оцінки призначає адміністратор: пропонувати й затверджувати їх тут не можна.": "In this cycle an administrator assigns the peers: you cannot propose or approve them here.",
  "працівник пропонує, керівник затверджує": "the employee proposes, the manager approves",
  "колег призначає адміністратор": "an administrator assigns peers",
- "колег додає керівник": "the manager adds peers",
+ "колег обирає керівник": "the manager picks peers",
  "працівник пропонує, затверджує призначена людина": "the employee proposes, an appointed person approves",
  "Очікує рішення": "Awaiting a decision",
  "Додано адміністратором": "Added by an administrator",

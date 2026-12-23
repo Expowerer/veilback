@@ -30,7 +30,7 @@
 {% if cycle.status in ("launched", "closed") and not cycle.cancel_reason and not cycle.opened %}<form method="post" action="/app/admin/manage/{{ cycle.id }}/cancel" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Скасувати {{ what }}</h2>
 <div class="note bad">Незворотно. Усі відповіді буде знищено непрочитаними, звітів не буде. Залишаться лише загальні лічильники.</div>
 <div class="field"><label for="m-confirm">Введіть назву, щоб підтвердити: {{ cycle.name }}</label><input id="m-confirm" class="maxw520" type="text" name="confirm_name" maxlength="200" required autocomplete="off"></div>
-<div class="field"><label for="m-reason">Причина</label><input id="m-reason" class="maxw520" type="text" name="reason" maxlength="500" required></div>
+<div class="field"><label for="m-reason">Причина</label><input id="m-reason" class="maxw520" type="text" name="reason" maxlength="500" value="{{ request.state.reason or '' }}" required></div>
 <button class="btn" type="submit">{{ "Скасувати хвилю" if pulse else "Скасувати цикл" }}</button></form>{% endif %}
 
 {% endif %}

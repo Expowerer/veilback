@@ -234,7 +234,7 @@ def test_manager_mode_refuses_a_self_proposal_and_stores_the_managers_add_as_app
     data = {"cycle": str(CID), "colleague": "cat@x.test"}
     assert client.post("/app/nominate/add", data={**data, "csrf": token}).status_code == 403 and fake.rows == []
     page = client.get("/app/nominate").text
-    assert 'action="/app/nominate/add"' not in page and "колег додає керівник" in page
+    assert 'action="/app/nominate/add"' not in page and "колег обирає керівник" in page
     assert "Пропонувати самому в цьому циклі не потрібно" in page
     token = sign_in("mia@x.test")
     assert client.post("/app/nominate/add", data={**data, "reviewee": "dan@x.test", "csrf": token}).status_code == 303

@@ -2,3 +2,8 @@
 input[type=password],input[type=file]{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;background:var(--soft);padding:1px 5px;border-radius:4px}
 .pickrow{display:grid;grid-template-columns:70px 1fr;gap:10px;align-items:center;margin-bottom:10px}
+
+/* spacing */
+.next-step{margin-top:14px}
+.timeline+.note,.pickrow+.note{margin-top:14px}
+.unlock-cycle form,.card>.btn{margin-top:10px}
