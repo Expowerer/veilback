@@ -296,6 +296,8 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
 
     @app.get(FORM_PREFIX + "/a/{handle}/decline")
     def decline_ask(handle: str, request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        if getattr(request.state, "view_as", None):  # «view as» never learns whether a form was declined
+            raise HTTPException(status_code=404)
         _, review = own_review(conn, email, handle)
         return decline_page(request, email, handle, review, "ask" if can_decline(review) else "refused")
 

@@ -170,5 +170,6 @@ them, see [operator-guide.md](operator-guide.md#retention-purge)):
 | audit journal, reminder records | 365 days | the row's time |
 | who was assigned and who got a ballot | 365 days | aggregation |
 | ballot re-issue records | 365 days | aggregation |
+| sign-in markers, saved language and own-group memberships of people who left | 365 days | the first purge run that finds them gone from the directory |
 
 An unpublished report is never purged.

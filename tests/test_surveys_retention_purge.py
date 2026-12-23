@@ -134,6 +134,22 @@ def test_directory_clock(admin, job):
     assert counts(admin, "SELECT work_email FROM directory_signin") == ["here@example.test"]
 
 
+def test_own_group_members_who_left_are_purged_with_the_directory_class(admin, job):  # migration 0103
+    admin.execute("INSERT INTO directory (person_key, work_email, display_name) VALUES ('p-here', 'here@example.test', 'x')")
+    gid = admin.execute("INSERT INTO person_group (name, created_by) VALUES ('g', 'adm') RETURNING id").fetchone()[0]
+    for key in ("p-gone", "p-back", "p-here"):
+        admin.execute("INSERT INTO person_group_member (group_id, person_key, name) VALUES (%s, %s, %s)", (gid, key, key))
+    members = lambda: counts(admin, "SELECT person_key FROM person_group_member ORDER BY 1")
+    rp.run(job, DAYS, now=NOW)
+    rp.run(job, DAYS, now=NOW + dt.timedelta(days=365) - HOUR)
+    assert members() == ["p-back", "p-gone", "p-here"]
+    admin.execute("INSERT INTO directory (person_key, work_email, display_name) VALUES ('p-back', 'back@example.test', 'y')")
+    res = rp.run(job, DAYS, now=NOW + dt.timedelta(days=365) + HOUR)
+    assert members() == ["p-back", "p-here"] and res["directory"] == 1
+    assert counts(admin, "SELECT count(*) FROM person_group_gone") == [0]
+    admin.execute("DELETE FROM person_group")
+
+
 def test_dry_run_changes_nothing(admin, job):
     sqls = [seed(admin, cls, DAYS[cls], True) for cls in ("reports", "receipts", "audit", "reissue", "participation")]
     before = [counts(admin, s) for s in sqls]

@@ -124,6 +124,7 @@
  "required: так або ні.": "required: yes or no.",
  "Компетенція": "Competency",
  "Новий дедлайн має бути не раніше завтрашнього дня.": "The new deadline must be tomorrow or later.",
+ "Новий дедлайн має бути не пізніше ніж за 180 днів від сьогодні.": "The new deadline must be at most 180 days from today.",
  "Дедлайн справжнього циклу можна лише відсунути: нова дата має бути пізнішою за теперішню.": "The deadline of a real cycle can only move later: the new date must be after the current one.",
  "Позначте, які форми створити.": "Tick which forms to create.",
  "Шаблон із такою назвою вже є.": "A template with this name already exists.",

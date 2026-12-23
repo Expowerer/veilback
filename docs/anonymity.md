@@ -40,6 +40,8 @@ A report can show the average column next to that of the same person's previous 
 where the text is the same, and only where both show a figure. The earlier report is used only if the reader may open
 it (their own, HR, or its approved manager), so it shows nothing new. A change between two cycles can still mean that
 the group of people who answered changed, not only that their opinion did.
+The CSV and the print view carry the comparison only if the earlier cycle also allows export. Showing it writes its
+own line in the audit journal for the earlier report (kind "comparison").
 
 ## Team average in a report
 

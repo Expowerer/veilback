@@ -87,7 +87,7 @@
 </div></details>
 {% elif block == "trend" %}
 {% if view.trend %}{% set tn = view.trend %}
-<details class="sec" open id="trend"><summary><span class="ico">{{ icon("chart") }}</span>Порівняння з попереднім циклом</summary><div class="body">
+<details class="sec{% if not trend_printable %} noprint{% endif %}" open id="trend"><summary><span class="ico">{{ icon("chart") }}</span>Порівняння з попереднім циклом</summary><div class="body">
 <p class="muted small">Попередній цикл: {{ tn.cycle_name }}, опубліковано {{ tn.released_at.strftime("%d.%m.%Y") }}. Порівнюється стовпець «Середнє» за питаннями з тим самим текстом. Склад тих, хто відповідав, міг змінитися.</p>
 <div class="tablewrap"><table>
 <tr><th>Тема</th><th>Було</th><th>Стало</th><th>Зміна</th></tr>

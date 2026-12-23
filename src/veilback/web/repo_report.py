@@ -129,7 +129,7 @@ def earlier_report(conn, cycle_id, reviewee, email, is_hr: bool):
     rules as `list_visible`: own, HR, or its own approved manager. The earlier cycle was launched before this one and
     is of the same run kind (a test run is not compared with a real one). None = nothing to compare with."""
     row = conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, r.released_at, r.payload, r.reviewee
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, c.report_access_level, r.released_at, r.payload, r.reviewee
              FROM report t JOIN cycle tc ON tc.id = t.cycle_id
              JOIN report r ON r.reviewee_person = t.reviewee_person
              JOIN cycle c ON c.id = r.cycle_id

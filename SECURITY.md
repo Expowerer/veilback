@@ -137,9 +137,12 @@ These are known and tracked for a later release:
     restart it no longer does, so such a change can be reported as sent and not be stored. (e) A respondent can put up
     to 50 versions of their own answer into the database, one per batch; this cannot add to what is counted. Versions
     that cannot be read are counted once per permit at most, both for the stop on too many bad answers and in the
-    published numbers, so one person cannot stop a cycle with them. The same rule means that changes which all failed
-    because of a faulty form script would not stop the cycle either: the earlier versions would count. (f) For a
-    cancelled cycle nothing is read, and the published number of destroyed answers is at most one per spent permit.
+    published numbers, so one permit cannot stop a cycle. The same rule means that changes which all failed because of
+    a faulty form script would not stop the cycle either: the earlier versions would count. A person with several forms
+    can stop a cycle: three or more unreadable answers made with hand-made requests (more than 5% of the answers in a
+    large cycle) stop it from being opened. Nothing is revealed or destroyed by this, and there is no way past the stop.
+    (f) For a cancelled cycle nothing is read, and the published number of destroyed answers is at most one per spent
+    permit.
     (g) Access logs, where a deployment keeps them, can show that a sent form was opened again and that a send followed.
     (h) **Not independently reviewed.**
 16. **An address longer than work e-mails can change the stored length of an answer.** With 60 questions and a reviewee

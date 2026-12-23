@@ -23,7 +23,7 @@ PAYLOAD = {"total": {"average": {"shown": True, "mean": 4.3}, "comments": {"peer
 def person(name, email, released=True, ack=None):
     return {"email": email, "display_name": name, "cycle_id": CID, "cycle_name": "TEST H2 2026", "released": released,
             "released_at": datetime.datetime(2026, 12, 15) if released else None, "acknowledged_at": ack,
-            "payload": PAYLOAD if released else None}
+            "payload": PAYLOAD if released else None, "reviewee": email if released else None}
 
 
 TEAM = [person("Оксана Мельник", "oksana@x.test", ack=datetime.datetime(2026, 12, 16)),

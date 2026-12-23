@@ -172,6 +172,7 @@ def test_under_view_as_the_audit_row_names_the_real_person_and_the_viewed_one(mo
 
     class Request:
         session = {"view_as": "ann@x.test", "email": "adm@x.test"}
+        state = type("State", (), {})()
 
     app = type("App", (), {"routes": [], "get": lambda self, path: (lambda f: self.routes.append(f) or f)})()
     app.routes.append(type("R", (), {"path": report_export.PAGE_PATH, "methods": {"GET"}, "endpoint": staticmethod(

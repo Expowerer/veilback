@@ -28,6 +28,7 @@ REFUSALS = {
     "past": "Дедлайн має бути в майбутньому.",
     "too_early": "Новий дедлайн має бути не раніше завтрашнього дня.",
     "earlier": "Дедлайн справжнього циклу можна лише відсунути: нова дата має бути пізнішою за теперішню.",
+    "too_far": "Новий дедлайн має бути не пізніше ніж за 180 днів від сьогодні.",
     "already": "Скасування вже замовлено.",
     "opened": "Результати вже відкрито, цикл не скасовується.",
     "opening": "Зараз відкриті вікно відкриття результатів: спершу скасуйте його. Нічого не змінено.",
@@ -76,7 +77,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
                     allowed=mode != "real")
 
     def refuse(code: str) -> int:
-        return {"not_found": 404, "name": 400, "bad_name": 400, "past": 400, "too_early": 400, "earlier": 400,
+        return {"not_found": 404, "name": 400, "bad_name": 400, "past": 400, "too_early": 400, "earlier": 400, "too_far": 400,
                 "reason": 400}.get(code, 409)
 
     def changeable(cycle) -> bool:

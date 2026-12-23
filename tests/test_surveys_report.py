@@ -375,7 +375,8 @@ def test_a_text_used_twice_in_a_cycle_is_not_matched():
 def test_the_page_and_the_csv_carry_the_comparison(monkeypatch):
     fake = FakeReports()
     fake.earlier = {"cycle_id": uuid.uuid4(), "cycle_name": "ПОПЕРЕДНІЙ-H1", "payload": payload(),
-                    "released_at": datetime.datetime(2026, 6, 1)}
+                    "released_at": datetime.datetime(2026, 6, 1),
+                    "reviewee": "ann@x.test", "report_access_level": "full"}
     fake.install(monkeypatch)
     msal = FakeMsal()
     client = TestClient(create_app(SETTINGS, connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=msal),

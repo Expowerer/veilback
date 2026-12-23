@@ -269,7 +269,7 @@ closed.
 | audit journal, reminder records | `SURVEYS_RETENTION_AUDIT_DAYS` | 365 | row time |
 | participation (assignments, issuance) | `SURVEYS_RETENTION_PARTICIPATION_DAYS` | 365 | aggregation |
 | ballot re-issue records | `SURVEYS_RETENTION_REISSUE_DAYS` | 365 | aggregation |
-| sign-in markers and saved interface language of people gone from the directory | `SURVEYS_RETENTION_DIRECTORY_DAYS` | 365 | first run that found them gone |
+| sign-in markers, saved interface language and own-group memberships of people gone from the directory | `SURVEYS_RETENTION_DIRECTORY_DAYS` | 365 | first run that found them gone |
 | pulse result cells | `SURVEYS_RETENTION_PULSE_RESULTS_DAYS` | 1825 | aggregation |
 
 Each class commits on its own. Last, it checks that no raw answers, spent tokens or key shares exist for an
