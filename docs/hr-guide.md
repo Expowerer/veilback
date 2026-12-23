@@ -28,7 +28,20 @@ Screen: «Допомога учасникам» [Participant support], `/app/adm
    записано в журнал.» [Request processed. If the action was possible, it was done and logged.] The screen
    never tells you whether the person had already answered.
 
-## Calibration
+## Calibration (off by default)
+
+Changing a score by hand is **switched off** unless the operator sets `SURVEYS_MANUAL_SCORES=1`
+([operator-guide.md](operator-guide.md#settings)). While it is off:
+
+- the tab is called «Оцінки» [Scores] and only shows the figures; there are no inputs, buttons or calibration hints,
+  and a save request made by hand is refused;
+- publication works as described below;
+- a value changed while the switch was on **stays and stays in use**, always marked: «Після калібрування» [After
+  calibration] in the report, its exports and the CSV of the cycle; the same mark under the figure in «Моя команда»
+  and beside the name in the 9-box (HR view), with a note for those who see counts only. The heatmap and the summary
+  are built from the per-question averages and never use a changed value.
+
+Everything else in this section and in «Recalibration after publication» applies only while the switch is on.
 
 Screen: «Результати циклу» [Cycle results] → «Калібрування» [Calibration], `/app/results?tab=cal`. HR only.
 
@@ -79,6 +92,11 @@ average and marks a difference of 0.5 or more. Rules only, no AI; no score is ch
 - Only reports with exactly one assigned manager and a shown «Керівник» figure are counted.
 - The company average is the average of all those figures in the cycle.
 - A manager who rated fewer than 3 people is not listed; only the number of such managers is shown.
+
+## How many people to invite
+
+The screens where colleagues are chosen and the launch page advise inviting at least 5 people to each anonymous
+group: a group appears in a report only with 3 answers, and not everyone answers. It is advice, nothing is blocked.
 
 ## CSV of the whole cycle
 

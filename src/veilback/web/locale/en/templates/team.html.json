@@ -28,5 +28,7 @@
  "У цьому циклі колег для ваших підлеглих додаєте ви.": "In this cycle you add the peers for your direct reports.",
  "Додати колег": "Add peers",
  "Переглянути списки": "See the lists",
- "Цикл уже запущено: список колег зафіксовано. Колег додають і затверджують до запуску; забуту людину після запуску може додати лише адміністратор.": "The cycle is already launched: the list of peers is fixed. Peers are added and approved before launch; after launch only an admin can add a forgotten person."
+ "Цикл уже запущено: список колег зафіксовано. Колег додають і затверджують до запуску; забуту людину після запуску може додати лише адміністратор.": "The cycle is already launched: the list of peers is fixed. Peers are added and approved before launch; after launch only an admin can add a forgotten person.",
+ "Ще не опубліковано": "Not published yet",
+ "після калібрування": "after calibration"
 }

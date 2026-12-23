@@ -138,6 +138,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     if settings.real_cycles and (mode != REAL or master_key is None):
         raise RunModeError("real cycles need real mode and the master key")
     logging.getLogger("surveys.web").info(startup_line(mode, settings.real_cycles))
+    logging.getLogger("surveys.web").info("manual score change: %s", "on" if settings.manual_scores else "off")
     if not test_mode:  # test mode has no Entra; building the client would also call out
         msal_app = msal_app or auth.build_msal_app(
             settings.entra_client_id, settings.entra_tenant_id, settings.entra_client_secret)
@@ -171,6 +172,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     # What every screen may read at request time (request.app.state), set before any screen registers:
     app.state.run_mode = mode  # with core/cycle_kind.py: launch_refusal(cycle, run_mode, real_cycles), step_refusal(cycle, run_mode)
     app.state.real_cycles = settings.real_cycles  # gates LAUNCH only
+    app.state.manual_scores = settings.manual_scores  # off: no screen offers a score change and the save route refuses
     app.state.announce_place = settings.announce_place  # where the holders post the cycle code
     app.state.support = (settings.support_contact, settings.support_response)  # menu and error pages
     app.add_middleware(  # W2

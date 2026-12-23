@@ -123,3 +123,12 @@ only on cycles launched that way. In test and dev mode those steps run only on t
 `TEST` in test mode, every cycle in dev mode) and never on a real one. Pulse runs only in test and dev mode. The
 outside AI paraphrase switch works only in test mode. View-as exists only in test or dev mode. See
 [test-mode.md](test-mode.md).
+
+## What the AI rewrite is told
+
+When outside AI is on, the model is instructed to keep the concrete problem or praise, its scale (how long, how often)
+and the point; not to soften negative feedback or add advice or praise; to remove names, projects, clients and exact
+dates; and to generalise a topic or duty that points to one person. This is an instruction to a model, not a guarantee:
+a rewrite can keep a detail that identifies the author, and durations are kept on purpose. Check the model with
+[ai-rewrite-check.md](ai-rewrite-check.md). The AI is used for comment texts and their themes only: it never computes
+or changes a score.

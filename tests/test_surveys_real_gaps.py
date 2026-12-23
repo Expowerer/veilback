@@ -204,7 +204,9 @@ def test_a_recalibration_without_a_reason_says_so(conns, monkeypatch):  # noqa: 
         raise repo_calibrate.ReasonNeeded()
 
     monkeypatch.setattr(repo_calibrate, "save_calibration", refuse)
-    r = make_app(web, "real").post("/app/results/calibrate", headers=HR,
+    c = make_app(web, "real")
+    c.app.state.manual_scores = True  # SURVEYS_MANUAL_SCORES=1
+    r = c.post("/app/results/calibrate", headers=HR,
                                    data={"cycle": str(cid), f"c:{x.emails[0]}": "", f"w:{x.emails[0]}": ""})
     assert r.status_code == 409 and results.REASON_NEEDED in r.text and "not closed" not in r.text
 

@@ -151,5 +151,8 @@
  "Взяти завдання, де ця сторона потрібна більше, ніж зазвичай, або допомогти з нею колезі.": "Take a task that needs this more than usual, or help a colleague with it.",
  "Нова складніша ситуація пройшла без допомоги, а колега, якому допомагали, застосовує пораду.": "A new, harder situation went through without help, and the colleague who was helped uses the advice.",
  "Самооцінка вища за оцінку інших: спитати двох людей, якої саме поведінки їм бракує.": "The self score is higher than the others': ask two people which behaviour exactly they miss.",
- "Інші оцінюють вище, ніж самооцінка: записати, що вже виходить, і обговорити це з керівником.": "Others score higher than the self score: note what already works and discuss it with the manager."
+ "Інші оцінюють вище, ніж самооцінка: записати, що вже виходить, і обговорити це з керівником.": "Others score higher than the self score: note what already works and discuss it with the manager.",
+ "Оцінки": "Scores",
+ "після калібрування": "after calibration",
+ "Ручну зміну оцінок вимкнено в налаштуваннях сервера.": "Changing scores by hand is switched off in the server settings."
 }

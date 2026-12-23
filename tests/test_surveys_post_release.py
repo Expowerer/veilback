@@ -52,7 +52,7 @@ def test_gates_released_cycle_allows_recalibration_but_not_release():  # rule: V
 @pytest.fixture
 def test_client(repo, monkeypatch):
     monkeypatch.setattr(web, "list_test_users", lambda conn: [{"work_email": "ann@x.test", "display_name": "Ann"}])
-    app = create_app(dataclasses.replace(SETTINGS, test_mode=True), connect=contextlib.nullcontext, repo=repo)
+    app = create_app(dataclasses.replace(SETTINGS, test_mode=True, manual_scores=True), connect=contextlib.nullcontext, repo=repo)
     c = TestClient(app, base_url="http://localhost", follow_redirects=False)
     c.post("/app/test-login", data={"email": "ann@x.test", "csrf": _csrf(c)})
     repo.scopes["ann@x.test"] = {"surveys_hr"}

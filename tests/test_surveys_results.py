@@ -43,6 +43,7 @@ def no_switcher(monkeypatch):
 
 
 def page(client, msal, repo, scopes, path="/app/results"):
+    client.app.state.manual_scores = True  # calibration as with SURVEYS_MANUAL_SCORES=1; off: test_surveys_manual_scores.py
     repo.scopes["ann@x.test"] = set(scopes)
     sign_in(client, msal)
     return client.get(path)

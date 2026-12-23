@@ -67,6 +67,7 @@ check to their own database URL.
 | `SURVEYS_ALLOW_IMPERSONATION` | off | `1` lets view-as exist (test/dev only) |
 | `SURVEYS_TEST_KEYS` | off | `1` offers [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) on TEST cycles: no anonymity; test/dev only, a real-mode process refuses to start |
 | `SURVEYS_REAL_CYCLES` | off | `1` lets real mode launch real 360 cycles. Gates the launch only. The process refuses to start with it in test or dev mode, without `SURVEYS_MASTER_KEY`, or when the database URL names `surveys_dev` or no database. See [Real cycles](#real-cycles) |
+| `SURVEYS_MANUAL_SCORES` | off | `1` lets HR change an overall score by hand (calibration); any other value is off. [What it means](#changing-scores-by-hand) |
 | `SURVEYS_SUPPORT_CONTACT` | empty | plain text: who to write to about a problem. Shown to everyone in the menu and on error pages; empty shows nothing |
 | `SURVEYS_SUPPORT_RESPONSE` | empty | plain text: the promised response time, shown beside the contact (say there if it is shorter for critical errors during a cycle) |
 | `SURVEYS_ANNOUNCE_PLACE` | empty | plain text: where the key holders post the cycle code, for example the name of an all-staff channel. Set the same value for the web app and the notification sender |
@@ -104,6 +105,22 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_RETENTION_DATABASE_URL` | retention purge | required | as `surveys_retention` |
 | `SURVEYS_RETENTION_*_DAYS` | retention purge | see [Retention purge](#retention-purge) | periods |
 | `SURVEYS_OWNER_DATABASE_URL`, `SURVEYS_OWNER_ROLE` | migrations | required, the database owner | who may run DDL |
+
+## Changing scores by hand
+
+`SURVEYS_MANUAL_SCORES` is read at the start of the web process. Off (the default): no screen offers a change of a
+score and the save request is refused. Values stored earlier stay in use and stay marked
+([hr-guide.md](hr-guide.md#calibration-off-by-default)).
+
+Be clear with the people it concerns: **the switch belongs to whoever runs the server.** They can turn it on,
+change scores through an HR account and turn it off again. Who can see what:
+
+- HR can tell that it is on, because the controls appear. Nobody is notified, and switching it writes nothing to a
+  cycle log. The web process writes one line at start (`manual score change: on` or `off`), visible only to who reads
+  the server logs.
+- A score that was actually changed is marked «Після калібрування» for everyone who can open the report, and the
+  change is written to the cycle log with who made it.
+- The switch limits the application. It is not a protection against a person who controls the server and its keys.
 
 ## Reminders in Teams
 

@@ -227,6 +227,9 @@ Before launch the page lists who has no manager among their reviewers, and who h
 themselves (and how many are missing). These are warnings: you can still launch, but after launch a forgotten person can be added
 only by an admin on the «Додати людей» [Add people] page, and the group they join then needs one answer more.
 
+The launch page also advises inviting at least 5 people to each anonymous group (a group needs 3 answers to appear).
+It never blocks the launch.
+
 ## 6. During the cycle: progress, reminders, support
 
 «Прогрес» [Progress], `/app/admin/progress` (admin and HR).
@@ -308,7 +311,8 @@ Report rules:
 - the threshold rises by one for each ballot HR re-issued for that group;
 - the self review and a single assigned manager are shown on their own.
 
-After this the card shows «результати відкрито» [results opened] and HR can calibrate and publish
+After this the card shows «результати відкрито» [results opened] and HR can publish (and calibrate, only when the
+operator switched it on)
 ([hr-guide.md](hr-guide.md)).
 
 ## 10. Abandoning a cycle

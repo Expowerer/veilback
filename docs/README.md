@@ -52,7 +52,7 @@ there before a real cycle. The run modes are described in [operator-guide.md](op
 | 10 | operator | start the unlock worker, pass its fingerprint to the holders | command line | closed |
 | 11 | 2 of 3 key holders | confirm their key share in the browser | «Відкриття результатів» | closed |
 | 12 | unlock worker | rebuild the key, build reports, destroy raw answers | - | closed (aggregated) |
-| 13 | HR | calibrate, then publish reports | «Результати циклу» [Cycle results] | released (after «publish all») |
+| 13 | HR | publish reports (calibrate first only if switched on) | «Результати циклу» [Cycle results] | released (after «publish all») |
 | 14 | employees, managers, HR, executives | read reports, heatmap, 9-box | «Мій звіт», «Моя команда», «Теплова карта й 9-box» | released |
 | 15 | operator | retention purge, daily | command line | - |
 

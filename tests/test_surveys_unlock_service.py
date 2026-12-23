@@ -126,6 +126,7 @@ def make_app(web, wait_seconds=30.0):
         return request.headers["x-user"]
 
     app = FastAPI()
+    app.state.manual_scores = True  # SURVEYS_MANUAL_SCORES=1: the next step names the calibration tab
     app.add_middleware(SessionMiddleware, secret_key="s" * 32)
     get_conn = lambda: web  # noqa: E731
     cycle_setup.register(app, Repo(), repo_cycles, get_conn, me, False, dev_launch=True)
