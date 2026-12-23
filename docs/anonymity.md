@@ -55,7 +55,8 @@ From [SECURITY.md](../SECURITY.md) (known limitations):
    itself is there, unencrypted, until the deadline. After an early close it is removed only when the same person next
    opens a portal page in that browser: see SECURITY.md, limitation 14.
 6. Reminders go only to people with an open form. The application shows nobody who or how many that is, but
-   whoever can read the logs of the mail system can see who was reminded, so who had not finished.
+   whoever can read the logs of the mail system can see who was reminded, so who had not finished. If reminders also
+   go to Teams, the same is true of the sending account's chats and read marks.
 
 From the trust page:
 

@@ -23,7 +23,9 @@ class GrantsProvider(Protocol):
 
 class Notifier(Protocol):
     modes: tuple[str, ...]  # the legal SURVEYS_NOTIFY_MODE values
-    send: Callable[..., Any]  # send(webhook_url, payload, *, mode, allowlist, shared_secret, dev_env) -> outcome.status
+    # send(webhook_url, payload, *, mode, allowlist, shared_secret, dev_env) -> outcome.status. A payload with
+    # "channels": ["mail", "teams"] asks for a Teams copy too; without the key it is mail only.
+    send: Callable[..., Any]
     send_errors: tuple[type[Exception], ...]  # a failed try: counted, retried by the outbox rules
     blocked_errors: tuple[type[Exception], ...]  # the host's write policy refused the send: row stays pending
 
