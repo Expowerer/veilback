@@ -152,6 +152,7 @@
   }
  },
  "view": {
+  "hidden_some": false,
   "sections": [
    {
     "name": null,

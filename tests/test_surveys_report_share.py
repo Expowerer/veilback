@@ -72,6 +72,9 @@ class Env:
                               "RETURNING id", (level,)).fetchone()["id"]
         self.db.execute("INSERT INTO cycle_question (cycle_id, question_id, position, text) VALUES (%s, 'q1', 1, 'Q one')",
                         (cid,))
+        for who, role in ((ANN, "self"), (MGR, "manager")):  # 0104: who opens the report is written at launch
+            self.db.execute("INSERT INTO participant (cycle_id, reviewer, reviewee, role, approved) "
+                            "VALUES (%s, %s, %s, %s, true)", (cid, who, ANN, role))
         for status in ("launched", "closed"):
             self.db.execute("UPDATE cycle SET status = %s WHERE id = %s", (status, cid))
         self.db.execute("INSERT INTO report (cycle_id, reviewee, payload, calibrated, calibration_reason) "
