@@ -63,7 +63,7 @@ def get_report(conn, cycle_id, reviewee):
     """A released report with the cycle's locked R2/R3 settings, or None (not released counts as missing)."""
     return conn.execute(
         """SELECT c.id AS cycle_id, c.name AS cycle_name, c.manager_report_view, c.hr_sees_comments, c.report_access_level,
-                  r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
+                  c.report_blocks, r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
                   """ + ACKNOWLEDGED + """ AS acknowledged_at,
                   r.calibrated, r.calibration_reason, r.version, r.corrected_at, r.reviewee_left,
                   r.acknowledged_at IS NOT NULL AS acknowledged_before, r.audit_ref
@@ -73,6 +73,18 @@ def get_report(conn, cycle_id, reviewee):
               AND r.cycle_id = %s AND lower(r.reviewee) = lower(%s)""",
         (cycle_id, reviewee),
     ).fetchone()
+
+
+def get_block_setting(conn, cycle_id):
+    """The report-blocks setting of one 360 cycle (0100), or None."""
+    return conn.execute("SELECT name, status, report_blocks FROM cycle WHERE id = %s AND kind = '360'",
+                        (cycle_id,)).fetchone()
+
+
+def set_report_blocks(conn, cycle_id, blocks: list) -> bool:
+    """Draft only. False = not a draft 360 cycle (the database refuses the change too)."""
+    return conn.execute("UPDATE cycle SET report_blocks = %s::text[] WHERE id = %s AND kind = '360' AND status = 'draft'",
+                        (blocks, cycle_id)).rowcount == 1
 
 
 def assigned_roles(conn, cycle_id, reviewee) -> dict:

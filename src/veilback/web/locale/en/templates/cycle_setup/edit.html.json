@@ -67,7 +67,6 @@
  "Лише перегляд у порталі": "View in the portal only",
  "Перегляд і передавання (за замовчуванням)": "View and share (default)",
  "Перегляд, передавання й експорт": "View, share and export",
- "Лише звужує те, що вже дозволяють налаштування звіту вище. Після запуску не змінюється; діє на перегляд звіту.": "Only narrows what the report settings above already allow. Cannot be changed after launch; applies to viewing the report.",
  "HR бачить коментарі": "HR sees comments",
  "За замовчуванням вимкнено: HR бачить звіти без коментарів.": "Off by default: HR sees reports without comments.",
  "Вільний текст (коментарі)": "Free text (comments)",
@@ -122,5 +121,9 @@
  "Додати людей": "Add people",
  "Забутий рецензент або новий працівник: до дедлайну, без відкриття прихованих груп.": "A forgotten reviewer or a new employee: until the deadline, without opening hidden groups.",
  "Компетенція": "Competency",
- "Обовʼязкове": "Required"
+ "Обовʼязкове": "Required",
+ "Лише звужує те, що вже дозволяють налаштування звіту вище. Після запуску не змінюється. Завантажити й надрукувати звіт, зокрема самому працівникові, можна лише на рівні «Перегляд, передавання й експорт».": "It only narrows what the report settings above already allow. It does not change after launch. A report can be downloaded and printed, also by the employee, only at the level «View, share and export».",
+ "Блоки звіту та їхній порядок:": "Report blocks and their order:",
+ "налаштувати": "set up",
+ "(спершу збережіть чернетку).": "(save the draft first)."
 }

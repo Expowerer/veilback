@@ -1,0 +1,11 @@
+{
+ "Блоки звіту ·": "Report blocks ·",
+ "Назад": "Back",
+ "Блоки звіту:": "Report blocks:",
+ "Які блоки показує звіт цього циклу і в якому порядку: на екрані, у версії для друку та у файлі CSV. Оцінки не змінюються. Порівняння оцінок є у звіті завжди. Після запуску не змінюється.": "Which blocks the report of this cycle shows and in which order: on screen, in the print version and in the CSV file. The scores do not change. The score comparison is always in the report. This does not change after launch.",
+ "Збережено.": "Saved.",
+ "Блок": "Block",
+ "Показувати": "Show",
+ "Місце": "Place",
+ "Зберегти": "Save"
+}

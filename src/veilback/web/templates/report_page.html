@@ -25,6 +25,7 @@
 {% if b.group in ("self", "manager") %}{% for it in b.entries %}<p>{{ it.text }}{{ entry_mark(it) }}</p>{% endfor %}
 {% else %}<h4>Приклади коментарів {{ "колег" if b.group == "peer" else "підлеглих" }}</h4>{% for it in b.entries %}<div class="theme">{{ it.text }}{{ entry_mark(it) }}</div>{% endfor %}{% endif %}
 {% endmacro %}
+{% macro pair(p) %}{% if p.known %}<td>{{ p.before }}</td><td>{{ p.now }}</td><td>{{ p.diff }}</td>{% else %}<td class="muted" colspan="3">немає даних</td>{% endif %}{% endmacro %}
 {% block rtitle %}Звіт · {{ report.reviewee_name }}{% endblock %}
 {% block body %}
 {% set can_export = report.report_access_level == "full" and not shared_until %}
@@ -34,17 +35,19 @@
 <div class="row chips mt8 mb12"><span class="chip ok">Завершено</span><span class="chip brand">Опубліковано {{ report.released_at.strftime("%d.%m.%Y") }}</span>{% if report.corrected_at %}<span class="chip warn" id="corrected">оновлено {{ report.corrected_at.strftime("%d.%m.%Y") }}</span>{% endif %}
 {% if shared_until %}<span class="chip">Доступ для вас до {{ shared_until.strftime("%d.%m.%Y") }}</span>
 {% elif report.reviewee_left %}<span class="chip" id="ack-status">Не працює в компанії</span>{% elif report.acknowledged_at %}<span class="chip ok" id="ack-status">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% else %}<span class="chip" id="ack-status">Очікує ознайомлення</span>{% endif %}
-{% if own %}<span class="chip">Ваш звіт</span>{% elif not comments_allowed %}<span class="chip">Без коментарів</span>{% endif %}</div>
+{% if own %}<span class="chip">Ваш звіт</span>{% elif not comments_allowed and "comments" in blocks %}<span class="chip">Без коментарів</span>{% endif %}</div>
 <div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint">{% if can_export %}<a class="btn sm" id="export-csv" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/export.csv">Завантажити CSV</a> <a class="btn sm" id="export-print" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/print{% if by_author %}?comments=author{% endif %}">Версія для друку</a> <button class="btn sm" type="button" data-print>Друк або PDF</button>{% endif %}</span></div>
 {% if not can_export and not shared_until %}<p class="muted small" id="no-export">Завантажити чи надрукувати цей звіт не можна: так налаштовано рівень доступу циклу.</p>{% endif %}
 
 {% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 {% if shared_until %}
 <div class="note" id="shared-note">Вам відкрили доступ лише до оцінок, без коментарів. Передати звіт далі чи експортувати його не можна.</div>
-{% elif not comments_allowed %}
+{% elif not comments_allowed and "comments" in blocks %}
 <div class="note">Це версія звіту без коментарів: тільки оцінки. Дослівні коментарі в цій версії не показуються.</div>
 {% endif %}
 
+{% for block in blocks %}
+{% if block == "scores" %}
 <details class="sec" open><summary><span class="ico">{{ icon("chart") }}</span>Порівняння оцінок</summary><div class="body"><div class="tablewrap"><table>
 <tr><th>Тема</th><th>Середнє</th>{% if view.team %}<th>Середнє команди</th>{% endif %}{% for g in view.group_titles %}<th>{{ view.group_titles[g] }}{{ nchip(g, view) }}</th>{% endfor %}{% if view.has_diff %}<th>Різниця: самооцінка мінус інші</th>{% endif %}</tr>
 {% for s in view.sections %}
@@ -65,7 +68,7 @@
 {% if view.team %}<p class="muted small" id="team-note">«Середнє команди» показує середнє інших людей вашого відділу в цьому циклі, без людини, про яку звіт. Воно порівнюється зі стовпцем «Середнє». Якщо людей замало, щоб не розкрити чиюсь оцінку, цифри немає.</p>{% endif %}
 <div class="note warn">Групу, де відповідей менше за поріг, не показуємо ні цифрами, ні темами: так ніхто не може
 вирахувати чужу оцінку. Оцінка керівника, якщо він один, не анонімна, і це зазначено в звіті.</div></div></details>
-
+{% elif block == "radar" %}
 <details class="sec" open><summary><span class="ico">{{ icon("list") }}</span>Радар</summary><div class="body">
 {% if view.radar %}{% set rd = view.radar %}
 <div class="legend">{% for s in rd.series %}<span><i class="sw ser-{{ s.group }}"></i>{{ s.title }}{% if s.group == "manager" and view.group_n.manager == 1 %} (n=1){% endif %}</span>{% endfor %}</div>
@@ -81,11 +84,10 @@
 <p class="muted small centered">{% if rd.by_competency %}Кожна вісь це компетенція; значення ті самі, що в її рядку таблиці.{% else %}Шкала 0-5; номери осей відповідають номерам тем у таблиці.{% endif %} «Інші разом» це стовпець «Середнє». Групи, які не набрали порогу, на радарі відсутні.</p>
 {% else %}<p class="muted">Радар потрібен щонайменше три теми.</p>{% endif %}
 </div></details>
-
+{% elif block == "trend" %}
 {% if view.trend %}{% set tn = view.trend %}
 <details class="sec" open id="trend"><summary><span class="ico">{{ icon("chart") }}</span>Порівняння з попереднім циклом</summary><div class="body">
 <p class="muted small">Попередній цикл: {{ tn.cycle_name }}, опубліковано {{ tn.released_at.strftime("%d.%m.%Y") }}. Порівнюється стовпець «Середнє» за питаннями з тим самим текстом. Склад тих, хто відповідав, міг змінитися.</p>
-{% macro pair(p) %}{% if p.known %}<td>{{ p.before }}</td><td>{{ p.now }}</td><td>{{ p.diff }}</td>{% else %}<td class="muted" colspan="3">немає даних</td>{% endif %}{% endmacro %}
 <div class="tablewrap"><table>
 <tr><th>Тема</th><th>Було</th><th>Стало</th><th>Зміна</th></tr>
 {% for s in tn.sections %}
@@ -94,7 +96,7 @@
 {% endfor %}
 </table></div></div></details>
 {% endif %}
-
+{% elif block == "tips" %}
 {% if view.tips and not shared_until %}
 <details class="sec" open id="tips"><summary><span class="ico">{{ icon("list") }}</span>Поради для розвитку</summary><div class="body">
 <p class="muted small">Дві теми з найнижчим середнім. Поради складено за сталими правилами з цифр цього звіту, без ШІ і без коментарів.</p>
@@ -103,7 +105,7 @@
 <p class="small"><b>Ознака, що це працює:</b> {{ t.sign }}</p>{% endfor %}
 </div></details>
 {% endif %}
-
+{% elif block == "comments" %}
 {% if comments_allowed %}
 <details class="sec" open id="feedback"><summary><span class="ico">{{ icon("people") }}</span>Відгуки</summary><div class="body">
 <div class="note">Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо. Порожні відповіді та групи, де відповідей замало, тут не показуються.</div>
@@ -129,6 +131,8 @@
 <p class="muted small">Коментарі показано без імен і в перемішаному порядку; пусті відповіді відкинуто.</p>
 </div></details>
 {% endif %}
+{% endif %}
+{% endfor %}
 {% if own %}
 <div class="card row"><div><b>Ознайомлення зі звітом</b>{% if report.acknowledged_before and not report.acknowledged_at %}<div class="small" id="ack-again">Звіт оновлено після публікації: перегляньте його й підтвердьте ознайомлення ще раз.</div>{% endif %}<div class="muted small">Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату. Ознайомлення не означає, що ви згодні з оцінками.</div></div>
 {% if report.acknowledged_at %}<span class="chip ok right">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>

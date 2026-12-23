@@ -96,7 +96,8 @@
 <option value="view" {{ "selected" if cycle.report_access_level == "view" }}>Лише перегляд у порталі</option>
 <option value="share" {{ "selected" if cycle.report_access_level in (None, "share") }}>Перегляд і передавання (за замовчуванням)</option>
 <option value="full" {{ "selected" if cycle.report_access_level == "full" }}>Перегляд, передавання й експорт</option></select>
-<span class="muted small">Лише звужує те, що вже дозволяють налаштування звіту вище. Після запуску не змінюється; діє на перегляд звіту.</span></div>
+<span class="muted small">Лише звужує те, що вже дозволяють налаштування звіту вище. Після запуску не змінюється. Завантажити й надрукувати звіт, зокрема самому працівникові, можна лише на рівні «Перегляд, передавання й експорт».</span></div>
+<p class="small">Блоки звіту та їхній порядок: <a href="/app/admin/cycles/{{ cycle.id }}/report-blocks">налаштувати</a> (спершу збережіть чернетку).</p>
 <label class="switch"><div><b>HR бачить коментарі</b><div class="muted small">За замовчуванням вимкнено: HR бачить звіти без коментарів.</div></div>
 <input type="checkbox" name="hr_sees_comments" value="1" {{ "checked" if cycle.hr_sees_comments }}></label>
 <label class="switch"><div><b>Вільний текст (коментарі)</b><div class="muted small">За замовчуванням вимкнено. Увімкнено: у формі є поля коментарів до питань типу «Оцінка 1–5 з коментарем» і «Відкрите питання». Окремий коментар може видати автора за змістом чи стилем, а коментар єдиного призначеного керівника й самооцінки показується окремо. Вимкнено: полів немає, а відповідь із текстом коментаря не приймається.</div></div>

@@ -11,6 +11,7 @@ from fastapi import Depends, Form, HTTPException, Path, Request
 from fastapi.responses import RedirectResponse
 
 from veilback.core import competency, trend
+from veilback.core.report_blocks import chosen
 from veilback.core.tips import tips
 from veilback.core.team_average import team_average
 from veilback.i18n import tr
@@ -364,18 +365,21 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
             raise HTTPException(status_code=403, detail="not allowed")
         form = report_repo.get_questions(conn, cycle_id)
         questions = [(q["question_id"], q["text"]) for q in form]
-        previous = report_repo.earlier_report(conn, cycle_id, report["reviewee"], email, HR_SCOPE in scopes)
+        blocks = chosen(report.get("report_blocks"))
+        comments = right["comments"] and "comments" in blocks
+        previous = ("trend" in blocks
+                    and report_repo.earlier_report(conn, cycle_id, report["reviewee"], email, HR_SCOPE in scopes)) or None
         if previous:
             previous = {**previous, "questions": report_repo.get_questions(conn, previous["cycle_id"])}
         # V7: the calibrated value is shown to every viewer; the reason only to HR (R3), never to the person or manager
         cal = calibrated_view(report.get("calibrated"), report.get("calibration_reason") if HR_SCOPE in scopes and not own else None)
-        return page(request, "report_page.html", report=report, comments_allowed=right["comments"], cal=cal,
+        return page(request, "report_page.html", report=report, comments_allowed=comments, blocks=blocks, cal=cal,
                     no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
                     own=own, **receipt_context(request, email),
                     by_author=request.query_params.get("comments") == "author",
                     share=repo_share.section(conn, email, cycle_id, report["reviewee"]) if own or manager else None,
                     share_message=tr(SHARE_MESSAGES.get(request.query_params.get("share"), "")),
-                    view=build_view(report["payload"], questions, right["comments"],
+                    view=build_view(report["payload"], questions, comments,
                                     report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
                                     {q["question_id"]: q for q in form},
                                     report_repo.team_reports(conn, cycle_id, report["reviewee"], email,
@@ -413,6 +417,6 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                           report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
                           {q["question_id"]: q for q in form})
         return page(request, "report_page.html", report={k: v for k, v in report.items() if k != "payload"},
-                    comments_allowed=False, cal=calibrated_view(report.get("calibrated")), view=view, own=False,
+                    comments_allowed=False, blocks=chosen(report.get("report_blocks")), cal=calibrated_view(report.get("calibrated")), view=view, own=False,
                     no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,
                     shared_until=live["expires_at"])

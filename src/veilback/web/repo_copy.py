@@ -11,7 +11,7 @@ PEOPLE = ("none", "reviewed", "peers")  # default first
 COPIED = {
     "cycle": ("manager_report_view", "hr_sees_comments", "ai_paraphrase", "free_text", "reviewer_mode",
               "report_access_level", "cycle_type", "peer_approver", "intro",
-              "reminder_days"),
+              "reminder_days", "report_blocks"),
     "cycle_question": ("position", "question_id", "text", "has_comment", "roles", "title", "note", "text_self", "text_manager",
                        "text_report", "scored", "competency", "required"),
     "participant": ("reviewee", "reviewer", "role", "approved", "nominated_by"),
@@ -49,7 +49,7 @@ def copy_cycle(conn, source_id, name, people, actor, max_peers, ai_allowed) -> d
                             ELSE c.reviewer_mode END,
                        c.report_access_level, c.cycle_type,
                        CASE WHEN c.reviewer_mode = 'approver' AND {_APPROVER_HERE} THEN c.peer_approver END,
-                       c.intro, c.reminder_days
+                       c.intro, c.reminder_days, c.report_blocks
                   FROM cycle c WHERE c.id = %(src)s
                 RETURNING id, reviewer_mode""", {"name": name, "ai": bool(ai_allowed), "src": source_id}).fetchone()
         cid = new["id"]

@@ -26,7 +26,7 @@ from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, start
 from veilback import i18n
 from veilback.i18n import tr
 from veilback.web import auth, db, dev_gate, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web
-from veilback.web.screens import account, add_people, answer_form, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_export, results, signin_ballot, system, team, trust, unlock, view_as
+from veilback.web.screens import account, add_people, answer_form, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_blocks, report_export, results, signin_ballot, system, team, trust, unlock, view_as
 from veilback.web.screens import cycle_copy, cycle_manage, employees, people, shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csp_middleware, csrf_token, require_csrf
@@ -453,6 +453,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     cycle_manage.register(app, repo, get_conn, signed_in_email, mode)  # delete, rename, deadline, cancel
     report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
     report_export.register(app, get_conn, signed_in_email)  # CSV + print view of one report (after report.register)
+    report_blocks.register(app, repo, repo_report, get_conn, signed_in_email)  # 0100: blocks of the report, per cycle
     trust.register(app, get_conn, signed_in_email)  # anonymity-page
     nominate.register(app, repo, get_conn, signed_in_email)  # N1-N7
     system.register(app, repo, get_conn, signed_in_email, test_mode, settings.sync_max_age_seconds,

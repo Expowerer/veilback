@@ -11,6 +11,8 @@
   text) and per competency, only where both show a figure, and only for a reader who may open that earlier report.
 - A 360 report gives development tips for the two lowest topics: two or three actions and a sign that they work. Fixed
   rules over the figures shown in the report; no AI, no comments. They cannot be edited.
+- The administrator chooses which blocks the report of a cycle shows and in which order (link in step settings of the
+  builder). The score table always stays. New migration 0100: apply it before the new app starts.
 - A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back until the
   deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
   filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration
