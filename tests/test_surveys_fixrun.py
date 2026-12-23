@@ -128,7 +128,8 @@ def test_launch_refuses_nobody_and_warns_about_unfinished_lists(conns):  # noqa:
                  rows=[("thin@x.test", "thin@x.test", "self"), ("thin@x.test", "w@x.test", "peer", False)])
     ready = holders.readiness(web, thin)
     assert ready == {"rows": 2, "thin": ["Тетяна Тонка"], "pending": ["Тетяна Тонка"],
-                     "no_manager": ["Тетяна Тонка"], "few": [("Тетяна Тонка", 5)]}  # self only, the peer not approved
+                     "no_manager": ["Тетяна Тонка"], "few": [("Тетяна Тонка", 5)],  # self only, the peer not approved
+                     "two_managers": [], "reviewees": {"thin@x.test"}}
     page = client.get(f"/app/admin/cycles/{thin}/launch", headers=as_(ADMIN)).text
     assert 'id="unfinished"' in page and "Тетяна Тонка" in page and 'id="test-keys-card"' in page
 

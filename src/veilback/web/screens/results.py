@@ -157,6 +157,7 @@ def access_manager(report) -> dict:
 
 KYIV = ZoneInfo("Europe/Kyiv")
 MANUAL_OFF = "Ручну зміну оцінок вимкнено в налаштуваннях сервера."
+MANUAL_REAL = "У справжньому циклі оцінки вручну не змінюються."
 
 
 def calibration(reports):
@@ -292,6 +293,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             raise HTTPException(status_code=403, detail="not allowed")
         tab = tab if tab in dict(tabs) else tabs[0][0]
         found = latest_cycle(conn, cycle)
+        manual = manual and not (found and found.get("real_run"))
         real = None
         if found:
             questions, reports = load(conn, found["id"])
@@ -356,7 +358,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             raise HTTPException(status_code=403, detail=tr(MANUAL_OFF))
         form = await request.form()
         cycle_id = _cycle_id(form)
-        hr_cycle(cycle_id, email, conn, recalibration=True)
+        if hr_cycle(cycle_id, email, conn, recalibration=True)["real_run"]:
+            raise HTTPException(status_code=403, detail=tr(MANUAL_REAL))
         state = await run_in_threadpool(repo_calibrate.list_state, conn, cycle_id)
         rows = [{"reviewee": k, "name": k, "locked": v["released_at"] is not None,
                  "calc_value": _calc_value(v["payload"]),

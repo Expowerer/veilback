@@ -24,7 +24,8 @@ const hex = (u8) => [...u8].map((x) => x.toString(16).padStart(2, "0")).join("")
 
 // --- what the browser keeps of the person's own answer (the draft of an unsent form, the copy of a sent one) is
 // encrypted: AES-GCM with a non-extractable WebCrypto key kept in IndexedDB, one key per signed-in person, a new random
-// nonce every time, the name of the entry (person, cycle, role, reviewee) as additional data. It guards the stored text
+// nonce every time, the logical name of the entry (person, cycle, role, reviewee) as additional data. The name an entry
+// is STORED under holds none of the last three (storedName below). It guards the stored text
 // against a casual look and reading the browser's storage, not against whoever uses the same browser profile: the key is
 // in that profile too. shell.js writes the same format when it converts an old plain copy; a test compares the two.
 /** The key store in IndexedDB. `add` keeps the key that is already there, so two tabs end up with the same one. */
@@ -70,6 +71,50 @@ export function makeVault(keys) {
 }
 
 export const browserVault = () => makeVault(idbKeys());
+
+// --- the names of the draft and of the kept copy in the browser's storage. The logical name
+// `sv-<kind>:<person>:<cycle>:<role>:<reviewee>` is stored as `sv-<kind>:<person>:<c>.<r>`: two HMACs (of the cycle and of
+// the row) under a second non-extractable key of the same person, so the names say nothing about the cycle's kind, the
+// role or the rated person. shell.js does the same; a test compares the two.
+/** `{ row, cycle }`: what a row ("cycle:role:reviewee") and a cycle id are called in stored names. */
+export async function nameTags(keys, person, rows, cycles) {
+  const slot = `name:${person}`;
+  const key = (await keys.get(slot))
+    || (await keys.add(slot, await crypto.subtle.generateKey({ name: "HMAC", hash: "SHA-256" }, false, ["sign"])));
+  const mac = async (text) => hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(text))));
+  const byCycle = new Map(), byRow = new Map();
+  for (const c of new Set([...cycles, ...rows.map((r) => r.split(":")[0])])) byCycle.set(c, (await mac(`c\n${c}`)).slice(0, 16));
+  for (const r of new Set(rows)) byRow.set(r, `${byCycle.get(r.split(":")[0])}.${(await mac(`r\n${r}`)).slice(0, 32)}`);
+  return { hashed: true, row: (r) => byRow.get(r) ?? r, cycle: (c) => byCycle.get(c) ?? c };
+}
+/** No key store (then no draft and no copy is kept either): names stay as they are. */
+export const PLAIN_NAMES = { hashed: false, row: (r) => r, cycle: (c) => c };
+export async function storedName(keys, logical) {
+  const [kind, person, ...rest] = logical.split(":"), row = rest.join(":");
+  return `${kind}:${person}:${(await nameTags(keys, person, [row], [])).row(row)}`;
+}
+/** The browser storage with the given logical names (logical -> stored) redirected. An entry an earlier version left
+ *  under its logical name is still read, and goes when the entry is next written or removed. */
+export function namedStorage(raw, names) {
+  return {
+    getItem: (k) => (names.has(k) ? raw.getItem(names.get(k)) ?? raw.getItem(k) : raw.getItem(k)),
+    setItem: (k, v) => { raw.setItem(names.get(k) ?? k, v); if (names.has(k)) raw.removeItem(k); },
+    removeItem: (k) => { if (names.has(k)) raw.removeItem(names.get(k)); raw.removeItem(k); },
+    get length() { return raw.length; },
+    key: (i) => raw.key(i),
+    nameOf: (k) => names.get(k) ?? k,
+  };
+}
+/** Page load: the names this page works with. Puts `io.storage` behind them and returns the tags for the clean-up. */
+export async function useStoredNames(cfg, io, rows, cycles) {
+  const mine = `${cfg.cycleId}:${cfg.role}:${cfg.reviewee}`, raw = io.storage;
+  const codes = `sv-code:${cfg.rh}:`;
+  for (let i = 0; i < raw.length; i++) if (raw.key(i).startsWith(codes)) cycles = [...cycles, raw.key(i).slice(codes.length)];
+  let tags;
+  try { tags = await nameTags(io.keys, cfg.rh, [...rows, mine], cycles); } catch { return PLAIN_NAMES; }
+  io.storage = namedStorage(raw, new Map([ballotKey(cfg), draftKey(cfg)].map((k) => [k, k.replace(mine, tags.row(mine))])));
+  return tags;
+}
 
 /** True if this browser can encrypt, keep the key and read it back. */
 export async function vaultWorks(vault) {
@@ -128,6 +173,17 @@ export function ballotInfo(cycle, reviewee, role) {
 export function ballotMessage(cycle, reviewee, role, nonce) {
   if (nonce.length !== 32) throw new Error("nonce must be 32 bytes");
   return cat([ballotInfo(cycle, reviewee, role), nonce]);
+}
+/** The prepared message is 32 random bytes || info || nonce. The info holds the cycle, the rated person and the role, and
+ *  the page knows all three, so the browser keeps only the other 64 bytes (`pre`). Older entries hold `prepared`. */
+export function packPrepared(prepared, info) {
+  const fits = prepared.length === info.length + 64 && info.every((x, i) => prepared[32 + i] === x);
+  return fits ? { pre: b64(cat([prepared.slice(0, 32), prepared.slice(32 + info.length)])) } : { prepared: b64(prepared) };
+}
+export function preparedOf(cfg, st) {
+  if (!st.pre) return unb64(st.prepared);
+  const pre = unb64(st.pre);
+  return cat([pre.slice(0, 32), ballotInfo(cfg.cycleId, cfg.reviewee, cfg.role), pre.slice(32)]);
 }
 // RSAPBSSA-SHA384-PSS-Randomized, draft-irtf-cfrg-partially-blind-rsa-02 (vendored partially_blindrsa.js)
 const rsa = () => RSAPBSSA.SHA384.PSS.Randomized();
@@ -343,11 +399,13 @@ const expired = (st) => !!st.until && Date.parse(st.until) < Date.now();
 
 /** A deadline can move after an answer was sent: the drafts and kept copies of this reviewer take the date the page carries now
  *  (`deadlines` = cycle id -> ISO date), before anything is judged as past it. */
-export function moveDeadlines(storage, rh, deadlines) {
+export function moveDeadlines(storage, rh, deadlines, tags = PLAIN_NAMES) {
+  const byCycle = {};
+  for (const [c, until] of Object.entries(deadlines)) byCycle[c] = byCycle[tags.cycle(c)] = until;
   for (let i = storage.length - 1; i >= 0; i--) {
     const k = storage.key(i), draft = k.startsWith(`sv-draft:${rh}:`);
     if (!draft && !k.startsWith(`sv-ballot:${rh}:`)) continue;
-    const st = load(storage, k), until = deadlines[k.split(":")[2]];
+    const st = load(storage, k), until = byCycle[k.split(":")[2].split(".")[0]];
     if ((draft || hasCopy(st)) && until && st.until !== until) storage.setItem(k, JSON.stringify({ ...st, until }));
   }
 }
@@ -355,22 +413,33 @@ export function moveDeadlines(storage, rh, deadlines) {
 /** F6: page load. Drops this reviewer's entries of rows that are done (except a kept copy of the answer, until its
  *  deadline) or whose cycle is not launched (`openRows` / `sentRows` = "cycle:role:reviewee" of the launched rows
  *  that are not done / done). */
-export function wipeStale(storage, rh, openRows, sentRows = []) {
-  const open = new Set(openRows), sent = new Set(sentRows), cycles = new Set(openRows.map((r) => r.split(":")[0]));
+export function wipeStale(storage, rh, openRows, sentRows = [], tags = PLAIN_NAMES) {
+  const both = (rows) => new Set([...rows, ...rows.map(tags.row)]); // an entry may still be under its logical name
+  const open = both(openRows), sent = both(sentRows), cycles = new Set(openRows.map((r) => r.split(":")[0]));
   const prefix = `sv-ballot:${rh}:`, drafts = `sv-draft:${rh}:`;
+  // without the names key a stored name cannot be told from a stale one: leave it (the deadline still clears it)
+  const unknown = (row) => !tags.hashed && !row.includes(":");
+  let skipped = false;
   for (let i = storage.length - 1; i >= 0; i--) {
     const k = storage.key(i);
+    const draft = k.startsWith(drafts);
+    if (!draft && !k.startsWith(prefix)) continue;
+    const row = k.slice((draft ? drafts : prefix).length);
+    if (unknown(row)) {
+      skipped = true;
+      if (expired(load(storage, k))) storage.removeItem(k);
+      continue;
+    }
     // a draft goes once its row is sent, not open any more, or the deadline has passed
-    if (k.startsWith(drafts) && (!open.has(k.slice(drafts.length)) || expired(load(storage, k)))) storage.removeItem(k);
-    if (!k.startsWith(prefix)) continue;
-    const row = k.slice(prefix.length), st = open.has(row) || sent.has(row) ? load(storage, k) : null;
+    if (draft) { if (!open.has(row) || expired(load(storage, k))) storage.removeItem(k); continue; }
+    const st = open.has(row) || sent.has(row) ? load(storage, k) : null;
     const copy = !!st && hasCopy(st);
-    if (copy && !expired(st)) cycles.add(row.split(":")[0]); // its cycle's code is still needed to change it
+    if (copy && !expired(st)) cycles.add(row.split(/[.:]/)[0]); // its cycle's code is still needed to change it
     if (!st || (copy ? expired(st) : !open.has(row))) storage.removeItem(k);
   }
   for (let i = storage.length - 1; i >= 0; i--) {
-    const k = storage.key(i);
-    if (k.startsWith(`sv-code:${rh}:`) && !cycles.has(k.slice(`sv-code:${rh}:`.length))) storage.removeItem(k);
+    const k = storage.key(i), cycle = k.slice(`sv-code:${rh}:`.length);
+    if (k.startsWith(`sv-code:${rh}:`) && !skipped && !cycles.has(cycle) && !cycles.has(tags.cycle(cycle))) storage.removeItem(k);
   }
 }
 /** T2: receipt of one ballot = SHA-256("<namespace>/v1/receipt/" + SHA-384(finalized message)), hex.
@@ -405,7 +474,7 @@ export function runSubmit(cfg, items, io) {
 
 /** One version, encrypted and posted. `st` has the ballot (prepared, sig, salt; key, pub, n for a changeable one). */
 async function sendVersion(cfg, st, items, hpke, io) {
-  const prepared = unb64(st.prepared), salt = unb64(st.salt), edit = st.key ? { version: st.n } : null;
+  const prepared = preparedOf(cfg, st), salt = unb64(st.salt), edit = st.key ? { version: st.n } : null;
   if (edit) edit.ballot = b64(await editBallotId(cfg.ns, prepared));
   // J8: attempt = ballot generation; re-encrypted on every try, held in memory only
   const ciphertext = await encryptAnswer(hpke, cfg.ns, cfg.cycleId,
@@ -487,7 +556,7 @@ async function submitLocked(cfg, items, io) {
         const pair = await newEditKey(); // the nonce is its hash: the ballot carries the key, blinded
         const msg = ballotMessage(cfg.cycleId, cfg.reviewee, cfg.role, await editNonce(cfg.ns, unb64(pair.pub)));
         const { prepared, blindedMsg, inv } = await blindBallot(roleKey, msg, info);
-        Object.assign(st, { gen: cfg.gen, prepared: b64(prepared), blinded: b64(blindedMsg), inv: b64(inv), ...pair });
+        Object.assign(st, { gen: cfg.gen, ...packPrepared(prepared, info), blinded: b64(blindedMsg), inv: b64(inv), ...pair });
         save();
       }
       let blindSig;
@@ -497,7 +566,7 @@ async function submitLocked(cfg, items, io) {
         if (e.code === "already-issued") io.storage.removeItem(key); // B8: another blinded message was issued; ours is stale
         throw e;
       }
-      st.sig = b64(await finalizeBallot(roleKey, unb64(st.prepared), info, unb64(blindSig), unb64(st.inv)));
+      st.sig = b64(await finalizeBallot(roleKey, preparedOf(cfg, st), info, unb64(blindSig), unb64(st.inv)));
       save();
     }
     if (!st.salt) { // P5: only the salt is kept, so a retry sends the same commitment (J3); never the ciphertext
@@ -508,7 +577,7 @@ async function submitLocked(cfg, items, io) {
     // a permit taken by an older build has no key: it is sent the old way and cannot be changed
     if (st.key) { st.n = (st.n || 0) + 1; save(); }
     if (st.n > MAX_VERSIONS) throw new FlowError("too-many");
-    const receipt = cfg.receipt ? await receiptHash(unb64(st.prepared), cfg.ns) : null; // T2, TEST cycles only (T7)
+    const receipt = cfg.receipt ? await receiptHash(preparedOf(cfg, st), cfg.ns) : null; // T2, TEST cycles only (T7)
     const sealed = cfg.keep && st.key ? await sealFor(cfg, io, items) : null; // held in memory until the relay has it
     try {
       await sendVersion(cfg, st, items, k.hpke, io);
@@ -517,7 +586,7 @@ async function submitLocked(cfg, items, io) {
       throw e;
     }
     if (receipt) addReceipt(io.storage, cfg.rh, cfg.cycleId, receipt); // L1 exception (T4): the hash only
-    const copy = sealed ? { gen: st.gen, prepared: st.prepared, sig: st.sig, salt: st.salt, key: st.key,
+    const copy = sealed ? { gen: st.gen, ...(st.pre ? { pre: st.pre } : { prepared: st.prepared }), sig: st.sig, salt: st.salt, key: st.key,
       pub: st.pub, n: st.n, sealed, ...(cfg.until ? { until: cfg.until } : {}) } : {};
     wipe(st); Object.assign(st, copy, { sent: true }); save(); // L1
     io.storage.removeItem(draftKey(cfg)); // the relay has the answer: the draft goes
@@ -703,6 +772,7 @@ function browserIo(cfg) {
   const post = (url, body, type) => call(url, { method: "POST", headers: { "x-csrf-token": cfg.csrf, "content-type": type }, body });
   return {
     storage: window.localStorage,
+    keys: idbKeys(),
     vault: browserVault(),
     withLock(name, fn) { // F6: two tabs can't send the same row at once
       if (!navigator.locks) return fn();
@@ -800,11 +870,15 @@ async function init() {
   const lock = (on) => { for (const el of form.elements) if (el !== send && el !== discard && el !== forget) el.disabled = on; };
 
   const fragCode = ownLinkCode(d, takeFragmentCode(window.location, window.history)); // first: the code leaves the address bar
+  const closed = d.closed === "1";
+  if (closed) { send.disabled = true; lock(true); } // F8: the page already says so
+  await window.svSealed; // shell.js converts what an earlier version left (plain text, names)
   // F6: done rows (but a kept copy) and closed cycles leave nothing behind
-  moveDeadlines(io.storage, cfg.rh, JSON.parse(d.deadlines || "{}"));
-  wipeStale(io.storage, cfg.rh, JSON.parse(d.open || "[]"), JSON.parse(d.sent || "[]"));
-  if (d.closed === "1") { send.disabled = true; lock(true); return; } // F8: the page already says so
-  await window.svSealed; // shell.js converts a copy an earlier version left in plain text
+  const open = JSON.parse(d.open || "[]"), sent = JSON.parse(d.sent || "[]"), deadlines = JSON.parse(d.deadlines || "{}");
+  const tags = await useStoredNames(cfg, io, [...open, ...sent], Object.keys(deadlines));
+  moveDeadlines(io.storage, cfg.rh, deadlines, tags);
+  wipeStale(io.storage, cfg.rh, open, sent, tags);
+  if (closed) return;
   const canSeal = await vaultWorks(io.vault);
   if (!canSeal && keep) { keep.checked = false; keep.disabled = true; }
   const stored = load(io.storage, ballotKey(cfg));
@@ -853,7 +927,7 @@ async function init() {
     form.addEventListener("change", later);
     document.addEventListener("visibilitychange", () => { if (timer && document.hidden) autosave(); });
     window.addEventListener("storage", (ev) => {
-      if (ev.key === draftKey(cfg) && ev.newValue === null) { clearTimeout(timer); draft?.stop(); draft = null; tell("elsewhere"); }
+      if (ev.key === (io.storage.nameOf?.(draftKey(cfg)) ?? draftKey(cfg)) && ev.newValue === null) { clearTimeout(timer); draft?.stop(); draft = null; tell("elsewhere"); }
     });
     document.getElementById("af-draft-delete").addEventListener("click", () => {
       clearTimeout(timer); draft?.remove(); draft = null; tell("deleted"); // for the rest of this page

@@ -31,7 +31,8 @@ Screen: «Допомога учасникам» [Participant support], `/app/adm
 ## Calibration (off by default)
 
 Changing a score by hand is **switched off** unless the operator sets `SURVEYS_MANUAL_SCORES=1`
-([operator-guide.md](operator-guide.md#settings)). While it is off:
+([operator-guide.md](operator-guide.md#settings)). It works in test and dev mode only: real mode refuses to start
+with it, and a real cycle never accepts a changed score. While it is off (always, for a real cycle):
 
 - the tab is called «Оцінки» [Scores] and only shows the figures; there are no inputs, buttons or calibration hints,
   and a save request made by hand is refused;

@@ -19,7 +19,7 @@ class NotAggregated(Exception):
 
 
 def _lock_closed(conn, cycle_id, statuses=("closed",)):
-    row = conn.execute("SELECT name, status FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
+    row = conn.execute("SELECT name, status, real_run FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
     if row is None or row["status"] not in statuses:
         raise NotClosed()
     return row
@@ -52,7 +52,10 @@ def save_calibration(conn, cycle_id, actor, items) -> int:
     Whether a report is released is read again under the cycle lock (a release takes the same lock): an item of a released
     report without a reason refuses the whole save (ReasonNeeded)."""
     with conn.transaction():
-        status = _lock_closed(conn, cycle_id, ("closed", "released"))["status"]
+        cycle = _lock_closed(conn, cycle_id, ("closed", "released"))
+        if cycle.get("real_run"):  # the screens refuse it first
+            raise NotClosed()
+        status = cycle["status"]
         bare = [reviewee for reviewee, _, reason in items if not (reason or "").strip()]
         if bare and conn.execute("SELECT 1 FROM report WHERE cycle_id = %s AND reviewee = ANY(%s) AND released_at IS NOT NULL "
                                  "LIMIT 1", (cycle_id, bare)).fetchone():

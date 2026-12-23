@@ -33,7 +33,8 @@ from veilback.core.hpke import HpkeError, decrypt_answer  # noqa: E402
 from veilback.core.report_crypto import ReportKeyError  # noqa: E402
 from veilback.core.report_build import ConflictingAnswers, build_reports, without_surplus  # noqa: E402
 from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret  # noqa: E402
-from veilback.jobs.ai_paraphrase import (DEFAULT_MAX_CALLS, DEFAULT_MAX_TOKENS, Paraphraser, comment_texts,  # noqa: E402
+from veilback.jobs.ai_paraphrase import (DEFAULT_MAX_CALLS, DEFAULT_MAX_TOKENS, MIN_REPORTS_FOR_HIDDEN_NOTE,  # noqa: E402
+                                        Paraphraser, comment_texts,
                                          estimate_tokens, make_paraphraser)
 
 ROLE = "surveys_aggregate"
@@ -108,6 +109,19 @@ def real_data_for(conn: psycopg.Connection, cycle_id: str, env: Any) -> bool:
     # Only the flag is read: this role has no grant on cycle.name, and in test / dev the name decides nothing here.
     row = conn.execute("SELECT real_run FROM cycle WHERE id = %s", (str(uuid.UUID(cycle_id)),)).fetchone()
     return row is None or bool(row[0])
+
+
+def rewrite_comments(pp, payloads) -> None:
+    """P1: every report of the cycle in one go (F-b). The "some comments were hidden" line goes on the reports only when
+    enough of them HAD comments: otherwise it would point at the few people who received any."""
+    had = sum(any(c for b in [*p.get("questions", []), p.get("total") or {}] for c in (b.get("comments") or {}).values())
+              for p in payloads)
+    pp.apply_all(payloads)  # F-b: one shuffle across every report of the cycle
+    if had < MIN_REPORTS_FOR_HIDDEN_NOTE:
+        for p in payloads:
+            p.get("ai", {}).pop("hidden_some", None)
+
+
 
 
 def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: int, rng: Any = None,
@@ -205,7 +219,7 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             payloads = list(built.reports.values())
             if pp.client is not None:
                 check_ai_caps(pp, payloads)
-            pp.apply_all(payloads)  # F-b: one shuffle across every report of the cycle
+            rewrite_comments(pp, payloads)
             pp.log_summary()  # counts only
             if pp.stopped in ("error", "cap") or pp.broken():
                 if real:  # the raise rolls everything back: raw answers kept, the opening can be repeated

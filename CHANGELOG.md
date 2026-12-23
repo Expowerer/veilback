@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The draft and the kept copy of an answer are stored under keyed hashes, so their names no longer show the cycle, the
+  role or the rated person, and the stored ballot no longer holds them in clear. Entries of earlier versions are
+  converted at the next visit. The form script, `shell.js` and `signin_ballot.js` changed: regenerate the hash list.
+- The launch page warns, without refusing, when a chosen key holder is rated in the cycle.
+- A person cannot get a second plain “manager” row (a copy of a cycle keeps one); a draft that has two cannot be
+  launched until one is made the second manager.
+- The line about hidden comments appears only when at least 5 reports of the cycle have comments.
 - Signed windows, stricter (before first release; migration 0102 changed): while a service key is registered the holder
   page has no typed code, and an unsigned or wrongly signed window is shown as not trusted; the browser refuses a signed
   window that is not the open one the page shows. The pinned fingerprint moved to its own script `service_pin.js`, so
@@ -28,8 +35,9 @@
 - Screens no longer print server commands with the engine's module name (real-cycle abandon note, unlock page):
   they point to the operator guide and show the cycle or window number.
 - **Scores are no longer changed by hand by default.** Calibration is off unless `SURVEYS_MANUAL_SCORES=1`: no
-  inputs or hints, and the save request is refused. A value stored earlier stays in use and is now marked in the team
-  list and the 9-box too. If you use calibration, set the variable before the upgrade.
+  inputs or hints, and the save request is refused. Real mode refuses to start with the variable, and a real cycle
+  never accepts a changed score. A value stored earlier stays in use and is now marked in the team
+  list and the 9-box too. Test and dev only.
 - The AI comment rewrite is told to keep the problem, its scale and the tone, to add nothing and to generalise a topic
   that points to one person. A manual check list is in `docs/ai-rewrite-check.md`.
 - The screens for choosing colleagues and the launch page advise inviting at least 5 people per anonymous group.
@@ -70,7 +78,8 @@
   migration 0101: apply it before the new app starts.
 - A summary tab next to the heatmap, made by rules from the heatmap's figures: participation, strong and weak
   competencies, differences between departments.
-- Calibration hints for HR: each manager's average next to the company average. No score changes by itself.
+- Calibration hints for HR: each manager's average next to the company average. No score changes by itself. They are
+  off by default, together with calibration (`SURVEYS_MANUAL_SCORES`).
 - The page where peers are proposed shows the person which of their own proposals were rejected, and whether by the
   manager or by HR (an administrator). No name and no reason. Proposals removed before this version are not listed.
 - When HR opens a form again, its owner sees a notice on the home page and gets one mail. HR's screen looks the same
@@ -87,8 +96,6 @@
   rules over the figures shown in the report; no AI, no comments. They cannot be edited.
 - The administrator chooses which blocks the report of a cycle shows and in which order (link in step settings of the
   builder). The score table always stays. New migration 0100: apply it before the new app starts.
-- A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back while the cycle
-  runs (also after the deadline; declining ends at the deadline). It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
 - **Real results can be opened without a server operator** (off by default, not independently reviewed). The unlock
   service signs each window key with its own signing key; holders save its fingerprint from outside the application and
   their browser sends nothing without a valid signature. It reshuffles, runs `VACUUM FULL` before serving, alarms the admin
@@ -97,10 +104,10 @@
   See [docs/operator-guide.md](docs/operator-guide.md#real-windows-without-an-operator).
 - With AI rewriting on, a real run in which a comment could not be rewritten now stops and changes nothing (the comment
   used to be dropped for good). Open a new window to retry.
-- A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back until the
-  deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
-  filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration
-  0094: apply it before the new app starts.
+- A reviewer can decline one form («I cannot assess this person») after a confirmation, until the deadline, and take
+  it back while the cycle runs, also after the deadline. It ends the reminders for that form. Nobody else is shown it,
+  progress and thresholds treat it as not filled in, and the mark is erased when the cycle closes. Not for the self
+  review or an outside reviewer. New migration 0094: apply it before the new app starts.
 - Each cycle has its own reminder schedule (step 4 of the builder): days before the deadline, 0 is the deadline day.
   The default is the old one, two days and one day before. A reminder now names the deadline and links to the reader's
   own list of forms. New migration 0092: apply it before the new app and the mail sender start.

@@ -234,13 +234,13 @@ console.log(JSON.stringify(await u.prepareConfirmation({ file: input.file, passp
     pages["results_cal"] = boss_hr.get(f"/app/results?tab=cal&cycle={cid}").text
     form = {"csrf": csrf(boss_hr), "cycle": str(cid), "reviewee": ANN, "manager": BOSS, "all": "1", f"c:{ANN}": "4.5",
             f"w:{ANN}": "причина"}
-    for path, expected in (("calibrate", 303), ("access", 409), ("release", 303)):  # 0104: no other manager after launch
+    for path, expected in (("calibrate", 403), ("access", 409), ("release", 303)):  # no score by hand; 0104: no other manager
         assert boss_hr.post(f"/app/results/{path}", data=form).status_code == expected, path
     assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "released"
     pages["results_rel"] = boss_hr.get(f"/app/results?tab=rel&cycle={cid}").text
     ann = signed_in(app, ANN)
     report = ann.get(f"/app/reports/{cid}/{ANN}")
-    assert report.status_code == 200 and "4.5" in report.text
+    assert report.status_code == 200 and "причина" not in report.text
     pages["report"] = report.text
 
     # each respondent's browser receipt (the form's own function) is on the published list

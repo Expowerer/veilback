@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from veilback.core.run_mode import ENV_REAL_CYCLES, manual_scores_enabled, real_cycles_enabled, run_mode
+from veilback.core.run_mode import ENV_MANUAL_SCORES, ENV_REAL_CYCLES, manual_scores_enabled, real_cycles_enabled, run_mode
 
 # Mirrors the host application's surveys scopes (RULES R1).
 SURVEYS_SCOPES = frozenset({
@@ -149,6 +149,8 @@ def load_settings(env=None) -> Settings:
         raise RuntimeError(f"{ENV_TEST_KEYS}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
     if env.get(ENV_PULSE_REAL_LAUNCH) == "1" and mode == "real":
         raise RuntimeError(f"{ENV_PULSE_REAL_LAUNCH}=1 refused: a pulse wave runs only in test or dev mode")
+    if manual_scores_enabled(env) and mode == "real":  # a real cycle's scores are never changed by hand
+        raise RuntimeError(f"{ENV_MANUAL_SCORES}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
     pulse_segments = pulse_segments_enabled(env)
     if pulse_segments and mode == "real":
         raise RuntimeError(f"{ENV_PULSE_SEGMENTS}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")

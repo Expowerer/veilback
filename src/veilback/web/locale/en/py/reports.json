@@ -162,5 +162,6 @@
  "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. Звіт не можна завантажити чи надрукувати.": "The cycle settings apply: which report the manager sees and whether HR sees comments. The report cannot be downloaded or printed.",
  "Посилання на звіти вимкнено": "Report links are off",
  "Доступ до звітів за посиланням вимкнено, тому це посилання не відкривається.": "Access to reports by link is switched off, so this link does not open.",
- "Другий керівник": "Second manager"
+ "Другий керівник": "Second manager",
+ "У справжньому циклі оцінки вручну не змінюються.": "Scores of a real cycle are not changed by hand."
 }
