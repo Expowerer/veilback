@@ -97,8 +97,17 @@
   reports** and refuses to run if a real cycle has one. The 9-box audit row no longer holds the old and new value.
 - Every opening of someone else's report is written to the audit journal by the report's reference, never a name
   (migration 0096). A repeat within 10 minutes counts once.
-- Further unreadable versions of one changed answer count once per permit at most: they can no longer stop a cycle or
-  inflate the published numbers (migration 0088).
+- Further unreadable versions of one changed answer count once per permit at most: one permit can no longer stop a cycle
+  or inflate the published numbers (migration 0088). A person with several forms still can stop it ([SECURITY.md](SECURITY.md)
+  item 15).
+- After a second security review. The CSV and the print view of a 360 report carry the comparison with an earlier cycle
+  only if that cycle also allows export. Showing the comparison writes its own row in the view log for the earlier
+  report. The team page logs a renamed person's report, and a view-log row that cannot be written now fails the page.
+  Under «view as» the «cannot assess» confirm address answers 404, and the view log leaves the viewed address out when
+  the report is about that person.
+- The later deadline of a real cycle can be at most 180 days ahead, and the web database role can change it only
+  through that function (migration 0091).
+- Members of own groups who have left the company are removed by the retention purge (class `directory`).
 - The kept copy of a sent answer is removed at the next portal visit once its cycle is no longer open for the person,
   and follows a moved deadline.
 - A change the relay did not take is shown as not confirmed. Saving a change no longer asks the web server for the keys.

@@ -5,6 +5,7 @@ import shutil
 import subprocess
 from datetime import datetime, timedelta, timezone
 
+import psycopg
 import pytest
 
 from veilback.web import repo_copy, repo_cycles, repo_manage
@@ -55,12 +56,37 @@ def test_a_real_deadline_only_moves_later_with_the_name_typed_and_is_audited(con
     assert refused.status_code == 409 and closes(admin, cid) == before
     c = client(dbname, mode="real")
     assert 'id="real-deadline"' in c.get(f"/app/admin/manage/{cid}").text
-    assert post(c, cid, "deadline", closes_at="2099-05-06T12:00").status_code == 400  # no name
-    assert post(c, cid, "deadline", closes_at="2099-05-06T12:00", confirm_name=name).status_code == 303
-    assert closes(admin, cid).year == 2099 and status(admin, cid) == "launched"
+    soon, sooner, far = [f"{later(24 * days):%Y-%m-%dT%H:%M}" for days in (100, 50, 200)]
+    assert post(c, cid, "deadline", closes_at=soon).status_code == 400  # no name
+    too_far = post(c, cid, "deadline", closes_at=far, confirm_name=name)
+    assert too_far.status_code == 400 and "180" in too_far.text and closes(admin, cid) == before
+    assert post(c, cid, "deadline", closes_at=soon, confirm_name=name).status_code == 303
+    moved = closes(admin, cid)
+    assert moved > before + timedelta(days=90) and status(admin, cid) == "launched"
     assert one(admin, "SELECT count(*) FROM cycle_change WHERE cycle_id = %s AND action = 'deadline'", cid) == 1
-    back = post(c, cid, "deadline", closes_at="2098-05-06T12:00", confirm_name=name)
-    assert back.status_code == 400 and closes(admin, cid).year == 2099
+    back = post(c, cid, "deadline", closes_at=sooner, confirm_name=name)
+    assert back.status_code == 400 and closes(admin, cid) == moved
+
+
+@db
+def test_a_real_deadline_is_at_most_180_days_ahead_and_only_the_function_moves_it(conns, dbname):  # noqa: F811
+    admin, web, _ = conns
+    cid, name = cycle(admin, "launched", closes=later(48), real=True)
+    before = closes(admin, cid)
+    move = lambda when: web.execute("SELECT move_real_deadline(%s, 'adm', %s::timestamptz, %s) AS c",
+                                    (cid, when, name)).fetchone()["c"]
+    assert move("infinity") == "too_far" and move(later(24 * 181)) == "too_far" and move("9999-01-01") == "too_far"
+    assert closes(admin, cid) == before
+    for value in (later(72), "infinity", None):
+        with pytest.raises(psycopg.errors.RaiseException, match="move_real_deadline"):
+            web.execute("UPDATE cycle SET closes_at = %s::timestamptz WHERE id = %s", (value, cid))
+    assert closes(admin, cid) == before
+    assert move(later(24 * 179)) == "ok" and closes(admin, cid) > before
+    test_cycle, _ = cycle(admin, "launched", closes=later(48))  # a test cycle and a draft stay plain updates
+    real_draft, _ = cycle(admin, closes=later(48), real=True)
+    for other in (test_cycle, real_draft):
+        web.execute("UPDATE cycle SET closes_at = %s WHERE id = %s", (later(96), other))
+        assert closes(admin, other) > before
 
 
 def company(admin):

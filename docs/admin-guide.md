@@ -347,7 +347,7 @@ self forms at all.
 | Export and load questions | export any cycle's questions; load into a draft | text (one question per line), CSV or JSON. A preview comes first, and nothing is saved while a line has an error |
 | «Перейменувати» [Rename] | test and dev, before release | audited |
 | «Змінити дедлайн» [Move the deadline] | test and dev, launched | to a future moment; people see the new date |
-| «Відсунути дедлайн» [Move the deadline later] | real mode, a launched real 360 cycle | only later, not before tomorrow (Kyiv), type the name to confirm; audited. People see the new date, reminders follow it, sent answers stay (kept browser copies: see the note below the table). The cycle still closes only by hand |
+| «Відсунути дедлайн» [Move the deadline later] | real mode, a launched real 360 cycle | only later, not before tomorrow (Kyiv) and at most 180 days ahead, type the name to confirm; audited. People see the new date, reminders follow it, sent answers stay (kept browser copies: see the note below the table). The cycle still closes only by hand |
 | «Видалити чернетку» [Delete the draft] | every run mode, a draft | type the name to confirm; cannot be undone |
 | «Скасувати цикл» [Cancel the cycle] | test and dev, launched or closed, results not open | type the name and give a reason. The unlock service destroys the answers unread; only the counts stay |
 

@@ -3,7 +3,8 @@
 -- Own groups of people («Групи»), to add the same people to many cycles. A group is only a list to copy from: adding it
 -- writes ordinary participant rows, so a later change of the group never changes a cycle. Groups give no rights.
 -- Members are kept by person_key (0046), never by address. `name` is the display name when the member was saved, so
--- that a person who has left the directory can still be named to the administrator.
+-- that a person who has left the directory can still be named to the administrator, until the retention purge removes
+-- the membership (class `directory`, the same clock and period as the other data of people who left).
 CREATE TABLE person_group (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name text NOT NULL UNIQUE CHECK (length(name) BETWEEN 1 AND 200),
@@ -19,6 +20,13 @@ CREATE TABLE person_group_member (
 GRANT SELECT, INSERT, DELETE ON person_group TO surveys_web;
 GRANT UPDATE (name) ON person_group TO surveys_web;
 GRANT SELECT, INSERT, DELETE ON person_group_member TO surveys_web;
+
+CREATE TABLE person_group_gone (
+    person_key text PRIMARY KEY,
+    first_missing_at timestamptz NOT NULL
+);
+GRANT SELECT (person_key), DELETE ON person_group_member TO surveys_retention;
+GRANT SELECT, INSERT, DELETE ON person_group_gone TO surveys_retention;
 
 -- Creating, changing and deleting a group belongs to no cycle: its own audit action `person_group`, allowed without a
 -- cycle like view-as (0038). The list is read from the live constraint and extended.

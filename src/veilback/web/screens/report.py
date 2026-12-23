@@ -375,21 +375,28 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         comments = right["comments"] and "comments" in blocks
         previous = ("trend" in blocks
                     and report_repo.earlier_report(conn, cycle_id, report["reviewee"], email, HR_SCOPE in scopes)) or None
+        # the CSV and the printed page carry figures of the earlier cycle only if that cycle allows export too
+        may_export = bool(previous) and previous.get("report_access_level") == "full"
+        if previous and not may_export and getattr(request.state, "for_export", False):
+            previous = None
         if previous:
             previous = {**previous, "questions": report_repo.get_questions(conn, previous["cycle_id"])}
         # V7: the calibrated value is shown to every viewer; the reason only to HR (R3), never to the person or manager
         cal = calibrated_view(report.get("calibrated"), report.get("calibration_reason") if HR_SCOPE in scopes and not own else None)
+        view = build_view(report["payload"], questions, comments,
+                          report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
+                          {q["question_id"]: q for q in form},
+                          report_repo.team_reports(conn, cycle_id, report["reviewee"], email, HR_SCOPE in scopes),
+                          previous)
+        if view["trend"]:  # 0096: the earlier report is opened too
+            repo_viewlog.record(conn, request, email, previous["cycle_id"], [previous["reviewee"]], repo_viewlog.COMPARISON)
         return page(request, "report_page.html", report=report, comments_allowed=comments, blocks=blocks, cal=cal,
+                    trend_printable=may_export,
                     no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
                     own=own, **receipt_context(request, email),
                     by_author=request.query_params.get("comments") == "author",
                     share=repo_share.section(conn, email, cycle_id, report["reviewee"]) if own or manager else None,
-                    share_message=tr(SHARE_MESSAGES.get(request.query_params.get("share"), "")),
-                    view=build_view(report["payload"], questions, comments,
-                                    report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
-                                    {q["question_id"]: q for q in form},
-                                    report_repo.team_reports(conn, cycle_id, report["reviewee"], email,
-                                                             HR_SCOPE in scopes), previous))
+                    share_message=tr(SHARE_MESSAGES.get(request.query_params.get("share"), "")), view=view)
 
     @app.post("/app/reports/{cycle_id}/{reviewee}/share")
     def share_report(cycle_id: uuid.UUID, reviewee: str, recipient: str = Form(""),

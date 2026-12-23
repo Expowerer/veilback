@@ -51,7 +51,7 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
         me = email.lower()
         for cid in {p["cycle_id"] for p in people if p["released"]}:  # 0096: their averages are on this page
             repo_viewlog.record(conn, request, email, cid,
-                                [p["email"] for p in people if p["released"] and p["cycle_id"] == cid],
+                                [p["reviewee"] for p in people if p["released"] and p["cycle_id"] == cid],
                                 repo_viewlog.TEAM)
         led = [c for c in nrepo.open_cycles(conn, me) if (c.get("leads") or c.get("to_decide")) and not admin_picks(c) and not preparing(c)]
         wanted = request.query_params.get("cycle")

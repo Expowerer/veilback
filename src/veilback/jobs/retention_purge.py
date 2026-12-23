@@ -21,7 +21,8 @@ Classes (days are counted from the anchor; a row is removed once its anchor is M
                  Outside reviewers (address, name, their queued mail) go with it; for a cycle never aggregated, that long
                  after the invitation.
   reissue        ballot re-issue records: from the aggregation                   SURVEYS_RETENTION_REISSUE_DAYS        365
-  directory      sign-in markers and the saved language of people no longer in
+  directory      sign-in markers, the saved language and the memberships of own
+                 groups of people no longer in
                  the directory: from the first run that found them missing (the
                  directory keeps no history, so a first run starts that clock)   SURVEYS_RETENTION_DIRECTORY_DAYS      365
   pulse_results  a pulse wave's result cells: from the wave's aggregation         SURVEYS_RETENTION_PULSE_RESULTS_DAYS  1825
@@ -159,6 +160,11 @@ def _directory_clock(conn: psycopg.Connection, now: dt.datetime) -> None:
                  "ON CONFLICT DO NOTHING", {"now": now})
     conn.execute("DELETE FROM person_language_gone g WHERE EXISTS (SELECT 1 FROM directory d WHERE d.person_key = "
                  "g.person_key)")
+    conn.execute("INSERT INTO person_group_gone (person_key, first_missing_at) SELECT DISTINCT m.person_key, "
+                 "%(now)s::timestamptz FROM person_group_member m WHERE NOT EXISTS (SELECT 1 FROM directory d WHERE "
+                 "d.person_key = m.person_key) ON CONFLICT DO NOTHING", {"now": now})
+    conn.execute("DELETE FROM person_group_gone g WHERE EXISTS (SELECT 1 FROM directory d WHERE d.person_key = "
+                 "g.person_key)")
 
 
 def purge_class(conn: psycopg.Connection, cls: str, days: int, *, mode: str, now: dt.datetime) -> Counter:
@@ -176,6 +182,10 @@ def purge_class(conn: psycopg.Connection, cls: str, days: int, *, mode: str, now
                             "AND g.first_missing_at < %(cut)s RETURNING NULL::uuid", {"cut": cut}).fetchall()
         removed[None] += len(rows)
         conn.execute("DELETE FROM person_language_gone g WHERE g.first_missing_at < %(cut)s", {"cut": cut})
+        rows = conn.execute("DELETE FROM person_group_member m USING person_group_gone g WHERE m.person_key = "
+                            "g.person_key AND g.first_missing_at < %(cut)s RETURNING NULL::uuid", {"cut": cut}).fetchall()
+        removed[None] += len(rows)
+        conn.execute("DELETE FROM person_group_gone g WHERE g.first_missing_at < %(cut)s", {"cut": cut})
     else:
         for table, where, ret in STEPS[cls]:
             for (cycle_id,) in conn.execute(f"DELETE FROM {table} WHERE {where} RETURNING {ret}", {"cut": cut}):
