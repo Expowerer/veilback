@@ -53,7 +53,7 @@ export async function prepareConfirmation({ file, passphrase, typedCode, win, ns
     throw untrusted();
   } else {
     const code = (typedCode || "").replace(/\s+/g, "").toLowerCase();
-    if (!/^[0-9a-f]{16}$/.test(code)) throw new UnlockError((EN ? "No signature of the service: type the operator's window fingerprint, 16 characters (4 × 4). Nothing was sent." : "Підпису службової програми немає: введіть відбиток вікна від оператора, 16 символів (4 × 4). Нічого не надіслано."));
+    if (!/^[0-9a-f]{16}$/.test(code)) throw new UnlockError((EN ? "No signature of the service: type the window fingerprint, 16 characters (4 × 4). Nothing was sent." : "Підпису службової програми немає: введіть відбиток вікна, 16 символів (4 × 4). Нічого не надіслано."));
     if (workerPub.length !== 32 || !(await fingerprintHex(workerPub)).startsWith(code)) {
       throw new UnlockError((EN ? "The fingerprint does not match the window key. Nothing was sent." : "Відбиток не збігається з ключем вікна. Нічого не надіслано."));
     }

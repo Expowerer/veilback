@@ -145,6 +145,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         if not isinstance(got, tuple):
             return got
         _, form = got
+        request.state.reason = form.get("reason") or ""  # a refused cancel keeps it
         code = await run_in_threadpool(store.request_cancel, conn, cycle_id, request.session["email"],
                                        (form.get("confirm_name") or "").strip(), (form.get("reason") or "").strip())
         return await result(request, conn, cycle_id, code, "cancel")

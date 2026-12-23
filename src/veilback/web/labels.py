@@ -86,7 +86,7 @@ def cycle_chip(cycle) -> tuple[str, str]:
     """The status of a 360 cycle; a draft open for choosing peers (0083) is a stage of its own."""
     if cycle["status"] == "draft" and cycle.get("peers_open") and cycle.get("reviewer_mode") != "admin":
         return "brand", tr("Вибір колег")
-    if cycle["status"] in ("launched", "closed") and cycle.get("cancelling"):
+    if cycle["status"] in ("launched", "closed") and (cycle.get("cancelling") or cycle.get("cancel_reason")):
         return "bad", tr("Скасовується")
     return status_chip(cycle["status"])
 

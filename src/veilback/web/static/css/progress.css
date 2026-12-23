@@ -20,3 +20,6 @@
 .bar i.w90{width:90%}
 .bar i.w95{width:95%}
 .bar i.w100{width:100%}
+
+/* the cycle switcher */
+.row.wrap{margin-bottom:12px}

@@ -311,3 +311,21 @@ def test_a_test_cycles_launch_mail_does_not_wait(conns, dbname):  # noqa: F811
 def test_the_job_reads_the_place_from_its_own_environment(notifier):
     assert notify_sender.config_from_env({"SURVEYS_ANNOUNCE_PLACE": " загальний канал "})["announce_place"] == "загальний канал"
     assert notify_sender.config_from_env({})["announce_place"] == ""
+
+
+@db
+def test_the_admin_pages_say_who_announces_the_code_and_whether_it_is_done(conns):
+    x, code = launched(conns)
+    admin, web, _ = conns
+    boss = f"boss-{x.cid.hex[:8]}@x.test"
+    person(admin, boss, "boss-" + x.cid.hex[:8], scopes=("surveys_admin",))
+    client = signed_in(app_for(web), boss)
+    pages = (f"/app/admin/cycles/{x.cid}/launch", f"/app/admin/progress/{x.cid}")
+    for url in pages:
+        text = client.get(url).text
+        assert 'id="code-announce"' in text and "ще не оголошено" in text and "Лист про запуск чекає" in text, url
+    holder = signed_in(app_for(web), x.emails[0])
+    assert holder.post(f"/app/holder/code/{x.cid}/announced", data={"csrf": csrf(holder)}).status_code == 303
+    for url in pages:
+        text = client.get(url).text
+        assert "Код циклу оголошено:" in text and code not in text, url

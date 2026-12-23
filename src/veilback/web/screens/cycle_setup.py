@@ -345,7 +345,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         if cycle["status"] not in FINISHED:
             raise HTTPException(status_code=409, detail="the cycle is not published or cancelled")
         await run_in_threadpool(cycles.set_archived, conn, cycle_id, request.session["email"], on)  # twice = no change
-        return RedirectResponse("/app/admin/cycles" + ("" if on else "?view=archive"), status_code=303)
+        return RedirectResponse("/app/admin/cycles" + ("" if on else "?view=archive&restored=1"), status_code=303)
 
     @app.get("/app/admin/cycles/{cycle_id}/preview")
     def preview(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):

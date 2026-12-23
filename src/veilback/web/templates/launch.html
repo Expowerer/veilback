@@ -11,7 +11,7 @@
 {% if error %}<div class="note bad">{{ error }}</div>{% endif %}
 {% if refused %}<div class="note bad" id="refused">{{ refused }}</div>
 {% elif cycle.status != "draft" %}
-<div class="card"><h2>{{ "Цикл запущено" if cycle.status == "launched" else "Цикл уже запускали" }} <span class="chip {{ status_chip(cycle.status)[0] }}">{{ status_chip(cycle.status)[1] }}</span></h2>
+<div class="card"><h2>{{ "Цикл запущено" if cycle.status == "launched" else "Цикл уже запускали" }} <span class="chip {{ cycle_chip(cycle)[0] }}">{{ cycle_chip(cycle)[1] }}</span></h2>
 {% if system_keys %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>
 <p class="muted" id="system-holder">{{ system_holder }}: три частини ключа відповідей створила й тримає система, тримачів-людей у цього циклу немає. {{ open_steps }}</p></div>
 {% else %}
@@ -19,6 +19,7 @@
 <ul class="timeline">{% for h in frozen %}<li><span class="dot">{{ h.idx }}</span><div><b>{{ h.name }}</b><div class="muted small">відбиток <code>{{ h.fp }}</code></div>{% if h.left %}<div class="note warn left-warning">Немає в довіднику: доступу не має. Результати циклу відкриваються двома, що лишилися.</div>{% endif %}</div></li>
 {% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul>{% if holder_warning %}<div class="note warn" id="rated-holders">{{ holder_warning }}</div>{% endif %}</div>
 {% endif %}
+{% include "cycle_setup/_code_announce.html" %}
 {% if cycle.status == "launched" %}<div class="row next-step"><a class="btn primary" href="/app/admin/progress/{{ cycle.id }}">Далі: прогрес циклу</a></div>{% endif %}
 {% elif launching %}
 <div class="card" id="launching"><h2>Запуск триває</h2><p>Система створює ключі. Це може тривати кілька хвилин.</p>
@@ -46,7 +47,7 @@
 <p class="muted small">{{ wait_note }}</p>
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-busy-submit data-busy-note="launch-busy-tk" data-busy-text="{{ busy_text }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="test_keys" value="1">
 <button class="btn primary" type="submit"{% if blocked %} disabled{% endif %}>Запустити тестовий цикл із ключами системи</button><div class="note warn" id="launch-busy-tk" role="status" hidden></div></form></div>
-<details class="card" id="real-holders"><summary>Запуск зі справжніми тримачами ключа (троє людей)</summary>
+<details class="card" id="real-holders"{% if picks %} open{% endif %}><summary>Запуск зі справжніми тримачами ключа (троє людей)</summary>
 {% else %}
 <div class="card">{% endif %}<h2>Тримачі ключа</h2>
 <p class="muted">{% if dev_launch %}Тест на dev: 2 тримачі, відкриття результатів потребує обох. Частину ключа 3 можна лишити порожньою; з трьома тримачами діє звичайне 2 з 3.{% else %}Оберіть трьох різних людей з активним ключем.{% endif %} Запуск не потребує, щоб вони були онлайн. Адміністратор частин ключа не отримує. Після запуску тримачів і налаштування змінити не можна.</p>
@@ -55,7 +56,7 @@
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-rated-one="{{ rated_one }}" data-rated-two="{{ rated_two }}" data-busy-submit data-busy-note="launch-busy" data-busy-text="{{ busy_text }}"><input type="hidden" name="csrf" value="{{ csrf }}">
 {% for i in (1, 2, 3) %}<div class="pickrow"><label for="holder{{ i }}">Частина ключа {{ i }}</label>
 <select id="holder{{ i }}" name="holder{{ i }}"{% if not (dev_launch and i == 3) %} required{% endif %}><option value="">{{ 'Без третього тримача (2 з 2)' if dev_launch and i == 3 else 'Оберіть тримача' }}</option>
-{% for c in candidates %}<option value="{{ c.email }}"{% if c.rated %} data-rated="1"{% endif %}>{{ c.name }} ({{ c.email }}){% if c.rated %} *{% endif %}</option>{% endfor %}</select></div>{% endfor %}
+{% for c in candidates %}<option value="{{ c.email }}"{% if c.rated %} data-rated="1"{% endif %}{% if picks and picks[i - 1] == c.email %} selected{% endif %}>{{ c.name }} ({{ c.email }}){% if c.rated %} *{% endif %}</option>{% endfor %}</select></div>{% endfor %}
 <div class="note">Запуск створює ключі підпису ролей і ключ відповідей, ділить його, шифрує частини й блокує налаштування циклу. Це незворотно.</div>
 <p class="muted small">{{ wait_note }}</p>
 <button class="btn primary" type="submit"{% if candidates|length < need %} disabled title="Потрібно {{ need }} активні ключі"{% elif blocked %} disabled{% endif %}>{{ "Запустити реальний цикл" if real else "Запустити тестовий цикл" }}</button><div class="note warn" id="launch-busy" role="status" hidden></div></form>{% if test_keys_option %}</details>{% else %}</div>{% endif %}
