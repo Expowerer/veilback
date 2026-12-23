@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back until the
+  deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
+  filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration
+  0094: apply it before the new app starts.
 - 360 report: a question shows its short title (or its first words); the full text opens on a click, and the print view
   has it in full.
 - 360 report: a new column «Team average» compares each average with the other people of the same department in the

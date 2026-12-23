@@ -1,0 +1,15 @@
+{
+ "Форма 360 ·": "360 form ·",
+ "Форми": "Forms",
+ "Ви оцінюєте:": "You are assessing:",
+ "Відмовитися оцінювати цю людину?": "Decline to assess this person?",
+ "Нагадувань про цю форму більше не буде, а у звіт нічого не потрапить. Причину не запитуємо. Під час циклу жодна сторінка порталу нікому, крім вас, не показує відмову; після закриття HR бачить цю форму так само, як незаповнену. Передумати можна до дедлайну.": "There will be no more reminders about this form and nothing goes into the report. No reason is asked. While the cycle runs no page of the portal shows the refusal to anyone but you; after it closes HR sees this form like one that was not filled in. You can change your mind until the deadline.",
+ "Я не можу оцінити цю людину": "I cannot assess this person",
+ "Відмовитися від форми": "Decline the form",
+ "Скасувати": "Cancel",
+ "Ви відмовилися оцінювати цю людину. Нагадувань про цю форму не буде.": "You declined to assess this person. There will be no reminders about this form.",
+ "Повернути форму": "Take the form back",
+ "Дедлайн минув: повернути форму вже не можна.": "The deadline has passed: the form can no longer be taken back.",
+ "Зараз цю дію виконати не можна: це самооцінка, дедлайн минув, цикл закрито або дозвіл на відповідь у цій формі вже видано.": "This cannot be done now: it is a self review, the deadline has passed, the cycle is closed, or a permission to answer this form was already issued.",
+ "Повернутися до форми": "Back to the form"
+}

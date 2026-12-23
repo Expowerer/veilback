@@ -12,7 +12,7 @@
 {% for c in peer_choices %}<div class="note" data-peer-choice><b>{{ c.name }}</b>: {% if c.to_decide %}колеги, яких запропонували, чекають на ваше рішення. <a href="/app/team?cycle={{ c.id }}">Перейти до рішень</a>{% elif c.adds %}додайте колег, які оцінять ваших підлеглих. <a href="/app/nominate?cycle={{ c.id }}">Додати колег</a>{% else %}відкрито вибір колег. Запропонуйте тих, хто вас оцінить. <a href="/app/nominate?cycle={{ c.id }}">Обрати колег</a>{% endif %}</div>{% endfor %}
 <div class="card"><h2>Форми до заповнення</h2><div class="tablewrap"><table>
 <tr><th>Форма</th><th>Тип</th><th>Цикл</th><th></th></tr>
-{% for t in tasks if not t.done %}
+{% for t in tasks if not t.done and not t.declined %}
 <tr><td><div class="row"><span class="avatar">{{ (t.reviewee_name or t.reviewee)|initials }}</span><b>{{ t.reviewee_name or t.reviewee }}</b></div></td>
 <td><span class="chip brand">{{ types.get(t.role, t.role) }}</span></td>
 <td>{{ names.get(t.cycle_id|string, "") }}</td>
@@ -23,6 +23,7 @@
 {% for w in waves %}<tr><td><b>{{ w.name }}</b></td><td><span class="chip brand">Пульс</span></td><td class="muted small">відкрито до {{ w.closes_on|ua_date }}</td>
 <td><a class="btn sm primary" href="{{ w.href }}" aria-label="Відповісти: {{ w.name }}">Відповісти</a></td></tr>{% endfor %}
 </table></div>
+{% if tasks|selectattr("declined")|list %}<p class="muted small mt12" id="home-declined">Форми, від яких ви відмовилися, тут не показано. <a href="/app/reviews">Переглянути або повернути</a></p>{% endif %}
 {% if cycles %}<p class="muted small mt12">Ваші цикли: {% for c in cycles %}{{ c.name }}{% if c.closes_at %} (до {{ c.closes_at|ua_date }}){% endif %}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}</div>
 {% if tasks|selectattr("done")|list %}
 <div class="card"><h2>Надіслані форми</h2><p class="muted small">Подану відповідь можна переглянути й змінити до дедлайну лише в браузері, з якого її надіслано, якщо там залишено копію: на сервері немає звʼязку між вами й відповіддю.</p>

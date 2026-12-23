@@ -1,0 +1,25 @@
+{% extends "answer_form/base.html" %}
+{% block title %}Форма 360 · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><div class="crumb"><a href="/app/reviews">Форми</a> ›</div><h1>{{ review.cycle_name }}</h1></div><div class="right row"></div></div>
+<div class="card">
+  <h2>{{ title }}</h2>
+  <p class="muted">Ви оцінюєте: {{ review.reviewee_name }}.</p>
+  {% if state == "ask" %}
+  <p><b>Відмовитися оцінювати цю людину?</b></p>
+  <p>Нагадувань про цю форму більше не буде, а у звіт нічого не потрапить. Причину не запитуємо. Під час циклу жодна сторінка порталу нікому, крім вас, не показує відмову; після закриття HR бачить цю форму так само, як незаповнену. Передумати можна до дедлайну.</p>
+  <form method="post" action="{{ action }}/decline"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="small"><input type="checkbox" required> Я не можу оцінити цю людину</label>
+    <div class="row mt6"><button class="btn primary" type="submit">Відмовитися від форми</button> <a class="btn" href="{{ action }}">Скасувати</a></div>
+  </form>
+  {% elif state == "declined" %}
+  <div class="note" id="af-declined">Ви відмовилися оцінювати цю людину. Нагадувань про цю форму не буде.</div>
+  {% if open %}<form method="post" action="{{ action }}/take-back"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="btn primary" type="submit">Повернути форму</button></form>
+  {% else %}<p class="muted">Дедлайн минув: повернути форму вже не можна.</p>{% endif %}
+  {% else %}
+  <div class="note warn">Зараз цю дію виконати не можна: це самооцінка, дедлайн минув, цикл закрито або дозвіл на відповідь у цій формі вже видано.</div>
+  <p><a href="{{ action }}">Повернутися до форми</a></p>
+  {% endif %}
+</div>
+{% endblock %}

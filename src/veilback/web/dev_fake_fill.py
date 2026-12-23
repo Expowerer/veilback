@@ -91,7 +91,7 @@ def plan_others(conn, cycle_id, rng: random.Random | None = None) -> list:
     rng = rng or random.Random()
     rows = conn.execute(
         """SELECT p.reviewer, p.reviewee, p.role FROM participant p
-            WHERE p.cycle_id = %s AND p.approved AND NOT p.done
+            WHERE p.cycle_id = %s AND p.approved AND NOT p.done AND NOT p.declined
               AND NOT EXISTS (SELECT 1 FROM participant d WHERE d.cycle_id = p.cycle_id AND d.done
                                AND lower(d.reviewer) = lower(p.reviewer))
               AND NOT EXISTS (SELECT 1 FROM issuance i WHERE i.cycle_id = p.cycle_id

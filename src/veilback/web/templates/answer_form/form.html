@@ -50,6 +50,7 @@
         <button id="af-forget" class="btn sm" type="button" hidden>Видалити копію з цього пристрою</button>
         <span id="af-status" class="muted small" role="status" aria-live="polite">{% if review.done %}Ви вже надіслали цю відповідь.{% endif %}</span></div>
     </form>
+    {% if decline_href %}<p class="small" id="af-decline"><a href="{{ decline_href }}">Не можу оцінити цю людину</a></p>{% endif %}
     <details class="fp small" id="af-fp"><summary>Технічні деталі</summary>
       <div><b>Відбитки ключів цього циклу</b> (форма перевіряє, що отримані ключі їм відповідають):</div>
       <ul id="af-fp-list"></ul>

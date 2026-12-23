@@ -40,5 +40,7 @@
  "Обрати колег": "Choose peers",
  "Спочатку відкрийте форму, заповніть її ще раз і натисніть «Надіслати»: зарахується лише одна відповідь. Якщо не допомогло: «Позначити виконаним» лише прибирає форму з цього списку. Відповідь воно не надсилає, і надіслати її після цього вже не можна.": "First open the form, fill it in again and press “Send”: only one answer counts. If that did not help: ‘Mark as done’ only removes the form from this list. It does not send the answer, and after that the answer can no longer be sent.",
  "Подану відповідь можна переглянути й змінити до дедлайну лише в браузері, з якого її надіслано, якщо там залишено копію: на сервері немає звʼязку між вами й відповіддю.": "A submitted answer can be seen and changed until the deadline only in the browser it was sent from, if a copy was kept there: the server holds no link between you and the answer.",
- "Переглянути або змінити відповідь": "See or change the answer"
+ "Переглянути або змінити відповідь": "See or change the answer",
+ "Форми, від яких ви відмовилися, тут не показано.": "Forms you declined are not listed here.",
+ "Переглянути або повернути": "See them or take one back"
 }

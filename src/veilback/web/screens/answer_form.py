@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
 
 from veilback.web import repo_cycles, repo_web
 from veilback.i18n import tr
@@ -40,7 +41,7 @@ _handle_secret: bytes = b""  # set by register(); keys the opaque form handles (
 # cycle_question.text / has_comment). Replaced by fakes in the unit tests.
 def list_reviews(conn, email):
     return conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done,
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done, p.declined,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
@@ -61,7 +62,9 @@ def get_review(conn, email, cycle_id, reviewee, role):
     """One own assignment of a launched or closed cycle (F8: a closed one shows "can no longer be sent") with the
     cycle's locked R2/R3 settings and planned close time, or None."""
     return conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done,
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done, p.declined,
+                  EXISTS (SELECT 1 FROM issuance i WHERE i.cycle_id = p.cycle_id AND lower(i.reviewer) = lower(p.reviewer)
+                           AND lower(i.reviewee) = lower(p.reviewee) AND i.role = p.role) AS issued,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
                   c.manager_report_view, c.hr_sees_comments, c.free_text, c.status AS cycle_status, c.closes_at, c.test_keys,
                   c.report_access_level, c.share_announced, c.real_run, c.intro,
@@ -92,6 +95,18 @@ def get_hpke_key(conn, cycle_id, email):
 
 
 # --- pure helpers
+def before_deadline(review) -> bool:
+    """Running and the planned close time not passed: until then a form can be declined and taken back."""
+    return review["cycle_status"] == "launched" and (
+        review["closes_at"] is None or review["closes_at"] > datetime.now(timezone.utc))
+
+
+def can_decline(review) -> bool:
+    """Not the self review, nothing sent and no permission ever issued (the database checks the same, 0094)."""
+    return (review["role"] != "self" and not review["done"] and not review.get("declined") and not review.get("issued")
+            and not review.get("issue_gen") and before_deadline(review))
+
+
 LEVEL_TEXTS = {  # cycle.report_access_level: the one sentence a respondent reads before answering
     "view": "Рівень доступу до звіту «Лише перегляд у порталі»: керівник і HR бачитимуть оцінки без коментарів.",
     "share": ("Рівень доступу до звіту «Перегляд і передавання»: керівник і HR бачитимуть те, що дозволяють "
@@ -242,7 +257,8 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
 
     @app.get(FORM_PREFIX)
     def my_reviews(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        reviews = list_reviews(conn, email)
+        viewing = getattr(request.state, "view_as", None)  # «view as» shows a declined form like an unanswered one
+        reviews = [{**r, "declined": bool(r.get("declined")) and not viewing} for r in list_reviews(conn, email)]
         ids = link_code_cycle_ids([r["cycle_id"] for r in reviews if not r["done"]],
                                   {str(r["cycle_id"]): r["cycle_name"] for r in reviews}, test_mode, dev_launch)
         codes = cycle_codes(conn, email, ids) if ids else None
@@ -263,13 +279,47 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         return {"public_key": base64.b64encode(bytes(row["hpke_public_key"])).decode(),
                 "fingerprint": row["hpke_fingerprint"]}
 
-    @app.get(FORM_PREFIX + "/a/{handle}")
-    def form(handle: str, request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+    def own_review(conn, email, handle):
         row = resolve_handle(list_assignments(conn, email), handle)
         review = None if row is None else get_review(conn, email, row["cycle_id"], row["reviewee"], row["role"])
         if review is None:
             raise HTTPException(status_code=404)
+        return row, review
+
+    def decline_page(request, email, handle, review, state, status=200):
+        """state: 'ask' (confirm), 'declined' (take it back) or 'refused'."""
+        response = render(request, "decline.html", email=email, review=review, state=state,
+                          title=ROLE_TITLES[review["role"]], action=f"{FORM_PREFIX}/a/{handle}",
+                          open=before_deadline(review))
+        response.status_code = status
+        return response
+
+    @app.get(FORM_PREFIX + "/a/{handle}/decline")
+    def decline_ask(handle: str, request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        _, review = own_review(conn, email, handle)
+        return decline_page(request, email, handle, review, "ask" if can_decline(review) else "refused")
+
+    @app.post(FORM_PREFIX + "/a/{handle}/decline")
+    def decline(handle: str, request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        row, review = own_review(conn, email, handle)
+        if not repo_web.set_declined(conn, row["cycle_id"], email, row["reviewee"], row["role"], True):
+            return decline_page(request, email, handle, review, "refused", 409)
+        return RedirectResponse(FORM_PREFIX, status_code=303)
+
+    @app.post(FORM_PREFIX + "/a/{handle}/take-back")
+    def take_back(handle: str, request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        row, review = own_review(conn, email, handle)
+        if not repo_web.set_declined(conn, row["cycle_id"], email, row["reviewee"], row["role"], False):
+            return decline_page(request, email, handle, review, "refused", 409)
+        return RedirectResponse(f"{FORM_PREFIX}/a/{handle}", status_code=303)
+
+    @app.get(FORM_PREFIX + "/a/{handle}")
+    def form(handle: str, request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        row, review = own_review(conn, email, handle)
         cycle_id, role = row["cycle_id"], row["role"]
+        viewing = getattr(request.state, "view_as", None)
+        if review.get("declined") and not review["done"] and not viewing:  # no form and no script until taken back
+            return decline_page(request, email, handle, review, "declined")
         level = review.get("report_access_level") or "share"
         request.state.af_form = True  # this page carries the import map: its hash goes into the CSP
         rows = list_reviews(conn, email)
@@ -277,6 +327,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         sent_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in rows if r["done"]]  # a kept copy stays
         return render(request, "form.html", email=email, review=review, title=ROLE_TITLES[role],
                       closed=review["cycle_status"] != "launched", closes=closes_label(review["closes_at"]),
+                      decline_href=f"{FORM_PREFIX}/a/{handle}/decline" if can_decline(review) and not viewing else None,
                       auto_close=auto_closes(review, mode),
                       rhash=reviewer_hash(email), open_rows=open_rows, sent_rows=sent_rows,
                       receipt=step_refusal({"name": review["cycle_name"], "real_run": review["real_run"]}, mode) is None,  # T7
