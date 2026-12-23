@@ -317,7 +317,9 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
             by_author.append({"title": tr(GROUP_TITLES[g]), "items": found})
     # no column when there is no figure at all (no department = no team, so no figure either)
     any_team = team is not None and any(r["team"]["shown"] for r in [*rows, totals])
-    return {"sections": sections, "grouped": grouped, "trend": comparison(sections, previous),
+    ai = payload.get("ai") if isinstance(payload.get("ai"), dict) else {}
+    return {"hidden_some": bool(include_comments) and ai.get("hidden_some") is True,  # cycle-wide yes/no, no number
+            "sections": sections, "grouped": grouped, "trend": comparison(sections, previous),
             "tips": development_tips(sections),
             "has_diff": any(r["diff"] is not None for r in rows), "group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": any_team,
             "by_author": by_author, "no_answers": [q for q in comments if not q["blocks"]],

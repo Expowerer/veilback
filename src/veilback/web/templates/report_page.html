@@ -110,6 +110,7 @@
 {% if comments_allowed %}
 <details class="sec" open id="feedback"><summary><span class="ico">{{ icon("people") }}</span>Відгуки</summary><div class="body">
 <div class="note">Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо. Порожні відповіді та групи, де відповідей замало, тут не показуються; відкрите питання, для якого показати нічого, лишається з одним рядком про це.</div>
+{% if view.hidden_some %}<div class="note" id="hidden-comments">У цьому циклі частину коментарів приховано, щоб захистити авторів.</div>{% endif %}
 <div class="row noprint" id="comment-views">{% if by_author %}<a class="btn sm" href="?comments=topic#feedback">За компетенціями</a> <span class="chip brand">За авторами</span>{% else %}<span class="chip brand">За компетенціями</span> <a class="btn sm" href="?comments=author#feedback">За авторами</a>{% endif %}</div>
 {% if by_author %}
 {% for g in view.by_author %}

@@ -134,3 +134,10 @@ dates; and to generalise a topic or duty that points to one person. This is an i
 a rewrite can keep a detail that identifies the author, and durations are kept on purpose. Check the model with
 [ai-rewrite-check.md](ai-rewrite-check.md). The AI is used for comment texts and their themes only: it never computes
 or changes a score.
+
+Every comment is sent, the self review and a single assigned manager's comment included, in one random order over
+the whole cycle. When the model cannot rewrite a comment without pointing to its author or another person, it
+answers a fixed marker and the comment is not shown at all, not even as a quote in a test cycle. In a cycle with at
+least 5 reports in which this happened, the comments section of every report says that some comments of the cycle
+were hidden: no number, and nothing about which report, question or group. In a smaller cycle there is no such line.
+Whether the model hides the right comments is its judgment, not a guarantee.
