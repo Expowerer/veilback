@@ -3,8 +3,10 @@ real service code against the real database, the holder's browser code under nod
 import base64
 import contextlib
 import dataclasses
+import hashlib
 import json
 import random
+import re
 import time
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -177,10 +179,19 @@ catch (e) { console.log(JSON.stringify({ error: e.message })); }
 
 def browser(world, cid, holder, *, pin, win=None, **over):
     """What the holder's page does with the served window data: the same module, no typed window code."""
+    shown = shown_window(world, cid, holder)
     win = win or world.who[holder].get(f"/app/unlock/{cid}/window").json()
     args = {"file": world.files[holder], "passphrase": f"correct horse battery {HOLDERS.index(holder)}", "typedCode": "",
-            "win": win, "ns": protocol.namespace(), "pin": pin, "cycle": cid, **over}
+            "win": win, "ns": protocol.namespace(), "pin": pin, "cycle": cid, "shownWindow": shown,
+            "serviceRegistered": True, **over}
     return json.loads(run_node(world.tmp, BROWSER, **args)), win
+
+
+def shown_window(world, cid, holder):
+    """The open window id the holder's page carries for this cycle, None when the page offers no form."""
+    page = world.who[holder].get("/app/unlock").text
+    found = re.search(f'class="unlock-form" data-cycle="{cid}" data-window="([^"]+)"', page)
+    return found and found.group(1)
 
 
 def confirm(world, cid, holder):
@@ -257,6 +268,7 @@ def test_a_real_window_from_close_to_reports_with_no_operator(world, services, m
                 win["worker_public_key_b64"]))}, {}),
             ("another cycle's window", win, {"cycle": other}),
             ("expired", win, {"now": (win["expires"] + 1) * 1000}),
+            ("no window on the page", win, {"shownWindow": None}),
             ("signature removed", {k: v for k, v in win.items() if k != "signature_b64"}, {})):
         out, _ = browser(world, cid, HOLDERS[0], win=bad, **{"pin": world.pin, **kwargs})
         assert set(out) == {"error"}, reason
@@ -435,6 +447,157 @@ def test_a_window_mail_goes_to_the_holders_and_the_admin_once(world, services, m
                                (cid,)).fetchall()
     assert sorted(r[0] for r in rows) == sorted([ADMIN, *HOLDERS])
     assert world.pin[:16] not in str(sent)
+
+
+@db
+@node
+def test_an_older_signed_and_unexpired_window_replayed_is_refused(world, services, monkeypatch):
+    cid = real_cycle(world, monkeypatch)
+    service = services()
+    service.run_once()
+    old_id = open_window(world, cid)
+    service.run_once()
+    _, old = browser(world, cid, HOLDERS[0], pin=world.pin)
+    assert world.boss.post(f"/app/unlock/{cid}/cancel", data={"csrf": csrf(world.boss)}).status_code == 303
+    service.run_once()
+    new_id = open_window(world, cid)
+    service.run_once()
+    assert new_id != old_id and shown_window(world, cid, HOLDERS[0]) == new_id
+    out, _ = browser(world, cid, HOLDERS[0], pin=world.pin, win=old)
+    assert set(out) == {"error"} and ("other" in out["error"] or "another window" in out["error"]
+                                      or "не те відкрите вікно" in out["error"])
+    # the same old window passes every other check: correctly signed and not expired
+    alone, _ = browser(world, cid, HOLDERS[0], pin=world.pin, win=old, shownWindow=old_id)
+    assert alone["windowId"] == old_id and old["expires"] > time.time()
+
+
+@db
+@node
+def test_with_a_service_key_an_unsigned_or_wrongly_signed_window_takes_no_typed_code(world, services, monkeypatch):
+    cid = real_cycle(world, monkeypatch)
+    service = services()
+    service.run_once()
+    open_window(world, cid)
+    service.run_once()
+    confirm(world, cid, HOLDERS[1])  # the good window works before it is tampered with
+    _, good = browser(world, cid, HOLDERS[0], pin=world.pin)
+    shown = shown_window(world, cid, HOLDERS[0])
+    planted = X25519PrivateKey.generate().public_key().public_bytes_raw()
+    code = hashlib.sha256(planted).hexdigest()[:16]
+    world.admin.execute("UPDATE unlock_window SET worker_public_key = %s, worker_signature = NULL "
+                        "WHERE cycle_id = %s AND status = 'open'", (planted, cid))
+    served = world.who[HOLDERS[0]].get(f"/app/unlock/{cid}/window").json()
+    assert served["service_registered"] is True and "signature_b64" not in served
+    for win, registered in ((served, False), ({k: v for k, v in served.items() if k != "service_registered"}, True),
+                            ({**good, "signature_b64": base64.b64encode(b"\0" * 64).decode()}, True)):
+        out, _ = browser(world, cid, HOLDERS[0], pin=world.pin, win=win, typedCode=code, shownWindow=shown,
+                         serviceRegistered=registered)
+        assert set(out) == {"error"} and ("not trusted" in out["error"] or "не можна довіряти" in out["error"])
+    for lang, words in (("uk", "Цьому вікну не можна довіряти"), ("en", "This window is not trusted")):
+        holder = world.who[HOLDERS[0]]
+        holder.cookies.set("sv-lang", lang, path="/app")
+        page = card(world, cid, holder.get("/app/unlock").text)
+        holder.cookies.delete("sv-lang")
+        assert words in page and "u-code" not in page and "u-file" not in page
+
+
+@db
+@node
+def test_the_opening_page_renders_in_both_languages_with_and_without_a_service_key(world, services, monkeypatch):
+    cid = real_cycle(world, monkeypatch)
+    service = services()
+    service.run_once()
+    open_window(world, cid)
+    service.run_once()
+
+    def pages(who):
+        out = {}
+        for lang in ("uk", "en"):
+            who.cookies.set("sv-lang", lang, path="/app")
+            r = who.get("/app/unlock")
+            who.cookies.delete("sv-lang")
+            assert r.status_code == 200 and f'<html lang="{lang}">' in r.text
+            out[lang] = card(world, cid, r.text)
+        return out
+
+    holder, boss = pages(world.who[HOLDERS[0]]), pages(world.boss)
+    assert "Вікно підписане службовою програмою" in holder["uk"] and "The window is signed by the service" in holder["en"]
+    assert "прибирає реєстрацію її ключа" in boss["uk"] and "removes the registration of its key" in boss["en"]
+    key = world.admin.execute("SELECT public_key FROM unlock_service_key").fetchone()[0]
+    service.shutdown()  # the manual way: service stopped, registration removed, a worker's unsigned key in the window
+    world.admin.execute("UPDATE unlock_window SET worker_public_key = %s, worker_signature = NULL "
+                        "WHERE cycle_id = %s AND status = 'open'", (X25519PrivateKey.generate().public_key().public_bytes_raw(), cid))
+    world.admin.execute("DELETE FROM unlock_service_key")
+    try:  # the typed code, and the operator's texts
+        holder, boss = pages(world.who[HOLDERS[0]]), pages(world.boss)
+        assert 'class="u-code"' in holder["uk"] and "Введіть відбиток вікна, який вам передав оператор" in holder["uk"]
+        assert 'class="u-code"' in holder["en"] and "Enter the window fingerprint you got from the operator" in holder["en"]
+        assert "Він друкує" not in boss["uk"] and "Службову програму розблокування запускає оператор" in boss["uk"]
+        assert "The operator starts the unlock service" in boss["en"]
+    finally:
+        world.admin.execute("INSERT INTO unlock_service_key (public_key) VALUES (%s)", (key,))
+
+
+def test_a_vacuum_report_that_cannot_be_read_marks_nothing():
+    class Conn:
+        broken = False
+
+        def __init__(self, primary, detail):
+            self.primary, self.detail, self.sql, self.node = primary, detail, [], 1
+
+        def add_notice_handler(self, handler):
+            self.handler = handler
+
+        def remove_notice_handler(self, handler):
+            pass
+
+        def execute(self, sql, params=None):
+            self.sql.append(sql)
+            if sql.startswith("SET lc_messages"):
+                raise psycopg.errors.InsufficientPrivilege("no")
+            if sql.startswith("VACUUM"):
+                self.node = 2
+                self.handler(SimpleNamespace(message_primary=self.primary, message_detail=self.detail))
+            return SimpleNamespace(fetchone=lambda: (self.node,))
+
+    for primary, detail, result in (
+            ("\u201epublic.submission\u201c: 3 entfernbare", "3 tote Zeilenversionen k\u00f6nnen noch nicht entfernt werden.", None),
+            ("", None, None),
+            ("x", "2 dead row versions cannot be removed yet.", False),
+            ("x", "0 dead row versions cannot be removed yet.", True)):
+        conn = Conn(primary, detail)
+        assert unlock_service.vacuum_answers(conn, "c") is result
+        assert any(s.startswith("INSERT INTO cycle_vacuumed") for s in conn.sql) is (result is True)
+
+
+@db
+def test_vacuum_with_messages_in_another_language(world):
+    """Needs a server locale other than English (CI images often have none): skipped then."""
+    admin = world.admin
+    for locale in ("de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8", "uk_UA.UTF-8", "ru_RU.UTF-8"):
+        try:
+            admin.execute(f"SET lc_messages = '{locale}'")
+            break
+        except psycopg.errors.InvalidParameterValue:
+            continue
+    else:
+        pytest.skip("the server has no other message language")
+    admin.execute("RESET lc_messages")
+    cid = admin.execute("INSERT INTO cycle (name, status) VALUES ('TEST lang', 'closed') RETURNING id::text").fetchone()[0]
+    marked_row = "SELECT 1 FROM cycle_vacuumed WHERE cycle_id = %s"
+    # the server speaks that language when the session starts; then the login drops to the service's role
+    dsn = psycopg.conninfo.make_conninfo(world.dsn, options=f"-c lc_messages={locale} -c role=surveys_aggregate")
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        assert unlock_service.vacuum_answers(conn, cid) is True  # the right from 0102: the report is asked in English
+    assert admin.execute(marked_row, (cid,)).fetchone() is not None
+    admin.execute("DELETE FROM cycle_vacuumed WHERE cycle_id = %s", (cid,))
+    admin.execute("REVOKE SET ON PARAMETER lc_messages FROM surveys_aggregate")
+    try:  # without the right the report stays in that language: unknown, nothing marked
+        with psycopg.connect(dsn, autocommit=True) as conn:
+            assert unlock_service.vacuum_answers(conn, cid) is None
+        assert admin.execute(marked_row, (cid,)).fetchone() is None
+    finally:
+        admin.execute("GRANT SET ON PARAMETER lc_messages TO surveys_aggregate")
 
 
 @db

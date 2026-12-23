@@ -30,6 +30,7 @@ ADMIN_SCOPE = "surveys_admin"
 HR_SCOPE = "surveys_hr"
 UNLOCK_JS = answer_form.STATIC / "js" / "unlock.js"
 HOLDER_JS = answer_form.STATIC / "js" / "holder_key.js"
+PIN_JS = answer_form.STATIC / "js" / "service_pin.js"
 MAX_BODY = 4096  # a share envelope is ~150 bytes; anything bigger is not one
 WAIT_SECONDS, WAIT_STEP = 45.0, 0.5  # one button press waits this long for the unlock service
 REFRESH_SECONDS = 4
@@ -55,12 +56,13 @@ def window_alarm(cycle_id, window, service) -> str | None:
 
 
 def unlock_import_map() -> str:
-    """The answer form's import map plus integrity entries for the two scripts this page loads (W5, K6)."""
+    """The answer form's import map plus integrity entries for the scripts this page loads (W5, K6)."""
     manifest = json.loads((answer_form.STATIC / "vendor" / "MANIFEST.json").read_text(encoding="utf-8"))
     m = json.loads(answer_form.import_map(manifest, answer_form._sri(UNLOCK_JS.read_bytes())))
     m["integrity"].pop("/app/static/js/answer_form.js")  # this page does not load the form script
     m["integrity"]["/app/static/js/unlock.js"] =answer_form._sri(UNLOCK_JS.read_bytes())
     m["integrity"]["/app/static/js/holder_key.js"] = answer_form._sri(HOLDER_JS.read_bytes())
+    m["integrity"]["/app/static/js/service_pin.js"] = answer_form._sri(PIN_JS.read_bytes())
     return json.dumps(m, sort_keys=True, separators=(",", ":"))
 
 
@@ -251,10 +253,12 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         if row is None:
             return JSONResponse({"error": tr("Для вас немає відкритого вікна з ключем службової програми розблокування.")}, status_code=404)
         signed = {}
-        if row.get("worker_signature") is not None:  # 0102: the browser checks it against the holder's own pin
-            service = await run_in_threadpool(unlock.service_state, conn)
-            signed = {"signature_b64": base64.b64encode(bytes(row["worker_signature"])).decode(), "expires": row["expires"],
-                      "service_key_b64": base64.b64encode(bytes(service["public_key"])).decode() if service else ""}
+        service = await run_in_threadpool(unlock.service_state, conn) if mode == "real" else None  # 0102
+        if service:  # a registered service key: the browser takes no unsigned window, so no typed code
+            signed["service_registered"] = True
+        if row.get("worker_signature") is not None:  # the browser checks it against the holder's own pin
+            signed.update(signature_b64=base64.b64encode(bytes(row["worker_signature"])).decode(), expires=row["expires"],
+                          service_key_b64=base64.b64encode(bytes(service["public_key"])).decode() if service else "")
         return {**signed, "cycle_id": str(cycle_id), "window_id": str(row["window_id"]), "idx": row["idx"],
                 "worker_public_key_b64": base64.b64encode(bytes(row["worker_public_key"])).decode(),
                 "wrapped_share_b64": base64.b64encode(bytes(row["wrapped"])).decode(),
