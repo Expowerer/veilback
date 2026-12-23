@@ -41,7 +41,7 @@ _handle_secret: bytes = b""  # set by register(); keys the opaque form handles (
 # cycle_question.text / has_comment). Replaced by fakes in the unit tests.
 def list_reviews(conn, email):
     return conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done, p.declined,
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, c.closes_at, p.reviewee, p.role, p.done, p.declined,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
@@ -279,6 +279,14 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         return {"public_key": base64.b64encode(bytes(row["hpke_public_key"])).decode(),
                 "fingerprint": row["hpke_fingerprint"]}
 
+    @app.get(FORM_PREFIX + "/{cycle_id}/deadline")
+    def deadline(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """The date a launched cycle closes now (it can move). shell.js asks before it drops a kept copy whose stored date
+        has passed. null = not a launched 360 cycle, or no date."""
+        row = conn.execute("SELECT closes_at FROM cycle WHERE id = %s AND status = 'launched' AND kind = '360'",
+                           (cycle_id,)).fetchone()
+        return {"closes_at": row["closes_at"].isoformat() if row and row["closes_at"] else None}
+
     def own_review(conn, email, handle):
         row = resolve_handle(list_assignments(conn, email), handle)
         review = None if row is None else get_review(conn, email, row["cycle_id"], row["reviewee"], row["role"])
@@ -325,7 +333,8 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         rows = list_reviews(conn, email)
         open_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in rows if not r["done"]]
         sent_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in rows if r["done"]]  # a kept copy stays
-        return render(request, "form.html", email=email, review=review, title=ROLE_TITLES[role],
+        deadlines = {str(r["cycle_id"]): r["closes_at"].isoformat() for r in rows if r.get("closes_at")}
+        return render(request, "form.html", email=email, review=review, title=ROLE_TITLES[role], deadlines=deadlines,
                       closed=review["cycle_status"] != "launched", closes=closes_label(review["closes_at"]),
                       decline_href=f"{FORM_PREFIX}/a/{handle}/decline" if can_decline(review) and not viewing else None,
                       auto_close=auto_closes(review, mode),

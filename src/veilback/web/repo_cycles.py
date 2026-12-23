@@ -52,13 +52,17 @@ def _audit(conn, cycle_id, actor, detail):
                  (cycle_id, actor, detail[:200]))
 
 
-def generate_participants(conn, cycle_id, actor, chosen=None) -> dict | None:
+AUTO_TYPES = ("self", "manager", "report")  # what step 3 creates by itself; colleagues are chosen, never generated
+
+
+def generate_participants(conn, cycle_id, actor, chosen=None, types=AUTO_TYPES) -> dict | None:
     """C6/C7: add the people under review to a DRAFT cycle: everyone of the directory (`chosen=None`) or only the
     addresses in `chosen`. For each person added: `self`, `manager` (reviewer = the person's manager) and the
     direct-report rows about them; `report` rows mirror `manager` rows when the manager is under review too. Rows are
     only added where the reviewee or the reviewer is NEW in this call, so a second run never adds anyone twice and
     never undoes a manual change (manager changed or removed, a reviewer row removed). Peers are not touched
-    (nomination). W4: a pair where one is already an approved peer of the other gets no manager/report rows (counted in
+    (nomination). `types` = which of AUTO_TYPES to create. A `self` row is also what puts a person on the list of the
+    reviewed, so without "self" it is written not approved: nobody gets that form. W4: a pair where one is already an approved peer of the other gets no manager/report rows (counted in
     `skipped`). None = no such cycle or not a draft; else the counts of rows added."""
     with conn.transaction():
         if not _is_draft(conn, cycle_id):
@@ -73,28 +77,41 @@ def generate_participants(conn, cycle_id, actor, chosen=None) -> dict | None:
         no_peer = ("NOT EXISTS (SELECT 1 FROM participant q WHERE q.cycle_id = %(cid)s AND q.role = 'peer' AND q.approved "
                    "AND ((q.reviewee = d.work_email AND q.reviewer = d.manager_email) "
                    "OR (q.reviewee = d.manager_email AND q.reviewer = d.work_email)))")
-        n_self = conn.execute(ins.format("SELECT %(cid)s::uuid, e, e, 'self', true FROM unnest(%(new)s::text[]) e"), p).rowcount
-        n_mgr = conn.execute(ins.format(
+        with_self = "self" in types
+        n_self = conn.execute(ins.format("SELECT %(cid)s::uuid, e, e, 'self', %(self_on)s FROM unnest(%(new)s::text[]) e"),
+                              {**p, "self_on": with_self}).rowcount
+        n_mgr = 0 if "manager" not in types else conn.execute(ins.format(
             "SELECT %(cid)s::uuid, d.work_email, d.manager_email, 'manager', true FROM directory d "
             "JOIN directory m ON m.work_email = d.manager_email AND m.work_email <> d.work_email "
             "WHERE d.work_email = ANY(%(new)s) AND NOT EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = %(cid)s "
             "AND p.reviewee = d.work_email AND p.role = 'manager') AND " + no_peer), p).rowcount
-        n_rep = conn.execute(ins.format(
-            "SELECT %(cid)s::uuid, p.reviewer, p.reviewee, 'report', true FROM participant p "
+        n_rep = 0
+        if "report" in types and "manager" not in types:  # no manager rows to mirror: straight from the directory
+            n_rep = conn.execute(ins.format(
+                "SELECT %(cid)s::uuid, d.manager_email, d.work_email, 'report', true FROM directory d "
+                "WHERE d.manager_email <> d.work_email AND (d.manager_email = ANY(%(new)s) OR (d.work_email = ANY(%(new)s) "
+                "AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = %(cid)s AND s.role = 'self' "
+                "AND s.reviewee = d.manager_email))) "
+                "AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = %(cid)s AND s.role = 'self' "
+                "AND s.reviewee = d.manager_email) AND " + no_peer), p).rowcount
+        elif "report" in types:
+            n_rep = conn.execute(ins.format(
+                "SELECT %(cid)s::uuid, p.reviewer, p.reviewee, 'report', true FROM participant p "
             "WHERE p.cycle_id = %(cid)s AND p.role = 'manager' "
             "AND (p.reviewer = ANY(%(new)s) OR p.reviewee = ANY(%(new)s)) "
             "AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = %(cid)s AND s.role = 'self' "
             "AND s.reviewee = p.reviewer)"), p).rowcount
         # direct reports who are not under review themselves: they still report on their reviewed manager
-        n_rep += conn.execute(ins.format(
+        if "report" in types and "manager" in types:
+            n_rep += conn.execute(ins.format(
             "SELECT %(cid)s::uuid, d.manager_email, d.work_email, 'report', true FROM directory d "
             "WHERE d.manager_email = ANY(%(new)s) AND d.manager_email <> d.work_email "
             "AND NOT EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = %(cid)s AND s.role = 'self' "
             "AND s.reviewee = d.work_email) "
             "AND NOT EXISTS (SELECT 1 FROM participant r WHERE r.cycle_id = %(cid)s AND r.role = 'report' "
             "AND r.reviewer = d.work_email) AND " + no_peer), p).rowcount
-        _audit(conn, cycle_id, actor, f"generated: {n_self} self, {n_mgr} manager, {n_rep} report")
-        skipped = conn.execute(
+        _audit(conn, cycle_id, actor, f"generated: {n_self if with_self else 0} self, {n_mgr} manager, {n_rep} report")
+        skipped = 0 if "manager" not in types else conn.execute(
             "SELECT count(*)::integer AS n FROM directory d JOIN directory m ON m.work_email = d.manager_email "
             "AND m.work_email <> d.work_email WHERE d.work_email = ANY(%(new)s) AND NOT EXISTS (SELECT 1 FROM "
             "participant p WHERE p.cycle_id = %(cid)s AND p.reviewee = d.work_email AND p.role = 'manager')",

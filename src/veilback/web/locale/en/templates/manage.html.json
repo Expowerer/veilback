@@ -12,8 +12,6 @@
  "Відкрити приймання відповідей знову неможливо: ключі підпису знищено під час закриття.": "Answer collection cannot be reopened: the signing keys were destroyed at closing.",
  "Створіть нову хвилю в серії.": "Create a new wave in the series.",
  "Копіювати цикл": "Copy cycle",
- "Справжній цикл": "Real cycle",
- "Видалення, перейменування, зміна дедлайну та скасування з порталу для справжнього циклу і в реальному режимі недоступні.": "Deleting, renaming, changing the deadline and cancelling from the portal are unavailable for a real cycle and in real mode.",
  "Відповіді справжнього циклу знищуються без відкриття лише так: двоє тримачів ключа повідомляють про витік свого ключа (тоді службова задача залишає цикл і знищує відповіді), або, коли двоє тримачів вибули з довідника, оператор на сервері виконує для закритого циклу": "The answers of a real cycle are destroyed without opening only like this: two key holders report that their key leaked (then a service job abandons the cycle and destroys the answers), or, when two holders have left the directory, an operator on the server runs, for a closed cycle,",
  "--operator &lt;своя робоча пошта&gt;": "--operator &lt;your own work email&gt;",
  "Назва": "Name",
@@ -32,5 +30,10 @@
  "Скасувати цикл": "Cancel cycle",
  "Видалити чернетку": "Delete draft",
  "Чернетку з питаннями та учасниками буде видалено назавжди.": "The draft with its questions and participants will be deleted forever.",
- "Результати вже відкрито, тому дедлайн змінити й цикл скасувати не можна.": "The results are already open, so the deadline cannot be changed and the cycle cannot be cancelled."
+ "Результати вже відкрито, тому дедлайн змінити й цикл скасувати не можна.": "The results are already open, so the deadline cannot be changed and the cycle cannot be cancelled.",
+ "Справжній цикл і реальний режим": "Real cycle and real mode",
+ "Перейменування та скасування з порталу для справжнього циклу і в реальному режимі недоступні. Видалити можна лише чернетку, а в запущеному справжньому циклі можна відсунути дедлайн.": "Renaming and cancelling from the portal are not available for a real cycle or in real mode. Only a draft can be deleted, and a launched real cycle can have its deadline moved later.",
+ "Дату можна лише відсунути, не раніше завтрашнього дня. Повернути попередню не вийде. Учасники бачать нову дату на порталі, нагадування рахуються від неї, надіслані відповіді лишаються.": "The date can only move later, and not before tomorrow. The previous date cannot be restored. Participants see the new date on the portal, reminders are counted from it, sent answers are kept.",
+ "Приймання відповідей саме не закривається: цикл закриває адміністратор.": "Answers do not close by themselves: an administrator closes the cycle.",
+ "Відсунути дедлайн": "Move the deadline later"
 }

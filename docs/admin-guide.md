@@ -305,15 +305,18 @@ The answers are destroyed unread. The counts are published with the reason, and 
 «Цикл залишено: …» [Cycle abandoned]. A cycle that is still launched cannot be abandoned, and nothing can be
 undone.
 
+In step 3, «Які форми створити» [Which forms to create] chooses what «Додати до циклу» makes for the people you add: self review, manager, direct reports (all ticked by default). Peers are chosen separately. Without the self review the person is still reviewed, but gets no form about themselves.
+
 ## 11. Copy, rename, delete, cancel
 
 | Action | When | What happens |
 |---|---|---|
-| «Копіювати цикл» [Copy the cycle] | any 360 cycle, any status | a new draft with the same questions and settings. Participants: none (default), the same reviewed people, or also their approved peers. Answers, keys, dates and reports are never copied |
+| «Копіювати цикл» [Copy the cycle] | any 360 cycle, any status | a new draft with the same questions and settings. Participants: none (default), the same reviewed people, or also their approved peers. People are carried over as they are in the source (a manager changed by hand stays, a removed row stays removed); whoever is no longer in the directory is left out and named on the next screen. Answers, keys, dates and reports are never copied |
 | Export and load questions | export any cycle's questions; load into a draft | text (one question per line), CSV or JSON. A preview comes first, and nothing is saved while a line has an error |
 | «Перейменувати» [Rename] | test and dev, before release | audited |
 | «Змінити дедлайн» [Move the deadline] | test and dev, launched | to a future moment; people see the new date |
-| «Видалити чернетку» [Delete the draft] | test and dev, draft | type the name to confirm; cannot be undone |
+| «Відсунути дедлайн» [Move the deadline later] | real mode, a launched real 360 cycle | only later, not before tomorrow (Kyiv), type the name to confirm; audited. People see the new date, reminders follow it, sent answers and kept browser copies stay. The cycle still closes only by hand |
+| «Видалити чернетку» [Delete the draft] | every run mode, a draft | type the name to confirm; cannot be undone |
 | «Скасувати цикл» [Cancel the cycle] | test and dev, launched or closed, results not open | type the name and give a reason. The unlock service destroys the answers unread; only the counts stay |
 
 A closed cycle cannot be reopened: its signing keys are gone. Copy it instead.

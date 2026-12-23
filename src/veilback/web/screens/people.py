@@ -41,6 +41,7 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
             "departments": departments, "sel": [d["email"] for d in directory if d["email"] in selected],
             "everyone": bool(selected and state.get("everyone")),
             "to_add": [d for d in directory if d["email"] in selected - chosen], "already": len(selected & chosen),
+            "types": state.get("types", list(repo_cycles.AUTO_TYPES)),
             "rows_shown": [p for p in shown["people"] if tq in outlook.normal(p["name"])
                            and (tdep is None or p["department"] == tdep)],
             "table_departments": sorted({p["department"] for p in shown["people"]}, key=lambda d: (not d, d.lower())),
@@ -85,7 +86,8 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
         sel = dict.fromkeys(e for e in (form.get("sel") or "").split() if e in set(known))
         reviewed = {r["reviewee"].lower(): r["reviewee_name"] for r in data.rows(conn, cycle_id) if r["role"] == "self"}
         dep = form.get("tdep")
-        state = {"sel": sel, "everyone": form.get("everyone") == "1", "tq": (form.get("tq") or "").strip()[:100],
+        state = {"sel": sel, "types": [t for t in repo_cycles.AUTO_TYPES if t in form.getlist("types") or "types_form" not in form],
+                 "everyone": form.get("everyone") == "1", "tq": (form.get("tq") or "").strip()[:100],
                  "tdep": None if dep in (None, "*") else dep}
 
         def page():
@@ -160,7 +162,10 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
                 return back("m=none")
             if state["everyone"] and reviewed and not confirmed:
                 return ask(action=action, have=len(reviewed), more=len(wanted))
-            added = cycles.generate_participants(conn, cycle_id, actor, wanted)
+            if not state["types"]:
+                state["note"] = ("warn", tr("Позначте, які форми створити."))
+                return page()
+            added = cycles.generate_participants(conn, cycle_id, actor, wanted, tuple(state["types"]))
             done("not_draft" if added is None else "ok")
             return back(f"m=added&n={added['self']}" if added["self"] else "m=none")
 

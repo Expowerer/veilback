@@ -93,7 +93,8 @@
   watchScripts();
 
   // Kept copies of sent answers (answer_form.js). Every page drops one whose cycle deadline has passed; the lists show
-  // the "view or change" link only where this browser has a copy.
+  // the "view or change" link only where this browser has a copy. A deadline can have been moved since the copy was
+  // made, so a passed date is asked again first; no answer (signed out, offline) = decide on a later page.
   function keptCopies() {
     var held = {};
     try {
@@ -102,9 +103,31 @@
         if (k.indexOf("sv-ballot:") !== 0) continue;
         var st = JSON.parse(window.localStorage.getItem(k));
         if (!st || !st.answers) continue;
-        if (st.until && Date.parse(st.until) < Date.now()) window.localStorage.removeItem(k); else held[k] = true;
+        if (st.until && Date.parse(st.until) < Date.now()) askDeadline(k); else held[k] = true;
       }
     } catch (e) { /* storage blocked or a broken entry: no link is shown */ }
+    showLinks(held);
+  }
+
+  function askDeadline(k) {
+    if (!window.fetch) { window.localStorage.removeItem(k); return; }
+    window.fetch("/app/reviews/" + encodeURIComponent(k.split(":")[2]) + "/deadline", { credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j) return;
+        if (!(j.closes_at && Date.parse(j.closes_at) >= Date.now())) { window.localStorage.removeItem(k); return; }
+        var st = JSON.parse(window.localStorage.getItem(k));
+        if (!st) return;
+        st.until = j.closes_at;
+        window.localStorage.setItem(k, JSON.stringify(st));
+        var held = {};
+        held[k] = true;
+        showLinks(held);
+      })
+      .catch(function () { /* kept until a page can ask */ });
+  }
+
+  function showLinks(held) {
     all("[data-edit-key]").forEach(function (el) {
       if (!held[el.getAttribute("data-edit-key")]) return;
       all("[data-edit-link]", el).forEach(function (a) { a.hidden = false; });

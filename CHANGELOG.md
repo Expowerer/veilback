@@ -20,6 +20,14 @@
   competency and the total: only when both come from the same questions).
 - JSON and CSV question files carry `competency` and `required`; older files load as before. New migration 0093: apply it
   before the new app starts. The form script changed.
+- A draft that is not a real run can be deleted in every run mode, real mode included.
+- The deadline of a launched real cycle can be moved later (not before tomorrow) with the cycle's name typed; audited.
+  New migration 0091: apply it before the new app starts.
+- A browser's kept copy of a sent answer follows a moved deadline: before dropping a copy whose date has passed, the
+  page asks the server for the current date. The form script changed: the hash list must be regenerated.
+- Step 3 of the builder chooses which forms are created: self review, manager, direct reports.
+- A copy «with people» now takes the rows as they are (hand-changed managers and removed rows kept) instead of making
+  them anew from the directory, and names everyone who is left out.
 - 360 report: a question shows its short title (or its first words); the full text opens on a click, and the print view
   has it in full.
 - 360 report: a new column «Team average» compares each average with the other people of the same department in the
