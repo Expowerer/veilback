@@ -23,6 +23,7 @@ GROUPS = ("self", "manager", "peer", "report")  # A7 fixed group order
 GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}
 BAND_TITLES = {"agree": "оцінки збігаються", "mixed": "думки різняться", "split": "думки розділились"}
 RADAR_SIZE, RADAR_R = 320, 110
+RADAR_PAD, LABEL_LEN = 130, 22  # room beside the chart for the axis names; longer ones are cut
 THEME_LABELS = {"ai": "Теми сформовано ШІ", "sample": "Зразок тем для тесту (не ШІ)"}
 SHORT_LEN = 60
 
@@ -89,10 +90,16 @@ def _cells(raw_groups, assigned=None):
     return out
 
 
-def radar(rows):
-    """A8: one axis per question, a series per group from SHOWN cells only (scale 0-5). A series with a hidden
-    axis is drawn through its shown points only, never as 0. Needs 3+ axes."""
-    n = len(rows)
+def radar(rows, sections=()):
+    """A8: one axis per competency when the form has three or more named ones (their figures are the table's
+    competency row), else one per question. A series per group from SHOWN cells only (scale 0-5), plus the «others»
+    line = the table's average column. A series with a hidden axis is drawn through its shown points only, never as 0.
+    Needs 3+ axes."""
+    named = [s for s in sections if s["name"]]
+    by_competency = len(named) >= 3
+    axes = ([(s["name"], s["name"], s["head"]) for s in named] if by_competency
+            else [(f"{r['n']}. {r['short']}", r["short"], r) for r in rows])
+    n = len(axes)
     if n < 3:
         return None
     c = RADAR_SIZE / 2
@@ -103,14 +110,22 @@ def radar(rows):
 
     rings = [" ".join(f"{x},{y}" for x, y in (point(i, v) for i in range(n))) for v in (1, 2, 3, 4, 5)]
     spokes = [point(i, 5) for i in range(n)]
-    labels = [{"n": i + 1, "x": point(i, 5.7)[0], "y": point(i, 5.7)[1]} for i in range(n)]
+    labels = []
+    for i, (full, name, _) in enumerate(axes):
+        x, y = point(i, 5.6)
+        side = "mid" if abs(x - c) < 8 else "start" if x > c else "end"
+        cut = name if len(name) <= LABEL_LEN else name[:LABEL_LEN - 1].rstrip() + "…"
+        labels.append({"text": cut if by_competency else f"{i + 1}. {cut}", "full": full, "x": x, "y": y, "side": side})
     series = []
-    for g in GROUPS:
-        pts = [point(i, r["cells"][g]["mean"]) for i, r in enumerate(rows) if r["cells"][g]["shown"]]
+    lines = [(g, GROUP_TITLES[g], [figures["cells"][g] for _, _, figures in axes]) for g in GROUPS]
+    lines.append(("avg", "Інші разом", [figures["average"] for _, _, figures in axes]))
+    for key, title, cells in lines:
+        pts = [point(i, cell["mean"]) for i, cell in enumerate(cells) if cell["shown"]]
         if pts:
-            series.append({"group": g, "title": tr(GROUP_TITLES[g]), "closed": len(pts) == n, "points": pts,
+            series.append({"group": key, "title": tr(title), "closed": len(pts) == n, "points": pts,
                            "path": " ".join(f"{x},{y}" for x, y in pts)})
-    return {"size": RADAR_SIZE, "c": c, "rings": rings, "spokes": spokes, "labels": labels, "series": series}
+    return {"size": RADAR_SIZE, "pad": RADAR_PAD, "c": c, "rings": rings, "spokes": spokes, "labels": labels,
+            "series": series, "by_competency": by_competency}
 
 
 def _themes(question, group):
@@ -260,7 +275,7 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
     return {"sections": sections, "grouped": grouped,
             "has_diff": any(r["diff"] is not None for r in rows), "group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": team is not None,
             "by_author": by_author,
-            "radar": radar(rows), "comments": comments, "group_titles": {g: tr(t) for g, t in GROUP_TITLES.items()}}
+            "radar": radar(rows, sections), "comments": comments, "group_titles": {g: tr(t) for g, t in GROUP_TITLES.items()}}
 
 
 def register(app, repo, report_repo, get_conn, signed_in_email):

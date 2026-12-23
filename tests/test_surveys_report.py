@@ -40,7 +40,8 @@ def test_a1_a8_hidden_group_has_no_numbers_and_the_radar_skips_it():  # rule: A1
     assert hidden == {"shown": False}
     assert view["rows"][0]["cells"]["peer"]["n"] == 5 and view["rows"][0]["cells"]["peer"]["band"]
     assert view["rows"][0]["cells"]["manager"]["single"] and view["rows"][0]["cells"]["self"]["single"]  # A3
-    assert [s["group"] for s in view["radar"]["series"]] == ["self", "manager", "peer"]  # nothing drawn at 0
+    assert [s["group"] for s in view["radar"]["series"]] == ["self", "manager", "peer", "avg"]  # nothing drawn at 0
+    assert [label["text"] for label in view["radar"]["labels"]] == ["1. Комунікація", "2. Планування", "3. Якість"]
     assert all(s["closed"] for s in view["radar"]["series"])
     assert build_view(payload(), QUESTIONS[:2], True)["radar"] is None  # a radar needs 3 axes
 
@@ -265,3 +266,14 @@ def test_an_empty_comment_leaves_no_block_and_no_question():
     view = build_view(pl, QUESTIONS, True, {"self": 1, "manager": 1, "peer": 5, "report": 3})
     assert [(q["text"], [b["group"] for b in q["blocks"]]) for q in view["comments"]] == [("Комунікація", ["peer"])]
     assert view["comments"][0]["blocks"][0]["entries"] == [{"text": SECRET, "kind": "ai"}]
+
+
+def test_the_radar_axes_are_the_competencies_with_the_figures_of_their_table_rows():  # rule: A1, A8
+    meta = {qid: {"competency": name} for qid, name in (("q1", "Команда"), ("q2", "Результат"), ("q3", "Дуже довга назва компетенції номер три"))}
+    view = build_view(payload(), QUESTIONS, True, meta=meta)
+    radar = view["radar"]
+    assert radar["by_competency"] and [x["text"] for x in radar["labels"]] == ["Команда", "Результат", "Дуже довга назва комп…"]
+    others = next(s for s in radar["series"] if s["group"] == "avg")
+    assert len(others["points"]) == 3 and others["points"][0][1] == pytest.approx(160 - 110 * view["sections"][0]["head"]["average"]["mean"] / 5)
+    two = build_view(payload(), QUESTIONS, True, meta={"q1": {"competency": "Команда"}})["radar"]
+    assert not two["by_competency"] and len(two["labels"]) == 3  # fewer than three named ones: the questions

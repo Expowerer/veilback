@@ -69,16 +69,16 @@
 <details class="sec" open><summary><span class="ico">{{ icon("list") }}</span>Радар</summary><div class="body">
 {% if view.radar %}{% set rd = view.radar %}
 <div class="legend">{% for s in rd.series %}<span><i class="sw ser-{{ s.group }}"></i>{{ s.title }}{% if s.group == "manager" and view.group_n.manager == 1 %} (n=1){% endif %}</span>{% endfor %}</div>
-<svg class="radar" viewBox="0 0 {{ rd.size }} {{ rd.size }}" role="img" aria-label="Радар оцінок за темами, шкала 0-5">
+<svg class="radar" viewBox="-{{ rd.pad }} 0 {{ rd.size + 2 * rd.pad }} {{ rd.size }}" role="img" aria-label="Радар оцінок за темами, шкала 0-5">
 {% for ring in rd.rings %}<polygon class="ring" points="{{ ring }}"/>{% endfor %}
 {% for p in rd.spokes %}<line class="spoke" x1="{{ rd.c }}" y1="{{ rd.c }}" x2="{{ p[0] }}" y2="{{ p[1] }}"/>{% endfor %}
-{% for l in rd.labels %}<text class="axis" x="{{ l.x }}" y="{{ l.y }}">{{ l.n }}</text>{% endfor %}
+{% for l in rd.labels %}<text class="axis {{ l.side }}" x="{{ l.x }}" y="{{ l.y }}"><title>{{ l.full }}</title>{{ l.text }}</text>{% endfor %}
 {% for s in rd.series %}
 {% if s.closed %}<polygon class="series ser-{{ s.group }}" points="{{ s.path }}"/>{% else %}<polyline class="series ser-{{ s.group }}" points="{{ s.path }}"/>{% endif %}
 {% for p in s.points %}<circle class="dot ser-{{ s.group }}" cx="{{ p[0] }}" cy="{{ p[1] }}" r="3"/>{% endfor %}
 {% endfor %}
 </svg>
-<p class="muted small centered">Шкала 0-5; номери осей відповідають номерам тем у таблиці. Групи, які не набрали порогу, на радарі відсутні.</p>
+<p class="muted small centered">{% if rd.by_competency %}Кожна вісь це компетенція; значення ті самі, що в її рядку таблиці.{% else %}Шкала 0-5; номери осей відповідають номерам тем у таблиці.{% endif %} «Інші разом» це стовпець «Середнє». Групи, які не набрали порогу, на радарі відсутні.</p>
 {% else %}<p class="muted">Радар потрібен щонайменше три теми.</p>{% endif %}
 </div></details>
 

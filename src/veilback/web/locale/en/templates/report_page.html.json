@@ -30,7 +30,6 @@
  "Групу, де відповідей менше за поріг, не показуємо ні цифрами, ні темами: так ніхто не може вирахувати чужу оцінку. Оцінка керівника, якщо він один, не анонімна, і це зазначено в звіті.": "A group with fewer answers than the threshold is not shown, neither as figures nor as themes: this way nobody can work out another person’s score. A manager’s score, if there is one manager, is not anonymous, and the report says so.",
  "Радар": "Radar chart",
  "Радар оцінок за темами, шкала 0-5": "Radar chart of scores by topic, scale 0-5",
- "Шкала 0-5; номери осей відповідають номерам тем у таблиці. Групи, які не набрали порогу, на радарі відсутні.": "Scale 0-5; the axis numbers match the topic numbers in the table. Groups that did not reach the threshold are not on the radar chart.",
  "Радар потрібен щонайменше три теми.": "The radar chart needs at least three topics.",
  "Відкрите питання": "Open question",
  "не анонімно": "not anonymous",
@@ -83,5 +82,8 @@
  "Рядок компетенції це середнє показаних цифр її питань у тому самому стовпці. Приховані цифри в нього не входять.": "A competency row is the mean of the figures shown for its questions in the same column. Hidden figures are not part of it.",
  "Різницю показано лише там, де видно і самооцінку, і середнє інших за тими самими питаннями.": "The difference is shown only where both the self score and the others' average are shown for the same questions.",
  "Друк цього звіту вимкнено рівнем доступу циклу.": "Printing this report is switched off by the access level of the cycle.",
- "Завантажити чи надрукувати цей звіт не можна: так налаштовано рівень доступу циклу.": "This report cannot be downloaded or printed: the access level of the cycle is set this way."
+ "Завантажити чи надрукувати цей звіт не можна: так налаштовано рівень доступу циклу.": "This report cannot be downloaded or printed: the access level of the cycle is set this way.",
+ "Кожна вісь це компетенція; значення ті самі, що в її рядку таблиці.": "Each axis is a competency; the values are those of its row in the table.",
+ "Шкала 0-5; номери осей відповідають номерам тем у таблиці.": "Scale 0-5; the axis numbers match the topic numbers in the table.",
+ "«Інші разом» це стовпець «Середнє». Групи, які не набрали порогу, на радарі відсутні.": "“Others combined” is the “Average” column. Groups below the threshold are not on the chart."
 }

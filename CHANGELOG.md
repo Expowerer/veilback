@@ -5,7 +5,8 @@
 - The report access level now also covers downloading and printing, for the reviewed person too: CSV, print view and the
   print button exist only at «View, share and export». Below it the page hides itself from the browser's print (a
   deterrent, not a lock). The default level is «View and share», so by default nobody can download a report.
-
+- The radar of a 360 report names its axes (the competencies when the form has three or more, else the questions) and
+  draws one more line, «Others combined», which is the average column of the table.
 - A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back until the
   deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
   filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration

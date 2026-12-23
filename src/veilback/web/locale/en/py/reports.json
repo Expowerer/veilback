@@ -119,5 +119,6 @@
  "Різниця: самооцінка мінус інші": "Difference: self minus others",
  "Керівник і HR бачать оцінки, але не коментарі, навіть якщо налаштування циклу їх дозволяють. Працівник бачить свій звіт повністю. Передати, завантажити чи надрукувати звіт не може ніхто.": "The manager and HR see the scores but not the comments, even if the cycle settings allow them. The employee sees their own report in full. Nobody can share, download or print it.",
  "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. Звіт можна передати, але не можна завантажити чи надрукувати.": "The cycle settings apply: which report the manager sees and whether HR sees comments. The report can be shared, but not downloaded or printed.",
- "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. Хто бачить звіт, той може його завантажити й надрукувати.": "The cycle settings apply: which report the manager sees and whether HR sees comments. Whoever sees the report can download and print it."
+ "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. Хто бачить звіт, той може його завантажити й надрукувати.": "The cycle settings apply: which report the manager sees and whether HR sees comments. Whoever sees the report can download and print it.",
+ "Інші разом": "Others combined"
 }
