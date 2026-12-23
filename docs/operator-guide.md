@@ -107,7 +107,7 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_REPORT_PUBLIC_KEY` | unlock worker, unlock service, aggregation | required | the public half of the [report key](#report-key); without it, or when it does not belong to the key the web app last started with, nothing is aggregated or destroyed |
 | `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI |
 | `SURVEYS_OPENROUTER_PROVIDERS` | same | `anthropic` | comma list of upstream providers, tried in this order; never any other |
-| `SURVEYS_OPENROUTER_REASONING` | same | `off` | `default` for a model that refuses to have reasoning switched off (HTTP 400): the setting is then not sent, and neither is the temperature |
+| `SURVEYS_OPENROUTER_REASONING` | same | `off` | for a model that refuses to have reasoning switched off (HTTP 400): `low` asks for the least effort (cheaper), `default` sends no setting. No temperature is sent with either |
 | `SURVEYS_OPENROUTER_ZDR` | same | on | `off` stops asking for zero data retention. No data collection and no fallback are always asked for |
 | `SURVEYS_AI_PARALLEL` | same | 16 | comments worked on at once, at most 64 |
 | `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 30000, 35000000 | hard cap per run, see [AI rewrite of a large cycle](#ai-rewrite-of-a-large-cycle) |

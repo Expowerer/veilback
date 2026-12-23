@@ -54,7 +54,7 @@ PARALLEL_LIMIT = 64
 RETRY_WAITS = (2.0, 5.0, 15.0, 40.0)  # seconds before each of the 4 repeats of a failed request
 CHARS_PER_TOKEN = 2  # a cautious estimate for Ukrainian text
 ENV_PROVIDERS = "SURVEYS_OPENROUTER_PROVIDERS"  # comma list for provider.order; empty = anthropic
-ENV_REASONING = "SURVEYS_OPENROUTER_REASONING"  # empty or "off" = disabled; "default" = the model's own
+ENV_REASONING = "SURVEYS_OPENROUTER_REASONING"  # empty or "off" = disabled; "low" = the least effort; "default" = the model's own
 ENV_ZDR = "SURVEYS_OPENROUTER_ZDR"  # empty or "on" = zero data retention only; "off" = not asked for
 ENV_PARALLEL = "SURVEYS_AI_PARALLEL"
 MAX_PARAPHRASE_CHARS = 300
@@ -232,9 +232,9 @@ class OpenRouterClient:
     """Plain urllib POST to OpenRouter's OpenAI-compatible endpoint. Same contract as above."""
 
     def __init__(self, api_key: str, *, model: str = OPENROUTER_MODEL, timeout: float = TIMEOUT_SECONDS,
-                 providers: tuple[str, ...] = ("anthropic",), reasoning_off: bool = True, zdr: bool = True):
+                 providers: tuple[str, ...] = ("anthropic",), reasoning: str = "off", zdr: bool = True):
         self._key, self._model, self._timeout = api_key, model, timeout
-        self._providers, self._reasoning_off, self._zdr = list(providers), reasoning_off, zdr
+        self._providers, self._reasoning, self._zdr = list(providers), reasoning, zdr
         self.last_model: str | None = None  # the model id OpenRouter says answered (not sensitive)
 
     def complete(self, system: str, text: str, max_tokens: int = MAX_OUTPUT_TOKENS) -> tuple[str, int]:
@@ -243,11 +243,13 @@ class OpenRouterClient:
                    "provider": {"order": self._providers, "allow_fallbacks": False, "data_collection": "deny",
                                 **({"zdr": True} if self._zdr else {})},
                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}]}
-        if self._reasoning_off:
+        if self._reasoning == "off":
             # reasoning on (OpenRouter default for this model) spent all the output tokens -> empty content
             request["reasoning"], request["temperature"] = {"enabled": False}, 0
         else:  # the model refuses to switch it off: its own reasoning, no temperature (such models refuse that too)
             request["max_tokens"] = max(max_tokens, REASONING_OUTPUT_TOKENS)
+            if self._reasoning == "low":
+                request["reasoning"] = {"effort": "low"}
         body = json.dumps(request).encode("utf-8")
         req = urllib.request.Request(OPENROUTER_URL, data=body, method="POST", headers={
             "Authorization": f"Bearer {self._key}", "content-type": "application/json"})
@@ -496,13 +498,13 @@ def make_paraphraser(api_key: str | None, *, max_calls: int = DEFAULT_MAX_CALLS,
     if client is None and openrouter_key:
         providers = tuple(p.strip() for p in (env.get(ENV_PROVIDERS) or "").split(",") if p.strip())
         reasoning = (env.get(ENV_REASONING) or "").strip().lower()
-        if reasoning not in ("", "off", "default"):
-            raise ValueError(f"{ENV_REASONING} must be empty, 'off' or 'default'")
+        if reasoning not in ("", "off", "low", "default"):
+            raise ValueError(f"{ENV_REASONING} must be empty, 'off', 'low' or 'default'")
         zdr = (env.get(ENV_ZDR) or "").strip().lower()
         if zdr not in ("", "on", "off"):
             raise ValueError(f"{ENV_ZDR} must be empty, 'on' or 'off'")
         client = OpenRouterClient(openrouter_key, model=openrouter_model or OPENROUTER_MODEL,
-                                  providers=providers or ("anthropic",), reasoning_off=reasoning != "default",
+                                  providers=providers or ("anthropic",), reasoning=reasoning or "off",
                                   zdr=zdr != "off")
     elif client is None and api_key:
         client = AnthropicClient(api_key)

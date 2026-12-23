@@ -463,6 +463,8 @@ def test_routing_and_reasoning_are_settings(monkeypatch):
     assert body["model"] == "m/x" and body["provider"] == {
         "order": ["amazon-bedrock", "google-vertex"], "allow_fallbacks": False, "data_collection": "deny", "zdr": True}
     assert "reasoning" not in body and "temperature" not in body and body["max_tokens"] == ap.REASONING_OUTPUT_TOKENS
+    make_paraphraser(None, openrouter_key="o", env={**env, "SURVEYS_OPENROUTER_REASONING": "low"}).client.complete("s", "t")
+    assert bodies[1]["reasoning"] == {"effort": "low"} and "temperature" not in bodies[1]
     with pytest.raises(ValueError):
         make_paraphraser(None, openrouter_key="o", env={**env, "SURVEYS_OPENROUTER_REASONING": "high"})
 
