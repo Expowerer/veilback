@@ -111,7 +111,7 @@ function wire(root) {
           shownWindow: form.dataset.window, serviceRegistered: root.dataset.service === "1",
           pin: readPin(root.dataset.ns, root.dataset.email) });
         q(".u-pass").value = "";
-        say(q(".u-fp"), (EN ? `Cycle key fingerprint: ${prepared.display} · seat ${prepared.idx} · split ${prepared.splitId}. Compare it with what was announced to you at the launch.` : `Відбиток ключа циклу: ${prepared.display} · місце ${prepared.idx} · розділення ${prepared.splitId}. Звірте з тим, що вам оголосили на запуску.`), "ok");
+        say(q(".u-fp"), (EN ? `Cycle key fingerprint: ${prepared.display} · seat ${prepared.idx} · split ${prepared.splitId}. Your file matches this cycle; there is nothing to compare by hand.` : `Відбиток ключа циклу: ${prepared.display} · місце ${prepared.idx} · розділення ${prepared.splitId}. Ваш файл підходить до цього циклу; звіряти вручну нічого не треба.`), "ok");
         q(".u-send").hidden = false;
         q(".u-msg").hidden = true;
       } catch (e) { say(q(".u-msg"), (EN ? "Not verified: " : "Не перевірено: ") + (e instanceof UnlockError ? e.message : (EN ? "the file or the passphrase did not work." : "файл або парольна фраза не підійшли.")), "bad"); }

@@ -164,7 +164,7 @@ function wire(root) {
       finally { opened.privateRaw.fill(0); }
       await post("/app/holder/key/verify", { fingerprint: opened.fingerprint, token_b64: ch.token_b64, response_b64: b64(answer) }, csrf);
       say("#verify-msg", (EN ? "File checked: the key is active. Keep the file offline." : "Файл перевірено: ключ активний. Збережіть файл офлайн."), "ok");
-    } catch (e) { say("#verify-msg", (EN ? "Not verified: " : "Не перевірено: ") + e.message, "bad"); }
+    } catch (e) { say("#verify-msg", (EN ? "Not verified: " : "Не перевірено: ") + (e.message || (EN ? "the file or the passphrase did not work." : "файл або парольна фраза не підійшли.")), "bad"); }
   });
 }
 
