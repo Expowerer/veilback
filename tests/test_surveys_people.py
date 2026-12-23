@@ -293,6 +293,9 @@ def test_three_people_run_a_whole_cycle_on_dev(clean, dbname, monkeypatch):  # n
     wid = str(admin.execute("SELECT id FROM unlock_window WHERE cycle_id = %s", (cid,)).fetchone()[0])
     priv, _ = unlock_worker.start(agg, wid, "test-image")
     assert post(y, f"/app/unlock/{cid}/test-keys").status_code == 303
+    # the job reads the process mode as well: on dev it insists on its own DSN naming `surveys_dev`, here it is a scratch database
+    monkeypatch.delenv("SURVEYS_DEV_TEST_LAUNCH")
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")
     assert unlock_worker.poll_once(agg, wid, priv) == "done"
     assert admin.execute("SELECT received, rejected FROM published_counts WHERE cycle_id = %s", (cid,)).fetchone() == (total, 0)
     assert post(y, "/app/results/release", cycle=cid, all="1").status_code == 303

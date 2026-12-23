@@ -128,6 +128,7 @@ def test_open_question_end_to_end(conns, dbname, monkeypatch):  # noqa: F811
     window = str(admin.execute("SELECT id FROM unlock_window WHERE cycle_id = %s", (cid,)).fetchone()[0])
     private_key, _ = unlock_worker.start(aggregate, window, "test-image")
     assert client.post(f"/app/unlock/{cid}/test-keys", headers=as_(ADMIN)).status_code == 303
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")  # test data: without AI the sample comments are quoted (never on real data)
     assert unlock_worker.poll_once(aggregate, window, private_key) == "done"
 
     reviewee, payload = admin.execute("SELECT reviewee, payload FROM report WHERE cycle_id = %s ORDER BY reviewee LIMIT 1",

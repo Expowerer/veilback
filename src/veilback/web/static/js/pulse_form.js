@@ -38,6 +38,19 @@ export function buildPulseAnswer(items, salt, attempt, label, dim, text) {
   return json + " ".repeat(Math.max(0, TEXT_PAD_BYTES - enc.encode(json).length));
 }
 
+/** The scored questions of the form: {items, touched}. The open question is a fieldset too, but has no `data-q`: it is
+ *  not an answer row (one row without a code makes the whole answer unreadable for the job). A blank is null; `touched`
+ *  = at least one question got a choice, «no answer» included. */
+export function readScores(sets) {
+  let touched = false;
+  const items = [...sets].filter((fs) => fs.dataset.q).map((fs) => {
+    const picked = fs.querySelector("input[type=radio]:checked");
+    touched = touched || Boolean(picked);
+    return { q: fs.dataset.q, score: picked && picked.value !== "" ? Number(picked.value) : null };
+  });
+  return { items, touched };
+}
+
 /** F1: fetch the wave's two keys, check them against their fingerprints, compute the code. */
 export async function verifyPulseKeys(cfg, io) {
   const k = await io.getJson(cfg.keysUrl);
@@ -253,11 +266,12 @@ async function init() {
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const items = [...form.querySelectorAll("fieldset.q")].map((fs) => {
-      const picked = fs.querySelector("input[type=radio]:checked");
-      return { q: fs.dataset.q, score: picked && picked.value !== "" ? Number(picked.value) : null }; // blank = null
-    });
+    const { items, touched } = readScores(form.querySelectorAll("fieldset.q"));
     cfg.text = document.getElementById("pf-text")?.value.trim() || null;
+    if (!touched && !cfg.text) {
+      say(EN ? "You have not answered any question yet." : "Ви ще не відповіли на жодне питання.", "err");
+      return;
+    }
     send.disabled = true; lock(true); say(EN ? "Sending…" : "Надсилаємо…");
     try {
       await runPulseSubmit(cfg, items, io);
