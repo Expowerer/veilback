@@ -170,20 +170,22 @@ the others. When the AI service fails or the cost cap cannot cover the cycle, no
 back and can be repeated. Outside AI is refused for real cycles today, so a real cycle with free text or open questions does not
 launch. Only test data can show a comment word for word.
 
-## What the AI rewrite is told
+## What the AI rewrite does
 
-When outside AI is on, the model is instructed to keep the concrete problem or praise, its scale (how long, how often)
-and the point; not to soften negative feedback or add anything; to remove names, projects, clients, exact dates, the
-author's own circumstances, style and slang; and to replace a subject or duty that shows who wrote by a general word. This is an instruction to a model, not a guarantee:
-a rewrite can keep a detail that identifies the author, and durations are kept on purpose. Check the model with
-[ai-rewrite-check.md](ai-rewrite-check.md). The AI is used for comment texts and their themes only: it never computes
-or changes a score.
+The rewrite takes two steps for each comment. First the model lists, as data, the words that could point to the author
+or to the matter (names, companies, projects, tools, the subject of the work, dates, the author's own circumstances),
+the durations and amounts that must stay, and the tone. Then it rewrites the comment with that list: the same problem
+or praise, the same scale and force, nothing added. The application then checks the rewritten text itself: no listed
+word (compared by a crude stem), no first person, no "author" or "feedback", no number or Latin word that is not in the
+list of durations and amounts, at most 300 characters. A text that fails is asked for once more, with the reason; after
+that the comment is hidden. The check is mechanical: it misses synonyms, hints and some inflected forms, and the list
+itself comes from a model. A rewrite can still identify its author, and durations are kept on purpose. Check the model
+with [ai-rewrite-check.md](ai-rewrite-check.md). The AI is used for comment texts and their themes only: it never
+computes or changes a score.
 
 Every comment is sent, the self review and a single assigned manager's comment included, in one random order over
-the whole cycle. When the model cannot rewrite a comment without pointing to its author or another person, it
-answers a fixed marker and the comment is not shown at all, not even as a quote in a test cycle. An answer that is
-much longer than the comment, carries the instruction's own markers or thinks aloud is unusable, and that comment
-is hidden too. In a cycle with at
+the whole cycle. A comment the model says cannot be made safe, or whose rewrite fails the check twice, or for which
+the model does not return a usable list, is not shown at all, not even as a quote in a test cycle. In a cycle with at
 least 5 reports in which this happened, the comments section of every report says that some comments of the cycle
 were hidden: no number, and nothing about which report, question or group. In a smaller cycle there is no such line.
 Whether the model hides the right comments is its judgment, not a guarantee.

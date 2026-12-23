@@ -123,14 +123,16 @@ class FakeClient:
 
     sample = True
     _SENTENCES = (
-        "Зразок відгуку: колега добре пояснює свої рішення.",
-        "Зразок відгуку: варто раніше повідомляти про затримки.",
-        "Зразок відгуку: допомагає команді, коли виникають труднощі.",
-        "Зразок відгуку: іноді бракує уваги до деталей.",
-        "Зразок відгуку: відкрито ділиться знаннями з іншими.",
+        "Зразок: колега добре пояснює свої рішення.",
+        "Зразок: варто раніше повідомляти про затримки.",
+        "Зразок: допомагає команді, коли виникають труднощі.",
+        "Зразок: іноді бракує уваги до деталей.",
+        "Зразок: відкрито ділиться знаннями з іншими.",
     )
 
     def complete(self, system: str, text: str, max_tokens: int | None = None) -> tuple[str, int]:
+        if '"risky"' in system:  # step 1 of the rewrite: nothing to remove from a sample
+            return json.dumps({"hide": False, "risky": [], "scale": [], "strength": "нейтральний"}), 0
         if system != THEME_PROMPT:
             return self._SENTENCES[hashlib.sha256(text.encode("utf-8")).digest()[0] % len(self._SENTENCES)], 0
         n = text.count("</відгук>")

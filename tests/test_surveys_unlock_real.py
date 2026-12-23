@@ -401,6 +401,8 @@ def test_a_comment_the_ai_cannot_rewrite_stops_the_run_and_nothing_is_lost(world
         def complete(self, system, text, max_tokens=200):
             if self.fail:
                 raise OSError("down")
+            if system == ai_paraphrase.STEP1_PROMPT:
+                return '{"hide": false, "risky": [], "scale": [], "strength": "нейтральний"}', 1
             return "переписано", 1
 
     client = Client()
