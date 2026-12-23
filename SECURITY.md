@@ -97,7 +97,8 @@ These are known and tracked for a later release:
 7. **Two key holders together can open results.** With database access they can open a cycle's raw answers before
    they are destroyed.
 8. **Coarse participation bands move at their edges.** Someone who watches the band can see the moment one more
-   person changes it.
+   person changes it. An admin who adds reviewers to a running cycle moves the edges on purpose and can work out
+   the number of finished forms, not whose they are; every addition is audited and cannot be undone.
 9. **Backups** can hold raw answers after they are destroyed, until the backups expire.
 10. **One holder alone can press «Код оголошено».** Nothing checks that the link was really posted. Respondents without
     the code cannot send an answer, so this delays a cycle; it does not reveal anything.
@@ -107,7 +108,12 @@ These are known and tracked for a later release:
 12. **Finished reports are stored readable in the database.** Raw answers are encrypted, but the report built from them is
     not: whoever can read the database can read every report, including the self review, a single manager's answers and
     the comments word for word.
-13. **An address longer than work e-mails can change the stored length of an answer.** With 60 questions and a reviewee
+13. **Reminders show who had not finished, to whoever reads the mail system.** They go only to people with an open
+    form. The application shows no list and no count (no audit row for a reminder, and a mail that is no longer needed
+    leaves no row), but the notifier, its relay and their logs see the recipients, and the database holds the queued
+    rows until the cycle closes.
+
+14. **An address longer than work e-mails can change the stored length of an answer.** With 60 questions and a reviewee
     address of more than about 320 bytes, the ciphertext falls into a larger size class, which can hint at the role.
 
 Fixed and no longer limitations: the sign-in `state` is bound to the browser that started it (a pre-auth nonce

@@ -113,5 +113,7 @@
  "Скасування циклу вже замовлено: відповіді буде знищено непрочитаними.": "The cycle is already being cancelled: the answers will be destroyed unread.",
  "Закрити назавжди: відкрити знову не можна": "Close for good: it cannot be opened again",
  "Вибір колег (відкрито)": "Peer choice (open)",
- "Далі: відкрити вибір колег": "Next: open peer choice"
+ "Далі: відкрити вибір колег": "Next: open peer choice",
+ "Додати людей": "Add people",
+ "Забутий рецензент або новий працівник: до дедлайну, без відкриття прихованих груп.": "A forgotten reviewer or a new employee: until the deadline, without opening hidden groups."
 }

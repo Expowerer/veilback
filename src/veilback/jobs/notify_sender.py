@@ -4,7 +4,9 @@ privilege on answers, issuance or `participant.done`. Mode `off` (the default) d
 turning mail on later never sends a backlog. The compose service loops this module every 5 minutes (like surveys-sync).
 
 Anonymity: no submit path writes here; recipients are every approved participant (or the reviewee of a released
-report), never a subset chosen by who has answered; reminders exist only for the slot and are deleted at close."""
+report). Only the two reminders are narrowed to people with an open form (0087), at the slot and again at send time;
+they write no audit row and their recipient counts are not printed, so nothing tells HR who or how many answered.
+Reminders exist only for the slot and are deleted at close."""
 import os
 import sys
 from datetime import datetime, timedelta, timezone
@@ -22,6 +24,11 @@ BATCH = 200
 PARTICIPANTS_SQL = ("SELECT DISTINCT p.reviewer AS email FROM participant p WHERE p.cycle_id = %s AND p.approved "
                     "AND NOT EXISTS (SELECT 1 FROM external_reviewer e WHERE e.cycle_id = p.cycle_id "
                     "AND e.email = lower(p.reviewer))")
+# Reminders only: those with a form still to fill in. participant.done is read here and nowhere else in the sender.
+OPEN_SQL = PARTICIPANTS_SQL + " AND NOT p.done"
+# (rows in the cycle, open ones) of one person; 0 rows = a pulse wave's audience, which has no done flag
+OWN_FORMS_SQL = ("SELECT count(*) AS total, count(*) FILTER (WHERE approved AND NOT done) AS open FROM participant "
+                 "WHERE cycle_id = %s AND lower(reviewer) = %s")
 # A pulse wave has no participant rows: its frozen audience (0078; audience only, never who took a ballot).
 AUDIENCE_SQL = "SELECT email FROM pulse_mail_recipients(%s)"
 
@@ -34,7 +41,7 @@ def _queue(conn, kind, cycle_id, recipients, slot) -> int:
             queued += conn.execute(
                 "INSERT INTO notify_outbox (kind, cycle_id, recipient, slot) VALUES (%s, %s, %s, %s) "
                 "ON CONFLICT DO NOTHING", (kind, cycle_id, r, slot)).rowcount
-        if queued:
+        if queued and kind not in n.REMINDER_KINDS:  # a reminder's count would say how many have not answered
             conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'notify', 'surveys-notify', %s)",
                          (cycle_id, f"{kind}: {queued}"))
     return queued
@@ -42,6 +49,27 @@ def _queue(conn, kind, cycle_id, recipients, slot) -> int:
 
 def _all_participants(conn, cycle_id) -> list[str]:
     return [r["email"] for sql in (PARTICIPANTS_SQL, AUDIENCE_SQL) for r in conn.execute(sql, (cycle_id,)).fetchall()]
+
+
+def _unfinished(conn, cycle_id) -> list[str]:
+    return [r["email"] for sql in (OPEN_SQL, AUDIENCE_SQL) for r in conn.execute(sql, (cycle_id,)).fetchall()]
+
+
+def _queue_added(conn, now) -> int:
+    """The invitation of people added after launch (0087): the normal "started" mail, once per addition. A real cycle
+    whose code is not announced yet needs none: the launch mail goes to the list as it is then. Nor does a person whose
+    launch mail is still waiting."""
+    queued = 0
+    for req in conn.execute("SELECT a.id, a.cycle_id, a.recipient, a.created_at, c.status, c.real_run, x.announced_at "
+                            "FROM notify_added a JOIN cycle c ON c.id = a.cycle_id LEFT JOIN cycle_code_announced x "
+                            "ON x.cycle_id = c.id WHERE a.processed_at IS NULL ORDER BY a.id").fetchall():
+        covered = (req["real_run"] and req["announced_at"] is None) or conn.execute(
+            "SELECT 1 FROM notify_outbox WHERE cycle_id = %s AND recipient = %s AND kind = %s AND status = 'pending'",
+            (req["cycle_id"], req["recipient"], n.LAUNCHED)).fetchone() is not None
+        if not covered and req["status"] == "launched" and now - req["created_at"] <= EVENT_WINDOW:
+            queued += _queue(conn, n.LAUNCHED, req["cycle_id"], [req["recipient"]], f"added-{req['id']}")
+        conn.execute("UPDATE notify_added SET processed_at = now() WHERE id = %s", (req["id"],))
+    return queued
 
 
 def queue_events(conn, now) -> dict[str, int]:
@@ -58,9 +86,10 @@ def queue_events(conn, now) -> dict[str, int]:
         if c["status"] == "launched" and closes and now < closes and not waiting:
             for slot in n.reminder_slots(closes):
                 if n.slot_is_due(slot, now):
-                    out[n.DEADLINE_NEAR] += _queue(conn, n.DEADLINE_NEAR, cid, _all_participants(conn, cid), slot)
+                    out[n.DEADLINE_NEAR] += _queue(conn, n.DEADLINE_NEAR, cid, _unfinished(conn, cid), slot)
         if c["status"] in ("closed", "released") and closes and timedelta(0) <= now - closes <= EVENT_WINDOW:
             out[n.CLOSED] += _queue(conn, n.CLOSED, cid, _all_participants(conn, cid), n.ONE_SHOT_SLOT)
+    out[n.LAUNCHED] += _queue_added(conn, now)  # after the launch mails, so nobody gets both
     # X10: HR's «Надіслати повідомлення про завершення» for a hand-closed cycle (or one without closes_at). Same key
     # (kind, cycle, recipient, 'once') as the automatic close mail, so the two can never both send.
     for req in conn.execute("SELECT r.cycle_id, c.status FROM notify_close_request r JOIN cycle c ON c.id = r.cycle_id "
@@ -86,7 +115,7 @@ def queue_events(conn, now) -> dict[str, int]:
                          (req["cycle_id"], req["slot"]))
         elif n.slot_is_due(req["slot"], now) and not (c["real_run"] and c["announced_at"] is None):  # else: stays queued
             out[n.REMINDER_MANUAL] += _queue(conn, n.REMINDER_MANUAL, req["cycle_id"],
-                                             _all_participants(conn, req["cycle_id"]), req["slot"])
+                                             _unfinished(conn, req["cycle_id"]), req["slot"])
             conn.execute("UPDATE notify_request SET processed_at = now() WHERE cycle_id = %s AND slot = %s",
                          (req["cycle_id"], req["slot"]))
     return out
@@ -104,6 +133,8 @@ def tidy(conn, now) -> None:
                  "AND created_at < %s", (n.GUEST_CODE, now - n.GUEST_CODE_LIFETIME))
     conn.execute("DELETE FROM notify_outbox WHERE kind = ANY(%s) AND cycle_id IN "
                  "(SELECT id FROM cycle WHERE status NOT IN ('draft', 'launched'))", (list(n.GUEST_KINDS),))
+    conn.execute("DELETE FROM notify_added WHERE processed_at IS NOT NULL OR cycle_id IN "
+                 "(SELECT id FROM cycle WHERE status <> 'launched')")
     conn.execute("SELECT pulse_mail_forget()")  # who was asked in a wave is not kept past its roster (0078)
 
 
@@ -120,7 +151,7 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
     send = send or notifier.send
     counts = {"sent": 0, "dropped_dev": 0, "failed": 0, "retry": 0, "blocked": 0}
     rows = conn.execute(
-        "SELECT o.id, o.kind, o.recipient, o.slot, o.attempts, o.secret, c.name, c.real_run, "
+        "SELECT o.id, o.cycle_id, o.kind, o.recipient, o.slot, o.attempts, o.secret, c.name, c.real_run, "
         # the person's saved language, read now; kept nowhere else (no outbox column, audit row or log line)
         "(SELECT l.lang FROM directory d JOIN person_language l ON l.person_key = d.person_key "
         "WHERE lower(d.work_email) = o.recipient LIMIT 1) AS lang FROM notify_outbox o "
@@ -131,12 +162,19 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
         (n.GUEST_INVITE, list(n.GUEST_KINDS), n.GUEST_CODE, BATCH)).fetchall()
     for r in rows:
         link = cfg["link"]
+        open_forms = None
+        if r["kind"] in n.REMINDER_KINDS:  # read again now: somebody may have finished since the slot
+            forms = conn.execute(OWN_FORMS_SQL, (r["cycle_id"], r["recipient"])).fetchone()
+            if forms["total"] and not forms["open"]:
+                conn.execute("DELETE FROM notify_outbox WHERE id = %s", (r["id"],))  # no trace in the queue
+                continue
+            open_forms = forms["open"] or None
         if r["kind"] in n.GUEST_KINDS:
             link = guest_link(link, r["secret"] if r["kind"] == n.GUEST_INVITE else None)
             subject, text = n.render_guest(r["kind"], r["name"], link, r["secret"])
         else:
             subject, text = n.render(r["kind"], r["name"], link, r["real_run"], cfg.get("announce_place", ""),
-                                     lang=r["lang"] or "uk")
+                                     lang=r["lang"] or "uk", open_forms=open_forms)
         payload = {"kind": r["kind"], "template": r["kind"], "recipient_email": r["recipient"], "subject": subject,
                    "text": text, "cycle_name": r["name"], "link": link}
         try:
@@ -210,7 +248,8 @@ def main() -> int:
             print(f"notify_sender: mode live refused on database {db_name!r} (only {PROD_DB_NAME!r}); using allowlist")
             cfg["mode"] = "allowlist"
         res = run_pass(conn, datetime.now(timezone.utc), cfg)
-    print(f"notify_sender: mode={cfg['mode']} queued={res['queued']} sent={res['sent']}")
+    queued = {k: v for k, v in res["queued"].items() if k not in n.REMINDER_KINDS}  # how many are unfinished: not logged
+    print(f"notify_sender: mode={cfg['mode']} queued={queued} sent={res['sent']}")
     return 0
 
 

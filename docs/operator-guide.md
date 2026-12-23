@@ -294,6 +294,13 @@ executions for these mails. The link's token is after `#` and never reaches a se
 
 ## Upgrading
 
+### To the next version
+
+`0087_people_after_launch.sql`: apply it, install the wheel, restart the web app and the notification sender. It
+adds the one function that may add reviewers to a launched cycle, and lets the sender read `participant.done`, so
+that reminders skip people who have finished. Run the new aggregation job afterwards: an older one does not raise
+the group thresholds for added reviewers.
+
 ### To 0.1.13
 
 `0085_reviewer_list_frozen.sql`: apply it, install the wheel and restart the web app. The list of reviewers of a

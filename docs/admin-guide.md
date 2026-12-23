@@ -116,13 +116,25 @@ lists before launch.
   - a peer group below the anonymity threshold of 3 is hidden in the report;
   - a peer may not be that person's manager or direct report in the cycle.
 
-In every mode the list of reviewers is fixed at launch. Peers are added and approved while the cycle is a
+In every mode the list of reviewers is fixed at launch (one narrow exception below). Peers are added and approved while the cycle is a
 draft; after launch nobody can add or approve one, not the manager and not an admin, and the database refuses it
 too. The reason: the report decides which groups are large enough to show from the list as it is at
 aggregation, so a late addition could open a group that was to stay hidden while only one or two of its people
 are unknown. An approved peer cannot be removed either; a pending proposal can, and it takes no part. So before
-launch: check the «Учасники» screen and get every proposal decided. A colleague missed at launch is added in
-the next cycle.
+launch: check the «Учасники» screen and get every proposal decided.
+
+### Somebody was forgotten: «Додати людей» [Add people]
+
+On the page of a launched cycle, until its deadline, an admin can add people. The screen shows what will happen
+and asks you to type «ДОДАТИ». It cannot be undone.
+
+- **A person who is not under review yet** (a new employee, or somebody left out): choose their manager, direct
+  reports and peers. The self review is added by itself. The whole set goes in at once.
+- **One more reviewer for a person already in the cycle**: the group they join (peers or direct reports) then needs
+  one answer more to appear in the report. It can therefore hide a group that would have been shown, and it can
+  never show one that would have been hidden. A manager can be added only where there is none.
+- Outside reviewers cannot be added. Added people get the invitation mail, if mail is on. A new person's own
+  reviews of others are added separately, one at a time.
 
 ## 5. Key holders and launch
 
@@ -180,13 +192,14 @@ In test and dev mode the form links carry the code, so respondents never paste i
 
 - While the cycle runs, the page shows only the overall band («0%», «1-49%», «50-99%», «100%»), the number
   of participants and a coarse "not started" count («0», «1-4», «5+»). It shows no per-person status.
-- «Нагадати» [Remind] queues **one** reminder to **all** participants of the cycle, for 10:00 Kyiv time on
-  the next workday. Only one can be queued per cycle per day. A second press says «Нагадування на сьогодні
+- «Нагадати» [Remind] queues **one** reminder to the participants who still have an open form, for 10:00 Kyiv
+  time on the next workday. Who has an open form is read when the mail is made and again when it is sent, and the
+  mail says how many of the reader's own forms are left. (A pulse wave has no such flag: everyone asked is
+  reminded.) Only one can be queued per cycle per day. A second press says «Нагадування на сьогодні
   вже в черзі…». The page never tells you how many people will get it or who has answered.
 - What a reminder does today: it creates a queued request. Mail goes out only if the operator runs the
   notification sender with a mode other than `off` and a configured notifier. With the default `off`,
-  nothing is sent. The sender also mails all participants at launch (for a real cycle, after «Код
-  оголошено»), and two days and one day before the deadline if one is set (a date that falls on a weekend moves back to Friday).
+  nothing is sent. The sender also mails all participants at launch (for a real cycle, after «Код оголошено»), and people with an open form two days and one day before the deadline if one is set (a date that falls on a weekend moves back to Friday).
 - Lost ballot or "I answered but it says not done": HR uses «Допомога учасникам» (see
   [hr-guide.md](hr-guide.md#participant-support)).
 

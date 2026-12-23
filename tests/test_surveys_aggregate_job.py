@@ -189,6 +189,7 @@ def test_the_cycle_free_text_setting_reaches_the_report_build(monkeypatch, free_
     monkeypatch.setattr(job, "public_key_fingerprint", lambda secret: "fp")
     monkeypatch.setattr(job.db_guard, "take_transition_lock", lambda conn: None)
     monkeypatch.setattr(job, "reissue_counts", lambda conn, cycle_id: {})
+    monkeypatch.setattr(job, "late_counts", lambda conn, cycle_id: {})
     monkeypatch.setattr(job, "outside_counts", lambda conn, cycle_id: {})
     monkeypatch.setattr(job, "build_reports", fake_build)
     with pytest.raises(_StopBuild):
