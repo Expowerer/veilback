@@ -71,6 +71,10 @@
 <div class="card"><h2>Мій список</h2>
 {{ row_table(mine, me, own_decide) }}
 {% if mine|length < min_peers and in_cycle %}<p class="muted small nom-mt">У списку менше {{ min_peers }} колег.</p>{% endif %}
+{% if rejected %}<h3 class="nom-h3">Відхилені пропозиції</h3>
+<div class="tablewrap" id="my-rejected"><table><tr><th>Колега</th><th>Команда</th><th>Статус</th></tr>
+{% for r in rejected %}<tr><td><div class="row"><span class="avatar">{{ r.initials }}</span><b>{{ r.name }}</b></div></td><td>{{ r.department or "-" }}</td><td><span class="chip">{{ r.label }}</span></td></tr>{% endfor %}
+</table></div>{% endif %}
 </div>{% endif %}
 {% if groups %}
 <div class="card"><h2>{{ "Усі списки циклу" if is_admin else ("Списки на затвердження" if approver else "Списки вашої команди") }}</h2>

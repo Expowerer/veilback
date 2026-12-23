@@ -113,6 +113,9 @@ def status_of(row: dict, mode: str | None = None) -> tuple[str, str]:
     return "ok", tr("Затверджено")
 
 
+REJECTED_LABELS = {"manager": "Відхилено керівником", "approver": "Відхилено", "hr": "Відхилено HR"}
+
+
 def initials(name: str) -> str:
     return shell.name_initials(name)
 
@@ -160,6 +163,9 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         team = [t for t in team if t["work_email"] != me]
         rows = nrepo.list_nominations(conn, cycle["id"], [me] + [t["work_email"] for t in team])             if not (admin_picks(cycle) and not is_admin) else []
         mine_rows = [dict(r, chip=status_of(r, mode), initials=initials(r["name"])) for r in rows if r["reviewee"] == me]
+        rejected = [] if admin_picks(cycle) and not is_admin else [
+            dict(r, label=tr(REJECTED_LABELS[r["by_role"]]), initials=initials(r["name"]))
+            for r in nrepo.list_rejected(conn, cycle["id"], me)]
         groups = [{"person": t, "rows": [dict(r, chip=status_of(r, mode), initials=initials(r["name"]))
                                          for r in rows if r["reviewee"] == t["work_email"]]} for t in team]
         approver_row = nrepo.get_person(conn, cycle["peer_approver"]) if mode == "approver" else None
@@ -169,7 +175,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         return templates.TemplateResponse(request, "nominate.html", {
             "csrf": csrf_token(request), "cycle": cycle, "person": person, "in_cycle": in_cycle, "own_decide": own_decide,
             "switcher": switcher(conn, me, is_admin),
-            "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
+            "people": nrepo.directory_people(conn), "mine": mine_rows, "rejected": rejected, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
             "status": labels.cycle_chip(cycle), "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,
             "approver_name": (approver_row or {}).get("display_name"),
             "can_add_own": may_propose_own(cycle, is_admin), "can_add_others": cycle["status"] == "draft" and (mode != "approver" or is_admin),

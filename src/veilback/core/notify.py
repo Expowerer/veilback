@@ -14,8 +14,11 @@ MAX_ATTEMPTS = 5  # X6: one-shot events retry up to 5 times
 LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL = (
     "launched", "deadline_near", "closed", "report_released", "reminder_manual")
 REPORT_SHARED = "report_shared"  # to the reviewee when their manager shares the report (0072)
-KINDS = (LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL, REPORT_SHARED)
+REOPENED = "reopened"  # to the one person whose form HR opened again (0098)
+KINDS = (LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL, REPORT_SHARED, REOPENED)
 REMINDER_KINDS = (DEADLINE_NEAR, REMINDER_MANUAL)  # sent at the slot, never retried past it, deleted at close
+# neither audited nor logged, so no count of them is readable: who has not answered, whose form was opened again
+UNCOUNTED_KINDS = REMINDER_KINDS + (REOPENED,)
 ONE_SHOT_SLOT = "once"
 GUEST_INVITE, GUEST_CODE = "guest_invite", "guest_code"  # outside reviewers (0069): queued by the web app
 GUEST_KINDS = (GUEST_INVITE, GUEST_CODE)
@@ -123,6 +126,9 @@ _TEXTS = {
     REPORT_SHARED: ("Вашим звітом за опитуванням «{cycle}» поділилися",
                     "Ваш керівник відкрив іншій людині доступ до оцінок з вашого звіту за опитуванням «{cycle}». Хто має "
                     "доступ і з якої дати, видно на сторінці звіту, там же доступ можна забрати:\n{link}"),
+    REOPENED: ("Форму опитування «{cycle}» відкрито повторно",
+               "Вам повторно відкрили одну з ваших форм в опитуванні «{cycle}». Заповніть і надішліть її ще раз до "
+               "завершення опитування:\n{link}"),
 }
 
 
@@ -149,6 +155,9 @@ _TEXTS_EN = {
                     "Your manager has given another person access to the scores from your report for the survey “{cycle}”. "
                     "Who has access and from which date is shown on the report page, and you can take the access away "
                     "there:\n{link}"),
+    REOPENED: ("A form of the survey “{cycle}” has been opened again",
+               "One of your forms in the survey “{cycle}” has been opened for you again. Fill it in and send it once more "
+               "before the survey ends:\n{link}"),
 }
 _CODE_AT_EN = ("\n\nBefore you answer, open the link with the cycle code that the key holders posted {where}. "
                "The code confirms that the encryption keys have not been replaced. This mail deliberately does not contain "
