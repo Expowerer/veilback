@@ -82,6 +82,19 @@
 {% else %}<p class="muted">Радар потрібен щонайменше три теми.</p>{% endif %}
 </div></details>
 
+{% if view.trend %}{% set tn = view.trend %}
+<details class="sec" open id="trend"><summary><span class="ico">{{ icon("chart") }}</span>Порівняння з попереднім циклом</summary><div class="body">
+<p class="muted small">Попередній цикл: {{ tn.cycle_name }}, опубліковано {{ tn.released_at.strftime("%d.%m.%Y") }}. Порівнюється стовпець «Середнє» за питаннями з тим самим текстом. Склад тих, хто відповідав, міг змінитися.</p>
+{% macro pair(p) %}{% if p.known %}<td>{{ p.before }}</td><td>{{ p.now }}</td><td>{{ p.diff }}</td>{% else %}<td class="muted" colspan="3">немає даних</td>{% endif %}{% endmacro %}
+<div class="tablewrap"><table>
+<tr><th>Тема</th><th>Було</th><th>Стало</th><th>Зміна</th></tr>
+{% for s in tn.sections %}
+{% if s.name %}<tr class="competency"><th scope="rowgroup">{{ s.name }}</th>{{ pair(s.head) }}</tr>{% endif %}
+{% for r in s["rows"] %}<tr><td>{{ r.n }}. {{ r.label }}</td>{{ pair(r) }}</tr>{% endfor %}
+{% endfor %}
+</table></div></div></details>
+{% endif %}
+
 {% if comments_allowed %}
 <details class="sec" open id="feedback"><summary><span class="ico">{{ icon("people") }}</span>Відгуки</summary><div class="body">
 <div class="note">Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо. Порожні відповіді та групи, де відповідей замало, тут не показуються.</div>

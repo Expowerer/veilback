@@ -27,6 +27,13 @@ it, so none can be worked back out of it. The difference column is the shown sel
 others, and is blank when either is hidden or, in a competency or total row, when the two come from different
 questions. Neither publishes anything new.
 
+## Comparison with an earlier cycle
+
+A report can show the average column next to that of the same person's previous published report, question by question
+where the text is the same, and only where both show a figure. The earlier report is used only if the reader may open
+it (their own, HR, or its approved manager), so it shows nothing new. A change between two cycles can still mean that
+the group of people who answered changed, not only that their opinion did.
+
 ## Team average in a report
 
 A 360 report compares each published average with the average of the **other** people of the same department in the

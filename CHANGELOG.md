@@ -7,6 +7,8 @@
   deterrent, not a lock). The default level is «View and share», so by default nobody can download a report.
 - The radar of a 360 report names its axes (the competencies when the form has three or more, else the questions) and
   draws one more line, «Others combined», which is the average column of the table.
+- A 360 report compares the average column with the person's previous published report: question by question (same
+  text) and per competency, only where both show a figure, and only for a reader who may open that earlier report.
 - A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back until the
   deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
   filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration

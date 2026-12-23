@@ -103,6 +103,25 @@ def team_reports(conn, cycle_id, reviewee, email, is_hr: bool):
     ).fetchall()
 
 
+def earlier_report(conn, cycle_id, reviewee, email, is_hr: bool):
+    """The latest earlier published report of the SAME person (by person key) that this viewer may open under the same
+    rules as `list_visible`: own, HR, or its own approved manager. The earlier cycle was launched before this one and
+    is of the same run kind (a test run is not compared with a real one). None = nothing to compare with."""
+    return conn.execute(
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, r.released_at, r.payload
+             FROM report t JOIN cycle tc ON tc.id = t.cycle_id
+             JOIN report r ON r.reviewee_person = t.reviewee_person
+             JOIN cycle c ON c.id = r.cycle_id
+            WHERE t.cycle_id = %s AND lower(t.reviewee) = lower(%s) AND t.released_at IS NOT NULL
+              AND c.status IN ('closed', 'released') AND r.released_at IS NOT NULL AND c.id <> tc.id
+              AND c.launched_at < tc.launched_at AND c.real_run IS NOT DISTINCT FROM tc.real_run
+              AND (r.reviewee_person = """ + ME + """ OR %s
+                   OR (r.access_manager_person = """ + ME + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """))
+            ORDER BY c.launched_at DESC, r.released_at DESC LIMIT 1""",
+        (cycle_id, reviewee, email, is_hr, email),
+    ).fetchone()
+
+
 def acknowledge(conn, cycle_id, email) -> bool:
     """E1/E2: stamp the person's OWN released report, once per version. False = nothing changed (already acknowledged, not
     released, or no such report). The predicate is scoped by the signed-in email, never by a posted reviewee."""

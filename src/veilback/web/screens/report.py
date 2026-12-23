@@ -10,7 +10,7 @@ from urllib.parse import quote
 from fastapi import Depends, Form, HTTPException, Path, Request
 from fastapi.responses import RedirectResponse
 
-from veilback.core import competency
+from veilback.core import competency, trend
 from veilback.core.team_average import team_average
 from veilback.i18n import tr
 from veilback.web import repo_share, testkeys
@@ -200,7 +200,38 @@ def _competency_head(rows, team: bool):
     return head
 
 
-def build_view(payload, questions, include_comments, assigned=None, meta=None, team=None):
+def _mean(cell):
+    return cell["mean"] if cell["shown"] else None
+
+
+def _pair(pair):
+    """A matched pair of published figures as the two numbers and the change, or «no data»."""
+    if pair is None:
+        return {"known": False}
+    now, before = pair
+    return {"known": True, "now": f"{now:.1f}", "before": f"{before:.1f}", "diff": _diff(trend.change(pair))}
+
+
+def comparison(sections, previous):
+    """The «compared with an earlier cycle» block: the average column of both reports, question by question (same
+    text), and per competency over the questions both show. `previous` = {cycle_name, released_at, payload,
+    questions=[rows of get_questions]} or None."""
+    if not previous:
+        return None
+    before = [(q["text"], _average_of(previous["payload"], q["question_id"])) for q in previous["questions"]
+              if q.get("scored") is not False]
+    rows = [r for s in sections for r in s["rows"]]
+    pairs = iter(trend.match([(r["text"], _mean(r["average"])) for r in rows], before))
+    out = []
+    for s in sections:
+        got = [next(pairs) for _ in s["rows"]]
+        if got:
+            out.append({"name": s["name"], "head": _pair(trend.pair_mean(got)) if s["name"] else None,
+                        "rows": [{"n": r["n"], "label": r["short"], **_pair(p)} for r, p in zip(s["rows"], got)]})
+    return {"cycle_name": previous["cycle_name"], "released_at": previous["released_at"], "sections": out}
+
+
+def build_view(payload, questions, include_comments, assigned=None, meta=None, team=None, previous=None):
     """Published payload + the cycle form -> everything the template shows. `questions` = [(id, text)] in
     form order. Comments are included only when `include_comments` (R2/R3); otherwise they never reach the page.
     `meta` = {id: the question's row} (0075): an open question has no score row and no number, only comments.
@@ -272,7 +303,7 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
         found = [(q, b) for q in comments for b in q["blocks"] if b["group"] == g]
         if found:
             by_author.append({"title": tr(GROUP_TITLES[g]), "items": found})
-    return {"sections": sections, "grouped": grouped,
+    return {"sections": sections, "grouped": grouped, "trend": comparison(sections, previous),
             "has_diff": any(r["diff"] is not None for r in rows), "group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": team is not None,
             "by_author": by_author,
             "radar": radar(rows, sections), "comments": comments, "group_titles": {g: tr(t) for g, t in GROUP_TITLES.items()}}
@@ -321,6 +352,9 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
             raise HTTPException(status_code=403, detail="not allowed")
         form = report_repo.get_questions(conn, cycle_id)
         questions = [(q["question_id"], q["text"]) for q in form]
+        previous = report_repo.earlier_report(conn, cycle_id, report["reviewee"], email, HR_SCOPE in scopes)
+        if previous:
+            previous = {**previous, "questions": report_repo.get_questions(conn, previous["cycle_id"])}
         # V7: the calibrated value is shown to every viewer; the reason only to HR (R3), never to the person or manager
         cal = calibrated_view(report.get("calibrated"), report.get("calibration_reason") if HR_SCOPE in scopes and not own else None)
         return page(request, "report_page.html", report=report, comments_allowed=right["comments"], cal=cal,
@@ -333,7 +367,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                                     report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
                                     {q["question_id"]: q for q in form},
                                     report_repo.team_reports(conn, cycle_id, report["reviewee"], email,
-                                                             HR_SCOPE in scopes)))
+                                                             HR_SCOPE in scopes), previous))
 
     @app.post("/app/reports/{cycle_id}/{reviewee}/share")
     def share_report(cycle_id: uuid.UUID, reviewee: str, recipient: str = Form(""),

@@ -77,6 +77,10 @@ def diff_score(value) -> Figure:
     return Figure("" if value is None else number(value))
 
 
+def _change(p):
+    return [number(p["before"]), number(p["now"]), diff_score(p["diff"])] if p["known"] else [tr("немає даних")]
+
+
 def rows_of(ctx):
     """The CSV rows from the report page's own template context."""
     report, view, cal = ctx["report"], ctx["view"], ctx["cal"]
@@ -110,6 +114,16 @@ def rows_of(ctx):
         yield [tr("Після калібрування"), number(cal["text"])]
         if cal.get("reason"):  # the page gives it to HR only
             yield [tr("Причина калібрування (бачить лише HR)"), cal["reason"]]
+    past = view["trend"]
+    if past:
+        yield []
+        yield [tr("Попередній цикл"), past["cycle_name"]]
+        yield [tr("Тема"), tr("Було"), tr("Стало"), tr("Зміна")]
+        for s in past["sections"]:
+            if s["name"]:
+                yield [tr("Компетенція: {name}", name=s["name"]), *_change(s["head"])]
+            for r in s["rows"]:
+                yield [f"{r['n']}. {r['label']}", *_change(r)]
     yield []
     if not ctx["comments_allowed"]:
         yield [tr("Це версія звіту без коментарів: тільки оцінки.")]

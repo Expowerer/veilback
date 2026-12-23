@@ -7,6 +7,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
+from veilback.core import trend
 from veilback.core.team_average import team_average
 from veilback.web import repo_report, repo_share, testkeys
 from veilback.web.screens.report import access, build_view
@@ -70,6 +71,7 @@ class FakeReports:
         self.owner = "ann@x.test"  # the address of the PERSON the report is about today (a rename moves it)
         self.assigned = {"self": 1, "manager": 1, "peer": 5, "report": 0}
         self.team = []  # the other reports of the department: (payload, known) rows
+        self.earlier = None  # the previous published report this viewer may open
 
     def install(self, monkeypatch):
         monkeypatch.setattr(testkeys, "is_flagged", lambda conn, cid: self.flagged)
@@ -80,6 +82,7 @@ class FakeReports:
                             lambda conn, cid: [{"question_id": i, "text": t} for i, t in QUESTIONS])
         monkeypatch.setattr(repo_report, "list_visible", lambda conn, email, hr: [])
         monkeypatch.setattr(repo_report, "team_reports", lambda conn, cid, rev, email, hr: self.team)
+        monkeypatch.setattr(repo_report, "earlier_report", lambda conn, cid, rev, email, hr: self.earlier)
         monkeypatch.setattr(repo_report, "assigned_roles", lambda conn, cid, rev: self.assigned)
         monkeypatch.setattr(repo_share, "section", lambda conn, email, cid, rev: None)  # SQL: test_surveys_report_share
         monkeypatch.setattr(repo_share, "shared_with_me", lambda conn, email: [])
@@ -277,3 +280,42 @@ def test_the_radar_axes_are_the_competencies_with_the_figures_of_their_table_row
     assert len(others["points"]) == 3 and others["points"][0][1] == pytest.approx(160 - 110 * view["sections"][0]["head"]["average"]["mean"] / 5)
     two = build_view(payload(), QUESTIONS, True, meta={"q1": {"competency": "Команда"}})["radar"]
     assert not two["by_competency"] and len(two["labels"]) == 3  # fewer than three named ones: the questions
+
+
+def test_an_earlier_cycle_is_compared_only_where_both_show_a_figure_for_the_same_text():  # rule: A1
+    old = payload()
+    old["questions"][0]["average"] = cell(3.6)
+    old["questions"][1]["average"] = {"shown": False}
+    previous = {"cycle_name": "H1", "released_at": None, "payload": old, "questions": [
+        {"question_id": "q1", "text": " комунікація "}, {"question_id": "q2", "text": "Планування"},
+        {"question_id": "q3", "text": "Інший текст"}]}
+    meta = {qid: {"competency": "Робота"} for qid, _ in QUESTIONS}
+    got = build_view(payload(), QUESTIONS, False, meta=meta, previous=previous)["trend"]["sections"][0]
+    assert got["rows"][0] == {"n": 1, "label": "Комунікація", "known": True, "now": "4.1", "before": "3.6", "diff": "+0.5"}
+    assert [r["known"] for r in got["rows"]] == [True, False, False]  # hidden before; not asked before
+    assert got["head"] == {"known": True, "now": "4.1", "before": "3.6", "diff": "+0.5"}  # the matched question only
+    assert build_view(payload(), QUESTIONS, False)["trend"] is None
+
+
+def test_a_text_used_twice_in_a_cycle_is_not_matched():
+    assert trend.match([("A", 4.0), ("A", 3.0)], [("a", 2.0)]) == [None, None]
+    assert trend.match([("A", 4.0)], [("a", 2.0), ("A ", 1.0)]) == [None]
+
+
+def test_the_page_and_the_csv_carry_the_comparison(monkeypatch):
+    fake = FakeReports()
+    fake.earlier = {"cycle_id": uuid.uuid4(), "cycle_name": "ПОПЕРЕДНІЙ-H1", "payload": payload(),
+                    "released_at": datetime.datetime(2026, 6, 1)}
+    fake.install(monkeypatch)
+    msal = FakeMsal()
+    client = TestClient(create_app(SETTINGS, connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=msal),
+                        base_url="https://surveys.test", follow_redirects=False)
+    msal.email = "ann@x.test"
+    client.get("/app/login")
+    client.get("/app/auth/callback", params={"state": STATE, "code": "c"})
+    fake.row.update(report_access_level="full", audit_ref=uuid.uuid4())
+    monkeypatch.setattr("veilback.web.holders.audit", lambda *a, **kw: None)
+    url = f"/app/reports/{fake.cid}/ann@x.test"
+    page = client.get(url)
+    assert 'id="trend"' in page.text and "ПОПЕРЕДНІЙ-H1" in page.text and "<td>0.0</td>" in page.text
+    assert "ПОПЕРЕДНІЙ-H1" in client.get(url + "/export.csv").content.decode("utf-8-sig")

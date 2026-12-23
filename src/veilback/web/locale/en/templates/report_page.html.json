@@ -85,5 +85,13 @@
  "Завантажити чи надрукувати цей звіт не можна: так налаштовано рівень доступу циклу.": "This report cannot be downloaded or printed: the access level of the cycle is set this way.",
  "Кожна вісь це компетенція; значення ті самі, що в її рядку таблиці.": "Each axis is a competency; the values are those of its row in the table.",
  "Шкала 0-5; номери осей відповідають номерам тем у таблиці.": "Scale 0-5; the axis numbers match the topic numbers in the table.",
- "«Інші разом» це стовпець «Середнє». Групи, які не набрали порогу, на радарі відсутні.": "“Others combined” is the “Average” column. Groups below the threshold are not on the chart."
+ "«Інші разом» це стовпець «Середнє». Групи, які не набрали порогу, на радарі відсутні.": "“Others combined” is the “Average” column. Groups below the threshold are not on the chart.",
+ "Порівняння з попереднім циклом": "Compared with an earlier cycle",
+ "Попередній цикл:": "Earlier cycle:",
+ ", опубліковано": ", published",
+ ". Порівнюється стовпець «Середнє» за питаннями з тим самим текстом. Склад тих, хто відповідав, міг змінитися.": ". The “Average” column is compared for questions with the same text. Who answered may have changed.",
+ "немає даних": "no data",
+ "Було": "Before",
+ "Стало": "Now",
+ "Зміна": "Change"
 }
