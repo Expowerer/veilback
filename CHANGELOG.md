@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1.17 (2026-12-23)
+
+Same features as v0.1.15; use this version instead of v0.1.15 and v0.1.16.
+
+- Migration 0102 also tries again when another database adds the server-wide right first ("already exists"). Changed; for a
+  database that already has it nothing is to be done.
+- The tests of the opening service wait up to a minute for the cleanup on a busy server.
+- `RELEASING.md`: the full suite runs on an empty server with a second message language, and a skipped test is a failure.
+
 ## v0.1.16 (2026-12-23)
 
 Same features as v0.1.15; use this version instead.
