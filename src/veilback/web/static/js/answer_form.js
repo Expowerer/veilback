@@ -479,7 +479,8 @@ async function submitLocked(cfg, items, io) {
   if (!st.sent) {
     const k = await verifyKeys(cfg, io); // F1: before anything is blinded or encrypted
     requireCode(cfg, io, k.code);
-    const roleKey = k.roleKeys[cfg.role];
+    // a second manager's ballot is signed with the manager key, under its own metadata (`info` below names the role)
+    const roleKey = k.roleKeys[cfg.role === "manager2" ? "manager" : cfg.role];
     const info = ballotInfo(cfg.cycleId, cfg.reviewee, cfg.role); // B7: the metadata the signer signs for
     if (!st.sig) {
       if (!st.blinded) {

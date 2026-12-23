@@ -23,7 +23,12 @@
 <td data-label="Відділ">{{ p.department or "—" }}</td>
 <td data-label="Керівник">{% if editable and flow.editing == p.key %}<select name="manager" aria-label="Керівник для {{ p.name }}"><option value="">— без керівника —</option>{% for m in flow.directory if m.email != p.key %}<option value="{{ m.email }}" {{ "selected" if m.email == p.manager }}>{{ m.name }}</option>{% endfor %}</select>
 <button class="btn sm mt6" type="submit" name="save_manager" value="{{ p.key }}">Зберегти керівника</button>
-{% else %}{{ p.manager_name or "—" }}{% if p.changed %} <span class="chip warn">змінено для цього циклу</span>{% endif %}{% if editable %} <button class="btn sm" type="submit" name="edit" value="{{ p.key }}" aria-label="Змінити керівника: {{ p.name }}">Змінити</button>{% endif %}{% endif %}</td>
+<div class="mt8"><select name="second" aria-label="Другий керівник для {{ p.name }}"><option value="">— без другого керівника —</option>{% for m in flow.directory if m.email != p.key and m.email != p.manager %}<option value="{{ m.email }}" {{ "selected" if m.email == p.second }}>{{ m.name }}</option>{% endfor %}</select></div>
+<fieldset class="small mt6"><legend>Хто відкриє звіт як керівник (після запуску не змінюється)</legend>
+<label><input type="checkbox" name="open_first" value="1" {{ "checked" if p.open_first }}> Керівник</label>
+<label><input type="checkbox" name="open_second" value="1" {{ "checked" if p.open_second }}> Другий керівник</label></fieldset>
+<button class="btn sm mt6" type="submit" name="save_second" value="{{ p.key }}">Зберегти другого керівника і доступ</button>
+{% else %}{{ p.manager_name or "—" }}{% if p.changed %} <span class="chip warn">змінено для цього циклу</span>{% endif %}{% if p.second %}<div class="small">Другий керівник: {{ p.second_name }}</div>{% endif %}{% if p.second or not p.open_first %}<div class="small muted">Звіт відкриє: {% if p.open_first and p.second and p.open_second %}обидва керівники{% elif p.open_first %}керівник{% elif p.second and p.open_second %}другий керівник{% else %}жоден керівник{% endif %}</div>{% endif %}{% if editable %} <button class="btn sm" type="submit" name="edit" value="{{ p.key }}" aria-label="Змінити керівника: {{ p.name }}">Змінити</button>{% endif %}{% endif %}</td>
 <td data-label="Підлеглі">{% if p.reports_low %}<span class="chip warn">{{ p.reports }} · менше {{ flow.min_k }}</span>{% else %}{{ p.reports or "—" }}{% endif %}</td>
 <td data-label="Колеги">{% if p.peers_low %}<span class="chip warn">{{ p.peers }} · менше {{ p.peers_need }}</span>{% else %}{{ p.peers }}{% endif %}</td></tr>
 {% else %}<tr><td colspan="6" class="muted">Нікого не знайдено.</td></tr>{% endfor %}

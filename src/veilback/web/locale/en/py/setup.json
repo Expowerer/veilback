@@ -133,5 +133,7 @@
  "Усі керівники": "All managers",
  "Такої групи вже немає.": "This group no longer exists.",
  "Вкажіть назву групи.": "Enter a name for the group.",
- "Група з такою назвою вже є.": "A group with this name already exists."
+ "Група з такою назвою вже є.": "A group with this name already exists.",
+ "Другого керівника не додано: ця людина вже має інше місце серед рецензентів цієї особи (колега, підлеглий чи керівник) або ця особа є серед її колег. Приберіть той рядок.": "The second manager was not added: this person already has another place among the reviewers of that person (peer, direct report or manager), or that person is among their peers. Remove that row.",
+ "Другого керівника не додано: спершу потрібен перший.": "The second manager was not added: a first manager is needed first."
 }

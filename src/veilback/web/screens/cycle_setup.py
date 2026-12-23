@@ -48,6 +48,9 @@ OPEN_NEEDS_TEXT = ("Відкрите питання відповідається
 PMSG = {"ok": ("ok", "Учасників оновлено."),
         "peer": ("warn", "Частину пар не додано: одна людина вже затверджена колегою іншої (анонімність). "
                          "Приберіть колегу зі списку колег для оцінки, потім додайте керівника."),
+        "second": ("warn", "Другого керівника не додано: ця людина вже має інше місце серед рецензентів цієї особи "
+                           "(колега, підлеглий чи керівник) або ця особа є серед її колег. Приберіть той рядок."),
+        "nofirst": ("warn", "Другого керівника не додано: спершу потрібен перший."),
         "bad": ("warn", "Не вдалося: людини немає в циклі, або керівника немає в довіднику, або це та сама людина."),
         "guest": ("ok", "Рецензента додано."),
         "guestbad": ("warn", "Не додано: рецензент має бути людиною з довідника поза згенерованим списком, "
@@ -349,7 +352,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         """The form as a reviewer of `?role=` sees it, read-only: no key, no ballot, nothing to submit."""
         cycle = cycle_360(conn, cycle_id)
         role = request.query_params.get("role")
-        role = role if role in ROLES else "self"
+        role = role if role in ROLES or role == "manager2" else "self"
         level = cycle.get("report_access_level") or "share"
         return templates.TemplateResponse(request, "answer_form/preview.html", {
             "csrf": csrf_token(request), "cycle": cycle, "role": role, "title": answer_form.ROLE_TITLES[role],

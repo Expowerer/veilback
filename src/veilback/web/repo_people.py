@@ -17,6 +17,13 @@ def directory(conn):
 groups = repo_groups.listing  # step «Учасники»: «Додати групу»
 
 
+def recipient_choices(conn, cycle_id) -> dict:
+    """reviewee (lower case) -> (the manager opens the report, the second manager does); absent = (True, False)."""
+    return {r["reviewee"]: (r["open_first"], r["open_second"]) for r in conn.execute(
+        "SELECT reviewee, open_first, open_second FROM manager_recipient_choice WHERE cycle_id = %s",
+        (cycle_id,)).fetchall()}
+
+
 def rows(conn, cycle_id):
     """Every participant row of the cycle with both names, for `core/people.build`."""
     return conn.execute(
@@ -56,7 +63,7 @@ def remove_person(conn, cycle_id, reviewee, actor) -> str:
 def remove_reviewer(conn, cycle_id, reviewee, reviewer, role, actor) -> str:
     """Draft only: one reviewer row (never `self`: that is the person, see `remove_person`). Removing a manager also
     removes the mirrored direct-report row, as changing the manager does (C8). 'ok' | 'not_draft' | 'no_row'."""
-    if role not in ("manager", "peer", "report"):
+    if role not in ("manager", "manager2", "peer", "report"):
         return "no_row"
     with conn.transaction():
         if not _is_draft(conn, cycle_id):
@@ -67,5 +74,7 @@ def remove_reviewer(conn, cycle_id, reviewee, reviewer, role, actor) -> str:
             return "no_row"
         if role == "manager":
             conn.execute(sql, (cycle_id, reviewer.lower(), reviewee.lower(), "report"))
+            conn.execute("DELETE FROM participant p WHERE p.cycle_id = %s AND lower(p.reviewee) = %s AND p.role = 'manager2' "
+                         f"AND {_DRAFT}", (cycle_id, reviewee.lower()))  # no second manager without a first
         _audit(conn, cycle_id, actor, f"reviewer removed ({role})")
     return "ok"

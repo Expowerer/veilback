@@ -72,6 +72,20 @@ three names. Each one can also take people out of the choice.
    itself is not changed. A changed row shows «змінено для цього циклу» [changed for this cycle].
 4. The table marks a group that stays below 3 people. Its figures will be hidden in the report.
 
+**A second manager.** A person may have two managers. The directory holds one, who stays the «Керівник» [manager]. Under
+«Змінити» [Change] in the person's row choose «Другий керівник» [second manager] and press «Зберегти другого керівника і
+доступ» [Save the second manager and access]. The second one must be another person of the directory, not the reviewed
+person, and must have no other place among that person's reviewers (nor the person among their peers). They answer the
+manager's questions in the manager's wording. No direct-report row is made for them. Removing the first manager removes
+the second one too.
+
+**Who opens the report.** In the same place tick which managers will open the person's report: by default the manager
+only; you may tick the second one too, instead, or neither. This is fixed at launch for every cycle, also for people with
+one manager: nobody, HR included, can change or widen it afterwards. A person added after launch gets their directory
+manager; a manager added later to somebody already under review does not get access. Both managers' scores are signed: the
+report shows which of them gave which score, and their answers are never hidden by the group threshold. In the overall
+average every manager answer counts as one answer, so **two managers weigh more than one**.
+
 People can be removed only while the cycle is a draft. A manager change is refused when the new manager is already an
 approved peer of that person, or the other way round: one person may not sit in two groups of the same report.
 

@@ -60,7 +60,7 @@ def column(view, group) -> str:
     title = view["group_titles"][group]
     if n is None or group == "self":
         return title
-    return f"{title} (n={n}{', ' + tr(NOT_ANONYMOUS) if group == 'manager' and n == 1 else ''})"
+    return f"{title} (n={n}{', ' + tr(NOT_ANONYMOUS) if group in ('manager', 'manager2') and n == 1 else ''})"
 
 
 def block_title(block) -> str:

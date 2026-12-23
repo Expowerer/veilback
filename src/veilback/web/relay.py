@@ -86,7 +86,7 @@ class PgStore:
             row = conn.execute(
                 "SELECT k.public_key FROM cycle_launched c"
                 " JOIN cycle_key_public k ON k.cycle_id = c.id AND k.role = %s WHERE c.id = %s",
-                (role, cycle_id),
+                (blind_ballot.key_role(role), cycle_id),
             ).fetchone()
         return bytes(row[0]) if row else None
 
@@ -144,7 +144,7 @@ def _check(store: Store, raw: bytes) -> Accepted:
         cycle_id = str(uuid.UUID(cycle_raw))
     except ValueError:
         raise _Refuse from None
-    if cycle_id != cycle_raw or role not in blind_ballot.BALLOT_ROLES or not 0 < len(reviewee) <= _MAX_REVIEWEE:
+    if cycle_id != cycle_raw or role not in blind_ballot.NAMED_ROLES or not 0 < len(reviewee) <= _MAX_REVIEWEE:
         raise _Refuse
     message, signature, ciphertext = _b64(data["message"]), _b64(data["signature"]), _b64(data["ciphertext"])
     salt = _b64(data["salt"])

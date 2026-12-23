@@ -2,7 +2,7 @@
 {% block title %}Перегляд форми · {{ brand.title }}{% endblock %}
 {% block body %}
 {% import "answer_form/_send.html" as send %}
-{% set alone = role in ("self", "manager") %}
+{% set alone = role in ("self", "manager", "manager2") %}
 {# What a reviewer sees, for the admin: no script, no <form>, no key and no ballot, so nothing can be sent or stored. #}
 <div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>
   <h1>Попередній перегляд форми</h1>

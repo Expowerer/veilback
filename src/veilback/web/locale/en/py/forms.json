@@ -118,5 +118,6 @@
  "Цикл уже запущено: список колег зафіксовано, нікого додати чи затвердити не можна. Забуту людину може додати адміністратор на сторінці «Додати людей».": "The cycle is already launched: the list of peers is fixed, nobody can be added or approved. An admin can add a forgotten person on the «Add people» page.",
  "ключ вікна підмінили: вікно закрито, нічого не змінено. Повідомте того, хто обслуговує сервер": "the window key was replaced: the window is closed, nothing was changed. Tell the person who runs the server",
  "Рівень доступу до звіту «Перегляд за налаштуваннями»: керівник і HR бачитимуть те, що дозволяють налаштування цього циклу.": "Report access level ‘View as set’: the manager and HR will see what this cycle’s settings allow.",
- "Рівень доступу до звіту «Перегляд і експорт»: керівник і HR бачитимуть те, що дозволяють налаштування цього циклу.": "Report access level ‘View and export’: the manager and HR will see what this cycle’s settings allow."
+ "Рівень доступу до звіту «Перегляд і експорт»: керівник і HR бачитимуть те, що дозволяють налаштування цього циклу.": "Report access level ‘View and export’: the manager and HR will see what this cycle’s settings allow.",
+ "Оцінка підлеглого (другий керівник)": "Direct report review (second manager)"
 }

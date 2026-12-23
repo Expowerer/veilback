@@ -56,6 +56,9 @@
 {% endif %}
 </div>
 {% set pending = mine|selectattr("approved", "equalto", false)|list|length %}
+{% if access %}<div class="card" id="nom-managers"><h2>Хто відкриє мій звіт</h2>
+{% if access.second %}<p>Другий керівник: <b>{{ access.second }}</b>. Оцінки керівників підписані: отримувачі звіту бачать, хто з них яку оцінку поставив.</p>{% endif %}
+<p class="muted">{% if access.first and access.other %}Звіт відкриють: я, HR і обидва керівники.{% elif access.other %}Звіт відкриють: я, HR і другий керівник. Керівник його не відкриє.{% elif access.first and access.second %}Звіт відкриють: я, HR і керівник. Другий керівник його не відкриє.{% elif access.first %}Звіт відкриють: я, HR і мій керівник.{% else %}Звіт відкриють: я і HR. Керівники його не відкриють.{% endif %}{% if access.fixed %} Після запуску це не змінюється.{% else %} Це можна змінити лише до запуску.{% endif %}</p></div>{% endif %}
 {% if mode == "approver" %}<div class="card"><h2>Хто затверджує список</h2>
 {% if approver %}<p class="muted">Ви затверджуєте списки колег у цьому циклі. Ваш власний список затверджує адміністратор.</p>
 {% else %}<div class="row"><b>{{ approver_name or "Призначена людина" }}</b>

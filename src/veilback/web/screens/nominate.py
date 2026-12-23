@@ -174,6 +174,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         own_decide = is_admin and mode != "approver" and not (person or {}).get("manager_name")
         return templates.TemplateResponse(request, "nominate.html", {
             "csrf": csrf_token(request), "cycle": cycle, "person": person, "in_cycle": in_cycle, "own_decide": own_decide,
+            "access": nrepo.manager_access(conn, cycle["id"], me) if in_cycle and conn is not None else {},
             "switcher": switcher(conn, me, is_admin),
             "people": nrepo.directory_people(conn), "mine": mine_rows, "rejected": rejected, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
             "status": labels.cycle_chip(cycle), "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,

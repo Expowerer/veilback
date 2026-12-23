@@ -119,6 +119,8 @@ When HR publishes your report, it appears under «Мій звіт» [My report].
 
 - Your **self review** is shown on its own, as your self review.
 - If you are someone's **only** manager, your review is shown on its own, as the manager's review.
+- If a person has **two managers**, each manager's score is signed: those who receive the report see which of them gave
+  which score. The form says this, and who will open the report, before you answer.
 - **Comments** (when a cycle allows them). From a real cycle a comment reaches a report only as rewritten by AI,
   never word for word; while rewriting is not available for real cycles, a real cycle cannot ask for comments.
   In a test cycle without AI, comments are shown word for word. A rewrite can still keep a detail that gives you

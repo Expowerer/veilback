@@ -49,6 +49,12 @@
 - The progress page of an open cycle tells HR, in one sentence with no group, person or number, that some groups may not
   have enough answers for a report. Checked once a day after 09:00 Kyiv by the mail sender job, which must therefore run
   even with mail off. New migration 0105: apply it before the new app and the sender start.
+- Release 0.1.15: a person may have a **second manager**, set in the draft. Both answer as managers; their scores are
+  signed (named on the report), never hidden by the threshold, and each counts once in the overall average. Which managers
+  open a report is chosen before launch and fixed for every new cycle (default: the manager only): HR can no longer name
+  another one afterwards, and the form, the launch mail and the colleague page say who opens it. The form script changed:
+  the hash list must be regenerated. New migration 0104: apply it before the new app, the relay, the jobs and the mail
+  sender start (apply 0101 and 0103 first).
 - Own groups of people («Групи»): save a named list once and add it to a draft cycle on step 3, with a count of who is
   selected and who is missing; «all managers» is offered ready-made. The members are copied at that moment and give no
   rights. New migration 0103: apply it before the new app starts.

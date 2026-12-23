@@ -12,8 +12,20 @@ ME = "(SELECT d.person_key FROM directory d WHERE lower(d.work_email) = lower(%s
 # For a query with `report r`: the person the report is about is still in the directory (by person key, so a rename
 # keeps it). After they leave, only HR reads the report, also one published before (the manager loses access).
 STILL_HERE = "EXISTS (SELECT 1 FROM directory h WHERE h.person_key = r.reviewee_person)"
+# For a query with `report r`: the signed-in person is one of the (at most two) who open it as a manager.
+RECIPIENT = ME + " IN (r.access_manager_person, r.access_manager2_person)"
 # Left before the release (frozen then) or since: what the pages call «не працює в компанії».
 LEFT = "(r.reviewee_left OR (r.reviewee_person IS NOT NULL AND NOT " + STILL_HERE + ")) AS reviewee_left"
+
+
+def manager_names(conn, cycle_id, reviewee) -> dict:
+    """role -> the name of the manager who answers in it: two managers sign their scores (0104)."""
+    rows = conn.execute(
+        """SELECT p.role, COALESCE(d.display_name, p.reviewer) AS name
+             FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewer)
+            WHERE p.cycle_id = %s AND lower(p.reviewee) = lower(%s) AND p.role IN ('manager', 'manager2')""",
+        (cycle_id, reviewee)).fetchall()
+    return {r["role"]: r["name"] for r in rows}
 
 
 def is_manager_of(conn, email, cycle_id, reviewee) -> bool:
@@ -23,7 +35,7 @@ def is_manager_of(conn, email, cycle_id, reviewee) -> bool:
     row = conn.execute(
         """SELECT 1 FROM report r
             WHERE r.cycle_id = %s AND lower(r.reviewee) = lower(%s) AND r.released_at IS NOT NULL
-              AND r.access_manager_person = """ + ME + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """
+              AND """ + RECIPIENT + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """
             LIMIT 1""",
         (cycle_id, reviewee, email),
     ).fetchone()
@@ -108,7 +120,7 @@ def team_reports(conn, cycle_id, reviewee, email, is_hr: bool):
     between two views and give that person's score by subtraction. No department = no team."""
     rows = conn.execute(
         """SELECT r.reviewee, r.payload,
-                  COALESCE(%s OR r.reviewee_person = """ + ME + """ OR r.access_manager_person = """ + ME + """
+                  COALESCE(%s OR r.reviewee_person = """ + ME + """ OR """ + RECIPIENT + """
                            OR EXISTS (SELECT 1 FROM report_share_live s WHERE s.cycle_id = r.cycle_id
                                         AND lower(s.reviewee) = lower(r.reviewee) AND s.recipient_person = """ + ME + """),
                            false) AS known
@@ -137,7 +149,7 @@ def earlier_report(conn, cycle_id, reviewee, email, is_hr: bool):
               AND c.status IN ('closed', 'released') AND r.released_at IS NOT NULL AND c.id <> tc.id
               AND c.launched_at < tc.launched_at AND c.real_run IS NOT DISTINCT FROM tc.real_run
               AND (r.reviewee_person = """ + ME + """ OR %s
-                   OR (r.access_manager_person = """ + ME + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """))
+                   OR (""" + RECIPIENT + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """))
             ORDER BY c.launched_at DESC, r.released_at DESC LIMIT 1""",
         (cycle_id, reviewee, email, is_hr, email),
     ).fetchone()
@@ -173,7 +185,7 @@ def list_visible(conn, email, is_hr: bool):
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
             WHERE c.status IN ('closed', 'released') AND r.released_at IS NOT NULL
               AND (r.reviewee_person = """ + ME + """ OR %s
-                   OR (r.access_manager_person = """ + ME + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """))
+                   OR (""" + RECIPIENT + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """))
             ORDER BY r.released_at DESC, c.name, reviewee_name""",
         (email, is_hr, email),
     ).fetchall()

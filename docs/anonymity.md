@@ -112,6 +112,12 @@ From the trust page:
 
 - The self review and the answer of a single assigned manager are shown on their own, with the comment if
   the report has it.
+- **Two managers.** A person may have a second manager. Each of the two is a labelled single answer: not anonymous, never
+  hidden by the group threshold, never mixed with anyone. The report names which of them is which, so both sign their
+  scores, and the form says so before they answer. A ballot still carries no name or address, only the role
+  (`manager` or `manager2`); the second manager's ballot is signed with the manager key under its own metadata, so one
+  cannot be turned into the other. In the overall average each manager answer counts once: two managers weigh more than
+  one. Which managers open a report is fixed at launch and is never widened.
 - One comment can identify its author by content, even after a rewrite (in test data also by style).
 - Aggregates can reveal: if everyone in a group of three gave the same score, each of them is known to anyone
   who knows the group.

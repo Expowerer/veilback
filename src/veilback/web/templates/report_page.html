@@ -15,7 +15,7 @@
 {% for g in view.group_titles %}<td>{{ score(row.cells[g]) }}</td>{% endfor %}{% if view.has_diff %}<td>{% if row.diff is not none %}{{ row.diff }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}{% endmacro %}
 {% macro nchip(group, view) -%}
 {%- set n = view.group_n[group] -%}
-{%- if n is not none and group != "self" %} <span class="chip"{% if group == "manager" and n == 1 %} title="Одна людина, не анонімно"{% endif %}>n={{ n }}</span>{% endif -%}
+{%- if n is not none and group != "self" %} <span class="chip"{% if group in ("manager", "manager2") and n == 1 %} title="Одна людина, не анонімно"{% endif %}>n={{ n }}</span>{% endif -%}
 {%- endmacro %}
 {% macro qfull(q) %}{% if q.short != q.text %}<div>{{ q.text }}</div>{% endif %}{{ w.extra(q) }}{% endmacro %}
 {% macro entry_mark(it) %}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% elif it.kind == "sample" %} <span class="chip">зразок (не ШІ)</span>{% endif %}{% endmacro %}
@@ -23,7 +23,7 @@
 {% macro no_answers() %}<p class="muted no-answers">Немає відповідей, які можна показати.</p>{% endmacro %}
 {% macro block_body(b) %}
 {% if b.themes %}<div class="ai-themes"><p class="muted small">{{ b.themes.label }}</p>{% for t in b.themes["items"] %}<div class="theme"><b>{{ t.title }}</b>: {{ t.summary }} <span class="chip">коментарів: {{ t.count }}</span></div>{% endfor %}</div>{% endif %}
-{% if b.group in ("self", "manager") %}{% for it in b.entries %}<p>{{ it.text }}{{ entry_mark(it) }}</p>{% endfor %}
+{% if b.group in ("self", "manager", "manager2") %}{% for it in b.entries %}<p>{{ it.text }}{{ entry_mark(it) }}</p>{% endfor %}
 {% else %}<h4>Приклади коментарів {{ "колег" if b.group == "peer" else "підлеглих" }}</h4>{% for it in b.entries %}<div class="theme">{{ it.text }}{{ entry_mark(it) }}</div>{% endfor %}{% endif %}
 {% endmacro %}
 {% macro pair(p) %}{% if p.known %}<td>{{ p.before }}</td><td>{{ p.now }}</td><td>{{ p.diff }}</td>{% else %}<td class="muted" colspan="3">немає даних</td>{% endif %}{% endmacro %}
@@ -72,7 +72,7 @@
 {% elif block == "radar" %}
 <details class="sec" open><summary><span class="ico">{{ icon("list") }}</span>Радар</summary><div class="body">
 {% if view.radar %}{% set rd = view.radar %}
-<div class="legend">{% for s in rd.series %}<span><i class="sw ser-{{ s.group }}"></i>{{ s.title }}{% if s.group == "manager" and view.group_n.manager == 1 %} (n=1){% endif %}</span>{% endfor %}</div>
+<div class="legend">{% for s in rd.series %}<span><i class="sw ser-{{ s.group }}"></i>{{ s.title }}{% if s.group in ("manager", "manager2") and view.group_n[s.group] == 1 %} (n=1){% endif %}</span>{% endfor %}</div>
 <svg class="radar" viewBox="-{{ rd.pad }} 0 {{ rd.size + 2 * rd.pad }} {{ rd.size }}" role="img" aria-label="Радар оцінок за темами, шкала 0-5">
 {% for ring in rd.rings %}<polygon class="ring" points="{{ ring }}"/>{% endfor %}
 {% for p in rd.spokes %}<line class="spoke" x1="{{ rd.c }}" y1="{{ rd.c }}" x2="{{ p[0] }}" y2="{{ p[1] }}"/>{% endfor %}

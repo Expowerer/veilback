@@ -51,7 +51,7 @@ CHARS_PER_TOKEN = 2  # a cautious estimate for Ukrainian text
 ENV_PROVIDERS = "SURVEYS_OPENROUTER_PROVIDERS"  # comma list for provider.order; empty = anthropic
 ENV_REASONING = "SURVEYS_OPENROUTER_REASONING"  # empty or "off" = disabled; "default" = the model's own
 MAX_PARAPHRASE_CHARS = 1000
-GROUPS = ("self", "manager", "peer", "report")  # A7 order
+GROUPS = ("self", "manager", "manager2", "peer", "report")  # A7 order
 HIDE_MARKER = "[[HIDE]]"  # the model's whole answer for a comment it cannot make safe
 HIDDEN = object()  # result of such a comment: not shown, not quoted, not a failure
 # a smaller cycle carries no "some comments were hidden" line: it would point at too few reports

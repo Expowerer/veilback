@@ -33,6 +33,9 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
     state = state or {}
     directory, rows = data.directory(conn), data.rows(conn, cycle["id"])
     shown = outlook.table(directory, rows)
+    access = data.recipient_choices(conn, cycle["id"]) if hasattr(data, "recipient_choices") else {}
+    for p in shown["people"]:
+        p["open_first"], p["open_second"] = access.get(p["key"], (True, False))
     chosen = {p["key"] for p in shown["people"]}
     selected = set(state.get("sel", ()))
     counts = {}
@@ -127,6 +130,14 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
             result = done(cycles.set_manager(conn, cycle_id, lower("save_manager"), lower("manager"), actor))
             return RedirectResponse(f"{base}?p={ {'ok': 'ok', 'peer_conflict': 'peer'}.get(result, 'bad') }",
                                     status_code=303)
+        if "save_second" in form:
+            key = lower("save_second")
+            result = done(cycles.set_second_manager(conn, cycle_id, key, lower("second"), actor))
+            if result == "ok":  # the ticks on the same form are about the person just chosen
+                done(cycles.set_recipients(conn, cycle_id, key, form.get("open_first") == "1",
+                                           bool(lower("second")) and form.get("open_second") == "1", actor))
+            code = {"ok": "ok", "second_conflict": "second", "no_manager": "nofirst"}.get(result, "bad")
+            return RedirectResponse(f"{base}?p={code}", status_code=303)
         if "drop" in form:  # one reviewer of one person, asked first
             role, reviewee, reviewer = ((form.get("drop") or "").split() + ["", "", ""])[:3]
             names = {d["email"]: d["name"] for d in directory}

@@ -1,6 +1,8 @@
 """SQL of the surveys web app. Runs as `surveys_web`, which has no privilege on the answer or ballot tables;
 nothing here selects per-person answers (RULES R5). Every predicate is scoped by the signed-in email."""
 
+from veilback.core.blind_ballot import key_role
+
 
 def get_person(conn, email):
     """The directory copy row for this email (W3), or None."""
@@ -160,7 +162,7 @@ def list_cycle_keys(conn, cycle_id, email):
 
 def get_signing_key(conn, cycle_id, role):
     return conn.execute(
-        "SELECT sign_private_key_enc FROM cycle_role_key WHERE cycle_id = %s AND role = %s", (cycle_id, role)
+        "SELECT sign_private_key_enc FROM cycle_role_key WHERE cycle_id = %s AND role = %s", (cycle_id, key_role(role))
     ).fetchone()
 
 

@@ -22,7 +22,8 @@ NOT_COPIED = {
     "cycle": ("id", "name", "kind", "status", "launched_at", "closes_at", "test_keys", "real_run",
               "share_announced",  # a new draft: true by default (0079)
               "peers_open",  # a new draft starts closed to people (0083)
-              "archived_at"),
+              "archived_at",
+              "recipients_fixed"),  # set by the launch (0104)
     "cycle_question": ("cycle_id",),
     "participant": ("declined", "cycle_id", "done"),
 }
@@ -104,6 +105,14 @@ def _copy_people(conn, source_id, cid, with_peers, actor, max_peers, result):
                  (r["nominator"] or actor) if r["role"] == "peer" else None))
             result["people"] += r["role"] == "self"
             result["peers"] += r["role"] == "peer"
+    conn.execute("DELETE FROM participant p WHERE p.cycle_id = %s AND p.role = 'manager2' AND NOT EXISTS "
+                 "(SELECT 1 FROM participant m WHERE m.cycle_id = p.cycle_id AND m.reviewee = p.reviewee "
+                 "AND m.role = 'manager')", (cid,))  # the first manager left: no second one without a first
+    # who opens the reports (0104), for the people who came over
+    conn.execute("INSERT INTO manager_recipient_choice (cycle_id, reviewee, open_first, open_second) "
+                 "SELECT %(new)s, x.reviewee, x.open_first, x.open_second FROM manager_recipient_choice x "
+                 "WHERE x.cycle_id = %(src)s AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = %(new)s "
+                 "AND s.role = 'self' AND lower(s.reviewee) = x.reviewee)", {"new": cid, "src": source_id})
     conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'participants', %s, %s)",
                  (cid, actor, (f"copied: {result['people']} people, {result['gone']} left, {result['peers']} peers, "
                                f"{result['skipped_peers']} peers skipped, "

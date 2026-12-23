@@ -1,6 +1,6 @@
 /* Report page: only what the shared mock stylesheet (surveys.css) does not have (the radar is server-side SVG;
    colours come from classes because the CSP forbids inline style). */
-:root{--c-manager:#F93C16;--c-report:#B8741A}
+:root{--c-manager:#F93C16;--c-manager2:#7A3FB0;--c-report:#B8741A}
 .chip.band{background:var(--bg);border:1px solid var(--line)}
 .legend .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:var(--c)}
 svg.radar{display:block;margin:0 auto;width:100%;max-width:640px;height:auto}
@@ -9,7 +9,7 @@ svg.radar{display:block;margin:0 auto;width:100%;max-width:640px;height:auto}
 .radar .axis.start{text-anchor:start}.radar .axis.end{text-anchor:end}
 .radar .series{fill:none;stroke-width:2;stroke:var(--c)}
 .radar polygon.series{fill:var(--c);fill-opacity:.08}.radar .dot{fill:var(--c)}
-.ser-self{--c:var(--c-self)}.ser-manager{--c:var(--c-manager)}.ser-peer{--c:var(--c-peer)}.ser-report{--c:var(--c-report)}.ser-avg{--c:var(--muted)}
+.ser-self{--c:var(--c-self)}.ser-manager{--c:var(--c-manager)}.ser-manager2{--c:var(--c-manager2)}.ser-peer{--c:var(--c-peer)}.ser-report{--c:var(--c-report)}.ser-avg{--c:var(--muted)}
 .radar .series.ser-avg{stroke-dasharray:6 4;fill:none}
 details.sec.inner{box-shadow:none}
 /* below the access level «full» the browser's own print gives one line, not the report (a deterrent, not a lock) */

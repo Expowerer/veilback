@@ -35,7 +35,7 @@ from veilback.web.settings import (
     LOGIN_COOKIE_MAX_AGE_SECONDS, LOGIN_COOKIE_NAME, SESSION_COOKIE_NAME, SESSION_COOKIE_PATH, SESSION_MAX_AGE_SECONDS, Settings, load_settings,
 )
 
-ROLES = ("self", "manager", "peer", "report")
+ROLES = ("self", "manager", "manager2", "peer", "report")
 SIGN_IN_FAILED = "Не вдалося увійти. Спробуйте ще раз."
 SIGN_IN_FOREIGN = "Не вдалося увійти. Потрібен робочий акаунт компанії: увійдіть ним або зверніться до HR."
 FOREIGN_REASONS = ("guest_account", "wrong_tenant", "no_email_claim")  # trying again cannot help these

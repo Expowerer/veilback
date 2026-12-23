@@ -195,6 +195,12 @@ These are known and tracked for a later release:
     uses the same browser profile, a copy of the whole profile (the key is kept in it), a malicious extension, or a
     changed page script served by the server (item 6). The entry's name shows that a draft exists, for which cycle and
     reviewee. A browser that cannot do this keeps no draft and no copy, and the form says so.
+19. **Two managers sign their scores, and their weight is double.** Where a person has a second manager, both managers'
+    answers and comments are shown separately and by name to those who open the report, so neither is anonymous, and each
+    counts once in the overall average. Which managers open the report is fixed at launch for people of cycles launched
+    from this version on; a reviewed person may still show the scores without comments to another person where sharing is
+    enabled (see the access level), which includes a manager who was not chosen. Cycles launched earlier keep the old
+    rule (the directory manager at publication, or the one HR names).
 
 Fixed and no longer limitations: the sign-in `state` is bound to the browser that started it (a pre-auth nonce
 cookie checked in constant time), the launch-time check that a key holder is not an administrator of the same

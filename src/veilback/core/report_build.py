@@ -102,7 +102,7 @@ def _keep_highest_attempt(parsed: list[ParsedAnswer], manager_counts: Mapping[st
     groups: dict[tuple[str, str], list[ParsedAnswer]] = {}
     rest: list[ParsedAnswer] = []
     for p in parsed:
-        if p.role == "self" or (p.role == "manager" and manager_counts.get(p.reviewee, 0) == 1):
+        if p.role in ("self", "manager2") or (p.role == "manager" and manager_counts.get(p.reviewee, 0) == 1):
             groups.setdefault((p.reviewee, p.role), []).append(p)
         else:
             rest.append(p)
@@ -185,6 +185,7 @@ def build_reports(
                 allow_comments=free_text,
                 question_roles=question_roles,
                 unscored=unscored,
+                second_manager=assigned.get((reviewee, "manager2"), 0) > 0,
             )
         )
         for reviewee in sorted(by_reviewee)
