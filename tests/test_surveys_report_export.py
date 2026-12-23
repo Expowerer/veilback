@@ -66,7 +66,9 @@ def page_table(text):
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.S)[1:]:
         cells = [re.sub(r'<div class="small" id="calibrated">.*?</div>', "", td, flags=re.S)
                  for td in re.findall(r"<td>(.*?)</td>", tr, re.S)]
-        rows.append([" ".join(html.unescape(re.sub(r"<[^>]+>", " ", c)).split()) for c in cells])
+        words = [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", c)).split()) for c in cells]
+        # the screen says it short (the long sentence is its title), the file has no hover: it keeps the sentence
+        rows.append([report_export.TOO_FEW if w == "приховано" else w for w in words])
     return rows
 
 

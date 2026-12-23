@@ -134,9 +134,10 @@ def test_summary_tab_and_hints_card_render(monkeypatch):
         {"reviewee": f"p{i}@x.test", "name": f"P{i}", "payload": payload(4.0, manager=5.0), "released_at": None}
         for i in range(3)]))
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [])
+    monkeypatch.setattr(results.repo_viewlog, "openings", lambda conn, cid: [])
     monkeypatch.setattr(results, "load_managers", lambda conn, cid: [
         {"reviewee": f"p{i}@x.test", "manager": "m@x.test", "name": "Manager M"} for i in range(3)])
-    assert "Підказки для калібрування" in client.get("/app/results?tab=cal").text
+    assert "Оцінки керівників поруч із середнім по компанії" in client.get("/app/results?tab=cal").text  # manual scores off
     assert "Manager M" in client.get("/app/results?tab=cal").text
     release = client.get("/app/results?tab=rel").text
     assert f"/app/results/export.csv?cycle={CID}" in release and "Manager M</td>" not in release

@@ -295,7 +295,7 @@ def test_launch_two_managers_answer_unlock_aggregate_publish_and_only_the_recipi
     page = client("m").get(url)
     assert page.status_code == 200
     for name in ("M", "S"):  # both signatures stand on the report
-        assert f": {name}{cid[:8]}" in page.text
+        assert f"<div>{name}{cid[:8]}" in page.text  # the name stands on a second line of the column header
     assert client("a").get(url).status_code == 200
     stranger = client("s")  # the second manager, who was not ticked
     for path in (url, url + "/export.csv", url + "/print", f"/app/heatmap?tab=nine&cycle={cid}"):

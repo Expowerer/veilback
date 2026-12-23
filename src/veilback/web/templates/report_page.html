@@ -6,7 +6,8 @@
 {%- if c.band %} <span class="chip band">{{ c.band }}</span>{% endif -%}
 {%- elif c.asked is defined and not c.asked -%}<span class="muted not-asked" title="Це питання не ставили цій групі">—</span>
 {%- elif c.none -%}<span class="muted">немає</span>
-{%- else -%}<span class="hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3, інколи більше)</span>{%- endif -%}
+{%- elif c.silent -%}<span class="muted">немає відповіді</span>
+{%- else -%}<span class="hidden-cell" title="Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3, інколи більше)">приховано</span>{%- endif -%}
 {%- endmacro %}
 {% macro team_score(c) -%}
 {%- if c.shown %}<span class="chip {{ c.cls }}">{{ c.text }}</span>{% else %}<span class="muted">замало людей</span>{% endif -%}
@@ -49,8 +50,8 @@
 
 {% for block in blocks %}
 {% if block == "scores" %}
-<details class="sec" open><summary><span class="ico">{{ icon("chart") }}</span>Порівняння оцінок</summary><div class="body"><div class="tablewrap"><table>
-<tr><th>Тема</th><th>Середнє</th>{% if view.team %}<th>Середнє команди</th>{% endif %}{% for g in view.group_titles %}<th>{{ view.group_titles[g] }}{{ nchip(g, view) }}</th>{% endfor %}{% if view.has_diff %}<th>Різниця: самооцінка мінус інші</th>{% endif %}</tr>
+<details class="sec" open><summary><span class="ico">{{ icon("chart") }}</span>Порівняння оцінок</summary><div class="body scores"><div class="tablewrap"><table>
+<tr><th>Тема</th><th>Середнє</th>{% if view.team %}<th>Середнє команди</th>{% endif %}{% for g in view.group_titles %}<th>{% set t = view.group_titles[g].split(": ", 1) %}{{ t[0] }}{{ nchip(g, view) }}{% if t|length > 1 %}<div>{{ t[1] }}</div>{% endif %}</th>{% endfor %}{% if view.has_diff %}<th>Різниця: самооцінка мінус інші</th>{% endif %}</tr>
 {% for s in view.sections %}
 {% if s.name %}<tr class="competency"><th scope="rowgroup">{{ s.name }}</th>{{ figures(s.head, view) }}</tr>
 {% elif view.grouped and s["rows"] %}<tr class="competency"><th scope="rowgroup">Інші питання</th></tr>{% endif %}
@@ -64,11 +65,11 @@
 </table></div>
 {% if view.mixed_roles %}<div class="note" id="mixed-roles">Групи відповідали на різні набори питань, тому підсумки «Загалом» різних груп не можна порівнювати напряму. «—» означає, що питання цій групі не ставили.</div>{% endif %}
 {% if cal and cal.reason %}<div class="note" id="calibration-reason">Причина калібрування (бачить лише HR): {{ cal.reason }}</div>{% endif %}
-{% if view.grouped %}<p class="muted small" id="competency-note">Рядок компетенції це середнє показаних цифр її питань у тому самому стовпці. Приховані цифри в нього не входять.</p>{% endif %}
+{% if view.grouped %}<p class="muted small" id="competency-note">Рядок компетенції — це середнє показаних цифр її питань у тому самому стовпці. Приховані цифри в нього не входять.</p>{% endif %}
 {% if view.has_diff %}<p class="muted small" id="diff-note">Різницю показано лише там, де видно і самооцінку, і середнє інших за тими самими питаннями.</p>{% endif %}
 {% if view.team %}<p class="muted small" id="team-note">«Середнє команди» показує середнє інших людей {{ "вашого відділу" if own else "відділу цієї людини" }} в цьому циклі, без людини, про яку звіт. Воно порівнюється зі стовпцем «Середнє». Якщо людей замало, щоб не розкрити чиюсь оцінку, цифри немає.</p>{% endif %}
 <div class="note warn">Групу, де відповідей менше за поріг, не показуємо ні цифрами, ні темами: так ніхто не може
-вирахувати чужу оцінку. Оцінка керівника, якщо він один, не анонімна, і це зазначено в звіті.</div></div></details>
+вирахувати чужу оцінку. n — це скільки людей відповіли, а не скільки оцінок є за кожним питанням. Оцінка керівника, якщо він один, не анонімна, і це зазначено в звіті.</div></div></details>
 {% elif block == "radar" %}
 <details class="sec" open><summary><span class="ico">{{ icon("list") }}</span>Радар</summary><div class="body">
 {% if view.radar %}{% set rd = view.radar %}
@@ -82,7 +83,7 @@
 {% for p in s.points %}<circle class="dot ser-{{ s.group }}" cx="{{ p[0] }}" cy="{{ p[1] }}" r="3"/>{% endfor %}
 {% endfor %}
 </svg>
-<p class="muted small centered">{% if rd.by_competency %}Кожна вісь це компетенція; значення ті самі, що в її рядку таблиці.{% else %}Шкала 0-5; номери осей відповідають номерам тем у таблиці.{% endif %} «Інші разом» це стовпець «Середнє». Групи, які не набрали порогу, на радарі відсутні.</p>
+<p class="muted small centered">{% if rd.by_competency %}Кожна вісь — це компетенція; значення ті самі, що в її рядку таблиці.{% else %}Шкала 0-5; номери осей відповідають номерам тем у таблиці.{% endif %} «Інші разом» це стовпець «Середнє». Групи, які не набрали порогу, на радарі відсутні.</p>
 {% else %}<p class="muted">Радар потрібен щонайменше три теми.</p>{% endif %}
 </div></details>
 {% elif block == "trend" %}

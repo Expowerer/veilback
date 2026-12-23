@@ -27,7 +27,6 @@
  "Після калібрування:": "After calibration:",
  "Групи відповідали на різні набори питань, тому підсумки «Загалом» різних груп не можна порівнювати напряму. «—» означає, що питання цій групі не ставили.": "The groups answered different sets of questions, so the «Overall» totals of different groups cannot be compared directly. «—» means the question was not asked of that group.",
  "Причина калібрування (бачить лише HR):": "Reason for calibration (only HR sees it):",
- "Групу, де відповідей менше за поріг, не показуємо ні цифрами, ні темами: так ніхто не може вирахувати чужу оцінку. Оцінка керівника, якщо він один, не анонімна, і це зазначено в звіті.": "A group with fewer answers than the threshold is not shown, neither as figures nor as themes: this way nobody can work out another person’s score. A manager’s score, if there is one manager, is not anonymous, and the report says so.",
  "Радар": "Radar chart",
  "Радар оцінок за темами, шкала 0-5": "Radar chart of scores by topic, scale 0-5",
  "Радар потрібен щонайменше три теми.": "The radar chart needs at least three topics.",
@@ -78,7 +77,6 @@
  "Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату. Ознайомлення не означає, що ви згодні з оцінками.": "Press it when you have read the report. Your manager and HR will see only the fact and the date. Acknowledging does not mean that you agree with the scores.",
  "Інші питання": "Other questions",
  "Різниця: самооцінка мінус інші": "Difference: self minus others",
- "Рядок компетенції це середнє показаних цифр її питань у тому самому стовпці. Приховані цифри в нього не входять.": "A competency row is the mean of the figures shown for its questions in the same column. Hidden figures are not part of it.",
  "Різницю показано лише там, де видно і самооцінку, і середнє інших за тими самими питаннями.": "The difference is shown only where both the self score and the others' average are shown for the same questions.",
  "Немає відповідей, які можна показати.": "No answers that can be shown.",
  "«Середнє команди» показує середнє інших людей": "«Team average» shows the average of the other people of",
@@ -88,7 +86,6 @@
  "Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата, яка буває лише в тестових даних: зі справжнього циклу коментар потрапляє у звіт лише переписаним. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо. Порожні відповіді та групи, де відповідей замало, тут не показуються; відкрите питання, для якого показати нічого, лишається з одним рядком про це.": "Comments are shown without names. A comment marked «paraphrased by AI» is not the original text but the rewritten content; otherwise it is a word-for-word quote, which only test data has: a comment of a real cycle reaches a report only rewritten. The mark «sample (not AI)» means a test text in place of a comment. Comments are shuffled separately under each competency. Empty answers and groups with too few answers are not shown here; an open question with nothing to show stays with one line saying so.",
  "Друк цього звіту вимкнено рівнем доступу циклу.": "Printing this report is switched off by the access level of the cycle.",
  "Завантажити чи надрукувати цей звіт не можна: так налаштовано рівень доступу циклу.": "This report cannot be downloaded or printed: the access level of the cycle is set this way.",
- "Кожна вісь це компетенція; значення ті самі, що в її рядку таблиці.": "Each axis is a competency; the values are those of its row in the table.",
  "Шкала 0-5; номери осей відповідають номерам тем у таблиці.": "Scale 0-5; the axis numbers match the topic numbers in the table.",
  "«Інші разом» це стовпець «Середнє». Групи, які не набрали порогу, на радарі відсутні.": "“Others combined” is the “Average” column. Groups below the threshold are not on the chart.",
  "Порівняння з попереднім циклом": "Compared with an earlier cycle",
@@ -101,5 +98,10 @@
  "Зміна": "Change",
  "Поради для розвитку": "Development tips",
  "Дві теми з найнижчим середнім. Поради складено за сталими правилами з цифр цього звіту, без ШІ і без коментарів.": "The two topics with the lowest average. The tips follow fixed rules over the figures of this report, without AI and without the comments.",
- "Ознака, що це працює:": "A sign that it works:"
+ "Ознака, що це працює:": "A sign that it works:",
+ "приховано": "hidden",
+ "немає відповіді": "no answer",
+ "Рядок компетенції — це середнє показаних цифр її питань у тому самому стовпці. Приховані цифри в нього не входять.": "A competency row is the mean of the figures shown for its questions in the same column. Hidden figures are not part of it.",
+ "Групу, де відповідей менше за поріг, не показуємо ні цифрами, ні темами: так ніхто не може вирахувати чужу оцінку. n — це скільки людей відповіли, а не скільки оцінок є за кожним питанням. Оцінка керівника, якщо він один, не анонімна, і це зазначено в звіті.": "A group with fewer answers than the threshold is not shown, neither as figures nor as themes: this way nobody can work out another person’s score. n is how many people answered, not how many scores there are for each question. A manager’s score, if there is one manager, is not anonymous, and the report says so.",
+ "Кожна вісь — це компетенція; значення ті самі, що в її рядку таблиці.": "Each axis is a competency; the values are those of its row in the table."
 }

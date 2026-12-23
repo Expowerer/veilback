@@ -163,5 +163,10 @@
  "Посилання на звіти вимкнено": "Report links are off",
  "Доступ до звітів за посиланням вимкнено, тому це посилання не відкривається.": "Access to reports by link is switched off, so this link does not open.",
  "Другий керівник": "Second manager",
- "У справжньому циклі оцінки вручну не змінюються.": "Scores of a real cycle are not changed by hand."
+ "У справжньому циклі оцінки вручну не змінюються.": "Scores of a real cycle are not changed by hand.",
+ "немає відповіді": "no answer",
+ "Порівняння оцінок": "Score comparison",
+ "Радар": "Radar",
+ "Порівняння з попереднім циклом": "Comparison with the previous cycle",
+ "Відгуки": "Feedback"
 }

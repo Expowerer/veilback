@@ -4,4 +4,7 @@
   .chip,.legend .sw,svg.radar{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   tr,.theme,svg.radar{break-inside:avoid}
   .tablewrap{overflow:visible}
+  .scores table{font-size:11px}
+  .scores th,.scores td{padding:4px 3px}
+  .scores .chip{white-space:normal;padding:0 4px}
 }

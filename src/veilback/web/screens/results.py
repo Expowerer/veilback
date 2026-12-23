@@ -303,7 +303,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                 if entered and f"c:{row['reviewee']}" in entered:
                     row["calibrated"] = (entered.get(f"c:{row['reviewee']}") or "").strip().replace(",", ".")
                     row["reason"] = (entered.get(f"w:{row['reviewee']}") or "").strip()
-            hints = manager_hints(reports, lambda: load_managers(conn, found["id"])) if tab == "cal" and manual else None
+            hints = manager_hints(reports, lambda: load_managers(conn, found["id"])) if tab == "cal" else None
             real = {"cal": cal_rows, "hints": hints,
                     "rel": [{"reviewee": r["reviewee"], "name": r["name"], "released": r["released_at"] is not None,
                              "acked": r.get("acknowledged_at"), "manager": access_manager(r)} for r in reports]}
@@ -327,7 +327,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                "recalibrating": bool(found and found.get("status") == "released"),
                "access": access_card(found, share_links_on(request)) if found else None,
                "saved": request.query_params.get("saved"), "heat_link": bool(scopes & HEAT_SCOPES),
-               "openings": repo_viewlog.openings(conn, found["id"]) if found and tab == "rel" and WRITE_SCOPE in scopes else None,
+               "openings": [dict(o, at=o["at"].astimezone(KYIV)) for o in repo_viewlog.openings(conn, found["id"])] if found and tab == "rel" and WRITE_SCOPE in scopes else None,
                "error": error}
         return templates.TemplateResponse(request, "results.html", ctx, status_code=status)
 

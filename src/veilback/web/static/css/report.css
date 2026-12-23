@@ -20,3 +20,9 @@ details.qtext>div{margin-top:4px}
 .avatar.lg{flex:none}
 @media(max-width:600px){.top-row h1{font-size:20px}}
 tr.competency th,tr.competency td{font-weight:600;border-top:2px solid currentColor}
+/* the score table fits two managers: headers wrap */
+.scores table th{white-space:normal;vertical-align:bottom}
+.scores table th,.scores table td{padding-left:6px;padding-right:6px}
+/* 9-box: the result labels are read horizontally */
+.nine{grid-template-columns:96px repeat(3,minmax(0,1fr))}
+.nine .vert{writing-mode:horizontal-tb;transform:none;text-align:center}

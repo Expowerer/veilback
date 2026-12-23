@@ -35,6 +35,7 @@ def real_cycle(monkeypatch):
     monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "TEST H2", "real_run": False})
     monkeypatch.setattr(results, "load", lambda conn, cid: ([{"question_id": "q1", "text": "Комунікація"}], REPORTS))
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [{"reviewee": "z@x.test", "name": "Zed"}])
+    monkeypatch.setattr(results.repo_viewlog, "openings", lambda conn, cid: [])
 
 
 @pytest.fixture(autouse=True)
@@ -93,6 +94,7 @@ def test_access_level_is_a_read_only_card_not_radios(client, msal, repo, monkeyp
         "hr_sees_comments": True})
     monkeypatch.setattr(results, "load", lambda conn, cid: ([], REPORTS))
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [])
+    monkeypatch.setattr(results.repo_viewlog, "openings", lambda conn, cid: [])
     rel = page(client, msal, repo, {"surveys_hr"}, "/app/results?tab=rel").text
     assert 'type="radio"' not in rel and "не в POC" not in rel
     assert "<b>Лише перегляд у порталі</b>" in rel and "не бачить" not in rel and "HR бачить коментарі" in rel and "керівник бачить повний звіт" in rel

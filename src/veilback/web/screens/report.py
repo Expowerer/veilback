@@ -115,6 +115,10 @@ def _cells(raw_groups, assigned=None, groups=GROUPS):
     for g, cell in out.items():
         if assigned is not None and g != "self" and not cell["shown"] and assigned.get(g, 0) == 0:
             cell["none"] = True
+        # a group of one person without a score: nobody is being protected, the person just has not answered
+        elif assigned is not None and not cell["shown"] and cell.get("asked", True) and (
+                g == "self" or (g in MANAGERS and assigned.get(g) == 1)):
+            cell["silent"] = True
     return out
 
 

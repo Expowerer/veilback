@@ -48,6 +48,8 @@ def score(cell) -> str:
         return tr(NOT_ASKED)
     if cell.get("shown") is True:
         return number(cell["text"]) + (f" ({cell['band']})" if cell.get("band") else "")
+    if cell.get("silent"):
+        return tr("немає відповіді")
     return tr("немає") if cell.get("none") else tr(TOO_FEW)
 
 
