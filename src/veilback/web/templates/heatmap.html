@@ -1,6 +1,7 @@
 {% extends "shell.html" %}
 {% block title %}Теплова карта й 9-box · {{ brand.title }}{% endblock %}
 {% macro demochip() %}<span class="chip warn" title="Тестові дані, не з реального циклу">демо-дані</span>{% endmacro %}
+{% block css %}<link rel="stylesheet" href="/app/static/css/report.css">{% endblock %}
 {% block body %}
 <div class="pagehead"><div><div class="crumb">Керівництво ›</div>
 <h1>Теплова карта й 9-box{% if cycle_name %}: {{ cycle_name }}{% endif %}</h1>
@@ -10,7 +11,7 @@
 {% if tab == "nb" %}
 <div class="card"><h2>9-box: результат і потенціал</h2>
 {% if by_hand and not manual %}<p class="note warn" id="stored-manual">Частину результатів раніше змінено вручну: вони діють далі.</p>{% endif %}
-<p class="muted">{{ "Результат бере каліброване значення, а якщо його немає, розраховану загальну оцінку" if manual or by_hand else "Результат це розрахована загальна оцінка" }}; потенціал задає HR. Лише цикл, опублікований повністю. Імена бачить лише HR; Керівництво бачить кількості, а клітинку, де менше ніж k={{ k }} осіб, приховано («замало даних»); якщо таку клітинку можна було б вирахувати з підсумків, приховано й сусідні в рядку. Людина без заданого потенціалу в сітці не враховується.</p>
+<p class="muted">{{ "Результат бере каліброване значення, а якщо його немає, розраховану загальну оцінку" if manual or by_hand else "Результат — це розрахована загальна оцінка" }}; потенціал задає HR. Лише цикл, опублікований повністю. Імена бачить лише HR; Керівництво бачить кількості, а клітинку, де менше ніж {{ k }} особи, приховано («замало даних»); якщо таку клітинку можна було б вирахувати з підсумків, приховано й сусідні в рядку. Людина без заданого потенціалу в сітці не враховується.</p>
 <p class="small" id="thresholds">Пороги результату: високий від 4,0; середній від 3,5 до 4,0; низький нижче 3,5. Потенціал (низький, середній, високий) задає HR вручну.</p>
 {% if nine %}<div class="nine">
 {% for row in nine %}<div class="lab vert">{{ result_titles[loop.index0] }}</div>
@@ -27,7 +28,7 @@
 {% else %}<tr><td class="muted" colspan="2">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>{% endif %}
 {% if real_cycle %}<div class="card" id="perf-list"><h2>Результат за реальними оцінками</h2>
 {% if by_hand and not manual %}<p class="note warn">Частину результатів раніше змінено вручну: вони діють далі.</p>{% endif %}
-<p class="muted">{{ "Вісь результату береться з каліброваної оцінки, а якщо її немає, із розрахункової загальної" if manual or by_hand else "Вісь результату це розрахункова загальна оцінка" }}; тут розподіл лише за результатом. Групу, меншу за k={{ k }}, приховано, а за потреби й сусідню, щоб меншу не можна було вирахувати.</p>
+<p class="muted">{{ "Вісь результату береться з каліброваної оцінки, а якщо її немає, із розрахункової загальної" if manual or by_hand else "Вісь результату — це розрахункова загальна оцінка" }}; тут розподіл лише за результатом. Групу, меншу за {{ k }}, приховано, а за потреби й сусідню, щоб меншу не можна було вирахувати.</p>
 {% if perf %}<ul>{% for b in perf %}<li>{{ b.title }}: {% if b.n is none %}замало даних{% else %}{{ b.n }}{% endif %}</li>{% endfor %}</ul>
 {% else %}<p class="muted">замало даних</p>{% endif %}</div>{% endif %}
 {% elif not cycle_name %}
@@ -42,7 +43,7 @@
 {% else %}<p class="muted">замало даних</p>{% endif %}
 {% if summary.gaps %}<h3>Відмінності між відділами</h3>
 <div class="tablewrap"><table><tr><th>Компетенція</th><th>Найвище</th><th>Найнижче</th><th>Різниця</th></tr>
-{% for x in summary.gaps %}<tr><td>{{ x.title }}</td><td>{{ x.high[0] }}: {{ "%.1f"|format(x.high[1]) }}</td><td>{{ x.low[0] }}: {{ "%.1f"|format(x.low[1]) }}</td><td>{{ "%.1f"|format(x.gap) }}</td></tr>{% endfor %}</table></div>{% endif %}</div>
+{% for x in summary.gaps %}<tr><td>{{ x.title }}</td>{% if x.gap == 0 %}<td colspan="2">однаково: {{ "%.1f"|format(x.high[1]) }}</td>{% else %}<td>{{ x.high[0] }}: {{ "%.1f"|format(x.high[1]) }}</td><td>{{ x.low[0] }}: {{ "%.1f"|format(x.low[1]) }}</td>{% endif %}<td>{{ "%.1f"|format(x.gap) }}</td></tr>{% endfor %}</table></div>{% endif %}</div>
 {% else %}<div class="card"><p class="muted">Опублікованого циклу ще немає.</p></div>{% endif %}
 {% else %}
 <div class="card"><h2>Середня оцінка команд за компетенціями {% if demo %}{{ demochip() }}{% endif %}</h2>
@@ -52,6 +53,6 @@
 {% else %}{% for c in t.cells %}{% if c %}<td class="{{ c.cls }}">{{ c.text }}</td>{% else %}<td class="muted" title="замало даних">-</td>{% endif %}{% endfor %}{% endif %}</tr>
 {% else %}<tr><td class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
 <div class="row wrap small heatkey" id="legend"><span class="muted">Колір середньої оцінки:</span><span class="chip h1">до 3,3</span><span class="chip h2">3,4–3,6</span><span class="chip h3">3,7–3,8</span><span class="chip h4">3,9–4,2</span><span class="chip h5">від 4,3</span></div>
-<p class="muted small">Відділ показано, лише коли опубліковано щонайменше k={{ k }} звітів; клітинку, яку дають менше ніж k оцінок, приховано («замало даних»). Загального рядка немає.</p></div>
+<p class="muted small">Відділ показано, лише коли опубліковано щонайменше {{ k }} звіти; клітинку, яку дають менше ніж {{ k }} оцінки, приховано («замало даних»). Загального рядка немає.</p></div>
 {% endif %}
 {% endblock %}

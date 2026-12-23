@@ -13,6 +13,7 @@ from veilback.web.security import csrf_token
 from veilback.web.demo import results as demo
 from veilback.web.screens.report import _cell
 from veilback.web.screens.shell import templates
+from veilback.core import competency
 from veilback.core.aggregate import MIN_K
 from veilback.core.cycle_summary import summary
 from veilback.core.rounding import round_half_up
@@ -51,6 +52,24 @@ def heatmap(questions, reports, k=K_MIN):
             cells.append({"text": f"{mean:.1f}", "cls": heat_class(mean)} if mean is not None else None)
         rows.append({"team": team, "n": len(members), "hidden": False, "cells": cells})
     return rows
+
+
+def by_competency(questions, heat):
+    """Heat map columns = competencies: the mean of the SHOWN question cells of a department, blank when none is shown,
+    so no rule gets weaker. A question without a competency keeps its own column. Returns (column titles, rows)."""
+    columns = [{"i": i, "text": q["text"], "competency": q.get("competency")} for i, q in enumerate(questions)]
+    groups = []
+    for name, block in competency.arrange(columns):
+        groups += [(name, block)] if name else [(c["text"], [c]) for c in block]
+    rows = []
+    for team in heat:
+        cells = []
+        for _, block in ([] if team["hidden"] else groups):
+            vals = [float(team["cells"][c["i"]]["text"]) for c in block if team["cells"][c["i"]]]
+            mean = round_half_up(sum(vals) / len(vals)) if vals else None
+            cells.append({"text": f"{mean:.1f}", "cls": heat_class(mean)} if mean is not None else None)
+        rows.append({**team, "cells": cells})
+    return [title for title, _ in groups], rows
 
 
 def hidden_counts(counts, k=K_MIN):
@@ -194,11 +213,12 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap
         digest = None
         if found:
             questions, reports = repo_heatmap.load(conn, found["id"])
-            head, heat, demo_heat_on = [q["text"] for q in questions], heatmap(questions, reports), False
+            heat, demo_heat_on = heatmap(questions, reports), False
             perf = performance(reports)
             by_hand = any(r.get("calibrated") is not None for r in reports)
             if tab == "sum":
                 digest = summary(questions, heat)
+            head, heat = by_competency(questions, heat)
             if tab == "nb":
                 nine_rows = [dict(r, name=f"{r['name']} ({tr('не працює в компанії')})") if r.get("left_company") else r
                              for r in repo_heatmap.load_nine(conn, found["id"])]  # left after publication

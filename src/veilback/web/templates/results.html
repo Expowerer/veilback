@@ -36,8 +36,9 @@
 {% else %}<tr><td colspan="7" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
 <div class="row"><button class="btn primary" type="submit"{% if cal_off %} disabled title="{{ cal_off }}"{% endif %}>{{ "Зберегти перекалібрування" if recalibrating else "Зберегти калібрування" }}</button></div></form>
 <div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle_id }}">Далі: публікація звітів</a></div></div>
-<div class="card" id="hints"><h2>Підказки для калібрування</h2>
-{% if hints %}<p class="muted">Середня оцінка, яку ставив керівник, поруч із середнім по компанії: {{ "%.1f"|format(hints.company) }}. Позначено різницю від {{ "%.1f"|format(hints.delta) }}. Бачить лише HR. Оцінки автоматично не змінюються, рішення приймає HR.</p>
+{% endif %}
+{% if manual %}<div class="card" id="hints"><h2>Підказки для калібрування</h2>
+{% if hints %}<p class="muted">Середня оцінка, яку ставив керівник, поруч із середнім по компанії: {{ "%.1f"|format(hints.company) }}. Позначено різницю від {{ "%.1f"|format(hints.delta) }}. Бачить лише HR.{% if manual %} Оцінки автоматично не змінюються, рішення приймає HR.{% endif %}</p>
 {% if hints.rows %}<div class="tablewrap"><table><tr><th>Керівник</th><th>Оцінених людей</th><th>Середнє керівника</th><th>Різниця з компанією</th><th>Підказка</th></tr>
 {% for h in hints.rows %}<tr><td>{{ h.name }}</td><td>{{ h.n }}</td><td>{{ "%.1f"|format(h.mean) }}</td><td>{{ "%+.1f"|format(h.diff) }}</td><td>{% if h.flag == "high" %}<span class="chip warn">вище за компанію</span>{% elif h.flag == "low" %}<span class="chip warn">нижче за компанію</span>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
 <p class="muted small">Враховано лише звіти, де керівник один. Керівників, які оцінили менше ніж {{ hints.min_n }} людей, не показано: {{ hints.few }}.</p>
@@ -49,9 +50,9 @@
 <div class="grid2"><div class="card"><h2>Публікація звітів</h2>
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
 {% if write_off %}<div class="note warn">Публікація вимкнена: {{ write_off }}.</div>{% endif %}
-<form method="post" action="/app/results/release" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="all" value="1">
+{% if waiting or (rel and not recalibrating) %}<form method="post" action="/app/results/release" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="all" value="1">
 <button class="btn primary" type="submit"{% if write_off %} disabled title="{{ write_off }}"{% endif %}>{% if rel and not recalibrating and not waiting %}Завершити публікацію циклу{% else %}Опублікувати весь цикл ({{ waiting }}){% endif %}</button>
-{% if waiting %}<span class="muted small">або по одному:</span>{% elif rel and not recalibrating %}<span class="muted small">Усі звіти вже опубліковано по одному. Після завершення цикл зʼявиться на тепловій карті й у 9-box.</span>{% endif %}</form>
+{% if waiting %}<span class="muted small">або по одному:</span>{% elif rel and not recalibrating %}<span class="muted small">Усі звіти вже опубліковано по одному. Після завершення цикл зʼявиться на тепловій карті й у 9-box.</span>{% endif %}</form>{% endif %}
 <div class="tablewrap"><table><tr><th></th><th>Працівник</th><th>Статус</th><th></th></tr>
 {% for p in rel %}<tr><td><input type="checkbox" disabled{% if p.released %} checked{% endif %}></td><td>{{ p.name }}</td>
 <td>{% if p.acked %}<span class="chip ok">Ознайомлено {{ p.acked.strftime("%d.%m.%Y") }}</span>{% elif p.released %}<span class="chip ok">Опубліковано</span>{% else %}<span class="chip">Ще не опубліковано</span>{% endif %}
@@ -68,8 +69,13 @@
 {% elif cycle_csv_off %}<p class="muted small" id="cycle-csv">{% if request.app.state.share_links %}CSV усього циклу доступний лише з рівнем доступу «Перегляд, передавання й експорт».{% else %}CSV усього циклу доступний лише з рівнем доступу «Перегляд і експорт».{% endif %}</p>{% endif %}</div>
 <div class="card"><h2>Рівень доступу до звітів</h2>
 {% if access %}<p><b>{{ access.title }}</b></p><p class="muted small">{{ access.text }}</p>
-<p class="muted small">Налаштування циклу: керівник бачить {{ access.manager }} звіт; HR {{ "бачить" if access.hr_comments else "не бачить" }} коментарі. Рівень задається в чернетці циклу й після запуску не змінюється; він лише звужує, а не розширює ці налаштування.</p>{% endif %}
+<p class="muted small">Налаштування циклу: керівник бачить {{ access.manager }} звіт; HR {{ "бачить коментарі" if access.hr_comments else "не бачить коментарів" }}. Рівень задається в чернетці циклу й після запуску не змінюється; він лише звужує, а не розширює ці налаштування.</p>{% endif %}
 <div class="note">Жоден рівень не відкриває окремі відповіді: їх після агрегації знищено.</div></div></div>
+{% if openings is not none %}<div class="card" id="openings"><h2>Хто відкривав звіти</h2>
+{% if openings %}<div class="tablewrap"><table><tr><th>Коли (за Києвом)</th><th>Хто</th><th>Чий звіт</th><th>Екран</th></tr>
+{% for o in openings %}<tr><td>{{ o.at.strftime("%d.%m.%Y %H:%M") }}</td><td>{{ o.who }}</td><td>{% if o.person %}{{ o.person }}{% else %}звітів: {{ o.n }}{% endif %}</td><td>{{ o.screen }}</td></tr>
+{% endfor %}</table></div>
+{% else %}<p class="muted">Чужих звітів ще ніхто не відкривав.</p>{% endif %}</div>{% endif %}
 {% endif %}
 {% endif %}
 {% endblock %}

@@ -327,7 +327,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                "recalibrating": bool(found and found.get("status") == "released"),
                "access": access_card(found, share_links_on(request)) if found else None,
                "saved": request.query_params.get("saved"), "heat_link": bool(scopes & HEAT_SCOPES),
-               "openings": repo_viewlog.openings(conn, found["id"]) if found and tab == "rel" and WRITE_SCOPE in scopes else None,
+               "openings": [dict(o, at=o["at"].astimezone(KYIV)) for o in repo_viewlog.openings(conn, found["id"])] if found and tab == "rel" and WRITE_SCOPE in scopes else None,
                "error": error}
         return templates.TemplateResponse(request, "results.html", ctx, status_code=status)
 
