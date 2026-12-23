@@ -70,6 +70,23 @@ The status column shows «Ще не опубліковано» [Not yet publishe
 
 There is **no un-publish**. A published report is frozen.
 
+### Calibration hints
+
+Under the table, «Підказки для калібрування» [Calibration hints] puts each manager's average next to the company
+average and marks a difference of 0.5 or more. Rules only, no AI; no score is changed.
+
+- Only reports with exactly one assigned manager and a shown «Керівник» figure are counted.
+- The company average is the average of all those figures in the cycle.
+- A manager who rated fewer than 3 people is not listed; only the number of such managers is shown.
+
+## CSV of the whole cycle
+
+On the «Публікація й доступ» [Publication and access] tab, HR downloads one file for a published cycle
+(«Завантажити CSV усього циклу»): one line per person and question, competency and total, with the figures HR sees
+in each report. A hidden group has words instead of a number. No comments, no calibration reasons, no names of
+reviewers. It needs the access level «Перегляд, передавання й експорт», like the export of one report. Each
+download writes one audit row. It is not available while viewing as another person.
+
 ## Recalibration after publication
 
 1. In «Калібрування», published rows are marked «опубліковано: зміна створить нову версію і потребує
@@ -112,6 +129,14 @@ Screen: «Теплова карта й 9-box» [Heatmap and 9-box], `/app/heatma
 - A department with fewer than 3 published reports is one row «замало даних» [too little data].
 - A cell built from fewer than 3 shown averages is blank.
 - There is no company total row.
+
+## Summary for management
+
+Tab «Підсумок» [Summary] of the same screen, HR and executives. Made by rules from the figures the heatmap shows
+and nothing else: participation (departments and published reports on the map), strongest and weakest
+competencies, differences between departments. No AI, no names, no comments. A competency figure here is the mean
+of the departments shown, each counted once; it is **not** the company average, which would give away hidden
+departments.
 
 ## 9-box
 

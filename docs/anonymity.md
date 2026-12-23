@@ -27,6 +27,13 @@ it, so none can be worked back out of it. The difference column is the shown sel
 others, and is blank when either is hidden or, in a competency or total row, when the two come from different
 questions. Neither publishes anything new.
 
+## Cycle CSV, summary and calibration hints
+
+All three are built only from published figures and add none. The CSV of a whole cycle holds what HR sees report by
+report, without comments. The summary on the heatmap screen is computed from the shown heatmap cells only, so it
+has no company figure that hidden departments could be subtracted from. The calibration hints (HR only) average the
+single-manager figures HR already sees in the calibration table; a single manager's score is not anonymous.
+
 ## Team average in a report
 
 A 360 report compares each published average with the average of the **other** people of the same department in the

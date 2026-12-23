@@ -27,6 +27,12 @@
 {% else %}<tr><td colspan="7" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
 <div class="row"><button class="btn primary" type="submit"{% if cal_off %} disabled title="{{ cal_off }}"{% endif %}>{{ "Зберегти перекалібрування" if recalibrating else "Зберегти калібрування" }}</button></div></form>
 <div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle_id }}">Далі: публікація звітів</a></div></div>
+<div class="card" id="hints"><h2>Підказки для калібрування</h2>
+{% if hints %}<p class="muted">Середня оцінка, яку ставив керівник, поруч із середнім по компанії: {{ "%.1f"|format(hints.company) }}. Позначено різницю від {{ "%.1f"|format(hints.delta) }}. Бачить лише HR. Оцінки автоматично не змінюються, рішення приймає HR.</p>
+{% if hints.rows %}<div class="tablewrap"><table><tr><th>Керівник</th><th>Оцінених людей</th><th>Середнє керівника</th><th>Різниця з компанією</th><th>Підказка</th></tr>
+{% for h in hints.rows %}<tr><td>{{ h.name }}</td><td>{{ h.n }}</td><td>{{ "%.1f"|format(h.mean) }}</td><td>{{ "%+.1f"|format(h.diff) }}</td><td>{% if h.flag == "high" %}<span class="chip warn">вище за компанію</span>{% elif h.flag == "low" %}<span class="chip warn">нижче за компанію</span>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
+<p class="muted small">Враховано лише звіти, де керівник один. Керівників, які оцінили менше ніж {{ hints.min_n }} людей, не показано: {{ hints.few }}.</p>
+{% else %}<p class="muted">замало даних</p>{% endif %}</div>
 
 {% else %}
 {% set waiting = rel|rejectattr("released")|list|length %}
@@ -47,7 +53,9 @@
 <input type="email" name="manager" placeholder="керівник для доступу" required><button class="btn sm" type="submit">Задати</button></form>
 {% if p.manager and p.manager.can_reset %}<form method="post" action="/app/results/access"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="reviewee" value="{{ p.reviewee }}"><input type="hidden" name="action" value="reset"><button class="btn sm" type="submit">Прибрати, повернути керівника з довідника</button></form>{% endif %}{% endif %}{% endif %}</td></tr>
 {% else %}<tr><td colspan="4" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
-<p class="muted small">Опублікований звіт заморожено: відкликати не можна. Виправлення (калібрування) створює нову версію, стара зберігається, людина бачить «оновлено».</p></div>
+<p class="muted small">Опублікований звіт заморожено: відкликати не можна. Виправлення (калібрування) створює нову версію, стара зберігається, людина бачить «оновлено».</p>
+{% if cycle_csv %}<div class="row" id="cycle-csv"><a class="btn" href="/app/results/export.csv?cycle={{ cycle_id }}">Завантажити CSV усього циклу</a><span class="muted small">Лише оцінки, які HR бачить у звітах; без коментарів. Завантаження записується в журнал.</span></div>
+{% elif cycle_csv_off %}<p class="muted small" id="cycle-csv">CSV усього циклу доступний лише з рівнем доступу «Перегляд, передавання й експорт».</p>{% endif %}</div>
 <div class="card"><h2>Рівень доступу до звітів</h2>
 {% if access %}<p><b>{{ access.title }}</b></p><p class="muted small">{{ access.text }}</p>
 <p class="muted small">Налаштування циклу: керівник бачить {{ access.manager }} звіт; HR {{ "бачить" if access.hr_comments else "не бачить" }} коментарі. Рівень задається в чернетці циклу й після запуску не змінюється; він лише звужує, а не розширює ці налаштування.</p>{% endif %}

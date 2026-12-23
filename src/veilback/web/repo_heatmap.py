@@ -25,8 +25,8 @@ def released_cycles(conn):
 
 
 def load(conn, cycle_id):
-    questions = conn.execute("SELECT question_id, COALESCE(title, text) AS text FROM cycle_question "
-                             "WHERE cycle_id = %s AND scored ORDER BY position", (cycle_id,)).fetchall()
+    questions = conn.execute("SELECT question_id, COALESCE(title, text) AS text, competency "
+                             "FROM cycle_question WHERE cycle_id = %s AND scored ORDER BY position", (cycle_id,)).fetchall()
     reports = conn.execute(
         """SELECT r.reviewee, r.department, r.payload, r.calibrated
              FROM report r JOIN cycle c ON c.id = r.cycle_id

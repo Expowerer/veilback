@@ -197,8 +197,8 @@ def released_report(admin, cid, reviewee, person, manager_person=None):
         admin.execute("SET LOCAL session_replication_role = replica")
         admin.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (cid,))
         admin.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at, reviewee_person, access_manager, "
-                      "access_manager_person) VALUES (%s, %s, '{}', now(), %s, 'm@x.test', %s)",
-                      (cid, reviewee, person, manager_person))
+                      "access_manager_person) VALUES (%s, %s, %s, now(), %s, 'm@x.test', %s)",
+                      (cid, reviewee, sealed(admin, cid, reviewee, {}), person, manager_person))
 
 
 def test_a_person_who_left_after_publication_reads_as_left_not_as_waiting(conns):
