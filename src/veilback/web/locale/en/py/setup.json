@@ -100,5 +100,6 @@
  "Файл має бути в кодуванні UTF-8.": "The file must be UTF-8 encoded.",
  "Додано: {n}": "Added: {n}",
  "Скасовується": "Being cancelled",
- "Дедлайн уже минув: змініть його в налаштуваннях циклу.": "The deadline has already passed: change it in the cycle settings."
+ "Дедлайн уже минув: змініть його в налаштуваннях циклу.": "The deadline has already passed: change it in the cycle settings.",
+ "Вступний текст: до {n} символів.": "Intro text: up to {n} characters."
 }

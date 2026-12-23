@@ -22,6 +22,10 @@ The builder steps are «1 · Тип» [Type], «2 · Форми» [Forms], «3 �
 «4 · Налаштування» [Settings]. Changes in steps 1, 2 and 4 are kept when you press «Далі» [Next] or «Зберегти» [Save]. Step 3 saves each action at once, but only when nothing is waiting to be saved:
 otherwise the page asks you to press «Зберегти» first.
 
+Intro text (optional, up to 4000 characters): the purpose of the survey, instructions and how the feedback will be
+used. A reviewer sees it above the first question, with the paragraphs as typed. It is copied with the cycle and
+cannot be changed after launch.
+
 ## 2. Questions (step 2, «Форми»)
 
 1. Press «+ Додати питання» [Add a question] and pick a type: «Оцінка 1–5» [Score 1-5], «Оцінка 1–5 з коментарем» [Score

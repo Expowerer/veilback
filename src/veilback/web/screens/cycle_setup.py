@@ -29,7 +29,7 @@ CYCLE_TYPES = {"annual": "Річний", "half_year": "Піврічний", "qua
                "probation": "Випробувальний термін"}  # NULL = not set (0064)
 ACCESS_LEVELS = ("share", "view", "full")  # report access level, default first; locked at launch (0050)
 ROLES = {"self": "Самооцінка", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}  # who is asked (0065)
-MAX_QUESTIONS, MAX_TEXT, MAX_NAME = 60, 500, 200
+MAX_QUESTIONS, MAX_TEXT, MAX_NAME, MAX_INTRO = 60, 500, 200, 4000
 STEPS = ("t", "f", "p", "s")  # the wizard's steps in their order
 QUESTION_TYPES = {"score": "Оцінка 1–5", "comment": "Оцінка 1–5 з коментарем", "open": "Відкрите питання"}
 EMPTY_QUESTION = "Порожнє питання: впишіть текст або видаліть рядок."
@@ -123,6 +123,8 @@ def parse_form(form) -> dict:
                 row[key] = value.strip()
     return {
         "name": (form.get("name") or "").strip(),
+        # None = the page sent no intro box: the stored text is left alone
+        "intro": None if form.get("intro") is None else form.get("intro").replace("\r\n", "\n").strip(),
         "manager_report_view": view if view in VIEWS else VIEWS[0],
         "hr_sees_comments": form.get("hr_sees_comments") == "1",
         "free_text": form.get("free_text") == "1",  # default off: an explicit opt-in
@@ -148,6 +150,8 @@ def problems(values: dict) -> list[tuple]:
     rows = values["rows"]
     if not values["name"] or len(values["name"]) > MAX_NAME:
         out.append((None, "t", tr("Назва обовʼязкова, до {n} символів.", n=MAX_NAME)))
+    if len(values.get("intro") or "") > MAX_INTRO:
+        out.append((None, "t", tr("Вступний текст: до {n} символів.", n=MAX_INTRO)))
     if len(rows) > MAX_QUESTIONS:
         out.append((None, "f", tr("Не більше {n} питань.", n=MAX_QUESTIONS)))
     for i, r in enumerate(rows):
@@ -382,7 +386,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     values["hr_sees_comments"], values["closes_at"], [(r["text"], r["has_comment"]) for r in rows],
                     values["ai_paraphrase"], values["free_text"], values["reviewer_mode"], values["report_access_level"], values["cycle_type"],
                     values["peer_approver"], [r["roles"] for r in rows],
-                    **({"extras": rows} if any("scored" in r or EXTRA_TEXTS.keys() & r.keys() for r in rows) else {}))
+                    **({"extras": rows} if any("scored" in r or EXTRA_TEXTS.keys() & r.keys() for r in rows) else {}),
+                    **({"intro": values["intro"]} if values["intro"] is not None else {}))
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
                 here = f"/app/admin/cycles/{cycle_id}"
@@ -409,7 +414,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                  "hr_sees_comments": values["hr_sees_comments"], "ai_paraphrase": values["ai_paraphrase"],
                  "free_text": values["free_text"], "reviewer_mode": values["reviewer_mode"],
                  "report_access_level": values["report_access_level"], "cycle_type": values["cycle_type"],
-                 "peer_approver": values["peer_approver"]}
+                 "peer_approver": values["peer_approver"],
+                 "intro": cycle.get("intro") if values["intro"] is None else values["intro"]}
         return page(request, "edit.html", 400 if error else 200, cycle=shown, rows=rows, editable=True,
                     error=error, saved=None, unsaved=True, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
                     added=None, **questions_context(shown, rows, found, confirm, focus),

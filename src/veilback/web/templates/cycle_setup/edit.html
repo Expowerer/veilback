@@ -25,7 +25,10 @@
 <div class="field"><label for="cycle_type">Тип циклу (необовʼязково)</label>
 <select id="cycle_type" name="cycle_type">
 <option value="">— не вказано —</option>
-{% for value, label in cycle_types.items() %}<option value="{{ value }}" {{ "selected" if cycle.cycle_type == value }}>{{ label }}</option>{% endfor %}</select></div></fieldset></div>
+{% for value, label in cycle_types.items() %}<option value="{{ value }}" {{ "selected" if cycle.cycle_type == value }}>{{ label }}</option>{% endfor %}</select></div>
+<div class="field"><label for="intro">Вступний текст перед питаннями (необовʼязково)</label>
+<textarea id="intro" name="intro" rows="8" maxlength="4000">{{ cycle.intro or "" }}</textarea>
+<span class="muted small">Мета опитування, інструкція та як використають відгуки. Рецензент бачить текст над першим питанням; абзаци зберігаються. Після запуску не змінюється.</span></div></fieldset></div>
 {% if editable %}<button class="btn primary" type="submit" name="action" value="next:f">Далі: форми</button>{% else %}<button class="btn primary" type="button" data-go="f">Далі: форми</button>{% endif %}</div>
 
 <div data-pane="f" data-group="{{ tabs }}" {% if step == "f" %}class="on"{% endif %}><div class="card"><div class="row"><h2 class="m0">Форми</h2></div>

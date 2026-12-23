@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A cycle can carry an intro text (step 1 of the builder): purpose, instructions, how the feedback is used. The
+  reviewer reads it above the first question, paragraphs kept. It is copied with the cycle and cannot change after
+  launch. New migration 0089: apply it before the new app starts.
+
 ## v0.1.14
 
 - A launch takes seconds instead of minutes. The safe primes of the four signing keys come from the OpenSSL library on the

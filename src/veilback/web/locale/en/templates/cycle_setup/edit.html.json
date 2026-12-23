@@ -113,5 +113,7 @@
  "Скасування циклу вже замовлено: відповіді буде знищено непрочитаними.": "The cycle is already being cancelled: the answers will be destroyed unread.",
  "Закрити назавжди: відкрити знову не можна": "Close for good: it cannot be opened again",
  "Вибір колег (відкрито)": "Peer choice (open)",
- "Далі: відкрити вибір колег": "Next: open peer choice"
+ "Далі: відкрити вибір колег": "Next: open peer choice",
+ "Вступний текст перед питаннями (необовʼязково)": "Intro text before the questions (optional)",
+ "Мета опитування, інструкція та як використають відгуки. Рецензент бачить текст над першим питанням; абзаци зберігаються. Після запуску не змінюється.": "The purpose of the survey, instructions and how the feedback will be used. A reviewer sees the text above the first question; paragraphs are kept. It cannot be changed after launch."
 }
