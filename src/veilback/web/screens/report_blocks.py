@@ -6,7 +6,8 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
-from veilback.core.report_blocks import ALWAYS, BLOCKS, chosen, from_form
+from veilback.core.report_blocks import ALWAYS, BLOCKS, chosen, comments_unread, from_form
+from veilback.web import repo_cycles
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -35,6 +36,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         order = shown + [b for b in BLOCKS if b not in shown]
         return templates.TemplateResponse(request, "report_blocks.html", {
             "csrf": csrf_token(request), "cycle": cycle, "cycle_id": cycle_id, "editable": cycle["status"] == "draft",
+            "unread": comments_unread(repo_cycles.get_cycle(conn, cycle_id)),
             "saved": request.query_params.get("saved") == "1", "always": ALWAYS, "count": len(BLOCKS),
             "blocks": [{"key": b, "title": TITLES[b], "on": b in shown, "place": i + 1} for i, b in enumerate(order)]})
 

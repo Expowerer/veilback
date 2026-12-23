@@ -12,6 +12,8 @@
  "Ця відповідь не анонімна.": "This answer is not anonymous.",
  "Це самооцінка: у звіті її показано окремо.": "This is a self review: the report shows it on its own.",
  "Ви єдиний призначений керівник: у звіті вашу відповідь показано окремо.": "You are the only assigned manager: the report shows your answer on its own.",
+ "Якщо ви єдиний призначений керівник, ця відповідь не анонімна:": "If you are the only assigned manager, this answer is not anonymous:",
+ "у звіті її показано окремо.": "the report shows it on its own.",
  "Надіслати": "Send",
  "Надіслати анонімно": "Send anonymously"
 }

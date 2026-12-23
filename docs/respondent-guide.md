@@ -15,7 +15,8 @@ HR.
 
 On «Обрати колег для оцінки» [Choose peers to review], pick 3 to 6 people you worked with over the last 6
 months. Your manager approves, removes or adds names. All of this happens before the cycle is launched: from
-the launch on, the list is fixed and nobody can add to it. In some cycles the administrator picks colleagues
+the launch on, the list is fixed. The one exception: until the deadline an administrator can add a forgotten person,
+and the group they join then needs one answer more. In some cycles the administrator picks colleagues
 instead, and this page tells you so. A colleague you proposed who was turned down is listed under
 «Відхилені пропозиції» [Rejected proposals], with "by the manager" or "by HR"; no reason is recorded.
 

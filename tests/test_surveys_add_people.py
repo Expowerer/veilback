@@ -361,3 +361,18 @@ def test_the_screen_shows_what_happens_and_needs_the_typed_word(admin, dbname): 
     new = client.post(url, data={"csrf": token, "kind": "new", "reviewee": who["n"], "manager": who["m"],
                                  "peers": [who["c"], who["d"]], "confirm": "ДОДАТИ"})
     assert new.headers["location"].endswith("added=4")
+
+
+@pg
+@pytest.mark.parametrize("with_self", [False, True])
+def test_a_person_added_late_follows_the_cycles_choice_of_self_forms(admin, dbname, with_self):  # noqa: F811
+    cid, who = seed(admin, launch=False)
+    admin.execute("UPDATE participant SET approved = %s WHERE cycle_id = %s AND role = 'self'", (with_self, cid))
+    admin.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cid,))
+    with web_conn(dbname) as web:
+        assert repo_late.no_self_forms(web, cid) is not with_self
+        add(web, cid, who["n"], [(who["n"], "self"), (who["b"], "peer")], new=True)
+    assert admin.execute("SELECT approved FROM participant WHERE cycle_id = %s AND reviewee = %s AND role = 'self'",
+                         (cid, who["n"])).fetchone()[0] is with_self
+    told = {r[0] for r in admin.execute("SELECT recipient FROM notify_added WHERE cycle_id = %s", (cid,)).fetchall()}
+    assert told == ({who["n"], who["b"]} if with_self else {who["b"]})  # no form, no invitation

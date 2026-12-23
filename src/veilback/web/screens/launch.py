@@ -10,6 +10,7 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
+from veilback.core.report_blocks import comments_unread
 from veilback.core.run_mode import REAL, mode_for
 from veilback.i18n import tr
 from veilback.web import holders as holders_repo, launch_jobs, repo_cycles, testkeys
@@ -90,7 +91,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
                     ready=holders.readiness(conn, cycle_id) if cycle["status"] == "draft" else None,
                     frozen=[{**dict(h), "fp": holders.display_fp(h["fingerprint"]), "left": h["left"] and not flagged} for h in shown],
                     test_keys_option=test_keys, system_keys=flagged, no_anonymity=testkeys.NO_ANONYMITY,
-                    system_holder=testkeys.SYSTEM_HOLDER)
+                    system_holder=testkeys.SYSTEM_HOLDER, unread=draft and comments_unread(cycle))
 
     @app.post("/app/admin/cycles/{cycle_id}/launch")
     async def launch(cycle_id: uuid.UUID, request: Request, email: str = Depends(signed_in_email), conn=Depends(admin)):

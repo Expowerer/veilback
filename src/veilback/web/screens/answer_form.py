@@ -96,7 +96,8 @@ def get_hpke_key(conn, cycle_id, email):
 
 # --- pure helpers
 def before_deadline(review) -> bool:
-    """Running and the planned close time not passed: until then a form can be declined and taken back."""
+    """Running and the planned close time not passed: until then a form can be declined. Taking it back needs only a
+    running cycle."""
     return review["cycle_status"] == "launched" and (
         review["closes_at"] is None or review["closes_at"] > datetime.now(timezone.utc))
 
@@ -290,7 +291,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         """state: 'ask' (confirm), 'declined' (take it back) or 'refused'."""
         response = render(request, "decline.html", email=email, review=review, state=state,
                           title=ROLE_TITLES[review["role"]], action=f"{FORM_PREFIX}/a/{handle}",
-                          open=before_deadline(review))
+                          open=review["cycle_status"] == "launched")
         response.status_code = status
         return response
 

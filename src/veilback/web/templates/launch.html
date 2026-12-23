@@ -27,6 +27,7 @@
 <div class="note" id="people-check"><a href="/app/admin/cycles/{{ cycle.id }}/people">Перевірте учасників і пороги перед запуском</a>: скільки людей оцінюють і які групи будуть приховані.</div>
 {% if cycle.reviewer_mode != "admin" and not cycle.peers_open %}<div class="note warn" id="peers-not-open">Вибір колег зараз не відкрито. Якщо люди ще не пропонували колег, спершу <a href="/app/nominate?cycle={{ cycle.id }}">відкрийте вибір колег</a>: після запуску список колег фіксується, і забуту людину зможе додати лише адміністратор на сторінці <a href="/app/admin/cycles/{{ cycle.id }}/add-people">«Додати людей»</a>.</div>{% endif %}
 {% set blocked = no_questions or (ready and not ready.rows) %}
+{% if unread %}<div class="note warn" id="comments-unread">Блок «Відгуки» вимкнено, а форма просить коментарі або відкриті відповіді: цих текстів ніхто не прочитає.</div>{% endif %}
 {% if no_questions %}<div class="note bad" id="no-questions">У циклі немає питань: спочатку додайте їх у кроці «Питання». Запуск неможливий.</div>{% endif %}
 {% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх у кроці «Учасники». Запуск неможливий.</div>
 {% elif ready and (ready.thin or ready.pending or ready.no_manager or ready.few) %}<div class="note warn" id="unfinished"><b>Ще не завершено. Запустити можна, але перевірте:</b>

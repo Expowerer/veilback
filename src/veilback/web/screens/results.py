@@ -212,6 +212,11 @@ def _locked_item(row, raw, reason):
     return [(row["reviewee"], None if back_to_calc else value, reason)]
 
 
+def viewing_as(request) -> bool:
+    """Looking at the portal as another person: the whole-cycle CSV is refused then, so it is not offered."""
+    return bool(request.session.get("view_as"))
+
+
 def _cycle_id(form):
     try:
         return uuid.UUID(str(form.get("cycle")))
@@ -292,8 +297,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         ctx = {"tabs": tabs, "tab": tab, "cycles": [dict(c, status_label=status_chip(c.get("status"))[1]) for c in result_cycles(conn)],
                "status": status_chip(found.get("status")) if found else None, "cycle_name": found["name"] if found else None,
                "cal": real["cal"] if real else [], "hints": real["hints"] if real else None,
-               "cycle_csv": WRITE_SCOPE in scopes and export_available(found),
-               "cycle_csv_off": bool(WRITE_SCOPE in scopes and found and found.get("status") == "released" and not export_available(found)),
+               "cycle_csv": WRITE_SCOPE in scopes and export_available(found) and not viewing_as(request),
+               "cycle_csv_off": bool(WRITE_SCOPE in scopes and not viewing_as(request) and found and found.get("status") == "released" and not export_available(found)),
                "rel": real["rel"] if real else [],
                "csrf": csrf_token(request), "cycle_id": found["id"] if found else None,
                "write_off": None if not real else write_off(scopes, found, mode),

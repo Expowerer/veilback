@@ -42,7 +42,12 @@ def test_a_template_is_a_copy_of_the_questions_that_starts_a_draft(conns):  # no
     csrf = re.search(r'name="csrf" value="([^"]+)"', c.get(f"/app/admin/templates?cycle={src}").text).group(1)
     save = {"csrf": csrf, "cycle": str(src), "name": "Базова"}
     assert c.post("/app/admin/templates", data=save).status_code == 303
-    again = c.post("/app/admin/templates", data=save)
+    assert c.post("/app/admin/templates", data=save).status_code == 303  # a double click is one save
+    other = admin.execute("INSERT INTO cycle (name) VALUES ('TEST other') RETURNING id").fetchone()[0]
+    assert repo_cycles.save_draft(web, other, "TEST other", "summary", False, None, [("C?", True)],
+                                  free_text=True, question_roles=[ALL],
+                                  extras=[{"title": "T", "competency": "Команда", "required": True}])
+    again = c.post("/app/admin/templates", data={**save, "cycle": str(other)})
     assert again.status_code == 400 and "вже є" in again.text
     empty = admin.execute("INSERT INTO cycle (name) VALUES ('TEST empty') RETURNING id").fetchone()[0]
     assert c.post("/app/admin/templates", data={**save, "cycle": str(empty), "name": "E"}).status_code == 400

@@ -2,8 +2,8 @@
 import psycopg
 import pytest
 
-from veilback.core.report_blocks import BLOCKS, chosen, from_form
-from veilback.web import repo_copy, repo_report
+from veilback.core.report_blocks import BLOCKS, chosen, comments_unread, from_form
+from veilback.web import holders, repo_copy, repo_report
 from test_surveys_report import SECRET, FakeReports, open_report
 from test_surveys_setup015 import client_on_db, draft  # noqa: F401  (fixture)
 from test_surveys_testkeys import conns, db, dbname  # noqa: F401  (fixtures)
@@ -51,3 +51,24 @@ def test_the_setting_is_the_admins_copied_with_the_cycle_and_locked_after_launch
     assert not repo_report.set_report_blocks(web, cid, ["scores"])
     with pytest.raises(psycopg.errors.RaiseException, match="report blocks"):
         web.execute("UPDATE cycle SET report_blocks = NULL WHERE id = %s", (cid,))
+
+
+def test_texts_nobody_will_read_are_warned_about():
+    cycle = {"free_text": True, "asks_text": True, "report_blocks": ["scores", "radar"]}
+    assert comments_unread(cycle)
+    for change in ({"report_blocks": None}, {"report_blocks": ["scores", "comments"]}, {"free_text": False},
+                   {"asks_text": False}):
+        assert not comments_unread({**cycle, **change})
+
+
+@db
+def test_both_admin_pages_warn_when_comments_are_switched_off(conns, client_on_db, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(holders, "admission_refusal", lambda *a: None)  # this deployment may launch it
+    admin, web, _ = conns
+    cid = admin.execute("INSERT INTO cycle (name, free_text) VALUES ('TEST warn', true) RETURNING id").fetchone()[0]
+    admin.execute("INSERT INTO cycle_question (cycle_id, position, question_id, text, has_comment) VALUES (%s, 1, gen_random_uuid(), 'Q?', true)", (cid,))
+    c = client_on_db("adm@x.test", {"surveys_admin"})
+    paths = [f"/app/admin/cycles/{cid}/report-blocks", f"/app/admin/cycles/{cid}/launch"]
+    assert not any('id="comments-unread"' in c.get(p).text for p in paths)
+    admin.execute("UPDATE cycle SET report_blocks = ARRAY['scores'] WHERE id = %s", (cid,))
+    assert all('id="comments-unread"' in c.get(p).text for p in paths)

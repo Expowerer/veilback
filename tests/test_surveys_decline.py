@@ -10,7 +10,7 @@ import pytest
 from test_pulse_migrations import ADMIN_URL, admin, as_role, dbname  # noqa: F401  (fresh database per module)
 from test_surveys_answer_form import CYCLE, client, form_url, review, setting  # noqa: F401
 from veilback.jobs import notify_sender
-from veilback.web import repo_web
+from veilback.web import repo_reissue, repo_web
 from veilback.web.screens import answer_form
 
 needs_db = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set")
@@ -141,3 +141,28 @@ def test_screens_ask_to_confirm_then_show_no_form_until_taken_back(client, setti
 def test_no_decline_is_offered(change):
     assert answer_form.can_decline(review())
     assert not answer_form.can_decline({**review(), **change})
+
+
+@needs_db
+def test_after_the_deadline_a_refusal_can_be_taken_back_but_not_made(admin, dbname):  # noqa: F811
+    cid = launched(admin)
+    with as_web(dbname) as web:
+        assert repo_web.set_declined(web, cid, "b@x.test", "a@x.test", "peer", True)
+        admin.execute("UPDATE cycle SET closes_at = now() - interval '1 second' WHERE id = %s", (cid,))
+        assert not repo_web.set_declined(web, cid, "b@x.test", "c@x.test", "peer", True)
+        assert repo_web.set_declined(web, cid, "b@x.test", "a@x.test", "peer", False)
+    assert declined(admin, cid) == 0
+
+
+@needs_db
+def test_marking_a_declined_form_done_clears_the_refusal(admin, dbname):  # noqa: F811
+    cid = launched(admin)
+    with as_web(dbname) as web:
+        assert repo_web.set_declined(web, cid, "b@x.test", "a@x.test", "peer", True)
+        assert repo_reissue.mark_done(web, cid, "b@x.test", "a@x.test", "peer", "hr@x.test")
+    assert declined(admin, cid) == 0
+
+
+def test_a_declined_form_offers_take_back_after_the_deadline(client, setting):  # noqa: F811
+    setting["review"] = {**review(), "declined": True, "closes_at": datetime.now(timezone.utc) - timedelta(days=1)}
+    assert "Повернути форму" in client.get(form_url()).text

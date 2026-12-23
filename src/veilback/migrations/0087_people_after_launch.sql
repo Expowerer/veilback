@@ -73,14 +73,15 @@ SELECT DISTINCT p.cycle_id, d.person_key FROM participant p JOIN cycle c ON c.id
   JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
  WHERE c.status <> 'draft' AND d.person_key IS NOT NULL;
 
--- The 0085 definition plus the ticket: an INSERT of an approved row that the function announced in this transaction.
+-- The 0085 definition plus the ticket: an INSERT of an approved row (or a switched-off self row) that the function
+-- announced in this transaction.
 CREATE OR REPLACE FUNCTION participant_list_frozen() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
     from_cycle uuid := NEW.cycle_id;
     st text;
 BEGIN
-    IF TG_OP = 'INSERT' AND NEW.approved AND EXISTS (
+    IF TG_OP = 'INSERT' AND (NEW.approved OR NEW.role = 'self') AND EXISTS (
             SELECT 1 FROM participant_late_ticket t WHERE t.txid = pg_current_xact_id()
                AND (t.cycle_id, t.reviewee, t.reviewer, t.role) = (NEW.cycle_id, NEW.reviewee, NEW.reviewer, NEW.role)) THEN
         RETURN NEW;
@@ -123,6 +124,7 @@ DECLARE
     reviewer_email text;
     r text;
     detail text;
+    self_off boolean;
 BEGIN
     SELECT * INTO c FROM cycle WHERE id = p_cycle FOR UPDATE;
     IF NOT FOUND OR c.kind <> '360' OR c.status <> 'launched'
@@ -169,6 +171,10 @@ BEGIN
         RAISE EXCEPTION 'one person twice' USING ERRCODE = 'SV401', DETAIL = 'twice';
     END IF;
 
+    -- A cycle made without self forms has its self rows not approved: a person added now gets no self form either.
+    SELECT coalesce(NOT bool_or(p.approved), false) INTO self_off FROM participant p
+     WHERE p.cycle_id = p_cycle AND p.role = 'self';
+
     FOR i IN 1..total LOOP
         r := p_roles[i];
         IF r IS NULL OR r NOT IN ('self', 'manager', 'peer', 'report') OR (r = 'self' AND NOT p_new)
@@ -203,9 +209,12 @@ BEGIN
         INSERT INTO participant_late_ticket (txid, cycle_id, reviewee, reviewer, role)
         VALUES (pg_current_xact_id(), p_cycle, stored_reviewee, reviewer_email, r);
         INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, nominated_by)
-        VALUES (p_cycle, stored_reviewee, reviewer_email, r, true, CASE WHEN r = 'peer' THEN lower(p_actor) END);
+        VALUES (p_cycle, stored_reviewee, reviewer_email, r, NOT (r = 'self' AND self_off),
+                CASE WHEN r = 'peer' THEN lower(p_actor) END);
         DELETE FROM participant_late_ticket WHERE txid = pg_current_xact_id() AND cycle_id = p_cycle;
-        INSERT INTO notify_added (cycle_id, recipient) VALUES (p_cycle, lower(reviewer_email));
+        IF NOT (r = 'self' AND self_off) THEN  -- no form, no invitation
+            INSERT INTO notify_added (cycle_id, recipient) VALUES (p_cycle, lower(reviewer_email));
+        END IF;
     END LOOP;
 
     IF p_new AND person IS NOT NULL THEN

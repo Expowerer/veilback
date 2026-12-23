@@ -107,7 +107,7 @@ def register(app, repo, get_conn, signed_in_email, mode, cycles=repo_cycles, lat
             names = {p["work_email"]: p["display_name"] for p in people.directory_people(conn)}
             summary = {"kind": kind, "reviewee": reviewee, "reviewee_name": names.get(reviewee, reviewee),
                        "rows": [{"email": e, "name": names.get(e, e), "role": r, "role_name": tr(ROLE_NAMES[r])}
-                                for e, r in rows],
+                                for e, r in rows if not (r == "self" and late.no_self_forms(conn, cycle_id))],
                        "thin": kind == "new" and sum(r == "peer" for _, r in rows) < MIN_PEERS}
             fresh = kind == "new"
             summary["groups"] = group_needs(rows, {} if fresh else repo_report.assigned_roles(conn, cycle_id, reviewee),

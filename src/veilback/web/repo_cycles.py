@@ -29,7 +29,9 @@ def get_cycle(conn, cycle_id):
     return conn.execute(
         "SELECT id, name, status, kind, real_run, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at, "
         "reviewer_mode, report_access_level, test_keys, cycle_type, peer_approver, peers_open, intro, share_announced, archived_at, "
-        "reminder_days, EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = cycle.id) AS cancelling FROM cycle WHERE id = %s",
+        "reminder_days, report_blocks, EXISTS (SELECT 1 FROM cycle_question q WHERE q.cycle_id = cycle.id "
+        "AND (q.has_comment OR NOT q.scored)) AS asks_text, "
+        "EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = cycle.id) AS cancelling FROM cycle WHERE id = %s",
         (cycle_id,)
     ).fetchone()
 

@@ -109,3 +109,10 @@ def test_publish_button_counts_only_what_is_left_and_the_map_link_opens_the_same
     assert 0 < left < len(REPORTS) and f"Опублікувати весь цикл ({left})" in text
     monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "TEST H2", "real_run": False, "status": "released"})
     assert f'href="/app/heatmap?cycle={CID}"' in page(client, msal, repo, {"surveys_hr"}).text
+
+
+def test_the_whole_cycle_csv_button_is_hidden_under_view_as(client, msal, repo, real_cycle, monkeypatch):
+    monkeypatch.setattr(results, "export_available", lambda cycle: True)
+    assert 'id="cycle-csv"' in page(client, msal, repo, {"surveys_hr"}, "/app/results?tab=rel").text
+    monkeypatch.setattr(results, "viewing_as", lambda request: True)
+    assert 'id="cycle-csv"' not in client.get("/app/results?tab=rel").text

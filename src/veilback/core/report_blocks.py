@@ -24,3 +24,8 @@ def from_form(form: Mapping[str, str]) -> list[str]:
 
     on = [b for b in BLOCKS if b == ALWAYS or form.get(f"on_{b}") == "1"]
     return sorted(on, key=lambda b: (place(b), BLOCKS.index(b)))
+
+
+def comments_unread(cycle) -> bool:
+    """The form asks for words and the report will show none of them: the admin is warned (not stopped)."""
+    return bool(cycle.get("free_text") and cycle.get("asks_text") and "comments" not in chosen(cycle.get("report_blocks")))
