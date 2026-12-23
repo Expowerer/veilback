@@ -20,7 +20,8 @@ from sealed import sealed
 TID = "11111111-1111-4111-8111-111111111111"
 ENV = {"SURVEYS_RUN_MODE": "dev", "SURVEYS_WEB_DATABASE_URL": "postgresql://surveys_web@127.0.0.1/surveys_dev",
        "SURVEYS_SESSION_SECRET": "s" * 32, "SURVEYS_BASE_URL": "https://surveys.test", "SURVEYS_ENTRA_TENANT_ID": TID,
-       "SURVEYS_ENTRA_CLIENT_ID": "c", "SURVEYS_ENTRA_CLIENT_SECRET": "s", "SURVEYS_TEST_KEYS": "1"}
+       "SURVEYS_ENTRA_CLIENT_ID": "c", "SURVEYS_ENTRA_CLIENT_SECRET": "s", "SURVEYS_TEST_KEYS": "1",
+       "SURVEYS_MANUAL_SCORES": "1"}
 
 
 def person(admin, email, name=None, manager=None, scopes=()):

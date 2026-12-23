@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from veilback.core.run_mode import ENV_REAL_CYCLES, real_cycles_enabled, run_mode
+from veilback.core.run_mode import ENV_REAL_CYCLES, manual_scores_enabled, real_cycles_enabled, run_mode
 
 # Mirrors the host application's surveys scopes (RULES R1).
 SURVEYS_SCOPES = frozenset({
@@ -34,6 +34,7 @@ class Settings:
     sync_max_age_seconds: int = 24 * 3600  # older directory / grant copies refuse privileged actions
     test_keys: bool = False  # SURVEYS_TEST_KEYS=1: a TEST cycle may be launched with system-held keys (test/dev mode only)
     real_cycles: bool = False  # SURVEYS_REAL_CYCLES=1: a real 360 cycle may be LAUNCHED (real mode only); later steps follow cycle.real_run
+    manual_scores: bool = False  # SURVEYS_MANUAL_SCORES=1: HR may change a score by hand (calibration)
     announce_place: str = ""  # SURVEYS_ANNOUNCE_PLACE: where the holders post the cycle code (plain text shown to staff)
     support_contact: str = ""  # SURVEYS_SUPPORT_CONTACT: who to write to about a problem (plain text shown to everyone)
     support_response: str = ""  # SURVEYS_SUPPORT_RESPONSE: the promised reaction time (plain text), shown beside it
@@ -162,7 +163,7 @@ def load_settings(env=None) -> Settings:
             entra_client_secret="", session_secret=need("SURVEYS_SESSION_SECRET"),
             base_url=need("SURVEYS_BASE_URL").rstrip("/"), test_mode=True, view_as_admins=view_as,
             impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
-            announce_place=announce_place, pulse_segments=pulse_segments,
+            announce_place=announce_place, pulse_segments=pulse_segments, manual_scores=manual_scores_enabled(env),
             support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
             support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
         )
@@ -180,6 +181,7 @@ def load_settings(env=None) -> Settings:
         base_url=need("SURVEYS_BASE_URL").rstrip("/"), dev_test_launch=dev_launch, view_as_admins=view_as,
         impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
         real_cycles=real_cycles, announce_place=announce_place, pulse_segments=pulse_segments,
+        manual_scores=manual_scores_enabled(env),
         support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
         support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
     )

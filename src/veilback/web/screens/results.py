@@ -143,6 +143,7 @@ def access_manager(report) -> dict:
 
 
 KYIV = ZoneInfo("Europe/Kyiv")
+MANUAL_OFF = "Ручну зміну оцінок вимкнено в налаштуваннях сервера."
 
 
 def calibration(reports):
@@ -261,7 +262,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
 
     def render_results(request, conn, email, tab, cycle, error=None, entered=None, status=200):
         scopes = repo.get_scopes(conn, email)
-        tabs = [(key, tr(title)) for key, title, allowed in TABS if scopes & allowed]
+        manual = getattr(request.app.state, "manual_scores", False)
+        tabs = [(key, tr(title if manual or key != "cal" else "Оцінки")) for key, title, allowed in TABS if scopes & allowed]
         if not tabs:
             raise HTTPException(status_code=403, detail="not allowed")
         if tab is None:  # the menu link: the first tab this person may open
@@ -279,7 +281,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                 if entered and f"c:{row['reviewee']}" in entered:
                     row["calibrated"] = (entered.get(f"c:{row['reviewee']}") or "").strip().replace(",", ".")
                     row["reason"] = (entered.get(f"w:{row['reviewee']}") or "").strip()
-            hints = manager_hints(reports, lambda: load_managers(conn, found["id"])) if tab == "cal" else None
+            hints = manager_hints(reports, lambda: load_managers(conn, found["id"])) if tab == "cal" and manual else None
             real = {"cal": cal_rows, "hints": hints,
                     "rel": [{"reviewee": r["reviewee"], "name": r["name"], "released": r["released_at"] is not None,
                              "acked": r.get("acknowledged_at"), "manager": access_manager(r)} for r in reports]}
@@ -291,7 +293,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                 error = row["name"] + error[len(row["reviewee"]):]
         ctx = {"tabs": tabs, "tab": tab, "cycles": [dict(c, status_label=status_chip(c.get("status"))[1]) for c in result_cycles(conn)],
                "status": status_chip(found.get("status")) if found else None, "cycle_name": found["name"] if found else None,
-               "cal": real["cal"] if real else [], "hints": real["hints"] if real else None,
+               "cal": real["cal"] if real else [], "hints": real["hints"] if real else None, "manual": manual,
+               # off: values stored while it was on stay on the table, marked, read only
+               "stored": bool(real) and any(r["calibrated"] or r["reason"] for r in real["cal"]),
                "cycle_csv": WRITE_SCOPE in scopes and export_available(found),
                "cycle_csv_off": bool(WRITE_SCOPE in scopes and found and found.get("status") == "released" and not export_available(found)),
                "rel": real["rel"] if real else [],
@@ -328,6 +332,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
 
     @app.post("/app/results/calibrate")
     async def calibrate(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        if not getattr(request.app.state, "manual_scores", False):  # also for a hand-made POST
+            raise HTTPException(status_code=403, detail=tr(MANUAL_OFF))
         form = await request.form()
         cycle_id = _cycle_id(form)
         hr_cycle(cycle_id, email, conn, recalibration=True)

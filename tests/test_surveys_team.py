@@ -42,13 +42,13 @@ def client(monkeypatch, email, team, test_mode=False):
     repo.scopes = {"mgr@x.test": set(), "eve@x.test": set()}
     if test_mode:
         monkeypatch.setattr(web, "list_test_users", lambda conn: [{"work_email": email, "display_name": "X"}])
-        s = Settings("postgresql://surveys_web@h/surveys_dev", "", "", "", "s" * 32, "http://localhost", test_mode=True)
+        s = Settings("postgresql://surveys_web@h/surveys_dev", "", "", "", "s" * 32, "http://localhost", test_mode=True, manual_scores=True)
         c = TestClient(create_app(s, connect=contextlib.nullcontext, repo=repo, msal_app=object()),
                        base_url="http://localhost", follow_redirects=False)
         tok = re.search(r'name="csrf" value="([^"]+)"', c.get("/app/login").text).group(1)
         c.post("/app/test-login", data={"csrf": tok, "email": email})
         return c
-    s = Settings("postgresql://surveys_web@h/surveys", "cid", "tid", "sec", "s" * 32, "https://surveys.test")
+    s = Settings("postgresql://surveys_web@h/surveys", "cid", "tid", "sec", "s" * 32, "https://surveys.test", manual_scores=True)
     msal = FakeMsal()
     msal.email = email
     c = TestClient(create_app(s, connect=contextlib.nullcontext, repo=repo, msal_app=msal),

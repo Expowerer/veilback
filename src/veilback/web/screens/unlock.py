@@ -162,7 +162,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
             "csrf": csrf_token(request), "items": items, "is_admin": is_admin, "refused": tr(refused) if refused else refused, "email": email, "leaks": leaks,
             "importmap": importmap, "unlock_js_sri": js_sri, "dev_launch": dev_launch, "real_mode": mode == "real",
             "no_anonymity": tr(testkeys.NO_ANONYMITY), "system_holder": tr(testkeys.SYSTEM_HOLDER), "test_keys_on": test_keys,
-            "refresh": refresh, "results_text": {code: tr(text) for code, text in labels.RESULTS.items()}, "can_calibrate": HR_SCOPE in scopes},
+            "refresh": refresh, "results_text": {code: tr(text) for code, text in labels.RESULTS.items()}, "is_hr": HR_SCOPE in scopes, "manual": getattr(request.app.state, "manual_scores", False)},
             status_code=status)
 
     @app.get("/app/unlock")

@@ -73,5 +73,6 @@
  "(пульс)": "(pulse)",
  "Відбиток вікна": "Window fingerprint",
  "Калібрує й публікує HR.": "HR calibrates and publishes.",
- "Тестові ключі вимкнено в налаштуваннях сервера, тому відкрити результати цього циклу зараз не можна.": "Test keys are turned off in the server settings, so the results of this cycle cannot be opened now."
+ "Тестові ключі вимкнено в налаштуваннях сервера, тому відкрити результати цього циклу зараз не можна.": "Test keys are turned off in the server settings, so the results of this cycle cannot be opened now.",
+ "Публікує HR.": "HR publishes."
 }

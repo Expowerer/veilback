@@ -9,7 +9,6 @@
  "Цикл": "Cycle",
  "Цикл:": "Cycle:",
  "9-box: результат і потенціал": "9-box: result and potential",
- "Результат бере каліброване значення, а якщо його немає, розраховану загальну оцінку; потенціал задає HR. Лише цикл, опублікований повністю. Імена бачить лише HR; Керівництво бачить кількості, а клітинку, де менше ніж k=": "The result takes the calibrated value, or the calculated overall score if there is none; HR sets the potential. Only a cycle that is published in full. Only HR sees names; leadership sees counts, and a cell with fewer than k=",
  "осіб, приховано («замало даних»); якщо таку клітинку можна було б вирахувати з підсумків, приховано й сусідні в рядку. Людина без заданого потенціалу в сітці не враховується.": "people is hidden («too little data»); if such a cell could be worked out from the totals, the neighbouring ones in the row are hidden too. A person with no potential set is not counted in the grid.",
  "замало даних": "too little data",
  "особа": "person",
@@ -28,7 +27,6 @@
  "Зберегти": "Save",
  "Немає опублікованих звітів.": "There are no published reports.",
  "Результат за реальними оцінками": "Result from real scores",
- "Вісь результату береться з каліброваної оцінки, а якщо її немає, із розрахункової загальної; тут розподіл лише за результатом. Групу, меншу за k=": "The result axis is taken from the calibrated score, or from the calculated overall one if there is none; here the split is by result only. A group smaller than k=",
  ", приховано, а за потреби й сусідню, щоб меншу не можна було вирахувати.": ", is hidden, and if needed a neighbouring one too, so that the smaller one cannot be worked out.",
  "Опублікованих звітів ще немає.": "There are no published reports yet.",
  "Середня оцінка команд за компетенціями": "Average team score by competency",
@@ -54,5 +52,12 @@
  "Найвище": "Highest",
  "Найнижче": "Lowest",
  "Різниця": "Difference",
- "Опублікованого циклу ще немає.": "There is no published cycle yet."
+ "Опублікованого циклу ще немає.": "There is no published cycle yet.",
+ "Частину результатів раніше змінено вручну: вони діють далі.": "Some results were changed by hand earlier: they stay in effect.",
+ "Результат бере каліброване значення, а якщо його немає, розраховану загальну оцінку": "The result takes the calibrated value or, when there is none, the calculated overall score",
+ "Результат це розрахована загальна оцінка": "The result is the calculated overall score",
+ "Вісь результату береться з каліброваної оцінки, а якщо її немає, із розрахункової загальної": "The result axis takes the calibrated score or, when there is none, the calculated overall one",
+ "Вісь результату це розрахункова загальна оцінка": "The result axis is the calculated overall score",
+ "; потенціал задає HR. Лише цикл, опублікований повністю. Імена бачить лише HR; Керівництво бачить кількості, а клітинку, де менше ніж k=": "; HR sets the potential. Only a cycle that is published in full. Only HR sees names; leadership sees counts, and a cell with fewer than k=",
+ "; тут розподіл лише за результатом. Групу, меншу за k=": "; here the split is by result only. A group smaller than k="
 }

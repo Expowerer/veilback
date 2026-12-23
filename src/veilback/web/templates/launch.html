@@ -26,6 +26,7 @@
 {% else %}
 <div class="note" id="people-check"><a href="/app/admin/cycles/{{ cycle.id }}/people">Перевірте учасників і пороги перед запуском</a>: скільки людей оцінюють і які групи будуть приховані.</div>
 {% if cycle.reviewer_mode != "admin" and not cycle.peers_open %}<div class="note warn" id="peers-not-open">Вибір колег зараз не відкрито. Якщо люди ще не пропонували колег, спершу <a href="/app/nominate?cycle={{ cycle.id }}">відкрийте вибір колег</a>: після запуску список колег фіксується, і забуту людину зможе додати лише адміністратор на сторінці <a href="/app/admin/cycles/{{ cycle.id }}/add-people">«Додати людей»</a>.</div>{% endif %}
+<div class="note" id="invite-five">Радимо запрошувати в кожну анонімну групу щонайменше 5 людей: відповідають не всі, а група зʼявляється у звіті лише з 3 відповідями. Це порада, запуску вона не блокує.</div>
 {% set blocked = no_questions or (ready and not ready.rows) %}
 {% if no_questions %}<div class="note bad" id="no-questions">У циклі немає питань: спочатку додайте їх у кроці «Питання». Запуск неможливий.</div>{% endif %}
 {% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх у кроці «Учасники». Запуск неможливий.</div>

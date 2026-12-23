@@ -7,6 +7,12 @@
   published counts, the script hashes or how to verify the form.
 - Screens no longer print server commands with the engine's module name (real-cycle abandon note, unlock page):
   they point to the operator guide and show the cycle or window number.
+- **Scores are no longer changed by hand by default.** Calibration is off unless `SURVEYS_MANUAL_SCORES=1`: no
+  inputs or hints, and the save request is refused. A value stored earlier stays in use and is now marked in the team
+  list and the 9-box too. If you use calibration, set the variable before the upgrade.
+- The AI comment rewrite is told to keep the problem, its scale and the tone, to add nothing and to generalise a topic
+  that points to one person. A manual check list is in `docs/ai-rewrite-check.md`.
+- The screens for choosing colleagues and the launch page advise inviting at least 5 people per anonymous group.
 - Own groups of people («Групи»): save a named list once and add it to a draft cycle on step 3, with a count of who is
   selected and who is missing; «all managers» is offered ready-made. The members are copied at that moment and give no
   rights. New migration 0103: apply it before the new app starts.

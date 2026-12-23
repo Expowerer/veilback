@@ -47,7 +47,6 @@
  "керівник для доступу": "manager with access",
  "Задати": "Set",
  "Прибрати, повернути керівника з довідника": "Remove and return to the manager from the directory",
- "Опублікований звіт заморожено: відкликати не можна. Виправлення (калібрування) створює нову версію, стара зберігається, людина бачить «оновлено».": "A published report is frozen: it cannot be withdrawn. A correction (calibration) creates a new version, the old one is kept, and the person sees «updated».",
  "Рівень доступу до звітів": "Report access level",
  "Налаштування циклу: керівник бачить": "Cycle settings: the manager sees the",
  "звіт; HR": "report; HR",
@@ -78,5 +77,10 @@
  "людей, не показано:": "people and are not listed:",
  "Завантажити CSV усього циклу": "Download the CSV of the whole cycle",
  "Лише оцінки, які HR бачить у звітах; без коментарів. Завантаження записується в журнал.": "Only the scores HR sees in the reports; no comments. The download is written to the log.",
- "CSV усього циклу доступний лише з рівнем доступу «Перегляд, передавання й експорт».": "The CSV of the whole cycle is available only with the access level «View, share and export»."
+ "CSV усього циклу доступний лише з рівнем доступу «Перегляд, передавання й експорт».": "The CSV of the whole cycle is available only with the access level «View, share and export».",
+ "Оцінки за циклом": "Scores of the cycle",
+ "Оцінки розраховано з відповідей. Вручну їх не змінюють.": "Scores are calculated from the answers. They are not changed by hand.",
+ "Тут є оцінки, змінені вручну раніше. Вони позначені, діють далі у звітах і не змінюються.": "Some scores here were changed by hand earlier. They are marked, stay in effect in the reports and cannot be changed.",
+ "Опублікований звіт заморожено: відкликати не можна.": "A published report is frozen: it cannot be withdrawn.",
+ "Виправлення (калібрування) створює нову версію, стара зберігається, людина бачить «оновлено».": "A correction (calibration) creates a new version, the old one is kept, and the person sees «updated»."
 }

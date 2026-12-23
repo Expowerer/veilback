@@ -56,7 +56,7 @@ def test_surveys_calibrate_V1_V6_write_gates():  # rule: V1, V6
 def test_surveys_calibrate_V6_dev_flag_opens_every_cycle_name(repo, msal, monkeypatch, path, flag):  # rule: V6 (K10.1)
     """Dev: real sign-in, no test mode. The dev flag lets any cycle past the V6 gate; without it (real mode) a cycle
     not launched as real is refused."""
-    app = create_app(dataclasses.replace(SETTINGS, dev_test_launch=flag), connect=contextlib.nullcontext, repo=repo, msal_app=msal)
+    app = create_app(dataclasses.replace(SETTINGS, dev_test_launch=flag, manual_scores=True), connect=contextlib.nullcontext, repo=repo, msal_app=msal)
     c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
     sign_in(c, msal)
     repo.scopes["ann@x.test"] = {"surveys_hr"}
@@ -74,7 +74,7 @@ def test_surveys_calibrate_V6_dev_flag_opens_every_cycle_name(repo, msal, monkey
 @pytest.fixture
 def test_client(repo, monkeypatch):
     monkeypatch.setattr(web, "list_test_users", lambda conn: [{"work_email": "ann@x.test", "display_name": "Ann"}])
-    app = create_app(dataclasses.replace(SETTINGS, test_mode=True), connect=contextlib.nullcontext, repo=repo)
+    app = create_app(dataclasses.replace(SETTINGS, test_mode=True, manual_scores=True), connect=contextlib.nullcontext, repo=repo)
     c = TestClient(app, base_url="http://localhost", follow_redirects=False)
     csrf = re.search(r'name="csrf" value="([^"]+)"', c.get("/app/login").text).group(1)
     c.post("/app/test-login", data={"email": "ann@x.test", "csrf": csrf})

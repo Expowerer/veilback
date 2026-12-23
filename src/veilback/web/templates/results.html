@@ -11,6 +11,15 @@
 <div class="tabs">{% for key, title in tabs %}<a href="/app/results?tab={{ key }}&amp;cycle={{ cycle_id }}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
 
 {% if tab == "cal" %}
+{% if not manual %}<div class="card" id="scores"><h2>Оцінки за циклом</h2>
+<p class="muted">Оцінки розраховано з відповідей. Вручну їх не змінюють.</p>
+{% if stored %}<div class="note warn" id="stored-manual">Тут є оцінки, змінені вручну раніше. Вони позначені, діють далі у звітах і не змінюються.</div>{% endif %}
+<div class="tablewrap"><table><tr><th>Працівник</th><th>Самооцінка</th><th>Керівник</th><th>Колеги</th><th>Розрахована</th>{% if stored %}<th>Після калібрування</th><th>Причина зміни</th>{% endif %}</tr>
+{% for p in cal %}<tr><td><b>{{ p.name }}</b></td><td>{{ scorechip(p.self) }}</td><td>{{ scorechip(p.manager) }}</td><td>{{ scorechip(p.peer) }}</td><td>{{ scorechip(p.calc) }}</td>{% if stored %}
+<td>{% if p.calibrated %}<span class="chip">{{ p.calibrated }}</span>{% else %}-{% endif %}</td><td>{{ p.reason or "-" }}{% if (p.calibrated or p.reason) and p.by and p.at %}<div class="muted small">Змінено: {{ p.by }}, {{ p.at.strftime("%d.%m.%Y") }}</div>{% endif %}</td>{% endif %}</tr>
+{% else %}<tr><td colspan="{{ 7 if stored else 5 }}" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
+<div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle_id }}">Далі: публікація звітів</a></div></div>
+{% else %}
 <div class="card"><h2>Калібрування оцінок</h2>
 <p class="muted">HR разом із керівниками вирівнює оцінки між командами до публікації. Змінена оцінка потребує причини.</p>
 {% if recalibrating %}<div class="note">Цикл опубліковано. Можна лише перекалібрувати: кожна зміна створює нову версію звіту (стара зберігається), потребує причини, записується в журнал, а працівник бачить позначку «оновлено» й має ознайомитися ще раз. Відкликати публікацію не можна.</div>{% endif %}
@@ -33,6 +42,7 @@
 {% for h in hints.rows %}<tr><td>{{ h.name }}</td><td>{{ h.n }}</td><td>{{ "%.1f"|format(h.mean) }}</td><td>{{ "%+.1f"|format(h.diff) }}</td><td>{% if h.flag == "high" %}<span class="chip warn">вище за компанію</span>{% elif h.flag == "low" %}<span class="chip warn">нижче за компанію</span>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
 <p class="muted small">Враховано лише звіти, де керівник один. Керівників, які оцінили менше ніж {{ hints.min_n }} людей, не показано: {{ hints.few }}.</p>
 {% else %}<p class="muted">замало даних</p>{% endif %}</div>
+{% endif %}
 
 {% else %}
 {% set waiting = rel|rejectattr("released")|list|length %}
@@ -53,7 +63,7 @@
 <input type="email" name="manager" placeholder="керівник для доступу" required><button class="btn sm" type="submit">Задати</button></form>
 {% if p.manager and p.manager.can_reset %}<form method="post" action="/app/results/access"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="reviewee" value="{{ p.reviewee }}"><input type="hidden" name="action" value="reset"><button class="btn sm" type="submit">Прибрати, повернути керівника з довідника</button></form>{% endif %}{% endif %}{% endif %}</td></tr>
 {% else %}<tr><td colspan="4" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
-<p class="muted small">Опублікований звіт заморожено: відкликати не можна. Виправлення (калібрування) створює нову версію, стара зберігається, людина бачить «оновлено».</p>
+<p class="muted small">Опублікований звіт заморожено: відкликати не можна.{% if manual %} Виправлення (калібрування) створює нову версію, стара зберігається, людина бачить «оновлено».{% endif %}</p>
 {% if cycle_csv %}<div class="row" id="cycle-csv"><a class="btn" href="/app/results/export.csv?cycle={{ cycle_id }}">Завантажити CSV усього циклу</a><span class="muted small">Лише оцінки, які HR бачить у звітах; без коментарів. Завантаження записується в журнал.</span></div>
 {% elif cycle_csv_off %}<p class="muted small" id="cycle-csv">CSV усього циклу доступний лише з рівнем доступу «Перегляд, передавання й експорт».</p>{% endif %}</div>
 <div class="card"><h2>Рівень доступу до звітів</h2>

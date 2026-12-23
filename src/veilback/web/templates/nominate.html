@@ -48,6 +48,7 @@
 <p class="muted">Колег, які вас оцінять, додає ваш керівник або адміністратор. Пропонувати самому в цьому циклі не потрібно.</p>
 {% elif in_cycle %}
 <p class="muted">Оберіть {{ min_peers }}-{{ max_peers }} людей, з якими ви працювали за останні 6 місяців. Не більше {{ max_peers }}.</p>
+{% if max_peers >= 5 %}<p class="muted small" id="invite-five">Радимо запрошувати в кожну анонімну групу щонайменше 5 людей: відповідають не всі, а група зʼявляється у звіті лише з 3 відповідями.</p>{% endif %}
 {{ add_form(me, "Додати колегу", "me") }}
 <div class="nom-mt muted small">{% if closes %}Обирайте до запуску циклу. Відповіді приймаються до {{ closes }}.{% endif %}</div>
 {% else %}
@@ -78,6 +79,7 @@
 </div>{% endif %}
 {% if groups %}
 <div class="card"><h2>{{ "Усі списки циклу" if is_admin else ("Списки на затвердження" if approver else "Списки вашої команди") }}</h2>
+{% if cycle.status == "draft" and max_peers >= 5 %}<p class="muted small">Радимо запрошувати в кожну анонімну групу щонайменше 5 людей: відповідають не всі, а група зʼявляється у звіті лише з 3 відповідями.</p>{% endif %}
 {% for g in groups %}
 <h3 class="nom-h3">{{ g.person.display_name }}{% if admin_picks and g.rows|length < min_peers %} <span class="chip warn">менше {{ min_peers }} колег</span>{% endif %}</h3>
 {{ row_table(g.rows, g.person.work_email, True) }}
