@@ -11,6 +11,8 @@
   the time of its last refresh and the mismatch list. Read only.
 - A person who is no longer in the directory is marked on the progress page, and their published reports are now
   readable by HR only: the manager loses access also to a report published before they left.
+- The launch page also names, in full, the people with no manager among their reviewers and the people with fewer than
+  5 reviewers besides themselves, with how many are missing. Warnings only; the launch is not blocked.
 
 ## v0.1.14
 

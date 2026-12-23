@@ -5,7 +5,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from veilback.web import repo_copy, repo_cycles, repo_progress, repo_report
+from veilback.web import holders, repo_copy, repo_cycles, repo_progress, repo_report
 from veilback.web.screens import cycle_setup
 from veilback.web.web import create_app
 from test_surveys_cycle_setup import SETTINGS, FakeRepo
@@ -125,3 +125,19 @@ def test_after_a_person_leaves_the_manager_loses_their_report_and_progress_marks
     assert any(r["cycle_id"] == cid for r in repo_report.list_visible(web, "hr@x.test", True))
     assert {r["email"]: r["left_company"] for r in repo_progress.reviewer_rows(web, cid)} == {
         "l@x.test": True, "m@x.test": False}
+
+
+def test_launch_readiness_names_people_without_a_manager_and_below_five_reviewers(conns):
+    admin, web, _ = conns
+    admin.execute("DELETE FROM directory")
+    cid = draft(admin, "TEST ready")
+    rows = [("a@x.test", "a@x.test", "self"), ("a@x.test", "m@x.test", "manager")]
+    rows += [("a@x.test", f"p{i}@x.test", "peer") for i in range(3)]  # four besides self
+    rows += [("b@x.test", "b@x.test", "self")]
+    rows += [("b@x.test", f"r{i}@x.test", "report") for i in range(5)]  # five, but no manager
+    for reviewee, reviewer, role in rows:
+        admin.execute("INSERT INTO participant VALUES (%s, %s, %s, %s, true)", (cid, reviewee, reviewer, role))
+    ready = holders.readiness(web, cid)
+    assert ready["few"] == [("a@x.test", 1)] and ready["no_manager"] == ["b@x.test"]
+    admin.execute("INSERT INTO participant VALUES (%s, 'a@x.test', 'p9@x.test', 'peer', true)", (cid,))
+    assert holders.readiness(web, cid)["few"] == []

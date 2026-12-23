@@ -184,6 +184,10 @@ announced], neither the launch mail nor any reminder is sent, so make sure the c
 
 In test and dev mode the form links carry the code, so respondents never paste it.
 
+Before launch the page lists who has no manager among their reviewers, and who has fewer than 5 reviewers besides
+themselves (and how many are missing). These are warnings: you can still launch, but nobody can be added to a launched
+list.
+
 ## 6. During the cycle: progress, reminders, support
 
 «Прогрес» [Progress], `/app/admin/progress` (admin and HR).
