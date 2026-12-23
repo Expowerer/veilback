@@ -10,6 +10,8 @@ Request body (JSON, <= 64 KiB), binary fields standard base64:
 signature is checked under the key derived (B7) from the cycle x role key for this cycle | reviewee | role.
 Reviewee, role and salt are used in memory only, to check B4/B6/B7 and to derive the stored
 `target_commit`; nothing target-shaped is stored, and no SQL per submit names a target or a token.
+A changeable ballot (core/edit_ballot.py) adds "key" (b64, 65 bytes), "version" (int, 1..50) and
+"version_signature" (b64, 64 bytes), on its first send and on every later one: the two look the same here.
 Answers: 200 {"status":"stored"} | 200 {"status":"already_stored"} | 400 {"status":"not_accepted"} (one fixed
 body for every check failure) | 503 {"status":"unavailable"} (the database, never a check).
 """
@@ -43,7 +45,7 @@ from veilback.web.relay_batch import (
     unflushed_closed_cycles,
     write_batch,
 )
-from veilback.core import blind_ballot
+from veilback.core import blind_ballot, edit_ballot
 from veilback.core.answer_schema import SALT_BYTES, target_commit
 from veilback.core.hpke import SUITE_ID
 
@@ -54,7 +56,8 @@ _PREFIX_LEN = 32  # blind_ballot.prepare(): random prefix before the B6 message
 _MIN_ENVELOPE = 1 + 32 + 16  # suite byte + X25519 enc + AES-GCM tag
 _MAX_REVIEWEE = 320
 _FIELDS = {"cycle_id", "reviewee", "role", "salt", "message", "signature", "ciphertext"}
-_NOT_ACCEPTED = {"status": "not_accepted"}
+_EDIT_FIELDS = _FIELDS | {"key", "version", "version_signature"}
+_NOT_ACCEPTED ={"status": "not_accepted"}
 
 
 class Store(Protocol):
@@ -132,7 +135,7 @@ def _check(store: Store, raw: bytes) -> Accepted:
         data = json.loads(raw)
     except ValueError:
         raise _Refuse from None
-    if not isinstance(data, dict) or set(data) != _FIELDS:
+    if not isinstance(data, dict) or set(data) not in (_FIELDS, _EDIT_FIELDS):
         raise _Refuse
     cycle_raw, reviewee, role = data["cycle_id"], data["reviewee"], data["role"]
     if not (isinstance(cycle_raw, str) and isinstance(reviewee, str) and isinstance(role, str)):
@@ -161,7 +164,18 @@ def _check(store: Store, raw: bytes) -> Accepted:
         raise _Refuse from None
     if len(ciphertext) < _MIN_ENVELOPE or ciphertext[0] != SUITE_ID:  # H1
         raise _Refuse
-    return Accepted(blind_ballot.ballot_token(message), cycle_id, target_commit(cycle_id, reviewee, role, salt), ciphertext)
+    token = blind_ballot.ballot_token(message)
+    if set(data) == _FIELDS:
+        return Accepted(token, cycle_id, target_commit(cycle_id, reviewee, role, salt), ciphertext)
+    key, vsig, version = _b64(data["key"]), _b64(data["version_signature"]), data["version"]
+    # a pulse wave has no changeable ballots; type() so that True and 1.0 are refused
+    if role == "pulse" or type(version) is not int:
+        raise _Refuse
+    if not edit_ballot.verify(key, message, version, salt, ciphertext, vsig):
+        raise _Refuse
+    commit = edit_ballot.commit(cycle_id, reviewee, role, edit_ballot.ballot_id(message), version, salt)
+    return Accepted(token, cycle_id, commit, ciphertext, version=version,
+                    marker=edit_ballot.marker(message), slot=edit_ballot.slot(message, version))
 
 
 def _handle(store: Store, batcher: Batcher, raw: bytes) -> dict:

@@ -25,7 +25,6 @@
  "Надіслано ✓": "Sent ✓",
  "Доступ видано, ще не надіслано": "Access issued, not sent yet",
  "Доступ ще не видано": "Access not issued yet",
- "Нічого не зберігається": "Nothing is stored",
  "Заповнити": "Fill in",
  "Зараз немає відкритих форм.": "There are no open forms right now.",
  "Система знає": "The system knows",
@@ -36,5 +35,7 @@
  "які відповіді ваші;": "which answers are yours;",
  "який із дозволів належить вам;": "which of the permits belongs to you;",
  "ваш IP та cookie при поданні: форма надсилає відповідь без cookie.": "your IP and cookie at submission: the form sends the answer without a cookie.",
- "Перейти до моїх форм": "Go to my forms"
+ "Перейти до моїх форм": "Go to my forms",
+ "Копії відповіді в цьому браузері немає": "No copy of the answer in this browser",
+ "Переглянути або змінити відповідь": "See or change the answer"
 }

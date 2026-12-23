@@ -7,5 +7,7 @@
  "Цикл": "Cycle",
  "Надіслано ✓": "Sent ✓",
  "Заповнити": "Fill in",
- "Зараз немає форм для заповнення.": "There are no forms to fill in right now."
+ "Зараз немає форм для заповнення.": "There are no forms to fill in right now.",
+ "Переглянути або змінити відповідь": "See or change the answer",
+ "Змінити можна лише в браузері, з якого надіслано.": "It can be changed only in the browser it was sent from."
 }

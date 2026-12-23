@@ -44,7 +44,15 @@ people, of your direct reports.
 4. If the cycle allows comments, some questions have an optional box for an example.
 5. The page shows what your manager and HR will see. Read it before you answer.
 6. Press «Надіслати анонімно» [Send anonymously].
-7. You see «Надіслано ✓» [Sent]. You cannot change or open an answer after sending.
+7. You see «Надіслано ✓» [Sent].
+
+**Changing a sent answer.** Until the deadline you can open it again with «Переглянути або змінити відповідь» [See or
+change the answer], change it and press «Зберегти зміни» [Save changes]. Only the last version counts, and nobody can
+tell that the change is yours. It works only in the browser you sent from, because that browser keeps a copy of your
+answer. The copy is not encrypted: anyone who can use that browser can read it. On a shared computer untick «Залишити
+копію…» [Keep a copy] before sending, or press «Видалити копію з цього пристрою» [Remove the copy from this device];
+after that the answer cannot be seen or changed. An answer sent before this version of the service, and a guest's
+answer, cannot be changed.
 
 If the page says «Оновіть браузер» [Update your browser], your browser cannot encrypt the answer. Use a
 current Chrome, Edge, Firefox or Safari. There is no unencrypted way to send.

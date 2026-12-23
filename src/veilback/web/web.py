@@ -313,6 +313,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             ctx["open_cycles"] = [c for c in my_cycles if not c.get("test_keys")]
             ctx["system_key_cycles"] = [c["name"] for c in my_cycles if c.get("test_keys")]
             ctx.update(email=email, csrf=csrf_token(request), cycles=my_cycles, tasks=tasks,
+                       rhash=answer_form.reviewer_hash(email),
                        **receipt.receipt_context(request, email))
         return templates.TemplateResponse(request, "landing.html", ctx)
 

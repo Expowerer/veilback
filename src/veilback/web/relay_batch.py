@@ -11,7 +11,7 @@ import secrets
 import threading
 import uuid
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Iterator
 
 import psycopg
@@ -89,6 +89,10 @@ class Accepted:
     cycle_id: str
     target_commit: bytes  # stored instead of reviewee and role
     ciphertext: bytes
+    version: int = 0  # 0 = an unchangeable ballot (no marker, no slot); else 1.. (core/edit_ballot.py)
+    marker: bytes | None = None
+    slot: bytes | None = None
+    new: bool = True  # this process had not seen the ballot: only these count towards the batch size
 
 
 def shuffled(items: list) -> list:
@@ -117,6 +121,8 @@ def write_batch(src: "ConnPool | str", items: list[Accepted], close_cycle: str |
     ballot is not accepted and its token stays unspent; with no savepoint to undo only that token, the whole
     transaction rolls back and is redone without that ballot (each retry drops one, so it ends).
     Needs INSERT only (surveys_submit has no SELECT on these tables).
+    A changeable ballot (version > 0) may come again: each new version is one more submission row, the token is spent
+    once, and `ballot_slot` keeps a replayed version out. Nothing is updated or deleted.
     G7: with `close_cycle` the cycle's flushed marker is set in this same transaction, after the rows."""
     todo = list(items)
     with _lease(src) as conn:
@@ -129,17 +135,28 @@ def write_batch(src: "ConnPool | str", items: list[Accepted], close_cycle: str |
 
 def _write_once(conn: psycopg.Connection, items: list[Accepted], close_cycle: str | None) -> int:
     current: Accepted | None = None
+    slot_sql = "INSERT INTO ballot_slot (cycle_id, slot) VALUES (%s, %s) ON CONFLICT DO NOTHING"
     try:
         with conn.transaction():
-            fresh: list[Accepted] = []
+            fresh_tokens: set[bytes] = set()  # a batch holds one item per ballot (Batcher)
             for current in shuffled(items):
                 cur = conn.execute(
                     "INSERT INTO spent_token (cycle_id, token) VALUES (%s, %s) ON CONFLICT DO NOTHING",
                     (current.cycle_id, current.token),
                 )
                 if cur.rowcount == 1:
+                    fresh_tokens.add(current.token)
+            fresh = [w for w in items if not w.version and w.token in fresh_tokens]
+            changeable = [w for w in items if w.version]
+            for current in shuffled(changeable):
+                cur = conn.execute(slot_sql, (current.cycle_id, current.marker))
+                # marker new for a ballot spent earlier: it was sent unchangeable then, and one ballot counts once
+                if cur.rowcount == 1 and current.token not in fresh_tokens:
+                    raise _Refused(current)  # rolls the marker back with the rest; redone without this ballot
+            for current in shuffled(changeable):
+                if conn.execute(slot_sql, (current.cycle_id, current.slot)).rowcount == 1:  # else: a replay
                     fresh.append(current)
-            for current in shuffled(fresh):  # independent of the order above
+            for current in shuffled(fresh):  # independent of the orders above
                 conn.execute(
                     "INSERT INTO submission (id, cycle_id, target_commit, ciphertext) VALUES (%s, %s, %s, %s)",
                     (uuid.uuid4(), current.cycle_id, current.target_commit, current.ciphertext),
@@ -190,19 +207,28 @@ class Batcher:
         self._size = size
         self._lock = threading.Lock()
         self._items: list[Accepted] = []
-        self._seen: dict[str, set[bytes]] = {}  # G4: tokens seen in this process, per cycle; dropped at the cycle's close flush
+        # G4: highest version accepted per token in this process, per cycle; dropped at the cycle's close flush
+        self._seen: dict[str, dict[bytes, int]] = {}
 
     def add(self, item: Accepted) -> bool:
-        """False when the same token was already accepted in this process (G4); otherwise queued. N6: the batch size is
-        counted per cycle, so a flush writes one cycle's answers only."""
+        """False when the same token with the same or a higher version was already accepted in this process (G4);
+        otherwise queued, in place of an earlier version still waiting. N6: the batch size is counted per cycle, so a
+        flush writes one cycle's answers only, and only by ballots new to this process: a person who sends their own
+        answer again and again cannot force a batch out around someone else's."""
         with self._lock:
-            seen = self._seen.setdefault(item.cycle_id, set())
-            if item.token in seen:
+            seen = self._seen.setdefault(item.cycle_id, {})
+            last = seen.get(item.token)
+            if last is not None and item.version <= last:
                 return False
-            seen.add(item.token)
-            self._items.append(item)
+            seen[item.token] = item.version
+            for i, waiting in enumerate(self._items):
+                if waiting.cycle_id == item.cycle_id and waiting.token == item.token:
+                    self._items[i] = replace(item, new=waiting.new)
+                    break
+            else:
+                self._items.append(replace(item, new=last is None))
             mine = [w for w in self._items if w.cycle_id == item.cycle_id]
-            if len(mine) >= self._size:
+            if sum(w.new for w in mine) >= self._size:
                 self._flush_locked(mine)
         return True
 

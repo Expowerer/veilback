@@ -92,7 +92,28 @@
   }
   watchScripts();
 
+  // Kept copies of sent answers (answer_form.js). Every page drops one whose cycle deadline has passed; the lists show
+  // the "view or change" link only where this browser has a copy.
+  function keptCopies() {
+    var held = {};
+    try {
+      for (var i = window.localStorage.length - 1; i >= 0; i--) {
+        var k = window.localStorage.key(i);
+        if (k.indexOf("sv-ballot:") !== 0) continue;
+        var st = JSON.parse(window.localStorage.getItem(k));
+        if (!st || !st.answers) continue;
+        if (st.until && Date.parse(st.until) < Date.now()) window.localStorage.removeItem(k); else held[k] = true;
+      }
+    } catch (e) { /* storage blocked or a broken entry: no link is shown */ }
+    all("[data-edit-key]").forEach(function (el) {
+      if (!held[el.getAttribute("data-edit-key")]) return;
+      all("[data-edit-link]", el).forEach(function (a) { a.hidden = false; });
+      all("[data-edit-none]", el).forEach(function (n) { n.hidden = true; });
+    });
+  }
+
   function init() {
+  keptCopies();
   all("[data-theme-set]").forEach(function (b) {
     b.addEventListener("click", function () { setTheme(b.getAttribute("data-theme-set")); });
   });

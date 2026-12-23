@@ -25,11 +25,11 @@
 </table></div>
 {% if cycles %}<p class="muted small mt12">Ваші цикли: {% for c in cycles %}{{ c.name }}{% if c.closes_at %} (до {{ c.closes_at|ua_date }}){% endif %}{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}</div>
 {% if tasks|selectattr("done")|list %}
-<div class="card"><h2>Надіслані форми</h2><p class="muted small">Подану форму неможливо відкрити чи змінити: на сервері немає звʼязку між вами й відповіддю.</p>
+<div class="card"><h2>Надіслані форми</h2><p class="muted small">Подану відповідь можна переглянути й змінити до дедлайну лише в браузері, з якого її надіслано, якщо там залишено копію: на сервері немає звʼязку між вами й відповіддю.</p>
 <div class="tablewrap"><table><tr><th>Форма</th><th>Тип</th><th>Цикл</th><th>Статус</th></tr>
 {% for t in tasks if t.done %}
 <tr><td><b>{{ t.reviewee_name or t.reviewee }}</b></td><td>{{ types.get(t.role, t.role) }}</td><td>{{ names.get(t.cycle_id|string, "") }}</td>
-<td><span class="chip ok">✓ Надіслано</span></td></tr>{% endfor %}
+<td><span class="chip ok">✓ Надіслано</span> <span data-edit-key="sv-ballot:{{ rhash }}:{{ t.cycle_id }}:{{ t.role }}:{{ t.reviewee }}"><a class="btn sm" data-edit-link href="{{ t.href }}" hidden>Переглянути або змінити відповідь</a></span></td></tr>{% endfor %}
 </table></div></div>
 {% endif %}
 {% include "_receipt.html" %}
