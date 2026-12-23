@@ -93,5 +93,8 @@
  "немає даних": "no data",
  "Було": "Before",
  "Стало": "Now",
- "Зміна": "Change"
+ "Зміна": "Change",
+ "Поради для розвитку": "Development tips",
+ "Дві теми з найнижчим середнім. Поради складено за сталими правилами з цифр цього звіту, без ШІ і без коментарів.": "The two topics with the lowest average. The tips follow fixed rules over the figures of this report, without AI and without the comments.",
+ "Ознака, що це працює:": "A sign that it works:"
 }

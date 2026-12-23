@@ -9,6 +9,8 @@
   draws one more line, «Others combined», which is the average column of the table.
 - A 360 report compares the average column with the person's previous published report: question by question (same
   text) and per competency, only where both show a figure, and only for a reader who may open that earlier report.
+- A 360 report gives development tips for the two lowest topics: two or three actions and a sign that they work. Fixed
+  rules over the figures shown in the report; no AI, no comments. They cannot be edited.
 - A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back until the
   deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
   filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration

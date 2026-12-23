@@ -124,6 +124,12 @@ def rows_of(ctx):
                 yield [tr("Компетенція: {name}", name=s["name"]), *_change(s["head"])]
             for r in s["rows"]:
                 yield [f"{r['n']}. {r['label']}", *_change(r)]
+    if view["tips"]:
+        yield []
+        yield [tr("Поради для розвитку"), tr("Дія"), tr("Ознака, що це працює")]
+        for t in view["tips"]:
+            for action in t["actions"]:
+                yield [t["name"], action, t["sign"]]
     yield []
     if not ctx["comments_allowed"]:
         yield [tr("Це версія звіту без коментарів: тільки оцінки.")]

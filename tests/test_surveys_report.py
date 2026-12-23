@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from veilback.core import trend
 from veilback.core.team_average import team_average
+from veilback.core.tips import tips
 from veilback.web import repo_report, repo_share, testkeys
 from veilback.web.screens.report import access, build_view
 from veilback.web.settings import Settings
@@ -319,3 +320,12 @@ def test_the_page_and_the_csv_carry_the_comparison(monkeypatch):
     page = client.get(url)
     assert 'id="trend"' in page.text and "ПОПЕРЕДНІЙ-H1" in page.text and "<td>0.0</td>" in page.text
     assert "ПОПЕРЕДНІЙ-H1" in client.get(url + "/export.csv").content.decode("utf-8-sig")
+
+
+def test_tips_go_to_the_two_lowest_shown_topics_and_use_no_hidden_figure():  # rule: A1
+    got = tips([("A", 4.6, None), ("B", None, None), ("C", 2.9, 0.5), ("D", 3.5, -0.4)])
+    assert [(t["name"], t["mean"], len(t["actions"])) for t in got] == [("C", "2.9", 3), ("D", "3.5", 2)]
+    assert got[0]["actions"][:2] != got[1]["actions"] and all(t["sign"] for t in got)
+    assert tips([("A", 2.0, None), ("B", None, None)]) == []  # one shown figure: nothing to rank
+    view = build_view(payload(), QUESTIONS, False, meta={"q1": {"competency": "Команда"}, "q2": {"competency": "Результат"}})
+    assert [t["name"] for t in view["tips"]] == ["Команда", "Результат"]

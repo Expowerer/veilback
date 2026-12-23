@@ -95,6 +95,15 @@
 </table></div></div></details>
 {% endif %}
 
+{% if view.tips and not shared_until %}
+<details class="sec" open id="tips"><summary><span class="ico">{{ icon("list") }}</span>Поради для розвитку</summary><div class="body">
+<p class="muted small">Дві теми з найнижчим середнім. Поради складено за сталими правилами з цифр цього звіту, без ШІ і без коментарів.</p>
+{% for t in view.tips %}<h3>{{ t.name }} <span class="chip">{{ t.mean }}</span></h3>
+<ul>{% for a in t.actions %}<li>{{ a }}</li>{% endfor %}</ul>
+<p class="small"><b>Ознака, що це працює:</b> {{ t.sign }}</p>{% endfor %}
+</div></details>
+{% endif %}
+
 {% if comments_allowed %}
 <details class="sec" open id="feedback"><summary><span class="ico">{{ icon("people") }}</span>Відгуки</summary><div class="body">
 <div class="note">Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо. Порожні відповіді та групи, де відповідей замало, тут не показуються.</div>

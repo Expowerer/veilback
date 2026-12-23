@@ -11,6 +11,7 @@ from fastapi import Depends, Form, HTTPException, Path, Request
 from fastapi.responses import RedirectResponse
 
 from veilback.core import competency, trend
+from veilback.core.tips import tips
 from veilback.core.team_average import team_average
 from veilback.i18n import tr
 from veilback.web import repo_share, testkeys
@@ -231,6 +232,16 @@ def comparison(sections, previous):
     return {"cycle_name": previous["cycle_name"], "released_at": previous["released_at"], "sections": out}
 
 
+def development_tips(sections):
+    """core/tips.py over the table's figures: per competency when the form names two or more, else per question."""
+    named = [s for s in sections if s["name"]]
+    topics = ([(s["name"], s["head"]) for s in named] if len(named) >= 2
+              else [(r["short"], r) for s in sections for r in s["rows"]])
+    return tips([(name, _mean(f["average"]),
+                  None if f["diff"] is None else trend.change((f["cells"]["self"]["mean"], f["average"]["mean"])))
+                 for name, f in topics])
+
+
 def build_view(payload, questions, include_comments, assigned=None, meta=None, team=None, previous=None):
     """Published payload + the cycle form -> everything the template shows. `questions` = [(id, text)] in
     form order. Comments are included only when `include_comments` (R2/R3); otherwise they never reach the page.
@@ -304,6 +315,7 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
         if found:
             by_author.append({"title": tr(GROUP_TITLES[g]), "items": found})
     return {"sections": sections, "grouped": grouped, "trend": comparison(sections, previous),
+            "tips": development_tips(sections),
             "has_diff": any(r["diff"] is not None for r in rows), "group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": team is not None,
             "by_author": by_author,
             "radar": radar(rows, sections), "comments": comments, "group_titles": {g: tr(t) for g, t in GROUP_TITLES.items()}}
