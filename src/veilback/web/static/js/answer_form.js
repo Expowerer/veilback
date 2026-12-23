@@ -662,7 +662,13 @@ export function missingRequired(fields) {
 // --- hints on free text before sending: plain rules, run here only. Nothing is stored or sent, and the same button
 // pressed again sends the text as it is.
 const EXAMPLE_WORDS = ["наприклад", "приклад", "коли", "під час", "якось", "минул", "разу", "випадк", "for example",
-  "e.g.", "for instance", "when ", "during", "last "];
+  "e.g.", "for instance", "when ", "during", "last ",
+  "після", "вчора", "на нарад", "на зустріч", "на демо", "на проєкт", "у проєкті", "в проєкті",
+  "at the meeting", "at the demo", "on the project"];
+// matched at the start of a word only: months and weeks
+const TIME_WORDS = ["січн", "лютому", "лютого", "берез", "квітн", "травн", "червн", "липн", "серпн", "вересн", "жовтн",
+  "листопад", "грудн", "тижн", "тижд", "january", "february", "april", "june", "july", "august", "september",
+  "october", "november", "december", "yesterday", "after", "week"];
 // stems of words that describe a person, not what they did
 const PERSON_WORDS = ["лінив", "ледач", "тупий", "тупа", "дурн", "безвідповідальн", "неорганізован", "неуважн", "токсичн",
   "агресивн", "пасивн", "некомпетентн", "конфліктн", "зарозуміл", "нахабн", "байдуж", "грубий", "груба", "молодець",
@@ -677,7 +683,8 @@ export function textHints(text, open = false) {
   if (!words.length) return [];
   const out = [];
   if (words.length < 4) out.push("short");
-  else if (!open && words.length < 15 && !/\d/.test(low) && !EXAMPLE_WORDS.some((w) => low.includes(w))) out.push("example");
+  else if (!open && words.length < 15 && !/\d/.test(low) && !EXAMPLE_WORDS.some((w) => low.includes(w))
+    && !words.some((w) => TIME_WORDS.some((t) => w.startsWith(t)))) out.push("example");
   if (words.some((w) => PERSON_WORDS.some((p) => w.startsWith(p)))) out.push("person");
   return out;
 }
@@ -1002,20 +1009,32 @@ async function init() {
 
   if (copy) {
     send.textContent = EN ? "Save changes" : "Зберегти зміни";
+    const note = document.getElementById("af-sent-note"); // the note names the button that is there
+    if (note) note.textContent = note.textContent.replace(EN ? "‘Send’" : "«Надіслати»", EN ? "‘Save changes’" : "«Зберегти зміни»");
     say(unreadable
       ? (EN ? "The copy kept in this browser cannot be read. To change the answer, fill in the form again and press ‘Save changes’."
         : "Копію з цього браузера не вдалося прочитати. Щоб змінити відповідь, заповніть форму заново й натисніть «Зберегти зміни».")
       : copy.unconfirmed
       ? (EN ? "The last change may not have arrived: press ‘Save changes’ again."
         : "Остання зміна могла не дійти: натисніть «Зберегти зміни» ще раз.")
-      : (EN ? "The answer is sent. Below is the copy kept in this browser: change it and press ‘Save changes’."
-        : "Відповідь надіслано. Нижче копія з цього браузера: змініть її й натисніть «Зберегти зміни»."));
+      : (EN ? "The answer is sent. Above is the copy kept in this browser: change it and press ‘Save changes’."
+        : "Відповідь надіслано. Вище копія з цього браузера: змініть її й натисніть «Зберегти зміни»."));
   }
 
   form.addEventListener("input", (ev) => { // a hint on screen follows the text; none appears while typing
     const fs = ev.target.closest("fieldset.q");
     if (fs?.querySelector(".af-hint")) showHints(fs);
   });
+  const unanswered = (fs) => missingRequired([{
+    required: fs.dataset.required === "1", open: fs.dataset.open === "1",
+    picked: !!fs.querySelector("input[type=radio]:checked"), text: fs.querySelector("textarea")?.value ?? "",
+  }]).length > 0;
+  const clearMissing = (ev) => {
+    const fs = ev.target.closest("fieldset.q");
+    if (fs && !unanswered(fs)) fs.querySelector(".af-missing")?.remove();
+  };
+  form.addEventListener("input", clearMissing);
+  form.addEventListener("change", clearMissing);
   let hintsSeen = ""; // the hinted texts the person has been shown; kept in memory only
 
   form.addEventListener("submit", async (ev) => {
@@ -1028,6 +1047,14 @@ async function init() {
     })));
     if (missing.length) {
       say((EN ? "Answer the required questions: " : "Дайте відповідь на обовʼязкові питання: ") + missing.join(", ") + ".", "err");
+      for (const n of missing) {
+        const fs = sets[n - 1];
+        if (fs.querySelector(".af-missing")) continue;
+        const line = document.createElement("div");
+        line.className = "small af-missing";
+        line.textContent = EN ? "Answer this question" : "Дайте відповідь на це питання";
+        fs.append(line);
+      }
       sets[missing[0] - 1].querySelector("input, textarea")?.focus();
       return;
     }

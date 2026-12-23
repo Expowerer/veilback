@@ -67,7 +67,8 @@ def health_rows(conn, repo, max_age_seconds):
     conn.execute("SELECT 1").fetchone()
     ms = max(1, round((time.perf_counter() - t0) * 1000))
     rows = [{"name": tr("База даних"), "ok": True, "detail": tr("час відповіді {ms} мс", ms=ms)},
-            {"name": tr("Версія пакета"), "ok": True, "detail": package_version()}]
+            {"name": tr("Версія пакета"), "ok": True, "detail": package_version(),
+             **({"chip": tr("невідома")} if package_version() == tr("невідома") else {})}]
     box = outbox_counts(conn)
     rows.append({"name": tr("Черга сповіщень"), "ok": box["failed"] == 0,
                  "detail": tr("{pending} у черзі, {failed} із помилкою", pending=box["pending"], failed=box["failed"])})

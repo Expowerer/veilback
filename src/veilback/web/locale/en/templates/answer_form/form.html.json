@@ -2,7 +2,6 @@
  "Коментарі цього циклу переписує зовнішній сервіс ШІ: після закриття циклу їхні тексти надсилаються йому, а у звіт потрапляє переписаний зміст.": "The comments of this cycle are rewritten by an outside AI service: after the cycle closes their texts are sent to it, and the report gets the rewritten content.",
  "Коментарі цього циклу не показують нікому: дослівний текст у звіт не потрапляє.": "Nobody is shown the comments of this cycle: a text as written never reaches a report.",
  "Форма 360 ·": "360 form ·",
- "Форми": "Forms",
  "Дедлайн": "Deadline",
  "Оновіть браузер.": "Update your browser.",
  "Ваш браузер не підтримує шифрування X25519 (WebCrypto), тому відповідь не можна надіслати безпечно. Відкрийте форму в актуальному Chrome, Edge, Firefox або Safari. Незашифрований запасний варіант не передбачений.": "Your browser does not support X25519 encryption (WebCrypto), so the answer cannot be sent safely. Open the form in an up-to-date Chrome, Edge, Firefox or Safari. There is no unencrypted fallback.",
@@ -41,5 +40,8 @@
  "Видалити копію з цього пристрою": "Remove the copy from this device",
  "Не можу оцінити цю людину": "I cannot assess this person",
  "Видалити чернетку": "Delete the draft",
- "Чернетка зашифрована й нікуди не надсилається. Це захищає від побіжного погляду, але не від того, хто користується цим самим профілем браузера.": "The draft is encrypted and is not sent anywhere. This protects against a casual look, not against someone who uses this same browser profile."
+ "Чернетка зашифрована й нікуди не надсилається. Це захищає від побіжного погляду, але не від того, хто користується цим самим профілем браузера.": "The draft is encrypted and is not sent anywhere. This protects against a casual look, not against someone who uses this same browser profile.",
+ "Мої оцінювання": "My reviews",
+ "Вашу відповідь надіслано.": "Your answer was sent.",
+ "Ви відмовилися оцінювати цю людину.": "You declined to review this person."
 }

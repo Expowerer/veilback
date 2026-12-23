@@ -1,7 +1,7 @@
 {% extends "shell.html" %}
 {% block css %}<link rel="stylesheet" href="/app/static/css/pulse.css">{% endblock %}
 {% block body %}
-<div class="banner pulse-banner"><span class="chip later">тест · аудит безпеки ще не пройдено</span><div>Пульс не проходив незалежної перевірки безпеки й працює лише в тестовому та dev режимах. Тут не можна збирати справжні відповіді.</div></div>
+<div class="banner pulse-banner"><span class="chip later">тест · аудит безпеки ще не пройдено</span><div>Пульс не проходив незалежної перевірки безпеки й працює лише в тестовому режимі. Тут не можна збирати справжні відповіді.</div></div>
 {% if error %}<div class="note bad" id="error">{{ error }}</div>{% endif %}
 {% block pulse %}{% endblock %}
 {% endblock %}
