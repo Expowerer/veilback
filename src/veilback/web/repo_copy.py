@@ -23,7 +23,8 @@ NOT_COPIED = {
               "share_announced",  # a new draft: true by default (0079)
               "peers_open",  # a new draft starts closed to people (0083)
               "archived_at",
-              "recipients_fixed"),  # set by the launch (0104)
+              "recipients_fixed",  # set by the launch (0104)
+              "assistant_access"),  # opened by a decision for each cycle: a copy starts off
     "cycle_question": ("cycle_id",),
     "participant": ("declined", "cycle_id", "done"),
 }

@@ -14,6 +14,7 @@ Ukrainian UI shows them, with an English gloss in brackets the first time a labe
 | [operator-guide.md](operator-guide.md) | the person who installs and runs the service |
 | [anonymity.md](anonymity.md) | anyone who asks "is this really anonymous?" |
 | [pulse.md](pulse.md) | pulse / eNPS waves: rules, screens, limits |
+| [assistant.md](assistant.md) | anyone who connects their own AI assistant, and operators |
 | [test-mode.md](test-mode.md) | trying the whole flow on test data |
 
 Security limits and how to report a vulnerability: [SECURITY.md](../SECURITY.md).

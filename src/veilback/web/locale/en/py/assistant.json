@@ -1,0 +1,12 @@
+{
+ "Асистент": "Assistant",
+ "Недоступно: таких даних немає або вони вам не відкриті.": "Not available: there is no such data or it is not open to you.",
+ "Дані зараз недоступні. Спробуйте пізніше.": "The data is not available now. Try later.",
+ "Лише оцінки, без коментарів.": "Scores only, no comments.",
+ "Лише оцінки, без коментарів. Цикл «{cycle}», опубліковано {date}.": "Scores only, no comments. Cycle «{cycle}», published {date}.",
+ "немає": "none",
+ "немає відповіді": "no answer",
+ "приховано": "hidden",
+ "замало людей": "too few people",
+ "замало даних": "too little data"
+}

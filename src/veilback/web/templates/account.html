@@ -6,6 +6,7 @@
 <div class="it"><b>Ролі</b><div class="small">{% for s in scopes %}<span class="chip brand">{{ s.title }}</span> {% else %}<span class="muted">Працівник</span>{% endfor %}</div></div>
 <div class="it" id="account-language"><b>Мова</b><div class="pills">{% for code, label in (("uk", "UA"), ("en", "EN")) %}<button type="button" data-lang-set="{{ code }}"{% if lang() == code %} class="on" aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ label }}</button>{% endfor %}</div><div class="muted small">Мова сторінок і листів. Зберігається у вашому акаунті.</div></div>
 <div class="it"><b>Тема</b><div class="pills" data-theme-pills><button type="button" data-theme-set="light">Світла</button><button type="button" data-theme-set="dark">Темна</button><button type="button" data-theme-set="auto">Як у системі</button></div><div class="muted small">Вибір зберігається в цьому браузері.</div></div>
+{% if assistant %}{% include "account_assistant.html" %}{% endif %}
 {% if brand.trust_page %}<div class="it"><a href="/app/trust">Як захищена анонімність</a></div>{% endif %}
 {% if view_as_entry %}<div class="it"><a href="/app/view-as">Переглянути як…</a> <span class="muted small">лише тест, лише читання</span></div>{% endif %}
 <div class="it"><form method="post" action="/app/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Вийти</button></form></div>

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- New, off by default (`SURVEYS_ASSISTANT=1`): a person may connect their own AI assistant (MCP, read-only) to read the
+  scores they already see. Scores only, never comments; only cycles that allow it at launch and are at the `full` report
+  access level; every read of another person's report is logged with «Асистент» as the screen. See docs/assistant.md.
+- Migration 0106 (additive). The cycle setup page has a new box when the setting is on; the account page a new section.
+
 ## v0.1.17 (2026-12-23)
 
 Same features as v0.1.15; use this version instead of v0.1.15 and v0.1.16.

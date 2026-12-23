@@ -413,7 +413,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         questions = [(q["question_id"], q["text"]) for q in form]
         blocks = chosen(report.get("report_blocks"))
         comments = right["comments"] and "comments" in blocks
-        previous = ("trend" in blocks
+        previous = ("trend" in blocks and not getattr(request.state, "no_comparison", False)
                     and report_repo.earlier_report(conn, cycle_id, report["reviewee"], email, HR_SCOPE in scopes)) or None
         # the CSV and the printed page carry figures of the earlier cycle only if that cycle allows export too
         may_export = bool(previous) and previous.get("report_access_level") == "full"

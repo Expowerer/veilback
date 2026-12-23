@@ -74,6 +74,7 @@ check to their own database URL.
 | `SURVEYS_REAL_CYCLES` | off | `1` lets real mode launch real 360 cycles. Gates the launch only. The process refuses to start with it in test or dev mode, without `SURVEYS_MASTER_KEY`, or when the database URL names `surveys_dev` or no database. See [Real cycles](#real-cycles) |
 | `SURVEYS_MANUAL_SCORES` | off | `1` lets HR change an overall score by hand (calibration), in test and dev mode only; any other value is off. [What it means](#changing-scores-by-hand) |
 | `SURVEYS_SHARE_LINKS` | off | `1` lets a published report be passed to another person by link ([roles.md](roles.md#passing-a-report-to-another-person)). Off: no share section, sharing is refused, earlier links do not open. Set the same value for the web app and the notification sender |
+| `SURVEYS_ASSISTANT` | off | `1` lets a person connect their own AI assistant to read, read-only, the scores they see ([assistant.md](assistant.md)). Off: no route answers, no account section, no cycle box. Each cycle must also allow it |
 | `SURVEYS_SUPPORT_CONTACT` | empty | plain text: who to write to about a problem. Shown to everyone in the menu and on error pages; empty shows nothing |
 | `SURVEYS_SUPPORT_RESPONSE` | empty | plain text: the promised response time, shown beside the contact (say there if it is shorter for critical errors during a cycle) |
 | `SURVEYS_ANNOUNCE_PLACE` | empty | plain text: where the key holders post the cycle code, for example the name of an all-staff channel. Set the same value for the web app and the notification sender |
@@ -442,6 +443,10 @@ executions for these mails. The link's token is after `#` and never reaches a se
 ## Upgrading
 
 ### To the next version
+
+`0106_assistant.sql` only adds (a cycle column, off, and a table for personal connections): apply it, install the wheel,
+restart the web app. Nothing changes until `SURVEYS_ASSISTANT=1` is set and a new cycle allows it
+([assistant.md](assistant.md)).
 
 `0095_report_encryption.sql` and `0096_report_view_audit.sql`. **0095 deletes every existing report** (test reports:
 they cannot be encrypted by SQL). It refuses to run when a report of a real cycle exists. Steps, in this order:
