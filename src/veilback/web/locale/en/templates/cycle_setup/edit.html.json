@@ -118,5 +118,7 @@
  "Мета опитування, інструкція та як використають відгуки. Рецензент бачить текст над першим питанням; абзаци зберігаються. Після запуску не змінюється.": "The purpose of the survey, instructions and how the feedback will be used. A reviewer sees the text above the first question; paragraphs are kept. It cannot be changed after launch.",
  "Попередній перегляд форми": "Form preview",
  "Додати людей": "Add people",
- "Забутий рецензент або новий працівник: до дедлайну, без відкриття прихованих груп.": "A forgotten reviewer or a new employee: until the deadline, without opening hidden groups."
+ "Забутий рецензент або новий працівник: до дедлайну, без відкриття прихованих груп.": "A forgotten reviewer or a new employee: until the deadline, without opening hidden groups.",
+ "Компетенція": "Competency",
+ "Обовʼязкове": "Required"
 }

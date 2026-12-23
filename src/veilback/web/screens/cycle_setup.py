@@ -40,7 +40,7 @@ COMMENT_NEEDS_TEXT = ("Коментар — це вільний текст: ув
                       "«Оцінка 1–5».")
 AI_NEEDS_TEXT = ("Зовнішній ШІ працює лише з вільним текстом: увімкніть «Вільний текст (коментарі)» або вимкніть ШІ.")
 EXTRA_TEXTS = {"title": 100, "note": MAX_TEXT, "text_self": MAX_TEXT, "text_manager": MAX_TEXT,
-               "text_report": MAX_TEXT}  # the optional texts of one question and their lengths (0075)
+               "text_report": MAX_TEXT, "competency": 100}  # the optional texts of one question and their lengths (0075)
 OPEN_NEEDS_TEXT = ("Відкрите питання відповідається лише текстом: увімкніть «Вільний текст (коментарі)» в "
                    "налаштуваннях або видаліть це питання.")
 PMSG = {"ok": ("ok", "Учасників оновлено."),
@@ -119,6 +119,10 @@ def parse_form(form) -> dict:
     ticked = {role: set(form.getlist(f"role_{role}")) for role in ROLES}
     for i, row in enumerate(rows):  # without the marker the form had no role boxes: every role
         row["roles"] = [role for role in ROLES if str(i) in ticked[role]] if form.get("roles_form") else list(ROLES)
+    must = set(form.getlist("q_required"))  # ticked rows only; the key is absent when not required
+    for i, row in enumerate(rows):
+        if str(i) in must:
+            row["required"] = True
     for key in EXTRA_TEXTS:  # one field per question, same order; an empty one is left out
         for row, value in zip(rows, form.getlist(f"q_{key}")):
             if value.strip():
@@ -161,7 +165,9 @@ def problems(values: dict) -> list[tuple]:
             out.append((i, "f", tr(ORPHAN_TEXT if any(key in r for key in EXTRA_TEXTS) else EMPTY_QUESTION)))
         if len(r["text"]) > MAX_TEXT:
             out.append((i, "f", tr("Питання: до {n} символів.", n=MAX_TEXT)))
-        if any(len(r.get(key, "")) > limit for key, limit in EXTRA_TEXTS.items()):
+        if len(r.get("competency") or "") > EXTRA_TEXTS["competency"]:
+            out.append((i, "f", tr("Компетенція: до {n} символів.", n=EXTRA_TEXTS["competency"])))
+        if any(len(r.get(key) or "") > limit for key, limit in EXTRA_TEXTS.items() if key != "competency"):
             out.append((i, "f", tr("Коротка назва: до {title} символів; примітка й формулювання: до {text}.",
                                   title=EXTRA_TEXTS["title"], text=MAX_TEXT)))
         if not values.get("free_text") and question_type(r) != "score":
@@ -423,7 +429,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     values["hr_sees_comments"], values["closes_at"], [(r["text"], r["has_comment"]) for r in rows],
                     values["ai_paraphrase"], values["free_text"], values["reviewer_mode"], values["report_access_level"], values["cycle_type"],
                     values["peer_approver"], [r["roles"] for r in rows],
-                    **({"extras": rows} if any("scored" in r or EXTRA_TEXTS.keys() & r.keys() for r in rows) else {}),
+                    **({"extras": rows} if any("scored" in r or r.get("required") or EXTRA_TEXTS.keys() & r.keys() for r in rows) else {}),
                     **({"intro": values["intro"]} if values["intro"] is not None else {}))
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")

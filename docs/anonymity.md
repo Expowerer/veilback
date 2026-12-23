@@ -20,6 +20,13 @@ differs, those two win.
 | **Locked settings** | Form, participants and visibility settings are locked at launch, and the database enforces it. Free text and outside AI are off by default and shown in the form when on. |
 | **Published counts** | Issued permissions, received, rejected and destroyed answers are published on the trust page for every cycle. |
 
+## Competency figures and the difference column
+
+A competency row is the mean of the figures the same report already shows in its rows; hidden figures are not part of
+it, so none can be worked back out of it. The difference column is the shown self score minus the shown average of the
+others, and is blank when either is hidden or, in a competency or total row, when the two come from different
+questions. Neither publishes anything new.
+
 ## Team average in a report
 
 A 360 report compares each published average with the average of the **other** people of the same department in the

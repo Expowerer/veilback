@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- A question can name its competency (step 2 of the builder). The form, the preview and the 360 report group by it; the
+  report and the CSV add one row per competency: the mean of the figures shown in its rows, column by column. Hidden
+  figures never enter it, so it says nothing the rows do not.
+- A question can be required: a score or "cannot rate" for a scored one, words for an open one; a comment box beside a
+  score stays optional. The browser checks it before encryption. The server cannot read an answer and does not check it.
+- The report and the CSV have a column with the self score minus the others' average, only where both are shown (for a
+  competency and the total: only when both come from the same questions).
+- JSON and CSV question files carry `competency` and `required`; older files load as before. New migration 0093: apply it
+  before the new app starts. The form script changed.
 - 360 report: a question shows its short title (or its first words); the full text opens on a click, and the print view
   has it in full.
 - 360 report: a new column «Team average» compares each average with the other people of the same department in the

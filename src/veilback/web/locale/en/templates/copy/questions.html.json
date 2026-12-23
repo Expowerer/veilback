@@ -25,6 +25,7 @@
  "Або файл .json чи .csv (UTF-8, до": "Or a .json or .csv file (UTF-8, up to",
  "КБ)": "KB)",
  "CSV: перший рядок": "CSV: the first line",
- "(обовʼязковий лише text). scale: 1-5 або open (відкрите питання, лише текст). comment: так або ні. roles: self, manager, peer, report через пробіл; порожньо означає всі. Необовʼязкові стовпці: title, note, text_self, text_manager, text_report (назва, примітка, формулювання для ролей).": "(only text is required). scale: 1-5 or open (open question, text only). comment: yes or no. roles: self, manager, peer, report separated by spaces; empty means all. Optional columns: title, note, text_self, text_manager, text_report (name, note, wording for roles).",
- "Переглянути": "Preview"
+ "(обовʼязковий лише text). scale: 1-5 або open (відкрите питання, лише текст). comment: так або ні. roles: self, manager, peer, report через пробіл; порожньо означає всі. Необовʼязкові стовпці: title, note, text_self, text_manager, text_report (назва, примітка, формулювання для ролей), competency (компетенція), required (так або ні: чи обовʼязкове).": "(only text is required). scale: 1-5 or open (open question, text only). comment: yes or no. roles: self, manager, peer, report separated by spaces; empty means all. Optional columns: title, note, text_self, text_manager, text_report (name, note, wording for roles), competency (the competency), required (yes or no: is an answer required).",
+ "Переглянути": "Preview",
+ "Обовʼязкове": "Required"
 }

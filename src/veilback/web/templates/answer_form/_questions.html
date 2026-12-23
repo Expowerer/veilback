@@ -1,9 +1,11 @@
 {# The questions of one form, shared by the form and its read-only preview. #}
+      {% set grouped = questions|selectattr("competency")|list %}
       {% for q in questions %}
-      <fieldset class="q" data-q="{{ q.question_id }}">
-        <legend class="t">{{ loop.index }}. {% if q.title %}<b>{{ q.title }}.</b> {% endif %}{{ q.text }}</legend>
+      {% if grouped and loop.changed(q.competency) %}<h3 class="competency">{% if q.competency %}{{ q.competency }}{% else %}Інші питання{% endif %}</h3>{% endif %}
+      {% set scored = q.scored is not defined or q.scored %}
+      <fieldset class="q" data-q="{{ q.question_id }}"{% if q.required %} data-required="1"{% endif %}{% if not scored %} data-open="1"{% endif %}>
+        <legend class="t">{{ loop.index }}. {% if q.title %}<b>{{ q.title }}.</b> {% endif %}{{ q.text }}{% if q.required %} <span class="chip">обовʼязкове</span>{% endif %}</legend>
         {% if q.note %}<div class="small muted qnote">{{ q.note }}</div>{% endif %}
-        {% set scored = q.scored is not defined or q.scored %}
         {% if scored %}<div class="scale">
           {% for label in scale %}
           <label><input type="radio" name="s-{{ q.question_id }}" value="{{ loop.index }}"><b>{{ loop.index }}</b><span>{{ label }}</span></label>
@@ -12,7 +14,7 @@
         <div class="small muted stat">Оберіть оцінку</div>
         <label class="small cant"><input type="radio" name="s-{{ q.question_id }}" value=""> Не можу оцінити</label>{% endif %}
         {% if q.has_comment and review.free_text %}
-        <div class="field mt8"><label for="c-{{ q.question_id }}">{{ "Наведіть конкретний приклад (необовʼязково)" if scored else "Ваша відповідь (необовʼязково)" }}</label>
+        <div class="field mt8"><label for="c-{{ q.question_id }}">{{ "Наведіть конкретний приклад (необовʼязково)" if scored else ("Ваша відповідь (обовʼязково)" if q.required else "Ваша відповідь (необовʼязково)") }}</label>
           <textarea id="c-{{ q.question_id }}" name="c-{{ q.question_id }}" maxlength="4000" placeholder="{{ 'Який конкретний приклад це ілюструє?' if scored else 'Напишіть своїми словами' }}"></textarea></div>
         {% endif %}
       </fieldset>

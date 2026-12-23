@@ -117,5 +117,9 @@
  "Нова людина вже є в циклі, або обраної людини серед оцінюваних немає.": "The new person is already in the cycle, or the chosen person is not among those reviewed.",
  "У цієї людини вже є керівник у циклі: другий сховав би відповіді обох.": "This person already has a manager in the cycle: a second one would hide the answers of both.",
  "Забагато колег для однієї людини.": "Too many peers for one person.",
- "Щоб підтвердити, введіть слово {word}.": "To confirm, type the word {word}."
+ "Щоб підтвердити, введіть слово {word}.": "To confirm, type the word {word}.",
+ "Компетенція: до {n} символів.": "Competency: up to {n} characters.",
+ "required має бути true або false.": "required must be true or false.",
+ "required: так або ні.": "required: yes or no.",
+ "Компетенція": "Competency"
 }

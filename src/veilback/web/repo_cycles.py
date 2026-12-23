@@ -1,6 +1,6 @@
 """SQL of the cycle-setup screen (RULES C1-C3). Runs as `surveys_web`. Every write is guarded by the cycle's
 status: only a draft changes (C1), and the database refuses question changes on any other status too."""
-from veilback.core import db_guard
+from veilback.core import competency, db_guard
 from veilback.web import repo_nominate
 from veilback.web.repo_guest import list_guests as list_external  # noqa: F401  (setup page)
 
@@ -36,7 +36,8 @@ def get_cycle(conn, cycle_id):
 
 def list_questions(conn, cycle_id):
     return conn.execute(
-        "SELECT position, text, has_comment, roles, title, note, text_self, text_manager, text_report, scored "
+        "SELECT position, text, has_comment, roles, title, note, text_self, text_manager, text_report, scored, "
+        "competency, required "
         "FROM cycle_question WHERE cycle_id = %s ORDER BY position", (cycle_id,)
     ).fetchall()
 
@@ -197,12 +198,12 @@ def add_extra_reviewer(conn, cycle_id, reviewee, reviewer, actor, max_peers) -> 
 
 def get_questions(conn, cycle_id, role=None):
     """The form's questions in order; with `role`, only those put to that role (0065), each in that role's wording
-    (0075; none = the common text)."""
-    return conn.execute(
+    (0075; none = the common text). Questions of one competency stand together (core/competency.py)."""
+    return competency.ordered(conn.execute(
         "SELECT question_id, COALESCE(CASE %s::text WHEN 'self' THEN text_self WHEN 'manager' THEN text_manager "
-        "WHEN 'report' THEN text_report END, text) AS text, has_comment, title, note, scored FROM cycle_question "
-        "WHERE cycle_id = %s AND (%s::text IS NULL OR %s = ANY(roles)) ORDER BY position", (role, cycle_id, role, role)
-    ).fetchall()
+        "WHEN 'report' THEN text_report END, text) AS text, has_comment, title, note, scored, competency, required "
+        "FROM cycle_question WHERE cycle_id = %s AND (%s::text IS NULL OR %s = ANY(roles)) ORDER BY position",
+        (role, cycle_id, role, role)).fetchall())
 
 
 def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, closes_at, questions,
@@ -213,7 +214,7 @@ def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, clos
     cycle in one transaction.
     `questions` = [(text, has_comment), ...] in display order; `question_roles` = the role list of each, in the same
     order (None = every role answers every question). `extras` = a dict per question, same order, with any of
-    title, note, text_self, text_manager, text_report, scored (0075). `intro` = the text before the first question
+    title, note, text_self, text_manager, text_report, scored (0075), competency, required (0093). `intro` = the text before the first question
     (0089; None = keep it). False = no such cycle or not a draft."""
     if any(not text.strip() for text, _ in questions):
         raise ValueError("a question needs text")
@@ -242,9 +243,10 @@ def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, clos
                 e = extras[pos - 1]
                 conn.execute(
                     "UPDATE cycle_question SET title = %s, note = %s, text_self = %s, text_manager = %s, "
-                    "text_report = %s, scored = %s, has_comment = %s WHERE cycle_id = %s AND position = %s",
+                    "text_report = %s, scored = %s, has_comment = %s, competency = %s, required = %s "
+                    "WHERE cycle_id = %s AND position = %s",
                     (e.get("title"), e.get("note"), e.get("text_self"), e.get("text_manager"), e.get("text_report"),
-                     e.get("scored", True), has_comment, cycle_id, pos))
+                     e.get("scored", True), has_comment, e.get("competency"), e.get("required", False), cycle_id, pos))
     return True
 
 

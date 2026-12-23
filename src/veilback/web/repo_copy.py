@@ -12,7 +12,7 @@ COPIED = {
     "cycle": ("manager_report_view", "hr_sees_comments", "ai_paraphrase", "free_text", "reviewer_mode",
               "report_access_level", "cycle_type", "peer_approver", "intro"),
     "cycle_question": ("position", "question_id", "text", "has_comment", "roles", "title", "note", "text_self", "text_manager",
-                       "text_report", "scored"),
+                       "text_report", "scored", "competency", "required"),
     "participant": ("reviewee", "reviewer", "role", "approved", "nominated_by"),
 }
 NOT_COPIED = {
@@ -120,9 +120,9 @@ def add_questions(conn, cycle_id, items, check, enable_text=False) -> tuple[str,
         start = max((q["position"] for q in old), default=0)
         for pos, q in enumerate(new, start + 1):
             conn.execute("INSERT INTO cycle_question (cycle_id, position, question_id, text, has_comment, roles, title, "
-                         "note, text_self, text_manager, text_report, scored) "
-                         "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                         "note, text_self, text_manager, text_report, scored, competency, required) "
+                         "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                          (cycle_id, pos, f"q{pos}", q["text"], q["has_comment"], list(q["roles"]), q.get("title"),
                           q.get("note"), q.get("text_self"), q.get("text_manager"), q.get("text_report"),
-                          q.get("scored", True)))
+                          q.get("scored", True), q.get("competency"), q.get("required", False)))
     return "ok", None

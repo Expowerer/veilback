@@ -33,6 +33,10 @@ cannot be changed after launch.
 2. Type the text (up to 500 characters) and tick who answers it («Хто відповідає»); every role needs at least one
    question. Under «Інші формулювання для ролей» [Other wordings for roles] a question can have its own text for the self
    review, the manager and direct reports. It stays one question in the report.
+   A row can also name a **competency** («Компетенція»): questions with the same name stand together in the form and the
+   report, the rest follow under «Інші питання» [Other questions]. **Required** («Обовʼязкове»): a reviewer cannot send
+   without a score or «Не можу оцінити» [cannot rate], or, for an open question, without text. A comment box beside a
+   score stays optional. Only the reviewer's browser checks this: the server cannot read an answer.
 3. Comments and open questions need free text (step 4). If it is off, the page offers to switch it on with one press.
 4. «Додати з попереднього циклу» [Add from a previous cycle] and «Вставити списком» [Paste a list] bring in ready questions.
    Both save the draft first.
