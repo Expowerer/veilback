@@ -81,8 +81,8 @@ From [SECURITY.md](../SECURITY.md) (known limitations):
 From the trust page:
 
 - The self review and the answer of a single assigned manager are shown on their own, with the comment if
-  free text is on.
-- One comment can identify its author by content or style.
+  the report has it.
+- One comment can identify its author by content, even after a rewrite (in test data also by style).
 - Aggregates can reveal: if everyone in a group of three gave the same score, each of them is known to anyone
   who knows the group.
 - After a re-issued permission one extra answer may be counted. "One person, one answer" cannot be proven,
@@ -125,6 +125,13 @@ only on cycles launched that way. In test and dev mode those steps run only on t
 `TEST` in test mode, every cycle in dev mode) and never on a real one. Pulse runs only in test and dev mode. The
 outside AI paraphrase switch works only in test mode. View-as exists only in test or dev mode. See
 [test-mode.md](test-mode.md).
+
+## A comment as written is never shown
+
+For real data the report builder keeps a comment only when it came out of the AI rewrite. With the rewrite off, or
+when a comment gets no rewrite, it is left out before the report is stored, and the raw answer is destroyed with
+the others. Outside AI is refused for real cycles today, so a real cycle with free text or open questions does not
+launch. Only test data can show a comment word for word.
 
 ## What the AI rewrite is told
 

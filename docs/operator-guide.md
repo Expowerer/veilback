@@ -141,8 +141,11 @@ A notifier or workflow that ignores it sends the mail only, so make it handle th
 - send from a service or bot account that HR, administrators and managers cannot open. Its chats (and read marks),
   like a mail system's logs, show who was reminded, so who had not finished. Do not keep saved workflow executions.
 
-A real cycle cannot launch with outside AI on, so its comments are shown word for word. On other real data with
-AI on, a comment that the AI did not reword is dropped. All comments are sent, the self review and a single
+A comment from real data reaches a report only as the AI rewrote it, never word for word. With AI rewrite off, or
+when a comment gets no rewrite, the report has no such comment. A real cycle cannot launch with outside AI on, so
+for now it cannot launch with free text or open questions either: nobody would read what people write. A real
+cycle launched before this rule, with free text on, shows no comments, and its form says so. With AI on, all
+comments are sent, the self review and a single
 manager's comment included; a comment the AI marks as impossible to make safe is left out.
 
 ## Real cycles

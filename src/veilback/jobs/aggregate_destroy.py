@@ -171,12 +171,20 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             raise SchemaCutoffError(SCHEMA_CUTOFF_MESSAGE)
 
         # P1: between decryption and destroy, on the A6-normalised comments; only the paraphrase is stored.
+        # On real data a comment reaches a report only when it came out of the rewriting: with AI off there are none.
         ai_counts: dict[str, int] = {}
-        if conn.execute("SELECT ai_paraphrase FROM cycle WHERE id = %s", (cycle_id,)).fetchone()[0]:
-            pp = paraphraser if paraphraser is not None else make_paraphraser(None)
+        real_run, ai_on = conn.execute("SELECT real_run, ai_paraphrase FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+        real = bool(real_run) or (paraphraser.drop_on_fallback if paraphraser is not None
+                                  else real_data_for(conn, cycle_id, os.environ))
+        if ai_on:
+            pp = paraphraser if paraphraser is not None else make_paraphraser(None, real_data=real)
+            if real:  # whatever the caller built: never a quote, never themes
+                pp.drop_on_fallback, pp.themes = True, False
             pp.apply_all(list(built.reports.values()))  # F-b: one shuffle across every report of the cycle
             pp.log_summary()  # counts only
             ai_counts = pp.counts()
+        elif real:
+            remove_comments(built.reports.values())
 
         # J5: reports in, everything sensitive out, counts set.
         seal = report_seal.new_cycle_key(conn, cycle_id, report_public) if built.reports else None
@@ -193,6 +201,15 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         set_published_counts(conn, cycle_id, received, rejected, destroyed)
     return {"received": received, "rejected": rejected, "destroyed": destroyed, "reports": len(built.reports),
             **ai_counts}
+
+
+def remove_comments(payloads) -> None:
+    """Take every comment out of the report payloads, before anything is stored."""
+    for payload in payloads:
+        for block in [*payload.get("questions", []), payload.get("total") or {}]:
+            if block.get("comments"):
+                block["comments"] = {}
+            block.pop("comment_src", None)
 
 
 def unanswered_count(assigned, reports) -> int:

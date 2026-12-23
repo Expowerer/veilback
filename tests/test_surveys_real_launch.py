@@ -194,7 +194,17 @@ REFUSED_BEFORE = {  # change -> (text, is the third person still offered)
     "no participant": (no_participant, holders.LAUNCH_CHECK["participants"], True),
     "no question": (no_question, holders.NO_QUESTIONS, True),
     "outside AI": (outside_ai, holders.LAUNCH_CHECK["outside_ai"], True),
+    "free text": (lambda x: x.sql("UPDATE cycle SET free_text = true WHERE id = %s", x.cid), holders.REAL_NO_TEXT, True),
 }
+
+
+@db
+def test_the_launch_page_says_early_that_a_real_cycle_cannot_ask_for_text(conns, connect):  # noqa: F811
+    x = Draft(conns[0])
+    c = client_for(connect)
+    assert 'id="real-no-text"' not in c.get(x.url).text
+    x.sql("UPDATE cycle SET free_text = true WHERE id = %s", x.cid)
+    assert 'id="real-no-text"' in c.get(x.url).text
 
 
 @db

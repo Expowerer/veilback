@@ -339,6 +339,8 @@ def check_real_cycle(conn, cycle) -> None:
     at commit."""
     if cycle["ai_paraphrase"]:
         raise Refused(LAUNCH_CHECK["outside_ai"])
+    if cycle["free_text"]:  # nothing can rewrite a real cycle's comments yet, so nobody would read them
+        raise Refused(REAL_NO_TEXT, 400)
     if not conn.execute("SELECT EXISTS (SELECT 1 FROM participant WHERE cycle_id = %s AND approved) AS yes",
                         (cycle["id"],)).fetchone()["yes"]:
         raise Refused(LAUNCH_CHECK["participants"], 400)
@@ -353,6 +355,9 @@ def _launch_row(conn, cycle_id, lock=""):
     return conn.execute("SELECT status, name, kind, real_run, test_keys FROM cycle WHERE id = %s" + lock, (cycle_id,)).fetchone()
 
 
+REAL_NO_TEXT = ("Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише "
+                "переписаним ШІ, а для справжніх циклів переписування недоступне. Вимкніть «Вільний текст (коментарі)» "
+                "в налаштуваннях циклу й приберіть відкриті питання.")
 APPROVER_GONE = ("Людини, яка затверджує колег, уже немає в довіднику. "
                  "Оберіть іншу в налаштуваннях циклу та запустіть ще раз.")
 OPEN_NEEDS_TEXT = ("У циклі є відкрите питання, а вільний текст вимкнено. Увімкніть «Вільний текст (коментарі)» в "
@@ -402,6 +407,8 @@ def _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, se
         if conn.execute("SELECT 1 FROM cycle c JOIN cycle_question q ON q.cycle_id = c.id WHERE c.id = %s "
                         "AND NOT q.scored AND NOT c.free_text", (cycle_id,)).fetchone():  # 0075 repeats this
             raise Refused(OPEN_NEEDS_TEXT, 400)
+        if real_run and conn.execute("SELECT 1 FROM cycle WHERE id = %s AND free_text", (cycle_id,)).fetchone():
+            raise Refused(REAL_NO_TEXT, 400)  # again under the row lock: the draft may have been saved since the check
         if test_keys:  # fixed from here on (the 0057 trigger); the audit row is the visible record of the choice
             conn.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cycle_id,))
             audit(conn, cycle_id, "launch_test_keys", actor, "test keys: the system holds this cycle's keys, no anonymity, testing only")

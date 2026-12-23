@@ -1,4 +1,5 @@
 {
+ "Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише переписаним ШІ, а для справжніх циклів переписування недоступне.": "A real cycle with comments or open questions cannot be launched yet: a text reaches a report only as rewritten by AI, and rewriting is not available for real cycles.",
  "Цикли": "Cycles",
  "Конструктор у 4 кроки. Після запуску налаштування заблоковано.": "A 4-step builder. After launch the settings are locked.",
  "Копіювати цикл": "Copy cycle",

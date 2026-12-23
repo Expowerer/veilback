@@ -126,7 +126,7 @@ the time of the last refresh and the mismatch list. Read only: fix people in the
 | «Рівень доступу до звіту» [Report access level] | view / share / full | share | only narrows; download and print (the reviewed person too) exist only at full; see [roles.md](roles.md#report-access-levels) |
 | «Блоки звіту» [Report blocks] (own page, link under the access level) | score table (always), radar, comparison with an earlier cycle, development tips, comments; each shown or not (the order does not apply to the CSV; a warning says so when comments are off while the form asks for them), in a chosen order | all, in this order | applies to the page, the print view and the CSV; locked at launch; copied with the cycle |
 | «HR бачить коментарі» [HR sees comments] | on / off | off | |
-| «Вільний текст (коментарі)» [Free text] | on / off | off | off: no comment fields, and an answer that carries comment text is rejected at aggregation |
+| «Вільний текст (коментарі)» [Free text] | on / off | off | off: no comment fields, and an answer that carries comment text is rejected at aggregation. A real cycle cannot launch with it on: comments reach a report only rewritten by AI, which is not available for real cycles |
 | «Зовнішній ШІ для перефразування коментарів» [Outside AI to paraphrase comments] | on / off | off | needs free text; the switch works only in test mode, elsewhere it is disabled with «Недоступно, поки не підтверджено умови обробки даних» [Unavailable until the data processing terms are confirmed] |
 
 All settings, questions and participants are locked at launch, and the database enforces the lock. The form
@@ -205,6 +205,7 @@ A launch that is refused writes nothing:
 | the server has no master key | «Запуск не налаштовано (немає майстер-ключа).» |
 | the cycle has no question | «У циклі немає жодного питання…» |
 | real cycle with outside AI on | «У циклі ввімкнено обробку коментарів зовнішнім ШІ…» |
+| real cycle with free text or open questions | «Справжній цикл з коментарями чи відкритими питаннями поки не запускається…» |
 | real cycle with no approved participant | «У циклі немає жодного затвердженого учасника…» |
 | the named peer approver has left the directory | «Людини, яка затверджує колег, уже немає в довіднику…» |
 | a stored holder key fails its integrity check | «Ключі тримачів не пройшли перевірку цілісності. Запуск скасовано.» (names no holder) |

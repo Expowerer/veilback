@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A comment as written is never shown.** On real data a comment reaches a report only when the AI rewrite
+  produced it; with AI off the report has no comments. A real cycle with free text or open questions cannot be
+  launched while rewriting is not available for real cycles, and the setup and launch pages say so.
 - **AI rewrite: a comment that cannot be made safe is hidden.** The model answers a fixed marker and the comment is
   not shown, neither rewritten nor quoted. In cycles with at least 5 reports the reports then say that some comments
   of the cycle were hidden, without any number.

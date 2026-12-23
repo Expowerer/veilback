@@ -20,7 +20,7 @@ from veilback.i18n import tr
 from veilback.web.security import csrf_token
 from veilback.core.cycle_kind import step_refusal
 from veilback.core.notify import MAX_REMINDER_DAYS, MAX_REMINDERS, parse_reminder_days, reminder_days_text
-from veilback.core.run_mode import mode_for
+from veilback.core.run_mode import REAL, mode_for
 from veilback.jobs import ai_themes
 from veilback.web.screens.nominate import MAX_PEERS
 
@@ -279,7 +279,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         """The wizard's tabs and step «Учасники». A forced step gets its own tab group, so the step the browser kept for
         this page does not override it."""
         data = getattr(cycles, "people_repo", repo_people)
-        return {"step": step, "tabs": f"bw-{secrets.token_hex(3)}" if step else "bw",
+        return {"real_mode": mode == REAL, "step": step, "tabs": f"bw-{secrets.token_hex(3)}" if step else "bw",
                 "flow": people_step.context(data, conn, cycle, request.query_params, flow_state)}
 
     def setup_page(request, conn, cycle, status_code=200, step=None, flow_state=None):

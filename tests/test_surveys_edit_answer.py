@@ -51,10 +51,10 @@ class Ballot:
         self.sig = bb.finalize(SK.public_key(), blinded, bb.blind_sign(SK, blinded.blinded_msg, info))
         self.salt = bytes([7]) * 32
 
-    def body(self, version, score=3, *, hpke=HPKE_PUB, key=None, unreadable=False):
+    def body(self, version, score=3, *, hpke=HPKE_PUB, key=None, unreadable=False, comment=None):
         doc = {"v": 3, "reviewee": REVIEWEE, "role": self.role, "salt": b64(self.salt),
                "ballot": b64(edit_ballot.ballot_id(self.message)), "version": version, "attempt": 0,
-               "answers": [{"q": "q1", "score": score}]}
+               "answers": [{"q": "q1", "score": score, **({"comment": comment} if comment else {})}]}
         ct = encrypt_answer(hpke, self.cycle, b"unreadable" if unreadable else json.dumps(doc).encode())
         r, s = utils.decode_dss_signature((key or self.key).sign(
             edit_ballot.signed_bytes(self.message, version, self.salt, ct), ec.ECDSA(hashes.SHA256())))
