@@ -5,7 +5,7 @@ turning mail on later never sends a backlog. The compose service loops this modu
 
 Anonymity: no submit path writes here; recipients are every approved participant (or the reviewee of a released
 report). Only the two reminders are narrowed to people with an open form (0087), at the slot and again at send time;
-they write no audit row and their recipient counts are not printed, so nothing tells HR who or how many answered.
+they write no audit row and no printed number includes them, so nothing tells HR who or how many answered.
 Reminders exist only for the slot and are deleted at close."""
 import os
 import sys
@@ -160,10 +160,13 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
         "AND (o.kind <> ALL(%s) OR NOT c.real_run) "
         "ORDER BY (o.kind = %s) DESC, o.id LIMIT %s",  # codes first: they expire
         (n.GUEST_INVITE, list(n.GUEST_KINDS), n.GUEST_CODE, BATCH)).fetchall()
+    reminder_failed = False
     for r in rows:
+        # no printed or returned number includes a reminder: it would say how many had not finished
+        reminder = r["kind"] in n.REMINDER_KINDS
         link = cfg["link"]
         open_forms = None
-        if r["kind"] in n.REMINDER_KINDS:  # read again now: somebody may have finished since the slot
+        if reminder:  # read again now: somebody may have finished since the slot
             forms = conn.execute(OWN_FORMS_SQL, (r["cycle_id"], r["recipient"])).fetchone()
             if forms["total"] and not forms["open"]:
                 conn.execute("DELETE FROM notify_outbox WHERE id = %s", (r["id"],))  # no trace in the queue
@@ -181,21 +184,26 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
             outcome = send(cfg["webhook_url"], payload, mode=cfg["mode"], allowlist=cfg["allowlist"],
                            shared_secret=cfg["secret"], dev_env=cfg["dev_env"])
         except notifier.blocked_errors:
-            counts["blocked"] += 1
+            counts["blocked"] += not reminder
             continue
         except notifier.send_errors as e:
             status = n.retry_status(r["kind"], r["attempts"] + 1, r["slot"], now)
             conn.execute("UPDATE notify_outbox SET status = %s, attempts = attempts + 1, "
                          "secret = CASE WHEN %s = 'pending' THEN secret END WHERE id = %s", (status, status, r["id"]))
-            counts["failed" if status == "failed" else "retry"] += 1
-            print(f"notify_sender: send failed kind={r['kind']} try={r['attempts'] + 1}: {e}")
+            if not reminder:
+                counts["failed" if status == "failed" else "retry"] += 1
+                print(f"notify_sender: send failed kind={r['kind']} try={r['attempts'] + 1}: {e}")
+            elif not reminder_failed:  # said once a pass: a line per mail would count them
+                reminder_failed = True
+                print(f"notify_sender: a reminder could not be sent: {e}")
             continue
         if outcome.status == "sent":
             conn.execute("UPDATE notify_outbox SET status = 'sent', attempts = attempts + 1, sent_at = now(), "
                          "secret = NULL WHERE id = %s", (r["id"],))
         elif outcome.status == "dropped_dev":
             conn.execute("UPDATE notify_outbox SET status = 'dropped_dev', secret = NULL WHERE id = %s", (r["id"],))
-        counts[outcome.status] = counts.get(outcome.status, 0) + 1
+        if not reminder:
+            counts[outcome.status] = counts.get(outcome.status, 0) + 1
     return counts
 
 

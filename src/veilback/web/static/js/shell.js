@@ -92,8 +92,35 @@
   }
   watchScripts();
 
-  // Kept copies of sent answers (answer_form.js). Every page drops one whose cycle deadline has passed; the lists show
-  // the "view or change" link only where this browser has a copy.
+  // Kept copies of sent answers (answer_form.js). A signed-in page names the signed-in person's open cycles and their
+  // deadlines (<meta name="sv-open">, above this script): their copy of any other cycle is dropped, and a moved
+  // deadline replaces the one in the copy. Runs at once, so before the form script reads the copy. Every page also drops
+  // a copy whose deadline has passed.
+  function syncCopies() {
+    try {
+      var meta = document.querySelector('meta[name="sv-open"]');
+      var open = meta && JSON.parse(meta.getAttribute("data-cycles"));
+      var mine = meta && "sv-ballot:" + meta.getAttribute("data-rh") + ":";
+      for (var i = window.localStorage.length - 1; i >= 0; i--) {
+        var k = window.localStorage.key(i);
+        if (k.indexOf("sv-ballot:") !== 0) continue;
+        var st = JSON.parse(window.localStorage.getItem(k));
+        if (!st || !st.answers) continue;
+        if (open && k.indexOf(mine) === 0) {
+          var cycle = k.slice(mine.length).split(":")[0];
+          if (!Object.prototype.hasOwnProperty.call(open, cycle)) { window.localStorage.removeItem(k); continue; }
+          if ((st.until || "") !== open[cycle]) {
+            if (open[cycle]) st.until = open[cycle]; else delete st.until;
+            window.localStorage.setItem(k, JSON.stringify(st));
+          }
+        }
+        if (st.until && Date.parse(st.until) < Date.now()) window.localStorage.removeItem(k);
+      }
+    } catch (e) { /* storage blocked or a broken entry */ }
+  }
+  syncCopies();
+
+  // The lists show the "view or change" link only where this browser has a copy.
   function keptCopies() {
     var held = {};
     try {
@@ -101,8 +128,7 @@
         var k = window.localStorage.key(i);
         if (k.indexOf("sv-ballot:") !== 0) continue;
         var st = JSON.parse(window.localStorage.getItem(k));
-        if (!st || !st.answers) continue;
-        if (st.until && Date.parse(st.until) < Date.now()) window.localStorage.removeItem(k); else held[k] = true;
+        if (st && st.answers) held[k] = true;
       }
     } catch (e) { /* storage blocked or a broken entry: no link is shown */ }
     all("[data-edit-key]").forEach(function (el) {

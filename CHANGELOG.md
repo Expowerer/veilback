@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Further unreadable versions of one changed answer count once per permit at most: they can no longer stop a cycle or
+  inflate the published numbers (migration 0088).
+- The kept copy of a sent answer is removed at the next portal visit once its cycle is no longer open for the person,
+  and follows a moved deadline.
+- A change the relay did not take is shown as not confirmed. Saving a change no longer asks the web server for the keys.
+- The mail sender prints no number that includes a reminder.
 - 360 report: a question shows its short title (or its first words); the full text opens on a click, and the print view
   has it in full.
 - 360 report: a new column «Team average» compares each average with the other people of the same department in the

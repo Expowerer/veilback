@@ -258,6 +258,33 @@ def test_reminders_go_only_to_people_with_an_open_form_and_leave_no_count(admin,
 
 
 @pg
+def test_no_printed_or_returned_count_includes_a_reminder(admin, dbname, notifier, capsys):  # noqa: F811
+    cid, who = seed(admin)
+    admin.execute("DELETE FROM notify_outbox")
+    now = datetime(2027, 3, 3, 10, 0, tzinfo=timezone.utc)
+    admin.execute("UPDATE cycle SET closes_at = %s, launched_at = %s WHERE id = %s",
+                  (now + timedelta(days=30), now - timedelta(days=10), cid))
+    admin.execute("UPDATE cycle SET launched_at = %s WHERE id <> %s", (now - timedelta(days=10), cid))
+    admin.execute("INSERT INTO notify_request (cycle_id, requested_day, slot, requested_by) VALUES (%s, %s, %s, 'hr')",
+                  (cid, now.date(), notify.slot_label(now.date())))
+    queue(dbname, now)
+    assert admin.execute("SELECT count(*) FROM notify_outbox WHERE kind = 'reminder_manual'").fetchone()[0] > 1
+    cfg = {"mode": "live", "webhook_url": "u", "link": "https://x.test/app", "allowlist": frozenset(), "secret": None,
+           "dev_env": False}
+
+    def down(url, payload, **kw):
+        raise OSError("down")
+
+    none = {"sent": 0, "dropped_dev": 0, "failed": 0, "retry": 0, "blocked": 0}
+    with web_conn(dbname, "surveys_notify") as conn:
+        assert notify_sender.send_pending(conn, now, cfg, down) == none
+        assert capsys.readouterr().out.count("\n") == 1  # said once, however many mails failed
+        assert notify_sender.send_pending(conn, now, cfg, lambda *a, **k: SimpleNamespace(status="sent")) == none
+    assert admin.execute("SELECT count(*) FROM notify_outbox WHERE kind = 'reminder_manual' AND status <> 'sent'"
+                         ).fetchone()[0] == 0
+
+
+@pg
 def test_added_people_get_the_invitation_mail_once(admin, dbname, notifier):  # noqa: F811
     cid, who = seed(admin)
     admin.execute("UPDATE cycle SET launched_at = now() - interval '10 days' WHERE id = %s", (cid,))

@@ -45,7 +45,8 @@ From [SECURITY.md](../SECURITY.md) (known limitations):
    aggregation. Whoever controls those processes then can read answers.
 5. The browser keeps local traces (receipt, stored attempt, history, cache) that show a person took part. If the
    person keeps a copy so as to change the answer (the default for staff, can be unticked or removed), the answer
-   itself is there, unencrypted, until the deadline or close: see SECURITY.md, limitation 14.
+   itself is there, unencrypted, until the deadline. After an early close it is removed only when the same person next
+   opens a portal page in that browser: see SECURITY.md, limitation 14.
 6. Reminders go only to people with an open form. The application shows nobody who or how many that is, but
    whoever can read the logs of the mail system can see who was reminded, so who had not finished.
 

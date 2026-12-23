@@ -100,6 +100,7 @@ def shell_context(request):
             "nav_groups": nav_groups(scopes, request.url.path) if email else [], "nav_email": email,
             "nav_initials": initials(email) if email else "",
             "support": getattr(request.app.state, "support", ("", "")), "shell_js_sri": SHELL_JS_SRI,
+            "kept_open": getattr(request.state, "kept_open", None),  # which kept answer copies the browser may hold
             "protocol_namespace": protocol.namespace()}  # handed to the crypto JS as data-ns (veilback/core/protocol.py)
 
 

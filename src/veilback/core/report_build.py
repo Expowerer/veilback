@@ -67,6 +67,15 @@ def over_cap(stored: Mapping[tuple[str, str], int], assigned: Mapping[tuple[str,
     return any(n > assigned.get(key, 0) + r.get((key[0].lower(), key[1]), 0) for key, n in stored.items())
 
 
+def without_surplus(received: int, rejected: int, spent: int) -> tuple[int, int]:
+    """(received, rejected) with no more than one unreadable record per spent permit. One permit can send many versions
+    of one answer; an unreadable one cannot be tied to its ballot, so it arrives as an extra rejected record. Counted,
+    a single respondent could stop the whole cycle (J7). Records beyond one per permit (`received` has the readable
+    earlier versions taken out already) are taken off the rejected ones, never below 0."""
+    drop = min(rejected, max(0, received - spent))
+    return received - drop, rejected - drop
+
+
 def _keep_latest_version(parsed: list[ParsedAnswer]) -> tuple[list[ParsedAnswer], int]:
     """A changed answer arrives as one more submission with the same ballot id: only the highest version counts,
     whatever order the rows are read in. Returns (kept, number of superseded submissions). Two different answers under
