@@ -43,7 +43,7 @@ def test_build_reports_raises_the_group_of_that_reviewee_whatever_the_address_ca
     from veilback.core import report_build
 
     monkeypatch.setattr(report_build, "parse_answer", lambda plain, **kw: SimpleNamespace(
-        reviewee="A@x.test", role="peer", attempt=0, answers=[Answer("peer", "q1", 5)]))
+        reviewee="A@x.test", role="peer", attempt=0, ballot=None, version=0, answers=[Answer("peer", "q1", 5)]))
     args = dict(cycle_id="c", questions=["q1"], manager_counts={}, assigned={("A@x.test", "peer"): 4}, k=K)
     subs = [(b"c", b"p")] * 3
     assert report_build.build_reports(subs, **args).reports["A@x.test"]["questions"][0]["groups"]["peer"]["shown"]
