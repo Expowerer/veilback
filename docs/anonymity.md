@@ -11,6 +11,7 @@ differs, those two win.
 | **Blind-signed ballot** | Before answering, the browser asks for a one-time permission. The server signs it "blind": it sees only a disguised version, so it cannot link the permission to the person who asked. The permission works once, for one person, role and cycle. The scheme is partially blind RSA with public cycle data, after the draft `draft-irtf-cfrg-partially-blind-rsa-02` (not yet an RFC). |
 | **Encryption in the browser** | The answer is encrypted (HPKE) before it leaves the browser and is sent to a separate relay without the session cookie. The relay checks the permission and stores the ciphertext. It never logs a request or an address. |
 | **Key check** | The form checks the cycle's keys against a code. In a real cycle the key holders compute it in their own browsers and post one link for all staff; the app and its mail do not give it. So swapping one person's keys, to recognise their answer, makes their form refuse to send. It does not protect against a changed form script. |
+| **Draft on the device** | A half-filled staff 360 form is saved only in the browser, encrypted, and deleted after sending. Nothing about it goes to the server, so neither the server nor HR learns that a draft exists. It does not protect against whoever uses the same browser profile: see SECURITY.md, limitation 18. |
 | **Changing an answer** | Until the deadline the browser that sent an answer can send a later version. No new permit: the ballot carries a one-time key made in the browser, hidden inside the blind signature, and each version is signed with it. A version is stored as one more encrypted record, nothing is overwritten, and aggregation counts only the last one. So nothing shows which earlier record was replaced. |
 | **Split key, 2 of 3** | The key that opens answers is split into three parts at launch (Shamir), each encrypted to one key holder. Any two open the results. Holders are never cycle administrators. |
 | **Role-split database** | The web role knows who got a permission but cannot read answers. The relay role can add answers but cannot read who is who. Only the aggregation role reads answers. See [operator-guide.md](operator-guide.md#database-roles-and-why-they-are-split). |
@@ -66,9 +67,10 @@ From [SECURITY.md](../SECURITY.md) (known limitations):
 3. **No independent cryptographic review.** Treat the release as unaudited.
 4. The web process holds the whole result key for a moment during launch, and the aggregation job during
    aggregation. Whoever controls those processes then can read answers.
-5. The browser keeps local traces (receipt, stored attempt, history, cache) that show a person took part. If the
-   person keeps a copy so as to change the answer (the default for staff, can be unticked or removed), the answer
-   itself is there, unencrypted, until the deadline. After an early close it is removed only when the same person next
+5. The browser keeps local traces (receipt, stored attempt, history, cache) that show a person took part. A draft of
+   an unsent form is kept there, and, if the person keeps a copy so as to change the answer (the default for staff, can
+   be unticked or removed), the sent answer until the deadline. Both are encrypted, but the key is in the same browser
+   profile: whoever uses that profile can read them (SECURITY.md, limitation 18). After an early close it is removed only when the same person next
    opens a portal page in that browser: see SECURITY.md, limitation 14.
 6. Reminders go only to people with an open form. The application shows nobody who or how many that is, but
    whoever can read the logs of the mail system can see who was reminded, so who had not finished. If reminders also

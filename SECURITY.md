@@ -89,8 +89,8 @@ These are known and tracked for a later release:
    them on a host with limited administrator access and no debugger or core-dump collection.
 5. **The participant's browser keeps local traces.** The receipt and its check data stay in the browser's local
    storage, and the browser's history and cache may show that the survey pages were opened. Anyone with access
-   to that device or browser profile can see that this person took part (not what they answered, unless a copy of
-   the answer is kept, item 14). Use a private window on a shared device, or clear the site data after the survey.
+   to that device or browser profile can see that this person took part (not what they answered, unless a draft or a
+   copy of the answer is kept, items 14 and 18). Use a private window on a shared device, or clear the site data after the survey.
 6. **The server serves the code that runs in the browser.** Whoever has full control of the server, or of what it
    serves, can change the form script. The verification code catches swapped keys, not a changed script. It also
    does not catch one key set, the same for everyone, whose secret was kept at launch (item 4).
@@ -119,8 +119,9 @@ These are known and tracked for a later release:
     leaves no row), but the notifier, its relay and their logs see the recipients, and the database holds the queued
     rows until the cycle closes. With reminders in Teams on, the sending account's chats and read marks show the same.
 
-14. **A kept copy of the answer.** So that a staff member can change a sent 360 answer, the browser keeps it, unencrypted,
-    with what is needed to send a new version, until the deadline or «remove from this device». When the cycle stops
+14. **A kept copy of the answer.** So that a staff member can change a sent 360 answer, the browser keeps it, encrypted
+    as in item 18, with what is needed to send a new version (that part, including the ballot's one-time private key, is
+    not encrypted), until the deadline or «remove from this device». When the cycle stops
     being open for that person (closed early, cancelled), or its deadline moves, the copy is removed or updated at their
     next visit to a portal page in that browser, signed in as the same person. Signed out, or signed in as somebody else,
     only the deadline removes it, and a copy of a cycle without a deadline stays. The person can choose not to keep it.
@@ -148,6 +149,16 @@ These are known and tracked for a later release:
     database marks the row as declined. No page, export or audit row shows it to anybody but the reviewer, but whoever
     can read the database (or its backups), the web server's access log (the request paths) or the mail system (a
     person with nothing left to do gets no reminder) can notice it. Closing or cancelling the cycle erases the mark.
+18. **A draft of an unsent answer is kept on the device.** The staff 360 form saves what is typed in the browser only:
+    no request, nothing the server or HR could see. It is encrypted (AES-GCM, a new nonce each time) with a
+    non-extractable WebCrypto key in IndexedDB; the person, cycle, role, reviewee and the form's questions are bound to
+    it. It is deleted after a confirmed send, on decline, past the deadline, when the cycle stops being open, when the
+    questions change, or with its button; apart from a send and the button, this happens at the next visit to a portal
+    page in that browser (for the questions, to that form). Signed out or signed in as somebody else, only the deadline
+    removes it. This protects against reading the stored text and a casual look. It does **not** protect against whoever
+    uses the same browser profile, a copy of the whole profile (the key is kept in it), a malicious extension, or a
+    changed page script served by the server (item 6). The entry's name shows that a draft exists, for which cycle and
+    reviewee. A browser that cannot do this keeps no draft and no copy, and the form says so.
 
 Fixed and no longer limitations: the sign-in `state` is bound to the browser that started it (a pre-auth nonce
 cookie checked in constant time), the launch-time check that a key holder is not an administrator of the same

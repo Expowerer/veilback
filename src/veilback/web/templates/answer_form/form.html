@@ -15,7 +15,7 @@
 </div><div class="right row"></div></div>
 
 <div id="af" data-ns="{{ protocol_namespace }}" data-cycle-id="{{ review.cycle_id }}" data-reviewee="{{ review.reviewee }}" data-role="{{ review.role }}"
-     data-csrf="{{ csrf }}" data-done="{{ 1 if review.done else 0 }}" data-closed="{{ 1 if closed else 0 }}" data-code-link="{{ 0 if by_holders else 1 }}"
+     data-csrf="{{ csrf }}" data-done="{{ 1 if review.done else 0 }}" data-closed="{{ 1 if closed else 0 }}" data-code-link="{{ 0 if by_holders else 1 }}" data-draft="{{ 1 if draft else 0 }}"
      data-rh="{{ rhash }}" data-receipt="{{ 1 if receipt else 0 }}" data-gen="{{ review.issue_gen or 0 }}" data-open='{{ open_rows|tojson }}' data-sent='{{ sent_rows|default([])|tojson }}' data-until="{{ review.closes_at.isoformat() if review.closes_at else '' }}" data-deadlines='{{ deadlines|default({})|tojson }}'{% if guest %} data-keys-url="/app/guest/keys" data-hpke-url="/app/guest/hpke-key" data-issue-url="/app/guest/ballots" data-done-url="/app/guest/done" data-submitted-url="/app/guest/submitted"{% endif %}>
   <div id="af-unsupported" class="banner" hidden><div><b>Оновіть браузер.</b> Ваш браузер не підтримує шифрування X25519 (WebCrypto), тому відповідь не можна надіслати безпечно. Відкрийте форму в актуальному Chrome, Edge, Firefox або Safari. Незашифрований запасний варіант не передбачений.</div></div>
 
@@ -47,6 +47,9 @@
         <button id="af-forget" class="btn sm" type="button" hidden>Видалити копію з цього пристрою</button>
         <span id="af-status" class="muted small" role="status" aria-live="polite">{% if review.done %}Ви вже надіслали цю відповідь.{% endif %}</span></div>
     </form>
+    {% if draft %}<p class="small muted"><span id="af-draft" role="status" aria-live="polite"></span>
+      <span id="af-draft-box" hidden><button id="af-draft-delete" class="btn sm" type="button">Видалити чернетку</button>
+      Чернетка зашифрована й нікуди не надсилається. Це захищає від побіжного погляду, але не від того, хто користується цим самим профілем браузера.</span></p>{% endif %}
     {% if decline_href %}<p class="small" id="af-decline"><a href="{{ decline_href }}">Не можу оцінити цю людину</a></p>{% endif %}
     <details class="fp small" id="af-fp"><summary>Технічні деталі</summary>
       <div><b>Відбитки ключів цього циклу</b> (форма перевіряє, що отримані ключі їм відповідають):</div>

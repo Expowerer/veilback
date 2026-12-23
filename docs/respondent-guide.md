@@ -51,11 +51,17 @@ people, of your direct reports.
    is. The check runs in your browser; nothing is sent or stored by it.
 7. You see «Надіслано ✓» [Sent].
 
+**A draft.** What you type is saved on this device as you go and is filled in again if you reload or come back the
+next day. It is encrypted and not sent anywhere: neither HR nor the server knows it exists. It is deleted when you
+send the form, decline it, the deadline passes or the questions change; «Видалити чернетку» [Delete the draft] removes
+it at once. It protects against a casual look, not against somebody who uses the same browser profile, so on a shared
+computer delete it. Outside reviewers have no drafts.
+
 **Changing a sent answer.** Until the deadline you can open it again with «Переглянути або змінити відповідь» [See or
 change the answer], change it and press «Зберегти зміни» [Save changes]. Only the last version counts. The saved change
 goes out without your sign-in, so the stored answers do not say it is yours; server access logs, if your company keeps
 them, can show that you opened a sent form and that something was sent right after. It works only in the browser you sent from, because that browser keeps a copy of your
-answer. The copy is not encrypted: anyone who can use that browser can read it. On a shared computer untick «Залишити
+answer. The copy is stored encrypted, but anyone who can use that browser can still read it. On a shared computer untick «Залишити
 копію…» [Keep a copy] before sending, or press «Видалити копію з цього пристрою» [Remove the copy from this device];
 after that the answer cannot be seen or changed. Otherwise the copy goes at the deadline; if the cycle closes earlier,
 when you next open the portal in this browser. An answer sent before this version of the service, and a guest's

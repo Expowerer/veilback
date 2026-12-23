@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A half-filled 360 form is saved as a draft on the device and is there after a reload or the next day, until it is
+  sent, declined, the deadline passes, the cycle stops being open or the questions change. It is encrypted and never
+  leaves the browser. The copy of a sent answer is now encrypted the same way; a plain copy from an earlier version is
+  converted at the next visit. Staff only: not for outside reviewers, pulse surveys or «view as». No migration. The form
+  script changed: the hash list must be regenerated.
 - Own groups of people («Групи»): save a named list once and add it to a draft cycle on step 3, with a count of who is
   selected and who is missing; «all managers» is offered ready-made. The members are copied at that moment and give no
   rights. New migration 0103: apply it before the new app starts.

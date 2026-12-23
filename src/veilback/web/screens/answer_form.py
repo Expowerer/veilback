@@ -329,7 +329,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         return render(request, "form.html", email=email, review=review, title=ROLE_TITLES[role], deadlines=deadlines,
                       closed=review["cycle_status"] != "launched", closes=closes_label(review["closes_at"]),
                       decline_href=f"{FORM_PREFIX}/a/{handle}/decline" if can_decline(review) and not viewing else None,
-                      auto_close=auto_closes(review, mode),
+                      auto_close=auto_closes(review, mode), draft=not viewing,  # no draft under "view as"
                       rhash=reviewer_hash(email), open_rows=open_rows, sent_rows=sent_rows,
                       receipt=step_refusal({"name": review["cycle_name"], "real_run": review["real_run"]}, mode) is None,  # T7
                       questions=get_questions(conn, cycle_id, role), scale=[tr(x) for x in SCALE], k_min=K_MIN, importmap=importmap,

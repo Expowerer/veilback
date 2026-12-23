@@ -92,22 +92,23 @@
   }
   watchScripts();
 
-  // Kept copies of sent answers (answer_form.js). A signed-in page names the signed-in person's open cycles and their
-  // deadlines (<meta name="sv-open">, above this script): their copy of any other cycle is dropped, and a moved
-  // deadline replaces the one in the copy. Runs at once, so before the form script reads the copy. Every page also drops
-  // a copy whose deadline has passed.
+  // Kept copies of sent answers and drafts of unsent ones (answer_form.js). A signed-in page names the signed-in
+  // person's open cycles and their deadlines (<meta name="sv-open">, above this script): their copy or draft of any
+  // other cycle is dropped, and a moved deadline replaces the one in it. Runs at once, so before the form script reads
+  // them. Every page also drops one whose deadline has passed.
   function syncCopies() {
     try {
       var meta = document.querySelector('meta[name="sv-open"]');
       var open = meta && JSON.parse(meta.getAttribute("data-kept-open"));
-      var mine = meta && "sv-ballot:" + meta.getAttribute("data-rh") + ":";
+      var rh = meta && meta.getAttribute("data-rh");
       for (var i = window.localStorage.length - 1; i >= 0; i--) {
         var k = window.localStorage.key(i);
-        if (k.indexOf("sv-ballot:") !== 0) continue;
+        var draft = k.indexOf("sv-draft:") === 0;
+        if (!draft && k.indexOf("sv-ballot:") !== 0) continue;
         var st = JSON.parse(window.localStorage.getItem(k));
-        if (!st || !st.answers) continue;
-        if (open && k.indexOf(mine) === 0) {
-          var cycle = k.slice(mine.length).split(":")[0];
+        if (!st || !(draft || st.sealed || st.answers)) continue;
+        if (open && k.split(":")[1] === rh) {
+          var cycle = k.split(":")[2];
           if (!Object.prototype.hasOwnProperty.call(open, cycle)) { window.localStorage.removeItem(k); continue; }
           if ((st.until || "") !== open[cycle]) {
             if (open[cycle]) st.until = open[cycle]; else delete st.until;
@@ -120,6 +121,75 @@
   }
   syncCopies();
 
+  // A copy an earlier version kept in plain text is encrypted at the next visit, on whatever page that is, and the plain
+  // text removed. Same format as answer_form.js (seal): key per person in IndexedDB, the entry's name as additional data.
+  function done(request) {
+    return new Promise(function (ok, no) {
+      request.onsuccess = function () { ok(request.result); };
+      request.onerror = function () { no(request.error); };
+    });
+  }
+  function personKey(person) {
+    var open = window.indexedDB.open("sv-seal", 1);
+    open.onupgradeneeded = function () { open.result.createObjectStore("keys"); };
+    return done(open).then(function (db) {
+      // generated before the transaction: one cannot wait inside it
+      return window.crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]).then(function (fresh) {
+        var store = db.transaction("keys", "readwrite").objectStore("keys");
+        return new Promise(function (ok, no) {
+          var get = store.get(person);
+          get.onerror = function () { no(get.error); };
+          get.onsuccess = function () {
+            if (get.result) { ok(get.result); return; }
+            done(store.put(fresh, person)).then(function () { ok(fresh); }, no);
+          };
+        });
+      }).then(function (key) { db.close(); return key; }, function (e) { db.close(); throw e; });
+    });
+  }
+  function base64(bytes) {
+    var s = "";
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return window.btoa(s);
+  }
+  function sealOne(name) {
+    var was = JSON.parse(window.localStorage.getItem(name));
+    var plain = JSON.stringify(was.answers), iv = window.crypto.getRandomValues(new Uint8Array(12));
+    return personKey(name.split(":")[1]).then(function (key) {
+      var params = { name: "AES-GCM", iv: iv, additionalData: new TextEncoder().encode(name) };
+      return window.crypto.subtle.encrypt(params, key, new TextEncoder().encode(plain));
+    }).then(function (data) {
+      var now = JSON.parse(window.localStorage.getItem(name) || "null"); // another tab may have changed it meanwhile
+      if (!now || !now.answers || JSON.stringify(now.answers) !== plain) return;
+      delete now.answers;
+      now.sealed = { iv: base64(iv), data: base64(new Uint8Array(data)) };
+      window.localStorage.setItem(name, JSON.stringify(now));
+    });
+  }
+  // The form script waits for this before it reads a copy.
+  function sealOldCopies() {
+    var waits = [];
+    try {
+      for (var i = window.localStorage.length - 1; i >= 0; i--) {
+        var k = window.localStorage.key(i);
+        if (k.indexOf("sv-ballot:") !== 0) continue;
+        var st = JSON.parse(window.localStorage.getItem(k));
+        if (st && st.answers) waits.push(sealOne(k).catch(function () { /* no key store: left as it is */ }));
+      }
+    } catch (e) { /* storage blocked or a broken entry */ }
+    return Promise.all(waits);
+  }
+  window.svSealed = sealOldCopies();
+
+  // A form the page names as declined or sent keeps no draft.
+  function dropDrafts() {
+    all("[data-draft-drop]").forEach(function (el) {
+      var k = el.getAttribute("data-draft-drop");
+      if (k.indexOf("sv-draft:") !== 0) return;
+      try { window.localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
+    });
+  }
+
   // The lists show the "view or change" link only where this browser has a copy.
   function keptCopies() {
     var held = {};
@@ -128,7 +198,7 @@
         var k = window.localStorage.key(i);
         if (k.indexOf("sv-ballot:") !== 0) continue;
         var st = JSON.parse(window.localStorage.getItem(k));
-        if (st && st.answers) held[k] = true;
+        if (st && (st.sealed || st.answers)) held[k] = true;
       }
     } catch (e) { /* storage blocked or a broken entry: no link is shown */ }
     showLinks(held);
@@ -144,6 +214,7 @@
 
   function init() {
   keptCopies();
+  dropDrafts();
   all("[data-theme-set]").forEach(function (b) {
     b.addEventListener("click", function () { setTheme(b.getAttribute("data-theme-set")); });
   });

@@ -37,5 +37,7 @@
  "Змінити код": "Change the code",
  "Поверніться до запрошення й відкрийте форму звідти: код уже є в її посиланні. Або вставте код сюди (потрібен один раз для цього циклу).": "Go back to the invitation and open the form from there: its link already has the code. Or paste the code here (needed once for this cycle).",
  "Видалити копію з цього пристрою": "Remove the copy from this device",
- "Не можу оцінити цю людину": "I cannot assess this person"
+ "Не можу оцінити цю людину": "I cannot assess this person",
+ "Видалити чернетку": "Delete the draft",
+ "Чернетка зашифрована й нікуди не надсилається. Це захищає від побіжного погляду, але не від того, хто користується цим самим профілем браузера.": "The draft is encrypted and is not sent anywhere. This protects against a casual look, not against someone who uses this same browser profile."
 }
