@@ -102,6 +102,9 @@ def test_an_address_without_a_report_fails_and_writes_nothing(people):
     for _ in range(2):  # a repeat counts once
         REAL_RECORD(web, request(), "mgr@x.test", cid, ["ANN@x.test"], repo_viewlog.PAGE)
     assert len(rows(admin, cid)) == 1
+    REAL_RECORD(web, request(), "hr@x.test", cid, ["ann@x.test"], repo_viewlog.CALIBRATION)
+    lines = {(r["who"], r["person"], r["screen"]) for r in repo_viewlog.openings(web, cid)}  # what HR sees
+    assert lines == {("p-mgr", "p-ann", "Звіт"), ("p-hr", "p-ann", "Таблиця оцінок")}
 
 
 @db

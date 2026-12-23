@@ -7,9 +7,14 @@ written before anything is shown: if it cannot be written, the page fails. `revi
 report rows hold them (`report.reviewee`), never today's directory address: one that matches no report of the cycle
 fails the page too. Under view-as of the person the report is about, the viewed address is left out of the row."""
 
+from veilback.i18n import tr
+
 REPEAT_MINUTES = 10
 PAGE, SHARED, CALIBRATION, TEAM, NINEBOX = "page", "shared link", "calibration table", "team list", "9-box"
 COMPARISON = "comparison"  # an earlier report shown next to the one that was opened
+SCREENS = {PAGE: "Звіт", SHARED: "Звіт за посиланням", CALIBRATION: "Таблиця оцінок", TEAM: "Моя команда",
+           NINEBOX: "9-box", COMPARISON: "Порівняння з попереднім циклом"}
+SHOWN = 100  # the newest lines HR sees
 
 
 def actor_of(request, email) -> tuple[str, str]:
@@ -52,3 +57,21 @@ def record(conn, request, email, cycle_id, reviewees, via) -> None:
                                      AND a.detail = x.detail AND a.at > now() - make_interval(mins => %(mins)s))""",
             {"actor": actor, "viewed": viewed, "via": via, "suffix": suffix, "cycle": str(cycle_id), "mins": REPEAT_MINUTES,
              "who": [r.lower() for r in reviewees]})
+
+
+def openings(conn, cycle_id) -> list[dict]:
+    """For HR: who opened whose report, when and on which screen, newest first. One line per person, screen and minute;
+    a screen that shows many people at once (the table of scores) is one line with their number."""
+    rows = conn.execute(
+        """SELECT date_trunc('minute', a.at) AS at, COALESCE(max(w.display_name), a.actor) AS who,
+                  substring(a.detail FROM '^report 360 (.*?); report ') AS via, count(*) AS n,
+                  max(COALESCE(d.display_name, r.reviewee)) AS person
+             FROM cycle_audit a
+             JOIN report r ON r.cycle_id = a.cycle_id AND r.audit_ref::text = substring(a.detail FROM '; report ([0-9a-f-]{36})')
+             LEFT JOIN directory d ON d.person_key = r.reviewee_person
+             LEFT JOIN directory w ON lower(w.work_email) = a.actor
+            WHERE a.cycle_id = %s AND a.action = 'report_view'
+            GROUP BY 1, a.actor, 3, CASE WHEN a.detail LIKE ANY(%s) THEN NULL ELSE r.reviewee END
+            ORDER BY 1 DESC, 2, 3, 5 LIMIT %s""",
+        (str(cycle_id), [f"report 360 {v};%" for v in (CALIBRATION, TEAM, NINEBOX)], SHOWN)).fetchall()
+    return [{**r, "person": r["person"] if r["n"] == 1 else None, "screen": tr(SCREENS.get(r["via"], "Звіт"))} for r in rows]

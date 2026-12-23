@@ -86,7 +86,7 @@
  "Себе пропонувати не потрібно.": "You do not need to propose yourself.",
  "Цю людину вже запропоновано.": "This person has already been proposed.",
  "Не більше {n} колег.": "No more than {n} peers.",
- "Ця людина вже є керівником або підлеглим цієї особи в циклі, тому не може бути колегою: інакше її відповідь можна буде впізнати (анонімність).": "In this cycle this person is already the manager or a direct report of the reviewee, so they cannot be a peer: otherwise their answer could be recognised (anonymity).",
+ "Ця людина є керівником або підлеглим цієї особи, тому не може бути колегою: інакше її відповідь можна буде впізнати (анонімність).": "In this cycle this person is already the manager or a direct report of the reviewee, so they cannot be a peer: otherwise their answer could be recognised (anonymity).",
  "У цьому циклі колег для оцінки призначає адміністратор: пропонувати й затверджувати їх тут не можна.": "In this cycle an administrator assigns the peers: you cannot propose or approve them here.",
  "працівник пропонує, керівник затверджує": "the employee proposes, the manager approves",
  "колег призначає адміністратор": "an administrator assigns peers",

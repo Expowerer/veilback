@@ -49,7 +49,7 @@ def test_reminders_of_a_real_cycle_wait_for_the_announcement(conns, dbname):  # 
         admin.execute("INSERT INTO cycle_code_announced (cycle_id, idx, holder_email, announced_at) VALUES (%s, 1, %s, %s)",
                       (cid, x.emails[0], now))
         notify_sender.queue_events(nc, now)
-    assert kinds() == {n.LAUNCHED, n.DEADLINE_NEAR, n.REMINDER_MANUAL}
+    assert kinds() == {n.LAUNCHED, n.DEADLINE_NEAR}  # HR's own reminder of the same day is the same mail: one a day
 
 
 @db

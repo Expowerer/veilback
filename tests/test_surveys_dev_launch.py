@@ -110,7 +110,7 @@ def test_job_refuses_the_flag_off_surveys_dev(extra):
 
 # --- dev sign-in gate: only surveys-grant holders on dev ---
 
-DENIED = "Доступ до тестування на dev лише для учасників тесту"
+DENIED = "Доступ до тестування на dev лише для учасників тесту. Щоб долучитися, зверніться до HR"
 
 
 def gate_client(settings, scopes):

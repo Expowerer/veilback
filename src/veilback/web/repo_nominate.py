@@ -111,7 +111,15 @@ def list_rejected(conn, cycle_id, reviewee):
 
 def holds_fixed_role(conn, cycle_id, reviewee, reviewer) -> bool:
     """W4 (anonymity): the colleague already holds a manager or direct-report row for this reviewee in the cycle, so a
-    peer row would put one person in two groups and the 'colleagues' group could unmask them."""
+    peer row would put one person in two groups and the 'colleagues' group could unmask them. The same when the
+    directory says so and the cycle has no manager row for the lower of the two (that form was switched off): a boss is
+    never an anonymous colleague of their own report, nor the other way round."""
+    if conn.execute(
+            "SELECT 1 FROM directory d WHERE ((lower(d.work_email) = %(a)s AND lower(d.manager_email) = %(b)s) "
+            "OR (lower(d.work_email) = %(b)s AND lower(d.manager_email) = %(a)s)) AND NOT EXISTS (SELECT 1 FROM participant m "
+            "WHERE m.cycle_id = %(c)s AND m.role = 'manager' AND lower(m.reviewee) = lower(d.work_email))",
+            {"a": reviewee.lower(), "b": reviewer.lower(), "c": cycle_id}).fetchone():
+        return True
     return conn.execute("SELECT 1 FROM participant f WHERE f.cycle_id = %s AND f.role IN ('manager', 'manager2', 'report') "
                         "AND ((lower(f.reviewee) = %s AND lower(f.reviewer) = %s) "
                         # the reviewee is the colleague's second manager: refused by the trigger of 0104 as well

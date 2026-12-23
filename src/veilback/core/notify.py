@@ -114,12 +114,12 @@ def retry_status(kind: str, attempts_after: int, slot: str, now: datetime) -> st
 _TEXTS = {
     LAUNCHED: ("Опитування «{cycle}» розпочато",
                "Розпочато опитування «{cycle}». Відкрийте портал опитувань, щоб побачити свої форми:\n{link}"),
-    DEADLINE_NEAR: ("Нагадування: опитування «{cycle}» скоро завершується",
-                    "Опитування «{cycle}» скоро завершується. Якщо ви ще не заповнили форми, зробіть це на порталі "
-                    "(якщо вже заповнили, просто проігноруйте цей лист):\n{link}"),
+    DEADLINE_NEAR: ("Нагадування: опитування «{cycle}» триває",
+                    "Нагадування про опитування «{cycle}». Якщо ви ще не заповнили форми, зробіть це на порталі "
+                    "(якщо вже заповнили, просто проігноруйте це повідомлення):\n{link}"),
     REMINDER_MANUAL: ("Нагадування: опитування «{cycle}»",
                       "Нагадування про опитування «{cycle}». Якщо ви ще не заповнили форми, зробіть це на порталі "
-                      "(якщо вже заповнили, просто проігноруйте цей лист):\n{link}"),
+                      "(якщо вже заповнили, просто проігноруйте це повідомлення):\n{link}"),
     CLOSED: ("Опитування «{cycle}» завершено",
              "Опитування «{cycle}» завершено, нові відповіді більше не приймаються. Дякуємо за участь:\n{link}"),
     REPORT_RELEASED: ("Ваш звіт за опитуванням «{cycle}» доступний",
@@ -146,12 +146,12 @@ _ANYWHERE = "в повідомленні для всіх працівників"
 _TEXTS_EN = {
     LAUNCHED: ("The survey “{cycle}” has started",
                "The survey “{cycle}” has started. Open the survey portal to see your forms:\n{link}"),
-    DEADLINE_NEAR: ("Reminder: the survey “{cycle}” ends soon",
-                    "The survey “{cycle}” ends soon. If you have not filled in your forms yet, do it on the portal "
-                    "(if you have already filled them in, just ignore this mail):\n{link}"),
+    DEADLINE_NEAR: ("Reminder: the survey “{cycle}” is still open",
+                    "A reminder about the survey “{cycle}”. If you have not filled in your forms yet, do it on the portal "
+                    "(if you have already filled them in, just ignore this message):\n{link}"),
     REMINDER_MANUAL: ("Reminder: the survey “{cycle}”",
                       "A reminder about the survey “{cycle}”. If you have not filled in your forms yet, do it on the portal "
-                      "(if you have already filled them in, just ignore this mail):\n{link}"),
+                      "(if you have already filled them in, just ignore this message):\n{link}"),
     CLOSED: ("The survey “{cycle}” has ended",
              "The survey “{cycle}” has ended, new answers are no longer accepted. Thank you for taking part:\n{link}"),
     REPORT_RELEASED: ("Your report for the survey “{cycle}” is available",

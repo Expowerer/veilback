@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 from veilback.core.cycle_kind import step_refusal
 from veilback.i18n import tr
 from veilback.web import repo_cycles, repo_late, repo_nominate, repo_report
+from veilback.web.screens.nominate import PEER_CONFLICT
 from veilback.web.screens.answer_form import K_MIN
 from veilback.web.screens.nominate import MAX_PEERS, MIN_PEERS
 from veilback.web.screens.shell import templates
@@ -100,6 +101,8 @@ def register(app, repo, get_conn, signed_in_email, mode, cycles=repo_cycles, lat
         sure = typed == tr(CONFIRM)
 
         def run():
+            if any(role == "peer" and people.holds_fixed_role(conn, cycle_id, reviewee, who) for who, role in rows):  # W4
+                return page(request, conn, cycle, 409, error=tr(PEER_CONFLICT))
             try:
                 n = late.add(conn, cycle_id, reviewee, rows, kind == "new", email, MAX_PEERS, preview=not sure)
             except late.Refused as e:

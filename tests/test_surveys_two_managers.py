@@ -126,6 +126,7 @@ def test_the_database_guards_the_second_manager(admin, dbname):  # noqa: F811
     with web_conn(dbname) as conn:
         assert repo_nominate.holds_fixed_role(conn, cid, who["a"], who["s"])
         assert repo_nominate.holds_fixed_role(conn, cid, who["s"], who["a"])  # nor the other way round (was a 500)
+        assert not repo_nominate.holds_fixed_role(conn, cid, who["a"], who["c"])
         assert repo_cycles.set_manager(conn, cid, who["a"], who["s"], "adm") == "peer_conflict"
         assert repo_cycles.set_second_manager(conn, cid, who["a"], who["m"], "adm") == "second_conflict"
         assert repo_cycles.set_second_manager(conn, cid, who["a"], who["hr"], "adm") == "ok"

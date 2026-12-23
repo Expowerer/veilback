@@ -106,12 +106,13 @@ def generate_participants(conn, cycle_id, actor, chosen=None, types=AUTO_TYPES) 
             "AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = %(cid)s AND s.role = 'self' "
             "AND s.reviewee = p.reviewer) AND NOT EXISTS (SELECT 1 FROM participant q WHERE q.cycle_id = p.cycle_id "
             "AND q.role = 'manager2' AND q.reviewee = p.reviewer AND q.reviewer = p.reviewee)"), p).rowcount
-        # direct reports who are not under review themselves: they still report on their reviewed manager
+        # direct reports with no manager row to mirror (not under review, or added without the manager form): they still
+        # report on their reviewed manager, so the order in which groups are added changes nothing
         if "report" in types and "manager" in types:
             n_rep += conn.execute(ins.format(
             "SELECT %(cid)s::uuid, d.manager_email, d.work_email, 'report', true FROM directory d "
             "WHERE d.manager_email = ANY(%(new)s) AND d.manager_email <> d.work_email "
-            "AND NOT EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = %(cid)s AND s.role = 'self' "
+            "AND NOT EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = %(cid)s AND s.role = 'manager' "
             "AND s.reviewee = d.work_email) "
             "AND NOT EXISTS (SELECT 1 FROM participant r WHERE r.cycle_id = %(cid)s AND r.role = 'report' "
             "AND r.reviewer = d.work_email) AND " + no_peer), p).rowcount

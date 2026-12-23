@@ -49,8 +49,11 @@ def _queue(conn, kind, cycle_id, recipients, slot) -> int:
     with conn.transaction():
         for r in n.clean_recipients(recipients):
             queued += conn.execute(
-                "INSERT INTO notify_outbox (kind, cycle_id, recipient, slot) VALUES (%s, %s, %s, %s) "
-                "ON CONFLICT DO NOTHING", (kind, cycle_id, r, slot)).rowcount
+                "INSERT INTO notify_outbox (kind, cycle_id, recipient, slot) SELECT %(k)s, %(c)s, %(r)s, %(s)s "
+                # one reminder a day: the scheduled one and HR's own are different kinds of the same mail
+                "WHERE NOT (%(k)s = ANY(%(rem)s) AND EXISTS (SELECT 1 FROM notify_outbox o WHERE o.cycle_id = %(c)s "
+                "AND o.recipient = %(r)s AND o.slot = %(s)s AND o.kind = ANY(%(rem)s))) ON CONFLICT DO NOTHING",
+                {"k": kind, "c": cycle_id, "r": r, "s": slot, "rem": list(n.REMINDER_KINDS)}).rowcount
         if queued and kind not in n.UNCOUNTED_KINDS:  # a reminder's count would say how many have not answered
             conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'notify', 'surveys-notify', %s)",
                          (cycle_id, f"{kind}: {queued}"))

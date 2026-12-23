@@ -36,7 +36,7 @@ from veilback.web.settings import (
 )
 
 ROLES = ("self", "manager", "manager2", "peer", "report")
-SIGN_IN_FAILED = "Не вдалося увійти. Спробуйте ще раз."
+SIGN_IN_FAILED = "Не вдалося увійти. Спробуйте ще раз; якщо не вийде, зверніться до HR."
 SIGN_IN_FOREIGN = "Не вдалося увійти. Потрібен робочий акаунт компанії: увійдіть ним або зверніться до HR."
 FOREIGN_REASONS = ("guest_account", "wrong_tenant", "no_email_claim")  # trying again cannot help these
 # W3: screen -> the R1 scope that opens it (employee/manager views need no scope).
