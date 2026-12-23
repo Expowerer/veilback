@@ -1,6 +1,7 @@
 {% extends "report_base.html" %}
 {% block body %}
 <div class="pagehead"><div><h1>Звіти 360°</h1><div class="muted">Опубліковані звіти, які ви маєте право бачити.</div></div><div class="right row"></div></div>
+{% include "_removed_reports.html" %}
 <div class="card"><div class="tablewrap"><table>
 <tr><th>Працівник</th><th>Цикл</th><th>Опубліковано</th><th>Ознайомлення</th></tr>
 {% for r in reports %}

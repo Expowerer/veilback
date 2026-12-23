@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.web.settings import share_links_on
-from veilback.web import repo_people, testkeys
+from veilback.web import repo_people, repo_report, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.once import Once
 from veilback.web.screens import people as people_step
@@ -294,7 +294,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         asked = request.query_params.get("step")
         step = step or (asked if asked in STEPS else "p" if request.query_params.get("p") else None)
         rows = cycles.list_questions(conn, cycle_id)
-        return page(request, "edit.html", status_code, cycle=cycle, rows=rows, added=request.query_params.get("added"),
+        removed = repo_report.removed_reports(conn, cycle["id"]) if cycle["status"] in ("closed", "released") else []
+        return page(request, "edit.html", status_code, cycle=cycle, rows=rows, added=request.query_params.get("added"), removed=removed,
                     **questions_context(cycle, rows),
                     editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
                     ai_allowed=ai_allowed(), kept_peers=approved_peers_warning(conn, cycle),

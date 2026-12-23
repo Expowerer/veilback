@@ -26,6 +26,6 @@
 <button class="btn sm right" type="button" data-lang-set="{{ "uk" if lang() == "en" else "en" }}" aria-label="Мова / Language" title="Мова / Language">{{ "UA" if lang() == "en" else "EN" }}</button>
 <button class="btn sm" type="button" data-theme-toggle aria-label="Тема: світла / темна" title="Тема: світла / темна">◐</button>
 {% if nav_email %}<span class="avatar" title="{{ nav_email }}">{{ nav_initials }}</span>{% endif %}</header>
-<main class="page">{% block body %}{% endblock %}</main>
+<main class="page">{% if sample_page %}{% include "_sample_bar.html" %}{% endif %}{% block body %}{% endblock %}</main>
 <footer class="page muted small foot-page">{{ brand.title }}</footer>
 </div></div></body></html>

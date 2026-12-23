@@ -16,7 +16,7 @@ from veilback.core.tips import tips
 from veilback.core.team_average import team_average
 from veilback.i18n import tr
 from veilback.web.settings import share_links_on
-from veilback.web import repo_share, repo_viewlog, testkeys
+from veilback.web import repo_report, repo_share, repo_viewlog, testkeys
 from veilback.web.screens.receipt import receipt_context
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -378,7 +378,9 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         reports = report_repo.list_visible(conn, email, is_hr)
         if own_only:
             reports = [r for r in reports if report_repo.is_reviewee(conn, email, r["cycle_id"], r["reviewee"])]
-        return page(request, "report_list.html", reports=reports,
+        scopes = set() if own_only else repo.get_scopes(conn, email)
+        removed = [r for r in repo_report.removed_reports(conn) if not r["archived_at"]] if scopes & {HR_SCOPE, "surveys_admin"} else []
+        return page(request, "report_list.html", reports=reports, removed=removed, can_archive="surveys_admin" in scopes,
                     shared=[] if own_only or not share_links_on(request) else repo_share.shared_with_me(conn, email))
 
     @app.post("/app/reports/{cycle_id}/{reviewee}/ack")

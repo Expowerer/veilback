@@ -29,9 +29,10 @@
 <li><div><b>{% if it.system_keys %}Частина {{ h.idx }}: система (тест){% else %}Тримач {{ h.idx }}{% if is_admin or it.slot == h.idx %}: {{ h.name }}{% endif %}{% endif %}</b></div>
 <div class="right">{% if h.received_at %}<span class="chip ok">✓ ключ перевірено {{ h.received_at|kyiv_time }}</span>{% else %}<span class="chip warn">очікує</span>{% endif %}</div></li>{% endfor %}</ul>{% endif %}
 {% if w.worker_image and 'unknown' not in w.worker_image %}<p class="muted small">Версія службової програми розблокування: <code>{{ w.worker_image }}</code>. Тримач звіряє її з тим, що {{ 'оператор' if real_mode else 'адміністратор' }} називає поза застосунком; ключ відповідей може відновити лише ця програма.</p>{% endif %}
-{% if w.result_message %}<div class="note {{ 'ok' if w.status == 'done' else 'bad' }}">Результат: {{ results_text.get(w.result_message, w.result_message) }}</div>{% endif %}
+{% if w.result_message and not it.removed %}<div class="note {{ 'ok' if w.status == 'done' else 'bad' }}">Результат: {{ results_text.get(w.result_message, w.result_message) }}</div>{% endif %}
 {% endif %}
-{% if is_admin %}
+{% if it.removed %}{% with removed = [it.removed], can_archive = is_admin %}{% include "_removed_reports.html" %}{% endwith %}
+{% elif is_admin %}
 {% set confirmed = it.holders | selectattr('received_at') | list | length %}
 {% set one_button = it.system_keys and test_keys_on %}
 {% if w and w.status == 'open' %}

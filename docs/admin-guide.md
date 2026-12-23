@@ -381,3 +381,15 @@ A closed cycle cannot be reopened: its signing keys are gone. Copy it instead.
 Archive: a published or cancelled cycle can be moved to «Архів» from the cycle list and brought back with
 «Відновити». Only the list changes: nothing is deleted and reports stay readable. The list can be filtered by cycle
 type.
+
+## What an ordinary participant sees
+
+«Цикли» → «Екрани учасника» [Participant screens] shows home, «Мої оцінювання», the form and the own report as a
+person without any role sees them, with made-up people and figures. There is nothing to send there.
+
+## Test cycles whose reports an upgrade removed
+
+The upgrade that encrypted finished reports (migration 0095) deleted the reports of the test cycles finished before
+it. Such a cycle says so on its page, on the results and reports pages and where its results were opened, and offers
+no publication. A published one can be archived there. A closed, never published one cannot: the archive takes only
+published and cancelled cycles, so it stays in the list.

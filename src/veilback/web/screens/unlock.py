@@ -20,7 +20,7 @@ from veilback.core.cycle_kind import step_refusal
 from veilback.core.run_mode import mode_for
 from veilback.core.shamir import display_fingerprint
 from veilback.i18n import tr
-from veilback.web import holders as holders_repo, labels, repo_cycles, repo_unlock, testkeys
+from veilback.web import holders as holders_repo, labels, repo_cycles, repo_report, repo_unlock, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.screens.answer_form import closes_label
 from veilback.web.screens.shell import templates
@@ -155,6 +155,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         held = unlock.my_holder_cycles(conn, email, mode) if not is_admin else []
         mine = {r["id"]: r["idx"] for r in held}
         rows = unlock.closed_cycles(conn, mode) if is_admin else held
+        removed = {r["id"]: r for r in repo_report.removed_reports(conn)} if rows else {}
         leaks = holders_repo.leak_warnings(conn, email, bool(scopes & {ADMIN_SCOPE, HR_SCOPE}))
         service = unlock.service_state(conn) if mode == "real" else None  # 0102
         items = []
@@ -166,7 +167,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
             frozen = holders_repo.list_cycle_holders(conn, c["id"])  # the holders stored at launch: 3, or 2 (dev TEST only)
             system = bool(c.get("test_keys"))  # system-held keys: the flag alone, so the warning stays if the setting is turned off
             gone = 0 if system else sum(1 for h in frozen if h["left"])  # U3-L warning; synthetic seats are no leavers
-            items.append({"cycle": c, "window": w, "slot": mine.get(c["id"]), "gone": gone, "n": len(frozen), "system_keys": system,
+            items.append({"cycle": c, "removed": removed.get(c["id"]), "window": w, "slot": mine.get(c["id"]), "gone": gone, "n": len(frozen), "system_keys": system,
                           "holders": unlock.window_holders(conn, c["id"], w["id"]) if w else [],
                           "reshuffled": bool(c.get("reshuffled", True)),  # U1a: the operator step before a window
                           "flushed": bool(c.get("flushed", True)),

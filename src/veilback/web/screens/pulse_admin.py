@@ -52,7 +52,7 @@ def issued_label(wave) -> str:
 
 def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, dev_launch=False,
              bits=None, pulse=repo_pulse, holders=holders_repo, cycles=repo_cycles, today=None, test_keys=None, segments=None,
-             *, connect):
+             *, connect, test_fill=False):
     mode = mode_for(test_mode, dev_launch)
     # None = the deployment setting (load_settings refuses it in real mode, and real mode launches no wave at all)
     segments = pulse_segments_enabled(os.environ) if segments is None else bool(segments)
@@ -171,7 +171,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
     @app.get(PREFIX + "/waves/{cycle_id}")
     def wave_page(cycle_id: uuid.UUID, request: Request, conn=Depends(viewer)):
         wave = wave_or_404(conn, cycle_id)
-        return page(request, "pulse_wave.html", conn, fill=mode != "real" and wave["status"] == "launched" and wave["test_keys"],
+        return page(request, "pulse_wave.html", conn, fill=test_fill and mode != "real" and wave["status"] == "launched" and wave["test_keys"],
                     reminded=request.query_params.get("reminded"), fill_state=request.query_params.get("fakefill"), fill_result=dev_fake_fill.last_result(cycle_id),
                     **wave_ctx(conn, wave))
 
@@ -218,7 +218,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, d
             raise HTTPException(status_code=409, detail="the wave is not launched")
         return RedirectResponse(f"{PREFIX}/waves/{cycle_id}", status_code=303)
 
-    if mode != "real":  # the route does not exist in real mode (404), like the 360 fill off dev
+    if test_fill and mode != "real":  # no route in real mode or with SURVEYS_TEST_FILL off (404), like the 360 fill
         @app.post(PREFIX + "/waves/{cycle_id}/fake-fill")
         def fake_fill(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(admin)):
             wave = wave_or_404(conn, cycle_id)

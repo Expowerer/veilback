@@ -40,6 +40,7 @@ class Settings:
     support_response: str = ""  # SURVEYS_SUPPORT_RESPONSE: the promised reaction time (plain text), shown beside it
     pulse_segments: bool = False  # SURVEYS_PULSE_SEGMENTS=1: a pulse wave launched now also gets results by department (test/dev)
     share_links: bool = False  # SURVEYS_SHARE_LINKS=1: a published report may be passed to another person by link
+    test_fill: bool = False  # SURVEYS_TEST_FILL=1: the buttons that fill forms with test answers (test/dev mode only)
 
 
 TEST_DB_NAME = "surveys_dev"
@@ -79,6 +80,7 @@ ENV_SUPPORT_RESPONSE = "SURVEYS_SUPPORT_RESPONSE"
 ENV_PULSE_SEGMENTS = "SURVEYS_PULSE_SEGMENTS"  # "1" = pulse results by department; test / dev run mode only
 
 
+ENV_TEST_FILL = "SURVEYS_TEST_FILL"  # "1" = test-fill buttons; default off in every mode, test / dev run mode only
 ENV_SHARE_LINKS = "SURVEYS_SHARE_LINKS"  # "1" = report links on; default off. The mail sender reads it too
 
 
@@ -151,6 +153,9 @@ def load_settings(env=None) -> Settings:
         raise RuntimeError(f"{ENV_PULSE_REAL_LAUNCH}=1 refused: a pulse wave runs only in test or dev mode")
     if manual_scores_enabled(env) and mode == "real":  # a real cycle's scores are never changed by hand
         raise RuntimeError(f"{ENV_MANUAL_SCORES}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
+    test_fill = env.get(ENV_TEST_FILL) == "1"
+    if test_fill and mode == "real":
+        raise RuntimeError(f"{ENV_TEST_FILL}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
     pulse_segments = pulse_segments_enabled(env)
     if pulse_segments and mode == "real":
         raise RuntimeError(f"{ENV_PULSE_SEGMENTS}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
@@ -179,7 +184,7 @@ def load_settings(env=None) -> Settings:
             base_url=need("SURVEYS_BASE_URL").rstrip("/"), test_mode=True, view_as_admins=view_as,
             impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
             announce_place=announce_place, pulse_segments=pulse_segments, manual_scores=manual_scores_enabled(env),
-            share_links=share_links_enabled(env),
+            share_links=share_links_enabled(env), test_fill=test_fill,
             support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
             support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
         )
@@ -198,7 +203,7 @@ def load_settings(env=None) -> Settings:
         impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
         real_cycles=real_cycles, announce_place=announce_place, pulse_segments=pulse_segments,
         manual_scores=manual_scores_enabled(env),
-        share_links=share_links_enabled(env),
+        share_links=share_links_enabled(env), test_fill=test_fill,
         support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
         support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
     )

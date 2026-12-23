@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Cycle setup, participants: every question ("remove the selected", "remove all", remove one person or reviewer, add the
+  whole company on top) is brought on screen below the header, with the focus; each way of choosing people stays on
+  its own section.
+- A test cycle whose reports migration 0095 removed says so instead of offering to publish; a published one can be
+  archived from there. The opening page no longer says there that the reports were created.
+- **Changed:** the test-fill buttons need `SURVEYS_TEST_FILL=1` (default off, test and dev mode only; real mode refuses
+  to start with it). A dev or test deployment that wants them must now set it.
+- New: «Екрани учасника», a read-only preview of an ordinary participant's screens with made-up data, for cycle admins.
+
 ## v0.1.17 (2026-12-23)
 
 Same features as v0.1.15; use this version instead of v0.1.15 and v0.1.16.

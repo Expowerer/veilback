@@ -11,15 +11,15 @@
 <select name="tdep" class="narrow" aria-label="Відділ"><option value="*">Усі відділи</option>{% for d in flow.table_departments %}<option value="{{ d }}" {{ "selected" if flow.tdep == d }}>{{ d or "Без відділу" }}</option>{% endfor %}</select>
 <button class="btn sm" type="submit" name="action" value="table">Показати</button></div>
 {% if flow.rows_shown|length != flow.count %}<p class="muted small">Показано {{ flow.rows_shown|length }} з {{ flow.count }}.</p>{% endif %}
-<div class="row mt8"><button class="btn sm" type="submit" name="action" value="remove_selected">Прибрати вибраних</button><button class="btn sm" type="submit" name="action" value="remove_all">Прибрати всіх</button></div>{% endif %}
+<div class="row mt8"><button class="btn sm" type="submit" formaction="/app/admin/cycles/{{ cycle.id }}/people#confirm-remove" name="action" value="remove_selected">Прибрати вибраних</button><button class="btn sm" type="submit" formaction="/app/admin/cycles/{{ cycle.id }}/people#confirm-remove" name="action" value="remove_all">Прибрати всіх</button></div>{% endif %}
 <div class="scrollbox tall mt8"><table class="chosen"><thead><tr>{% if editable %}<th><span class="sr">Вибрати</span></th>{% endif %}<th>Працівник</th><th>Відділ</th><th>Керівник у циклі</th><th>Підлеглі</th><th>Колеги</th></tr></thead><tbody>
 {% for p in flow.rows_shown %}<tr>
 {% if editable %}<td class="tick"><input type="checkbox" name="tick" value="{{ p.key }}" aria-label="Вибрати: {{ p.name }}"></td>{% endif %}
 <td class="name"><b>{{ p.name }}</b>
 <details><summary class="small">Звіт і рецензенти ({{ p.reviewers|length }}){% if p.pending %} · не затверджено: {{ p.pending }}{% endif %}</summary>
 <ul class="small">{% for g in p.groups %}<li><b>{{ g.title }}</b> ({{ g.assigned }}): <span class="{{ g.cls }}">{{ g.text }}</span></li>{% endfor %}</ul>
-{% for r in p.reviewers %}<div class="row small"><span>{{ r.title }}: {{ r.name }}{% if not r.approved %} <span class="chip warn">ще не затверджено</span>{% endif %}</span>{% if editable %}<button class="btn sm" type="submit" name="drop" value="{{ r.role }} {{ p.key }} {{ r.email|lower }}" aria-label="Прибрати рецензента {{ r.name }}">Прибрати</button>{% endif %}</div>{% endfor %}
-{% if editable %}<p class="mt8"><button class="btn sm" type="submit" name="one" value="{{ p.key }}">Прибрати з оцінюваних</button></p>{% endif %}</details></td>
+{% for r in p.reviewers %}<div class="row small"><span>{{ r.title }}: {{ r.name }}{% if not r.approved %} <span class="chip warn">ще не затверджено</span>{% endif %}</span>{% if editable %}<button class="btn sm" type="submit" formaction="/app/admin/cycles/{{ cycle.id }}/people#confirm-remove" name="drop" value="{{ r.role }} {{ p.key }} {{ r.email|lower }}" aria-label="Прибрати рецензента {{ r.name }}">Прибрати</button>{% endif %}</div>{% endfor %}
+{% if editable %}<p class="mt8"><button class="btn sm" type="submit" formaction="/app/admin/cycles/{{ cycle.id }}/people#confirm-remove" name="one" value="{{ p.key }}">Прибрати з оцінюваних</button></p>{% endif %}</details></td>
 <td data-label="Відділ">{{ p.department or "—" }}</td>
 <td data-label="Керівник">{% if editable and flow.editing == p.key %}<select name="manager" aria-label="Керівник для {{ p.name }}"><option value="">— без керівника —</option>{% for m in flow.directory if m.email != p.key %}<option value="{{ m.email }}" {{ "selected" if m.email == p.manager }}>{{ m.name }}</option>{% endfor %}</select>
 <button class="btn sm mt6" type="submit" name="save_manager" value="{{ p.key }}">Зберегти керівника</button>

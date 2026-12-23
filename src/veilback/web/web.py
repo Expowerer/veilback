@@ -28,7 +28,7 @@ from veilback import i18n
 from veilback.i18n import tr
 from veilback.web import auth, db, dev_gate, report_seal, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web
 from veilback.web.screens import account, add_people, answer_form, cycle_export, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_blocks, report_export, results, signin_ballot, system, team, trust, unlock, view_as
-from veilback.web.screens import cycle_copy, cycle_manage, employees, groups, people, shell
+from veilback.web.screens import cycle_copy, cycle_manage, employees, groups, participant_preview, people, shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csp_middleware, csrf_token, require_csrf
 from veilback.web.settings import (
@@ -472,6 +472,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         app.mount("/app/static/overlay", StaticFiles(directory=shell.BRAND.static_dir), name="static_overlay")
     app.mount("/app/static", StaticFiles(directory=str(answer_form.STATIC)), name="static")  # one mount, all screens
     cycle_setup.register(app, repo, cycles_repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)
+    participant_preview.register(app, repo, get_conn, signed_in_email)  # an ordinary participant's screens, made up
     cycle_copy.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # copy a cycle, question files
     people.register(app, repo, get_conn, signed_in_email, cycles_repo)  # step «Учасники»: who is reviewed
     employees.register(app, repo, get_conn, signed_in_email)  # read-only directory: admin and HR
@@ -490,7 +491,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         view_as.register(app, repo, get_conn, test_mode, settings)  # «Переглянути як…» (dev / test mode only)
     unlock.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch,
                     test_keys=settings.test_keys, master_key=master_key)  # U1-U9 unlock window (TEST cycles)
-    progress.register(app, repo, get_conn, signed_in_email, master_key, settings.dev_test_launch, connect)  # Q10 fake fill: dev only; mock «Прогрес»
+    progress.register(app, repo, get_conn, signed_in_email, master_key, settings.dev_test_launch, connect, test_fill=settings.test_fill)  # Q10 fake fill: dev only; mock «Прогрес»
     reissue.register(app, repo, get_conn, signed_in_email)  # L4 mark done + L5 re-issue (surveys_hr)
     team.register(app, get_conn, signed_in_email, test_mode)  # team screen (R2, N4)
     cycle_export.register(app, repo, get_conn, signed_in_email)  # one CSV for a whole published cycle
@@ -515,7 +516,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     pulse.register(app, repo, get_conn, signed_in_email, test_mode, master_key=master_key,
                    dev_launch=settings.dev_test_launch)  # pulse respondent screens: form, keys, ballot issuance
     pulse_admin.register(app, repo, get_conn, signed_in_email, test_mode, master_key, settings.dev_test_launch,
-                         segments=settings.pulse_segments, connect=connect)  # pulse builder, launch, close, results, CSV
+                         segments=settings.pulse_segments, connect=connect, test_fill=settings.test_fill)  # pulse builder, launch, close, results, CSV
     answer_form.register(app, get_conn, signed_in_email, templates, test_mode, settings.session_secret,
                          dev_launch=settings.dev_test_launch)  # F1-F5
     signin_ballot.register(app, get_conn, signed_in_email, templates, test_mode, dev_launch=settings.dev_test_launch)  # sign-in + ballot state

@@ -45,7 +45,7 @@ explicit value, stop the process from starting. The web log's first line states 
 | Ballots, close, unlock window, calibrate, publish, receipts | cycles launched as real | test cycles, never a real one | every cycle except a real one |
 | Pulse launch | refused | test waves | every wave |
 | 2-of-2 holders at launch | no | no | yes |
-| Dev fake fill on «Прогрес» | no | no | yes |
+| Test-fill buttons (only with `SURVEYS_TEST_FILL=1`) | never | pulse waves with system-held keys | «Прогрес» of a 360 cycle and pulse waves with system-held keys |
 | Demo data (heatmap with no cycle) | no | yes | no |
 | View-as («Переглянути як…» [View as]) | never | with the allowlist + `SURVEYS_ALLOW_IMPERSONATION=1` | same |
 | Outside-AI paraphrase switch in the cycle builder | disabled | enabled | disabled; enabled with `SURVEYS_AI_PROVIDER=fake` or `openrouter` |
@@ -73,6 +73,7 @@ check to their own database URL.
 | `SURVEYS_TEST_KEYS` | off | `1` offers [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) on TEST cycles: no anonymity; test/dev only, a real-mode process refuses to start |
 | `SURVEYS_REAL_CYCLES` | off | `1` lets real mode launch real 360 cycles. Gates the launch only. The process refuses to start with it in test or dev mode, without `SURVEYS_MASTER_KEY`, or when the database URL names `surveys_dev` or no database. See [Real cycles](#real-cycles) |
 | `SURVEYS_MANUAL_SCORES` | off | `1` lets HR change an overall score by hand (calibration), in test and dev mode only; any other value is off. [What it means](#changing-scores-by-hand) |
+| `SURVEYS_TEST_FILL` | off | `1` shows the buttons that fill open forms with test answers ([test-mode.md](test-mode.md#a-full-run)); test and dev mode only. In real mode the web app refuses to start with it. Off: no buttons, their addresses answer 404 |
 | `SURVEYS_SHARE_LINKS` | off | `1` lets a published report be passed to another person by link ([roles.md](roles.md#passing-a-report-to-another-person)). Off: no share section, sharing is refused, earlier links do not open. Set the same value for the web app and the notification sender |
 | `SURVEYS_SUPPORT_CONTACT` | empty | plain text: who to write to about a problem. Shown to everyone in the menu and on error pages; empty shows nothing |
 | `SURVEYS_SUPPORT_RESPONSE` | empty | plain text: the promised response time, shown beside the contact (say there if it is shorter for critical errors during a cycle) |
