@@ -14,6 +14,8 @@
   scores they already see. Scores only, never comments; only cycles that allow it at launch and are at the `full` report
   access level; every read of another person's report is logged with «Асистент» as the screen. See docs/assistant.md.
 - Migration 0106 (additive). The cycle setup page has a new box when the setting is on; the account page a new section.
+- A draft cycle can ask the outside AI for drafts of questions (role name, competencies, language only). Off by default,
+  `SURVEYS_AI_QUESTIONS=1`; at most 20 requests a day. New migration 0108.
 
 ## v0.1.17 (2026-12-23)
 

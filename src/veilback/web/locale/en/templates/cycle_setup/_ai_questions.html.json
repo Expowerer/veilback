@@ -1,0 +1,8 @@
+{
+ "Запропонувати питання (ШІ)": "Suggest questions (AI)",
+ "Зовнішньому сервісу ШІ надсилаються лише назва ролі, компетенції та мова. Не вписуйте імен людей чи назви компанії. Пропозиції зʼявляються в переліку незбереженими: перевірте, виправте або видаліть їх і збережіть чернетку.": "Only the role name, the competencies and the language are sent to the outside AI service. Do not type names of people or of the company. Proposals appear in the list unsaved: check, correct or delete them and save the draft.",
+ "Назва ролі": "Role name",
+ "Компетенції (до 5, необовʼязково)": "Competencies (up to 5, optional)",
+ "Компетенція": "Competency",
+ "Запропонувати питання": "Suggest questions"
+}

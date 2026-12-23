@@ -53,6 +53,14 @@ the cycle or to the new draft do not change it. It holds no people and no other 
 «Попередній перегляд форми» shows the saved draft as each kind of reviewer sees it (self, manager, peers, direct
 reports). Nothing can be sent or stored from the preview.
 
+### Drafts of questions from AI
+
+Shown only when the operator has switched it on (`SURVEYS_AI_QUESTIONS`). In «Форми» open «Запропонувати питання (ШІ)»
+[Suggest questions], type a role name and up to 5 competencies, and press the button. Only these words and the language
+go to the outside AI service: do not type names of people or of the company. The proposals join the list as ordinary
+scored questions for every role, **not saved**: correct, delete and add, then save the draft. A failure or the daily
+limit (20 requests) shows a message and keeps what you have typed.
+
 ## 3. Participants (step 3, «Учасники»)
 
 «Кого оцінюємо?» [Whom do we review?] has four ways to choose people. They add up: a branch, then two departments, then

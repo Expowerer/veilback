@@ -1,0 +1,10 @@
+{
+ "Впишіть назву ролі.": "Enter the role name.",
+ "Сервіс ШІ не відповів. Спробуйте пізніше; ваші питання на місці.": "The AI service did not answer. Try later; your questions are still here.",
+ "Сервіс ШІ не налаштовано на цьому сервері.": "The AI service is not set up on this server.",
+ "ШІ відповів не так, як треба. Спробуйте ще раз; ваші питання на місці.": "The AI answer could not be used. Try again; your questions are still here.",
+ "Ліміт запитів на сьогодні вичерпано ({n}). Спробуйте завтра.": "Today's limit of requests is used up ({n}). Try tomorrow.",
+ "Досягнуто максимум питань: спершу видаліть зайві.": "The maximum number of questions is reached: delete some first.",
+ "Нових питань немає: усі запропоновані вже є в переліку.": "No new questions: every proposal is already in the list.",
+ "Зразок (не ШІ): як людина проявляє «{name}»?": "Sample (not AI): how does the person show “{name}”?"
+}

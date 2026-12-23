@@ -63,6 +63,7 @@
 <button class="btn sm" type="submit" name="action" value="go:paste" {{ "disabled" if full }}>Вставити списком</button></div>
 {% if full %}<div class="note" id="questions-full">Досягнуто максимум: {{ max_questions }} питань. Щоб додати нове, видаліть одне з наявних.</div>{% endif %}
 <p class="muted small">«Додати з попереднього циклу» та «Вставити списком» спершу зберігають чернетку.</p>
+{% include "cycle_setup/_ai_questions.html" %}
 {% if not cycle.free_text %}<div class="note warn" id="open-needs-text" data-text-prompt {{ "hidden" if not needs_text }}>Є питання з коментарем або відкриті питання, а «Вільний текст (коментарі)» вимкнено. Без нього чернетку не зберегти. Увімкнути?
 <button class="btn sm" type="submit" name="action" value="free_text_on">Увімкнути вільний текст</button></div>{% endif %}{% endif %}</div>
 <div class="row"><button class="btn" type="button" data-go="t">Назад</button>{% if editable %}<button class="btn primary" type="submit" name="action" value="next:p">Далі: учасники</button>{% else %}<button class="btn primary" type="button" data-go="p">Далі: учасники</button>{% endif %}</div></div>
