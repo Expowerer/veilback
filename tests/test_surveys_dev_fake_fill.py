@@ -24,6 +24,7 @@ def cycle(status="launched"):
 
 @pytest.fixture
 def state(monkeypatch):
+    monkeypatch.setattr("veilback.web.screens.progress.announce_state", lambda conn, cid: None)
     s = {"cycle": cycle(), "started": []}
     monkeypatch.setattr(progress.repo_progress, "list_cycles", lambda conn: [s["cycle"]])
     monkeypatch.setattr(progress.repo_progress, "get_cycle", lambda conn, cid: s["cycle"] if cid == CID else None)

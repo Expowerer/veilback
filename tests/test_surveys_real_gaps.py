@@ -233,5 +233,5 @@ def test_draft_and_key_pages_say_test_only_outside_real_mode(conns, mode, settin
         for text in (setup, key_page):
             assert not [s for s in ("лише тестові", "тестових циклів", "тест ·", "аудит безпеки") if s in text]
     else:
-        assert "на dev відповіді тестові" in setup
+        assert "На dev відповіді тестові" in setup
         assert "тест · аудит безпеки ще не пройдено" in key_page and "Лише для тестових циклів." in key_page

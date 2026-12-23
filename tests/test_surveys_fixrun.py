@@ -347,7 +347,7 @@ def test_the_pages_speak_ukrainian_and_name_people(conns):  # noqa: F811
     client = signed_in(web, me)
     page = client.get(f"/app/admin/cycles/{cid}/launch").text
     assert ">Активний</span>" in page and ">launched<" not in page
-    assert "Ваші відповіді анонімні." in client.get("/app/").text
+    assert "Відповіді колег і підлеглих показують лише групою." in client.get("/app/").text
 
     admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
     admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s)", (cid, ann, sealed(admin, cid, ann, {})))
@@ -366,4 +366,4 @@ def test_the_home_page_does_not_promise_anonymity_for_a_cycle_with_system_keys(c
     admin.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cid,))
     admin.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cid,))
     page = signed_in(web, me).get("/app/").text
-    assert 'id="home-test-keys"' in page and "Ваші відповіді анонімні" not in page
+    assert 'id="home-test-keys"' in page and "показують лише групою" not in page
