@@ -1,0 +1,16 @@
+{
+ "Співробітники ·": "Employees ·",
+ "Співробітники": "Employees",
+ "Остання синхронізація довідника:": "Directory last synced:",
+ "Довідник ще не синхронізовано.": "The directory has not been synced yet.",
+ "Тут лише перегляд: людей додають, змінюють і звільняють у кадровій системі.": "Read only: people are added, changed and removed in the HR system.",
+ "Розбіжності (": "Mismatches (",
+ "Імʼя": "Name",
+ "Пошта": "Email",
+ "Причина": "Reason",
+ "Розбіжностей немає.": "No mismatches.",
+ "Довідник (": "Directory (",
+ "Відділ": "Department",
+ "Керівник": "Manager",
+ "Людей ще немає.": "No people yet."
+}

@@ -6,80 +6,139 @@
 {%- if c.band %} <span class="chip band">{{ c.band }}</span>{% endif -%}
 {%- elif c.asked is defined and not c.asked -%}<span class="muted not-asked" title="Це питання не ставили цій групі">—</span>
 {%- elif c.none -%}<span class="muted">немає</span>
-{%- else -%}<span class="hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3, інколи більше)</span>{%- endif -%}
+{%- elif c.silent -%}<span class="muted">немає відповіді</span>
+{%- else -%}<span class="hidden-cell" title="Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3, інколи більше)">приховано</span>{%- endif -%}
 {%- endmacro %}
+{% macro team_score(c) -%}
+{%- if c.shown %}<span class="chip {{ c.cls }}">{{ c.text }}</span>{% else %}<span class="muted">замало людей</span>{% endif -%}
+{%- endmacro %}
+{% macro figures(row, view) %}<td>{{ score(row.average) }}</td>{% if view.team %}<td>{{ team_score(row.team) }}</td>{% endif %}
+{% for g in view.group_titles %}<td>{{ score(row.cells[g]) }}</td>{% endfor %}{% if view.has_diff %}<td>{% if row.diff is not none %}{{ row.diff }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}{% endmacro %}
 {% macro nchip(group, view) -%}
 {%- set n = view.group_n[group] -%}
-{%- if n is not none and group != "self" %} <span class="chip"{% if group == "manager" and n == 1 %} title="Одна людина, не анонімно"{% endif %}>n={{ n }}</span>{% endif -%}
+{%- if n is not none and group != "self" %} <span class="chip"{% if group in ("manager", "manager2") and n == 1 %} title="Одна людина, не анонімно"{% endif %}>n={{ n }}</span>{% endif -%}
 {%- endmacro %}
+{% macro qfull(q) %}{% if q.short != q.text %}<div>{{ q.text }}</div>{% endif %}{{ w.extra(q) }}{% endmacro %}
+{% macro entry_mark(it) %}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% elif it.kind == "sample" %} <span class="chip">зразок (не ШІ)</span>{% endif %}{% endmacro %}
+{% macro chips(b) %}{% if b.group == "self" %}{% elif b.single %} <span class="chip">{% if b.n %}n={{ b.n }}, {% endif %}не анонімно</span>{% elif b.n %} <span class="chip">n={{ b.n }}</span>{% endif %}{% endmacro %}
+{% macro no_answers() %}<p class="muted no-answers">Немає відповідей, які можна показати.</p>{% endmacro %}
+{% macro block_body(b) %}
+{% if b.themes %}<div class="ai-themes"><p class="muted small">{{ b.themes.label }}</p>{% for t in b.themes["items"] %}<div class="theme"><b>{{ t.title }}</b>: {{ t.summary }} <span class="chip">коментарів: {{ t.count }}</span></div>{% endfor %}</div>{% endif %}
+{% if b.group in ("self", "manager", "manager2") %}{% for it in b.entries %}<p>{{ it.text }}{{ entry_mark(it) }}</p>{% endfor %}
+{% else %}<h4>Приклади коментарів {{ "колег" if b.group == "peer" else "підлеглих" }}</h4>{% for it in b.entries %}<div class="theme">{{ it.text }}{{ entry_mark(it) }}</div>{% endfor %}{% endif %}
+{% endmacro %}
+{% macro pair(p) %}{% if p.known %}<td>{{ p.before }}</td><td>{{ p.now }}</td><td>{{ p.diff }}</td>{% else %}<td class="muted" colspan="3">немає даних</td>{% endif %}{% endmacro %}
 {% block rtitle %}Звіт · {{ report.reviewee_name }}{% endblock %}
 {% block body %}
+{% set can_export = report.report_access_level == "full" and not shared_until %}
+{% if not can_export %}<p class="printoff">Друк цього звіту вимкнено рівнем доступу циклу.</p><div class="noexport">{% endif %}
 <div class="row mb6 top-row"><a href="/app/reports" title="Назад">←</a><span class="avatar lg">{{ report.reviewee_name|initials }}</span>
 <h1 class="m0">{{ report.reviewee_name }}{% if own %} (це ви){% endif %}, {{ report.cycle_name }}</h1></div>
 <div class="row chips mt8 mb12"><span class="chip ok">Завершено</span><span class="chip brand">Опубліковано {{ report.released_at.strftime("%d.%m.%Y") }}</span>{% if report.corrected_at %}<span class="chip warn" id="corrected">оновлено {{ report.corrected_at.strftime("%d.%m.%Y") }}</span>{% endif %}
 {% if shared_until %}<span class="chip">Доступ для вас до {{ shared_until.strftime("%d.%m.%Y") }}</span>
-{% elif report.reviewee_left %}<span class="chip" id="ack-status">Не працює в компанії</span>{% elif report.acknowledged_at %}<span class="chip ok" id="ack-status">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% else %}<span class="chip" id="ack-status">Очікує ознайомлення</span>{% endif %}
-{% if own %}<span class="chip">Ваш звіт</span>{% elif not comments_allowed %}<span class="chip">Без коментарів</span>{% endif %}</div>
-<div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint">{% if not shared_until %}{% if own or report.report_access_level == "full" %}<a class="btn sm" id="export-csv" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/export.csv">Завантажити CSV</a> <a class="btn sm" id="export-print" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/print">Версія для друку</a> {% endif %}<button class="btn sm" type="button" data-print>Друк або PDF</button>{% endif %}</span></div>
+{% elif report.acknowledged_at %}<span class="chip ok" id="ack-status">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% elif report.reviewee_left %}<span class="chip" id="ack-status">Не працює в компанії</span>{% else %}<span class="chip" id="ack-status">Очікує ознайомлення</span>{% endif %}
+{% if own %}<span class="chip">Ваш звіт</span>{% elif not comments_allowed and "comments" in blocks %}<span class="chip">Без коментарів</span>{% endif %}</div>
+<div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint">{% if can_export %}<a class="btn sm" id="export-csv" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/export.csv">Завантажити CSV</a> <a class="btn sm" id="export-print" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/print{% if by_author %}?comments=author{% endif %}">Версія для друку</a> <button class="btn sm" type="button" data-print>Друк або PDF</button>{% endif %}</span></div>
+{% if not can_export and not shared_until %}<p class="muted small" id="no-export">Завантажити чи надрукувати цей звіт не можна: так налаштовано рівень доступу циклу.</p>{% endif %}
 
 {% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 {% if shared_until %}
 <div class="note" id="shared-note">Вам відкрили доступ лише до оцінок, без коментарів. Передати звіт далі чи експортувати його не можна.</div>
-{% elif not comments_allowed %}
+{% elif not comments_allowed and "comments" in blocks %}
 <div class="note">Це версія звіту без коментарів: тільки оцінки. Дослівні коментарі в цій версії не показуються.</div>
 {% endif %}
 
-<details class="sec" open><summary><span class="ico">{{ icon("chart") }}</span>Порівняння оцінок</summary><div class="body"><div class="tablewrap"><table>
-<tr><th>Тема</th><th>Середнє</th>{% for g in view.group_titles %}<th>{{ view.group_titles[g] }}{{ nchip(g, view) }}</th>{% endfor %}</tr>
-{% for r in view.rows %}
-<tr><td>{{ r.n }}. {{ w.title_text(r) }}{{ w.extra(r) }}</td><td>{{ score(r.average) }}</td>
-{% for g in view.group_titles %}<td>{{ score(r.cells[g]) }}</td>{% endfor %}</tr>
+{% for block in blocks %}
+{% if block == "scores" %}
+<details class="sec" open><summary><span class="ico">{{ icon("chart") }}</span>Порівняння оцінок</summary><div class="body scores"><div class="tablewrap"><table>
+<tr><th>Тема</th><th>Середнє</th>{% if view.team %}<th>Середнє команди</th>{% endif %}{% for g in view.group_titles %}<th>{% set t = view.group_titles[g].split(": ", 1) %}{{ t[0] }}{{ nchip(g, view) }}{% if t|length > 1 %}<div>{{ t[1] }}</div>{% endif %}</th>{% endfor %}{% if view.has_diff %}<th>Різниця: самооцінка мінус інші</th>{% endif %}</tr>
+{% for s in view.sections %}
+{% if s.name %}<tr class="competency"><th scope="rowgroup">{{ s.name }}</th>{{ figures(s.head, view) }}</tr>
+{% elif view.grouped and s["rows"] %}<tr class="competency"><th scope="rowgroup">Інші питання</th></tr>{% endif %}
+{% for r in s["rows"] %}
+<tr><td>{% if r.short == r.text and not r.note and not r.others %}{{ r.n }}. {{ r.text }}{% else %}<details class="qtext"><summary>{{ r.n }}. {{ r.short }}</summary>{{ qfull(r) }}</details>{% endif %}</td>{{ figures(r, view) }}</tr>
+{% endfor %}
 {% endfor %}
 <tr class="total"><td>Загалом</td><td>{{ score(view.total.average) }}
-{%- if cal %}<div class="small" id="calibrated">Після калібрування: <span class="chip {{ cal.cls }}">{{ cal.text }}</span></div>{% endif %}</td>
-{% for g in view.group_titles %}<td>{{ score(view.total.cells[g]) }}</td>{% endfor %}</tr>
+{%- if cal %}<div class="small" id="calibrated">Після калібрування: <span class="chip {{ cal.cls }}">{{ cal.text }}</span></div>{% endif %}</td>{% if view.team %}<td>{{ team_score(view.total.team) }}</td>{% endif %}
+{% for g in view.group_titles %}<td>{{ score(view.total.cells[g]) }}</td>{% endfor %}{% if view.has_diff %}<td>{% if view.total.diff is not none %}{{ view.total.diff }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}</tr>
 </table></div>
 {% if view.mixed_roles %}<div class="note" id="mixed-roles">Групи відповідали на різні набори питань, тому підсумки «Загалом» різних груп не можна порівнювати напряму. «—» означає, що питання цій групі не ставили.</div>{% endif %}
 {% if cal and cal.reason %}<div class="note" id="calibration-reason">Причина калібрування (бачить лише HR): {{ cal.reason }}</div>{% endif %}
+{% if view.grouped %}<p class="muted small" id="competency-note">Рядок компетенції — це середнє показаних цифр її питань у тому самому стовпці. Приховані цифри в нього не входять.</p>{% endif %}
+{% if view.has_diff %}<p class="muted small" id="diff-note">Різницю показано лише там, де видно і самооцінку, і середнє інших за тими самими питаннями.</p>{% endif %}
+{% if view.team %}<p class="muted small" id="team-note">«Середнє команди» показує середнє інших людей {{ "вашого відділу" if own else "відділу цієї людини" }} в цьому циклі, без людини, про яку звіт. Воно порівнюється зі стовпцем «Середнє». Якщо людей замало, щоб не розкрити чиюсь оцінку, цифри немає.</p>{% endif %}
 <div class="note warn">Групу, де відповідей менше за поріг, не показуємо ні цифрами, ні темами: так ніхто не може
-вирахувати чужу оцінку. Оцінка керівника, якщо він один, не анонімна, і це зазначено в звіті.</div></div></details>
-
+вирахувати чужу оцінку. n — це скільки людей відповіли, а не скільки оцінок є за кожним питанням. Оцінка керівника, якщо він один, не анонімна, і це зазначено в звіті.</div></div></details>
+{% elif block == "radar" %}
 <details class="sec" open><summary><span class="ico">{{ icon("list") }}</span>Радар</summary><div class="body">
 {% if view.radar %}{% set rd = view.radar %}
-<div class="legend">{% for s in rd.series %}<span><i class="sw ser-{{ s.group }}"></i>{{ s.title }}{% if s.group == "manager" and view.group_n.manager == 1 %} (n=1){% endif %}</span>{% endfor %}</div>
-<svg class="radar" viewBox="0 0 {{ rd.size }} {{ rd.size }}" role="img" aria-label="Радар оцінок за темами, шкала 0-5">
+<div class="legend">{% for s in rd.series %}<span><i class="sw ser-{{ s.group }}"></i>{{ s.title }}{% if s.group in ("manager", "manager2") and view.group_n[s.group] == 1 %} (n=1){% endif %}</span>{% endfor %}</div>
+<svg class="radar" viewBox="-{{ rd.pad }} 0 {{ rd.size + 2 * rd.pad }} {{ rd.size }}" role="img" aria-label="Радар оцінок за темами, шкала 0-5">
 {% for ring in rd.rings %}<polygon class="ring" points="{{ ring }}"/>{% endfor %}
 {% for p in rd.spokes %}<line class="spoke" x1="{{ rd.c }}" y1="{{ rd.c }}" x2="{{ p[0] }}" y2="{{ p[1] }}"/>{% endfor %}
-{% for l in rd.labels %}<text class="axis" x="{{ l.x }}" y="{{ l.y }}">{{ l.n }}</text>{% endfor %}
+{% for l in rd.labels %}<text class="axis {{ l.side }}" x="{{ l.x }}" y="{{ l.y }}"><title>{{ l.full }}</title>{{ l.text }}</text>{% endfor %}
 {% for s in rd.series %}
 {% if s.closed %}<polygon class="series ser-{{ s.group }}" points="{{ s.path }}"/>{% else %}<polyline class="series ser-{{ s.group }}" points="{{ s.path }}"/>{% endif %}
 {% for p in s.points %}<circle class="dot ser-{{ s.group }}" cx="{{ p[0] }}" cy="{{ p[1] }}" r="3"/>{% endfor %}
 {% endfor %}
 </svg>
-<p class="muted small centered">Шкала 0-5; номери осей відповідають номерам тем у таблиці. Групи, які не набрали порогу, на радарі відсутні.</p>
+<p class="muted small centered">{% if rd.by_competency %}Кожна вісь — це компетенція; значення ті самі, що в її рядку таблиці.{% else %}Шкала 0-5; номери осей відповідають номерам тем у таблиці.{% endif %} «Інші разом» це стовпець «Середнє». Групи, які не набрали порогу, на радарі відсутні.</p>
 {% else %}<p class="muted">Радар потрібен щонайменше три теми.</p>{% endif %}
 </div></details>
-
-{% if comments_allowed %}
-<details class="sec" open><summary><span class="ico">{{ icon("people") }}</span>Відгуки за компетенціями</summary><div class="body">
-<div class="note">Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо.</div>
-{% for q in view.comments %}
-<details class="sec inner"{{ " open" if loop.index <= 2 or q.open }}><summary>{{ w.title_text(q) }}{% if q.open %} <span class="chip">Відкрите питання</span>{% endif %}</summary><div class="body">
-{% if q.open %}{{ w.extra(q) }}{% endif %}
-{% for b in q.blocks %}<h3>{{ b.title }}{% if b.group == "self" %}{% elif b.single %} <span class="chip">{% if b.n %}n={{ b.n }}, {% endif %}не анонімно</span>{% elif b.n %} <span class="chip">n={{ b.n }}</span>{% endif %}</h3>
-{% if b.themes %}<div class="ai-themes"><p class="muted small">{{ b.themes.label }}</p>{% for t in b.themes["items"] %}<div class="theme"><b>{{ t.title }}</b>: {{ t.summary }} <span class="chip">коментарів: {{ t.count }}</span></div>{% endfor %}</div>{% endif %}
-{% if b.hidden %}<div class="theme hidden-cell">Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3, інколи більше)</div>
-{% elif b.group in ("self", "manager") %}{% for it in b.entries %}<p>{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% elif it.kind == "sample" %} <span class="chip">зразок (не ШІ)</span>{% endif %}</p>{% endfor %}
-{% else %}<h3>Приклади коментарів {{ "колег" if b.group == "peer" else "підлеглих" }}</h3>{% for it in b.entries %}<div class="theme">{{ it.text }}{% if it.kind == "ai" %} <span class="chip">перефразовано ШІ</span>{% elif it.kind == "quote" %} <span class="chip">цитата (ШІ недоступний)</span>{% elif it.kind == "sample" %} <span class="chip">зразок (не ШІ)</span>{% endif %}</div>{% endfor %}{% endif %}
+{% elif block == "trend" %}
+{% if view.trend %}{% set tn = view.trend %}
+<details class="sec{% if not trend_printable %} noprint{% endif %}" open id="trend"><summary><span class="ico">{{ icon("chart") }}</span>Порівняння з попереднім циклом</summary><div class="body">
+<p class="muted small">Попередній цикл: {{ tn.cycle_name }}, опубліковано {{ tn.released_at.strftime("%d.%m.%Y") }}. Порівнюється стовпець «Середнє» за питаннями з тим самим текстом. Склад тих, хто відповідав, міг змінитися.</p>
+<div class="tablewrap"><table>
+<tr><th>Тема</th><th>Було</th><th>Стало</th><th>Зміна</th></tr>
+{% for s in tn.sections %}
+{% if s.name %}<tr class="competency"><th scope="rowgroup">{{ s.name }}</th>{{ pair(s.head) }}</tr>{% endif %}
+{% for r in s["rows"] %}<tr><td>{{ r.n }}. {{ r.label }}</td>{{ pair(r) }}</tr>{% endfor %}
 {% endfor %}
-<p class="muted small">Порядок перемішано окремо для кожного питання, щоб відповіді однієї людини не можна було звʼязати.</p>
+</table></div></div></details>
+{% endif %}
+{% elif block == "tips" %}
+{% if view.tips and not shared_until %}
+<details class="sec" open id="tips"><summary><span class="ico">{{ icon("list") }}</span>Поради для розвитку</summary><div class="body">
+<p class="muted small">Дві теми з найнижчим середнім. Поради складено за сталими правилами з цифр цього звіту, без ШІ і без коментарів.</p>
+{% for t in view.tips %}<h3>{{ t.name }} <span class="chip">{{ t.mean }}</span></h3>
+<ul>{% for a in t.actions %}<li>{{ a }}</li>{% endfor %}</ul>
+<p class="small"><b>Ознака, що це працює:</b> {{ t.sign }}</p>{% endfor %}
+</div></details>
+{% endif %}
+{% elif block == "comments" %}
+{% if comments_allowed %}
+<details class="sec" open id="feedback"><summary><span class="ico">{{ icon("people") }}</span>Відгуки</summary><div class="body">
+<div class="note">Коментарі показано без імен. Якщо під ними стоїть позначка «перефразовано ШІ», це не дослівний текст, а переписаний зміст; інакше це дослівна цитата, яка буває лише в тестових даних: зі справжнього циклу коментар потрапляє у звіт лише переписаним. Позначка «зразок (не ШІ)» означає тестовий текст замість коментаря. Коментарі під кожною компетенцією перемішано окремо. Порожні відповіді та групи, де відповідей замало, тут не показуються; відкрите питання, для якого показати нічого, лишається з одним рядком про це.</div>
+{% if view.hidden_some %}<div class="note" id="hidden-comments">У цьому циклі частину коментарів приховано, щоб захистити авторів.</div>{% endif %}
+<div class="row noprint" id="comment-views">{% if by_author %}<a class="btn sm" href="?comments=topic#feedback">За компетенціями</a> <span class="chip brand">За авторами</span>{% else %}<span class="chip brand">За компетенціями</span> <a class="btn sm" href="?comments=author#feedback">За авторами</a>{% endif %}</div>
+{% if by_author %}
+{% for g in view.by_author %}
+<details class="sec inner" open><summary>{{ g.title }}</summary><div class="body">
+{% for q, b in g["items"] %}<h3>{{ q.short }}{{ chips(b) }}</h3>{% if q.short != q.text or q.note or q.others %}<details class="small qtext"><summary>Повне питання</summary>{{ qfull(q) }}</details>{% endif %}
+{{ block_body(b) }}{% endfor %}
+</div></details>
+{% else %}{% if not view.no_answers %}<p class="muted">Коментарів немає.</p>{% endif %}{% endfor %}
+{% for q in view.no_answers %}<h3>{{ q.short }} <span class="chip">Відкрите питання</span></h3>{{ no_answers() }}{% endfor %}
+{% else %}
+{% for q in view.comments %}
+{% if view.grouped and loop.changed(q.competency) %}<h3 class="competency">{% if q.competency %}{{ q.competency }}{% else %}Інші питання{% endif %}</h3>{% endif %}
+<details class="sec inner"{{ " open" if loop.index <= 2 or q.open }}><summary>{{ q.short }}{% if q.open %} <span class="chip">Відкрите питання</span>{% endif %}</summary><div class="body">
+{% if q.short != q.text or q.note or q.others %}<details class="small qtext"><summary>Повне питання</summary>{{ qfull(q) }}</details>{% endif %}
+{% for b in q.blocks %}<h3>{{ b.title }}{{ chips(b) }}</h3>
+{{ block_body(b) }}{% else %}{{ no_answers() }}{% endfor %}
+{% if q.blocks %}<p class="muted small">Порядок перемішано окремо для кожного питання, щоб відповіді однієї людини не можна було звʼязати.</p>{% endif %}
 </div></details>
 {% else %}<p class="muted">Коментарів немає.</p>{% endfor %}
+{% endif %}
 <p class="muted small">Коментарі показано без імен і в перемішаному порядку; пусті відповіді відкинуто.</p>
 </div></details>
 {% endif %}
+{% endif %}
+{% endfor %}
 {% if own %}
-<div class="card row"><div><b>Ознайомлення зі звітом</b>{% if report.acknowledged_before and not report.acknowledged_at %}<div class="small" id="ack-again">Звіт оновлено після публікації: перегляньте його й підтвердьте ознайомлення ще раз.</div>{% endif %}<div class="muted small">Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату.</div></div>
+<div class="card row"><div><b>Ознайомлення зі звітом</b>{% if report.acknowledged_before and not report.acknowledged_at %}<div class="small" id="ack-again">Звіт оновлено після публікації: перегляньте його й підтвердьте ознайомлення ще раз.</div>{% endif %}<div class="muted small">Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату. Ознайомлення не означає, що ви згодні з оцінками.</div></div>
 {% if report.acknowledged_at %}<span class="chip ok right">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>
 {% else %}<form method="post" action="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/ack" class="right"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Ознайомився</button></form>{% endif %}</div>
 {% endif %}
@@ -108,4 +167,5 @@
 </div>
 {% endif %}
 {% if own %}{% include "_receipt.html" %}{% endif %}
+{% if not can_export %}</div>{% endif %}
 {% endblock %}

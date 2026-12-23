@@ -24,8 +24,9 @@ class ConflictingAnswers(ValueError):
 @dataclass(frozen=True)
 class BuildResult:
     reports: dict[str, dict[str, Any]]  # reviewee -> JSON-ready payload, sorted by reviewee
-    received: int  # every submission seen (superseded J8 rows included)
+    received: int  # every answer seen (superseded J8 rows included; earlier versions of a changed answer not)
     rejected: int  # failed decryption, the J3 schema or the commitment
+    superseded: int = 0  # submissions that were an earlier (or replayed) version of a changed answer
 
 
 def _cell(c: Cell) -> dict[str, Any]:
@@ -63,7 +64,37 @@ def over_cap(stored: Mapping[tuple[str, str], int], assigned: Mapping[tuple[str,
     re-issues, absent = 0; a pair with no assigned participant counts as 0). Yes/no only: the caller must not say
     which pair or how many."""
     r = reissues or {}
-    return any(n > assigned.get(key, 0) + r.get(key, 0) for key, n in stored.items())
+    return any(n > assigned.get(key, 0) + r.get((key[0].lower(), key[1]), 0) for key, n in stored.items())
+
+
+def without_surplus(received: int, rejected: int, spent: int) -> tuple[int, int]:
+    """(received, rejected) with no more than one unreadable record per spent permit. One permit can send many versions
+    of one answer; an unreadable one cannot be tied to its ballot, so it arrives as an extra rejected record. Counted,
+    a single respondent could stop the whole cycle (J7). Records beyond one per permit (`received` has the readable
+    earlier versions taken out already) are taken off the rejected ones, never below 0."""
+    drop = min(rejected, max(0, received - spent))
+    return received - drop, rejected - drop
+
+
+def _keep_latest_version(parsed: list[ParsedAnswer]) -> tuple[list[ParsedAnswer], int]:
+    """A changed answer arrives as one more submission with the same ballot id: only the highest version counts,
+    whatever order the rows are read in. Returns (kept, number of superseded submissions). Two different answers under
+    one ballot and version cannot come from the relay, so they are tampering."""
+    latest: dict[bytes, ParsedAnswer] = {}
+    kept: list[ParsedAnswer] = []
+    superseded = 0
+    for p in parsed:
+        if p.ballot is None:
+            kept.append(p)
+            continue
+        other = latest.get(p.ballot)
+        if other is not None:
+            superseded += 1
+            if other.version == p.version and other.answers != p.answers:
+                raise ConflictingAnswers()
+        if other is None or p.version > other.version:
+            latest[p.ballot] = p
+    return kept + list(latest.values()), superseded
 
 
 def _keep_highest_attempt(parsed: list[ParsedAnswer], manager_counts: Mapping[str, int]) -> list[ParsedAnswer]:
@@ -71,7 +102,7 @@ def _keep_highest_attempt(parsed: list[ParsedAnswer], manager_counts: Mapping[st
     groups: dict[tuple[str, str], list[ParsedAnswer]] = {}
     rest: list[ParsedAnswer] = []
     for p in parsed:
-        if p.role == "self" or (p.role == "manager" and manager_counts.get(p.reviewee, 0) == 1):
+        if p.role in ("self", "manager2") or (p.role == "manager" and manager_counts.get(p.reviewee, 0) == 1):
             groups.setdefault((p.reviewee, p.role), []).append(p)
         else:
             rest.append(p)
@@ -98,12 +129,15 @@ def build_reports(
     free_text: bool = True,
     question_roles: Mapping[str, Collection[str]] | None = None,
     unscored: Collection[str] = (),
+    late: Mapping[tuple[str, str], int] | None = None,
 ) -> BuildResult:
     """J3 + J6 + J8 + J4. `questions` is the cycle form's order; `manager_counts` maps reviewee to the number of
     ASSIGNED managers (a reviewee not in the map has none); `assigned` maps (reviewee, role) to the assigned count and
     `reissues` maps (reviewee, role) to r, the L5 re-issues (absent = 0): J6 stops above assigned + r, A1 shows a
     group from k + r answers. `outside` maps reviewee to the outside reviewers among the assigned peers (F4): the peer
-    group is shown from that many answers more (J6 is unchanged). Raises ConflictingAnswers (J6/J8) and ValueError from `aggregate_report`
+    group is shown from that many answers more (J6 is unchanged). `late` maps (reviewee lower-case, role) to the
+    reviewers added after launch (0087): the group is shown from that many answers more (J6 is unchanged, their rows are in
+    `assigned`). Raises ConflictingAnswers (J6/J8) and ValueError from `aggregate_report`
     on an input error (A3); the job turns both into a full rollback.
     `question_roles` maps a question id to the roles it is asked to (None = all)."""
     parsed: list[ParsedAnswer] = []
@@ -118,7 +152,9 @@ def build_reports(
                                        question_roles=question_roles))
         except AnswerSchemaError:
             rejected += 1  # J3: counted, never aggregated, content not kept
-    kept = _keep_highest_attempt(parsed, manager_counts)
+    current, superseded = _keep_latest_version(parsed)
+    received -= superseded  # published: answers, not versions of them
+    kept = _keep_highest_attempt(current, manager_counts)
     counts: dict[tuple[str, str], int] = {}
     for p in kept:
         counts[(p.reviewee, p.role)] = counts.get((p.reviewee, p.role), 0) + 1
@@ -129,7 +165,11 @@ def build_reports(
         by_reviewee.setdefault(p.reviewee, []).extend(p.answers)
     def raised(reviewee: str) -> dict[str, int]:
         """What each group of `reviewee` needs on top of k (A1)."""
-        extra = {role: n for (who, role), n in (reissues or {}).items() if who == reviewee}
+        who_low = reviewee.lower()
+        extra = {role: n for (who, role), n in (reissues or {}).items() if who.lower() == who_low}
+        for (who, role), n in (late or {}).items():
+            if who.lower() == who_low:
+                extra[role] = extra.get(role, 0) + n
         extra["peer"] = extra.get("peer", 0) + (outside or {}).get(reviewee.lower(), 0)
         return extra
 
@@ -145,8 +185,9 @@ def build_reports(
                 allow_comments=free_text,
                 question_roles=question_roles,
                 unscored=unscored,
+                second_manager=assigned.get((reviewee, "manager2"), 0) > 0,
             )
         )
         for reviewee in sorted(by_reviewee)
     }
-    return BuildResult(reports, received, rejected)
+    return BuildResult(reports, received, rejected, superseded)

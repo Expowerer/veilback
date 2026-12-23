@@ -2,8 +2,9 @@
 
 Both are made from the report page itself: the page's own endpoint runs first, so the access check, the «published
 only» rule and the viewer-filtered data are the page's, not a copy of them. The export only re-formats what that
-endpoint handed to its template (CSV) or the HTML it rendered (print). On top of the page's check: a person exports
-their own report at every `report_access_level`, anyone else only at `full`. Each export writes one audit row; it says
+endpoint handed to its template (CSV) or the HTML it rendered (print). On top of the page's check: the file and the print view exist only at
+`report_access_level` `full`, for everyone, the person the report is about included; the comparison with an earlier
+cycle is in them only if that earlier cycle is at `full` too. Each export writes one audit row; it says
 whose report it was by the report's `audit_ref` (migration 0084), never by a name or an address."""
 import csv
 import io
@@ -13,6 +14,7 @@ import uuid
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
+from veilback.core.report_blocks import chosen
 from veilback.i18n import tr
 from veilback.web import holders
 
@@ -20,6 +22,7 @@ PAGE_PATH = "/app/reports/{cycle_id}/{reviewee}"
 AUDIT_ACTION = "report_export"  # migration 0067
 TOO_FEW = "Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)"
 NOT_ASKED = "не питали"
+NO_ANSWERS = "Немає відповідей, які можна показати."
 NOT_ANONYMOUS = "не анонімно"
 KINDS = {"ai": "перефразовано ШІ", "quote": "цитата (ШІ недоступний)", "sample": "зразок (не ШІ)"}
 # a spreadsheet reads a cell that starts with one of these as a formula (the last four: full-width = + - @)
@@ -45,7 +48,13 @@ def score(cell) -> str:
         return tr(NOT_ASKED)
     if cell.get("shown") is True:
         return number(cell["text"]) + (f" ({cell['band']})" if cell.get("band") else "")
+    if cell.get("silent"):
+        return tr("немає відповіді")
     return tr("немає") if cell.get("none") else tr(TOO_FEW)
+
+
+def team_score(cell) -> str:
+    return number(cell["text"]) if cell["shown"] else tr("замало людей")
 
 
 def column(view, group) -> str:
@@ -53,7 +62,7 @@ def column(view, group) -> str:
     title = view["group_titles"][group]
     if n is None or group == "self":
         return title
-    return f"{title} (n={n}{', ' + tr(NOT_ANONYMOUS) if group == 'manager' and n == 1 else ''})"
+    return f"{title} (n={n}{', ' + tr(NOT_ANONYMOUS) if group in ('manager', 'manager2') and n == 1 else ''})"
 
 
 def block_title(block) -> str:
@@ -63,6 +72,18 @@ def block_title(block) -> str:
 
 def question_text(q) -> str:
     return f"{q['title']}: {q['text']}" if q.get("title") else q["text"]
+
+
+class Figure(str):
+    """A figure this module wrote itself: a negative difference keeps its sign and needs no formula guard."""
+
+
+def diff_score(value) -> Figure:
+    return Figure("" if value is None else number(value))
+
+
+def _change(p):
+    return [number(p["before"]), number(p["now"]), diff_score(p["diff"])] if p["known"] else [tr("немає даних")]
 
 
 def rows_of(ctx):
@@ -77,25 +98,57 @@ def rows_of(ctx):
     if ctx.get("no_anonymity"):
         yield [tr("Увага"), ctx["no_anonymity"]]
     yield []
-    yield [tr("Тема"), tr("Середнє"), *(column(view, g) for g in groups)]
-    for r in view["rows"]:
-        yield [f"{r['n']}. {question_text(r)}", score(r["average"]), *(score(r["cells"][g]) for g in groups)]
-    total = view["total"]
-    yield [tr("Загалом"), score(total["average"]), *(score(total["cells"][g]) for g in groups)]
+    team = view["team"]
+    diff = view["has_diff"]
+
+    def figures(label, row):
+        return [label, score(row["average"]), *([team_score(row["team"])] if team else []),
+                *(score(row["cells"][g]) for g in groups), *([diff_score(row["diff"])] if diff else [])]
+
+    yield [tr("Тема"), tr("Середнє"), *([tr("Середнє команди")] if team else []), *(column(view, g) for g in groups),
+           *([tr("Різниця: самооцінка мінус інші")] if diff else [])]
+    for s in view["sections"]:
+        if s["name"]:
+            yield figures(tr("Компетенція: {name}", name=s["name"]), s["head"])
+        elif view["grouped"] and s["rows"]:
+            yield [tr("Інші питання")]
+        for r in s["rows"]:
+            yield figures(f"{r['n']}. {question_text(r)}", r)
+    yield figures(tr("Загалом"), view["total"])
     if cal:
         yield [tr("Після калібрування"), number(cal["text"])]
         if cal.get("reason"):  # the page gives it to HR only
             yield [tr("Причина калібрування (бачить лише HR)"), cal["reason"]]
+    past = view["trend"]
+    if past:
+        yield []
+        yield [tr("Попередній цикл"), past["cycle_name"]]
+        yield [tr("Тема"), tr("Було"), tr("Стало"), tr("Зміна")]
+        for s in past["sections"]:
+            if s["name"]:
+                yield [tr("Компетенція: {name}", name=s["name"]), *_change(s["head"])]
+            for r in s["rows"]:
+                yield [f"{r['n']}. {r['label']}", *_change(r)]
+    blocks = ctx.get("blocks") or chosen(None)  # no setting = every block
+    if "tips" in blocks and view["tips"]:
+        yield []
+        yield [tr("Поради для розвитку"), tr("Дія"), tr("Ознака, що це працює")]
+        for t in view["tips"]:
+            for action in t["actions"]:
+                yield [t["name"], action, t["sign"]]
+    if "comments" not in blocks:
+        return
     yield []
     if not ctx["comments_allowed"]:
         yield [tr("Це версія звіту без коментарів: тільки оцінки.")]
         return
+    if view.get("hidden_some"):
+        yield [tr("У цьому циклі частину коментарів приховано, щоб захистити авторів.")]
     yield [tr("Тема"), tr("Група"), tr("Коментар"), tr("Позначка")]
     for q in view["comments"]:
+        if not q["blocks"]:  # an open question: the same line whether nobody answered or too few did
+            yield [question_text(q), "", tr(NO_ANSWERS), ""]
         for b in q["blocks"]:
-            if b["hidden"]:
-                yield [question_text(q), block_title(b), tr(TOO_FEW)]
-                continue
             themes = b.get("themes")
             for t in themes["items"] if themes else []:
                 yield [q["text"], block_title(b), f"{t['title']}. {t['summary']}",
@@ -112,7 +165,7 @@ def to_csv(ctx) -> bytes:
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";", quoting=csv.QUOTE_ALL, lineterminator="\r\n")
     for row in rows_of(ctx):
-        writer.writerow([safe(v) for v in row])
+        writer.writerow([v if isinstance(v, Figure) else safe(v) for v in row])
     return out.getvalue().encode("utf-8-sig")  # BOM: Excel then reads Cyrillic
 
 
@@ -129,9 +182,10 @@ def register(app, get_conn, signed_in_email):
                        if getattr(r, "path", None) == PAGE_PATH and "GET" in r.methods)
 
     def export_page(**kw):
+        kw["request"].state.for_export = True  # an earlier cycle below `full` is left out of the comparison
         page = report_page(**kw)  # 403 / 404
-        # «Перегляд, передавання й експорт»: `own` and the level are the page's own context; a missing level refuses
-        if not (page.context["own"] or page.context["report"].get("report_access_level") == "full"):
+        # «Перегляд, передавання й експорт»: the level is the page's own context; a missing or unknown level refuses
+        if page.context["report"].get("report_access_level") != "full":
             raise HTTPException(status_code=403, detail="not allowed")
         return page
 

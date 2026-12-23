@@ -2,6 +2,7 @@
 cycle row and needs it `closed`; migration 0019 repeats those guards in the database. Audit `detail` is a count, never a
 name or an answer."""
 from veilback.core import db_guard
+from veilback.web import report_seal
 
 
 class NotClosed(Exception):
@@ -18,7 +19,7 @@ class NotAggregated(Exception):
 
 
 def _lock_closed(conn, cycle_id, statuses=("closed",)):
-    row = conn.execute("SELECT name, status FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
+    row = conn.execute("SELECT name, status, real_run FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
     if row is None or row["status"] not in statuses:
         raise NotClosed()
     return row
@@ -37,7 +38,10 @@ def list_state(conn, cycle_id):
     """reviewee -> {calibrated, calibration_reason, released_at, acknowledged_at, payload}."""
     rows = conn.execute("SELECT reviewee, calibrated, calibration_reason, released_at, acknowledged_at, payload "
                         "FROM report WHERE cycle_id = %s", (cycle_id,)).fetchall()
-    return {r["reviewee"]: r for r in rows}
+    if not rows:
+        return {}
+    seal = report_seal.for_cycle(conn, cycle_id)
+    return {r["reviewee"]: seal.open_row(r, r["reviewee"]) for r in rows}
 
 
 def save_calibration(conn, cycle_id, actor, items) -> int:
@@ -48,26 +52,40 @@ def save_calibration(conn, cycle_id, actor, items) -> int:
     Whether a report is released is read again under the cycle lock (a release takes the same lock): an item of a released
     report without a reason refuses the whole save (ReasonNeeded)."""
     with conn.transaction():
-        status = _lock_closed(conn, cycle_id, ("closed", "released"))["status"]
+        cycle = _lock_closed(conn, cycle_id, ("closed", "released"))
+        if cycle.get("real_run"):  # the screens refuse it first
+            raise NotClosed()
+        status = cycle["status"]
         bare = [reviewee for reviewee, _, reason in items if not (reason or "").strip()]
         if bare and conn.execute("SELECT 1 FROM report WHERE cycle_id = %s AND reviewee = ANY(%s) AND released_at IS NOT NULL "
                                  "LIMIT 1", (cycle_id, bare)).fetchone():
             raise ReasonNeeded()
         changed = corrected = 0
+        seal = None
         for reviewee, value, reason in items:
-            diff = (value, reason, cycle_id, reviewee, value, reason)
-            if status == "closed":
-                cur = conn.execute(
-                    "UPDATE report SET calibrated = %s, calibration_reason = %s WHERE cycle_id = %s AND reviewee = %s "
-                    "AND released_at IS NULL AND (calibrated, calibration_reason) IS DISTINCT FROM (%s::numeric, %s::text)", diff)
-                changed += cur.rowcount
-                if cur.rowcount:
-                    continue
+            row = conn.execute("SELECT calibrated, calibration_reason, released_at FROM report "
+                               "WHERE cycle_id = %s AND reviewee = %s", (cycle_id, reviewee)).fetchone()
+            # in a `released` cycle only a released report is corrected
+            if row is None or (row["released_at"] is None and status != "closed"):
+                continue
+            seal = seal or report_seal.for_cycle(conn, cycle_id)
+            # the stored values are ciphertext, different on every write: "did it change" is decided here
+            value = None if value is None else report_seal.score(value)
+            if value is not None and not (reason or "").strip():
+                raise ValueError("a calibrated score needs a reason")
+            if (seal.open(reviewee, "calibrated", row["calibrated"]) == value
+                    and seal.open(reviewee, "calibration_reason", row["calibration_reason"]) == reason):
+                continue
             # a released report: the database trigger (0031) archives the old version and sets version/corrected_at
-            corrected += conn.execute(
-                "UPDATE report SET calibrated = %s, calibration_reason = %s WHERE cycle_id = %s AND reviewee = %s "
-                "AND released_at IS NOT NULL AND (calibrated, calibration_reason) IS DISTINCT FROM (%s::numeric, %s::text)",
-                diff).rowcount
+            done = conn.execute(
+                "UPDATE report SET calibrated = %s::jsonb, calibration_reason = %s::jsonb, calibrated_by = %s "
+                "WHERE cycle_id = %s AND reviewee = %s",
+                (seal.seal(reviewee, "calibrated", value), seal.seal(reviewee, "calibration_reason", reason), actor,
+                 cycle_id, reviewee)).rowcount
+            if row["released_at"] is None:
+                changed += done
+            else:
+                corrected += done
         if changed:
             _audit(conn, cycle_id, "calibrate", actor, f"змінено оцінок: {changed}")
         if corrected:

@@ -2,6 +2,7 @@
 import ast
 import contextlib
 import dataclasses
+import html
 import pathlib
 import re
 import uuid
@@ -357,3 +358,22 @@ def test_page_errors_are_redirect_or_ukrainian_page_but_json_stays_json(client, 
     assert r.status_code == 404 and "Сторінку не знайдено" in r.text and "Not Found" not in r.text
     assert client.get("/app/no-such-page").json() == {"detail": "Not Found"}
     assert client.get("/b/whatever", headers=HTML).json() == {"detail": "Not Found"}  # the ballot API never gets a page
+
+
+def test_every_portal_page_names_only_the_persons_open_cycles_for_the_kept_copies(client, msal, repo):
+    assert 'name="sv-open"' not in client.get("/app/").text  # signed out: nothing
+    sign_in(client, msal)
+    for path in ("/app/", "/app/account"):
+        meta = re.search(r'<meta name="sv-open" data-rh="[0-9a-f]{32}" data-kept-open="([^"]*)">', client.get(path).text)
+        assert html.unescape(meta.group(1)) == '{"%s": ""}' % CYCLE
+    repo.tasks.clear()  # the cycle closed: the list is empty, so the browser drops its copy
+    meta = re.search(r'data-kept-open="([^"]*)"', client.get("/app/account").text)
+    assert html.unescape(meta.group(1)) == "{}"
+
+
+def test_only_one_report_item_is_current_for_hr():
+    from veilback.web.screens import shell
+    scopes, me = frozenset({"surveys_hr"}), "hr@x.test"
+    for path, label in ((f"/app/reports/c1/{me}", "Мій звіт"), ("/app/reports/c1/other@x.test", "Звіти 360°")):
+        on = [i["label"] for g in shell.nav_groups(scopes, path, me) for i in g["items"] if i["on"]]
+        assert on == [label], path

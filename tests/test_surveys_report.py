@@ -7,8 +7,13 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from veilback.web import repo_report, repo_share, testkeys
+from veilback.core import trend
+from veilback.core.team_average import team_average
+from veilback.core.report_crypto import ReportKeyError
+from veilback.core.tips import tips
+from veilback.web import repo_report, repo_share, repo_viewlog, testkeys
 from veilback.web.screens.report import access, build_view
+from veilback.web.screens.report_export import to_csv
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
 from test_surveys_cycle_setup import FakeRepo
@@ -39,7 +44,8 @@ def test_a1_a8_hidden_group_has_no_numbers_and_the_radar_skips_it():  # rule: A1
     assert hidden == {"shown": False}
     assert view["rows"][0]["cells"]["peer"]["n"] == 5 and view["rows"][0]["cells"]["peer"]["band"]
     assert view["rows"][0]["cells"]["manager"]["single"] and view["rows"][0]["cells"]["self"]["single"]  # A3
-    assert [s["group"] for s in view["radar"]["series"]] == ["self", "manager", "peer"]  # nothing drawn at 0
+    assert [s["group"] for s in view["radar"]["series"]] == ["self", "manager", "peer", "avg"]  # nothing drawn at 0
+    assert [label["text"] for label in view["radar"]["labels"]] == ["1. Комунікація", "2. Планування", "3. Якість"]
     assert all(s["closed"] for s in view["radar"]["series"])
     assert build_view(payload(), QUESTIONS[:2], True)["radar"] is None  # a radar needs 3 axes
 
@@ -67,6 +73,8 @@ class FakeReports:
         self.managers = {"mgr@x.test"}
         self.owner = "ann@x.test"  # the address of the PERSON the report is about today (a rename moves it)
         self.assigned = {"self": 1, "manager": 1, "peer": 5, "report": 0}
+        self.team = []  # the other reports of the department: (payload, known) rows
+        self.earlier = None  # the previous published report this viewer may open
 
     def install(self, monkeypatch):
         monkeypatch.setattr(testkeys, "is_flagged", lambda conn, cid: self.flagged)
@@ -76,15 +84,19 @@ class FakeReports:
         monkeypatch.setattr(repo_report, "get_questions",
                             lambda conn, cid: [{"question_id": i, "text": t} for i, t in QUESTIONS])
         monkeypatch.setattr(repo_report, "list_visible", lambda conn, email, hr: [])
+        monkeypatch.setattr(repo_report, "team_reports", lambda conn, cid, rev, email, hr: self.team)
+        monkeypatch.setattr(repo_report, "earlier_report", lambda conn, cid, rev, email, hr: self.earlier)
         monkeypatch.setattr(repo_report, "assigned_roles", lambda conn, cid, rev: self.assigned)
         monkeypatch.setattr(repo_share, "section", lambda conn, email, cid, rev: None)  # SQL: test_surveys_report_share
         monkeypatch.setattr(repo_share, "shared_with_me", lambda conn, email: [])
 
 
-def open_report(monkeypatch, email, owner=None, **kw):
+def open_report(monkeypatch, email, owner=None, broken_get=None, **kw):
     fake = FakeReports(**kw)
     fake.owner = owner or fake.owner
     fake.install(monkeypatch)
+    if broken_get:
+        monkeypatch.setattr(repo_report, "get_report", broken_get)
     repo = FakeRepo()
     repo.scopes = {"ann@x.test": set(), "mgr@x.test": set(), "hr@x.test": {"surveys_hr"}, "eve@x.test": set(), "ann.new@x.test": set()}
     msal = FakeMsal()
@@ -104,6 +116,26 @@ def test_r2_r3_the_page_shows_comments_only_where_the_right_says(monkeypatch, em
     assert r.status_code == 200
     assert (SECRET in r.text) == sees_comments
     assert "n=5" in r.text and "<svg" in r.text and "http" not in r.text  # no third-party chart code
+
+
+def test_the_page_asks_for_the_view_log_before_it_shows_a_report(monkeypatch):  # 0096
+    seen = []
+    monkeypatch.setattr(repo_viewlog, "record", lambda conn, request, email, cid, who, via: seen.append((email, who, via)))
+    assert open_report(monkeypatch, "mgr@x.test").status_code == 200
+    assert seen == [("mgr@x.test", ["ann@x.test"], repo_viewlog.PAGE)]
+
+    def broken(*a):
+        raise RuntimeError("cannot write the audit row")
+    monkeypatch.setattr(repo_viewlog, "record", broken)
+    with pytest.raises(RuntimeError):  # no row, no report
+        open_report(monkeypatch, "mgr@x.test")
+
+
+def test_a_missing_report_key_is_a_503_page_that_shows_nothing(monkeypatch):  # 0095
+    def closed(conn, cid, reviewee):
+        raise ReportKeyError("SURVEYS_REPORT_KEY is not set")
+    r = open_report(monkeypatch, "ann@x.test", broken_get=closed)
+    assert r.status_code == 503 and SECRET not in r.text and "ключ звітів" in r.text
 
 
 def test_a_report_of_a_cycle_on_test_keys_says_there_is_no_anonymity(monkeypatch):
@@ -174,8 +206,8 @@ def test_a_question_not_asked_to_a_group_shows_a_dash_and_the_total_is_labelled(
     monkeypatch.setattr(FakeReports, "__init__", _with_payload(_split_payload(), original))
     html = open_report(monkeypatch, "ann@x.test").text
     assert 'id="mixed-roles"' in html and html.count("not-asked") == 2  # the two unasked cells, never "too few"
-    # "report" reads "too few" on q1, q2, q3, Total and in q1's comment block; unasked on q1 removes the cell and the block
-    assert (plain.count("Недостатньо відповідей"), html.count("Недостатньо відповідей")) == (5, 3)
+    # "report" reads "too few" on q1, q2, q3 and Total (a hidden group has no comment block); unasked on q1 removes that cell
+    assert (plain.count("Недостатньо відповідей"), html.count("Недостатньо відповідей")) == (4, 3)
 
 
 def _with_payload(pl, init):  # raters assigned in every group, so a hidden cell reads "too few answers"
@@ -192,3 +224,178 @@ def test_an_unasked_group_gets_no_too_few_answers_comment_block():  # rule: A6
     blocks = build_view(pl, QUESTIONS, include_comments=True)["comments"][0]["blocks"]
     assert [b["group"] for b in blocks] == ["self", "manager"] or [b["group"] for b in blocks] == ["self"]
     assert not {"peer", "report"} & {b["group"] for b in blocks}
+
+
+# --- the report after the HR demo: short titles, the team column, comments by author, no empty blocks ---
+
+def _team(*people):
+    """(average of every question and of the total, the viewer can open that report)."""
+    def one(mean):
+        c = cell(mean) if mean is not None else {"shown": False}
+        return {"questions": [{"question": q, "average": c} for q, _ in QUESTIONS], "total": {"average": c}}
+    return [{"payload": one(mean), "known": known} for mean, known in people]
+
+
+@pytest.mark.parametrize("people,out", [
+    ([(3.0, False), (4.0, False)], None),  # two others
+    ([(3.0, False), (4.0, False), (None, False)], None),  # a hidden average does not count
+    ([(3.0, False), (4.0, False), (5.0, False)], 4.0),
+    ([(3.0, True), (4.0, True), (5.0, True)], 4.0),  # the viewer sees every one of them anyway
+    ([(3.0, True), (4.0, True), (5.0, True), (2.0, False)], None),  # minus the known three = one person's score
+    ([(3.0, True), (4.0, False), (5.0, False)], None),  # two unknown: their mean would follow
+    ([(3.0, True), (4.0, False), (5.0, False), (4.0, False)], 4.0)])
+def test_team_average_is_over_others_and_cannot_be_subtracted_to_one_or_two_people(people, out):
+    assert team_average(people) == out
+
+
+def test_the_team_column_shows_the_others_average_or_says_too_few_people():
+    team = _team((3.0, False), (3.5, False), (4.1, False))
+    view = build_view(payload(), QUESTIONS, True, team=team)
+    assert view["rows"][0]["team"]["text"] == view["total"]["team"]["text"] == "3.5"  # own 4.1 is not in it
+    assert build_view(payload(), QUESTIONS, True, team=team[:2])["rows"][0]["team"] == {"shown": False}
+    assert build_view(payload(), QUESTIONS, True)["team"] is False  # a shared view gets no column
+
+
+def test_the_page_and_the_csv_carry_the_team_column(monkeypatch):
+    def fill(team):
+        init = FakeReports.__init__
+        def build(self, **kw):
+            init(self, **kw)
+            self.team = team
+        monkeypatch.setattr(FakeReports, "__init__", build)
+    fill(_team((3.0, False), (3.5, False), (4.1, False)))
+    html = open_report(monkeypatch, "ann@x.test").text
+    assert "<th>Середнє команди</th>" in html and '<span class="chip s4">3.5</span>' in html
+    one_question = _team((3.0, False), (3.5, False), (4.1, False))
+    for member in one_question:
+        member["payload"]["questions"][1]["average"] = {"shown": False}
+    fill(one_question)
+    assert "замало людей" in open_report(monkeypatch, "ann@x.test").text
+    fill([])  # no department, or nobody else in it: no column at all
+    none = open_report(monkeypatch, "ann@x.test").text
+    assert "<th>Середнє команди</th>" not in none and "team-note" not in none
+
+
+def test_the_team_note_names_the_persons_department_for_hr(monkeypatch):
+    init = FakeReports.__init__
+
+    def build(self, **kw):
+        init(self, **kw)
+        self.team = _team((3.0, False), (3.5, False), (4.1, False))
+    monkeypatch.setattr(FakeReports, "__init__", build)
+    assert "відділу цієї людини" in open_report(monkeypatch, "hr@x.test").text
+    assert "вашого відділу" in open_report(monkeypatch, "ann@x.test").text
+
+
+def test_an_open_question_with_nothing_to_show_keeps_one_neutral_line():
+    pl = payload()
+    meta = {"q2": {"scored": False}}
+    seen = []
+    for question in ({}, {"groups": {"peer": {"shown": False}}, "comments": {}}):  # nobody answered / too few did
+        pl["questions"][1] = {"question": "q2", **question}
+        view = build_view(pl, QUESTIONS, True, meta=meta)
+        assert [(q["text"], q["blocks"]) for q in view["no_answers"]] == [(QUESTIONS[1][1], [])]
+        ctx = {"report": {"reviewee_name": "A", "cycle_name": "C", "released_at": datetime.datetime(2026, 12, 1)},
+               "view": view, "cal": None, "comments_allowed": True}
+        seen.append(to_csv(ctx).decode("utf-8-sig"))
+    assert seen[0] == seen[1] and "Немає відповідей, які можна показати." in seen[0]
+    assert build_view(pl, QUESTIONS, False, meta=meta)["no_answers"] == []  # no comment rights: no comment section
+
+
+def test_the_page_shows_the_open_questions_line_in_both_comment_views(monkeypatch):
+    install = FakeReports.install
+
+    def patched(self, mp):
+        install(self, mp)
+        self.row["payload"]["questions"][1] = {"question": "q2"}
+        mp.setattr(repo_report, "get_questions", lambda conn, cid: [
+            {"question_id": i, "text": t, "scored": i != "q2"} for i, t in QUESTIONS])
+    monkeypatch.setattr(FakeReports, "install", patched)
+    page = open_report(monkeypatch, "ann@x.test")
+    assert "Немає відповідей, які можна показати." in page.text
+
+
+def test_a_long_question_is_a_short_title_that_opens_to_the_full_text():
+    long = "Наскільки людина допомагає колегам розібратися у складних задачах і ділиться тим, що знає сама?"
+    rows = build_view(payload(), [("q1", long), ("q2", "Планування: чи вчасно"), ("q3", "Якість")], False,
+                      meta={"q3": {"title": "Ще коротше"}})["rows"]
+    assert rows[0]["short"].endswith("…") and len(rows[0]["short"]) <= 61 and long.startswith(rows[0]["short"][:-1])
+    assert [r["short"] for r in rows[1:]] == ["Планування", "Ще коротше"]
+
+
+def test_the_table_folds_the_full_question_and_the_comments_switch_to_by_author(monkeypatch):
+    client_page = open_report(monkeypatch, "ann@x.test")
+    assert "?comments=author#feedback" in client_page.text and "<h3>Колеги" in client_page.text
+    by = build_view(payload(), QUESTIONS, True)["by_author"]
+    assert [g["title"] for g in by] == ["Самооцінка", "Колеги"]
+    assert [(q["text"], b["texts"]) for q, b in by[1]["items"]] == [("Комунікація", [SECRET])]
+
+
+def test_an_empty_comment_leaves_no_block_and_no_scored_question():
+    pl = payload()
+    pl["questions"][1]["comments"] = {"peer": ["   "]}
+    pl["questions"][0]["comments"] = {"peer": [SECRET, ""]}
+    pl["questions"][0]["comment_src"] = {"peer": ["ai", "quote"]}
+    view = build_view(pl, QUESTIONS, True, {"self": 1, "manager": 1, "peer": 5, "report": 3})
+    assert [(q["text"], [b["group"] for b in q["blocks"]]) for q in view["comments"]] == [("Комунікація", ["peer"])]
+    assert view["comments"][0]["blocks"][0]["entries"] == [{"text": SECRET, "kind": "ai"}]
+
+
+def test_the_radar_axes_are_the_competencies_with_the_figures_of_their_table_rows():  # rule: A1, A8
+    meta = {qid: {"competency": name} for qid, name in (("q1", "Команда"), ("q2", "Результат"), ("q3", "Дуже довга назва компетенції номер три"))}
+    view = build_view(payload(), QUESTIONS, True, meta=meta)
+    radar = view["radar"]
+    assert radar["by_competency"] and [x["text"] for x in radar["labels"]] == ["Команда", "Результат", "Дуже довга назва комп…"]
+    others = next(s for s in radar["series"] if s["group"] == "avg")
+    assert len(others["points"]) == 3 and others["points"][0][1] == pytest.approx(160 - 110 * view["sections"][0]["head"]["average"]["mean"] / 5)
+    two = build_view(payload(), QUESTIONS, True, meta={"q1": {"competency": "Команда"}})["radar"]
+    assert not two["by_competency"] and len(two["labels"]) == 3  # fewer than three named ones: the questions
+
+
+def test_an_earlier_cycle_is_compared_only_where_both_show_a_figure_for_the_same_text():  # rule: A1
+    old = payload()
+    old["questions"][0]["average"] = cell(3.6)
+    old["questions"][1]["average"] = {"shown": False}
+    previous = {"cycle_name": "H1", "released_at": None, "payload": old, "questions": [
+        {"question_id": "q1", "text": " комунікація "}, {"question_id": "q2", "text": "Планування"},
+        {"question_id": "q3", "text": "Інший текст"}]}
+    meta = {qid: {"competency": "Робота"} for qid, _ in QUESTIONS}
+    got = build_view(payload(), QUESTIONS, False, meta=meta, previous=previous)["trend"]["sections"][0]
+    assert got["rows"][0] == {"n": 1, "label": "Комунікація", "known": True, "now": "4.1", "before": "3.6", "diff": "+0.5"}
+    assert [r["known"] for r in got["rows"]] == [True, False, False]  # hidden before; not asked before
+    assert got["head"] == {"known": True, "now": "4.1", "before": "3.6", "diff": "+0.5"}  # the matched question only
+    assert build_view(payload(), QUESTIONS, False)["trend"] is None
+
+
+def test_a_text_used_twice_in_a_cycle_is_not_matched():
+    assert trend.match([("A", 4.0), ("A", 3.0)], [("a", 2.0)]) == [None, None]
+    assert trend.match([("A", 4.0)], [("a", 2.0), ("A ", 1.0)]) == [None]
+
+
+def test_the_page_and_the_csv_carry_the_comparison(monkeypatch):
+    fake = FakeReports()
+    fake.earlier = {"cycle_id": uuid.uuid4(), "cycle_name": "ПОПЕРЕДНІЙ-H1", "payload": payload(),
+                    "released_at": datetime.datetime(2026, 6, 1),
+                    "reviewee": "ann@x.test", "report_access_level": "full"}
+    fake.install(monkeypatch)
+    msal = FakeMsal()
+    client = TestClient(create_app(SETTINGS, connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=msal),
+                        base_url="https://surveys.test", follow_redirects=False)
+    msal.email = "ann@x.test"
+    client.get("/app/login")
+    client.get("/app/auth/callback", params={"state": STATE, "code": "c"})
+    fake.row.update(report_access_level="full", audit_ref=uuid.uuid4())
+    monkeypatch.setattr("veilback.web.holders.audit", lambda *a, **kw: None)
+    url = f"/app/reports/{fake.cid}/ann@x.test"
+    page = client.get(url)
+    assert 'id="trend"' in page.text and "ПОПЕРЕДНІЙ-H1" in page.text and "<td>0.0</td>" in page.text
+    assert "ПОПЕРЕДНІЙ-H1" in client.get(url + "/export.csv").content.decode("utf-8-sig")
+
+
+def test_tips_go_to_the_two_lowest_shown_topics_and_use_no_hidden_figure():  # rule: A1
+    got = tips([("A", 4.6, None), ("B", None, None), ("C", 2.9, 0.5), ("D", 3.5, -0.4)])
+    assert [(t["name"], t["mean"], len(t["actions"])) for t in got] == [("C", "2.9", 3), ("D", "3.5", 2)]
+    assert got[0]["actions"][:2] != got[1]["actions"] and all(t["sign"] for t in got)
+    assert tips([("A", 2.0, None), ("B", None, None)]) == []  # one shown figure: nothing to rank
+    view = build_view(payload(), QUESTIONS, False, meta={"q1": {"competency": "Команда"}, "q2": {"competency": "Результат"}})
+    assert [t["name"] for t in view["tips"]] == ["Команда", "Результат"]

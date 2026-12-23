@@ -32,6 +32,8 @@ MANAGER = (("Моя команда", "/app/team", ("/app/team",), "people"),)  #
 HR_ADMIN = (
     ("Цикли", "/app/admin/cycles", ("/app/admin/cycles",), "cal"),
     ("Прогрес", "/app/admin/progress", ("/app/admin/progress",), "list"),
+    ("Співробітники", "/app/admin/employees", ("/app/admin/employees",), "people"),
+    ("Групи", "/app/admin/groups", ("/app/admin/groups",), "people"),
     ("Результати циклу", "/app/results", ("/app/results",), "chart"),
     ("Відкриття результатів", "/app/unlock", ("/app/unlock",), "key"),  # U1: the admin opens the window
     ("Пульс: конструктор", "/app/pulse/new", ("/app/pulse/new",), "plus"),
@@ -51,6 +53,8 @@ GROUPS = (
     ("Керування циклами", "surveys_admin", HR_ADMIN),
     ("Звіти й підтримка HR", "surveys_hr", (("Звіти 360°", "/app/reports", ("/app/reports",), "chart"),
                                 ("Прогрес", "/app/admin/progress", ("/app/admin/progress",), "list"),
+                                ("Співробітники", "/app/admin/employees", ("/app/admin/employees",), "people"),
+                                ("Групи", "/app/admin/groups", ("/app/admin/groups",), "people"),
                                 ("Допомога учасникам", "/app/admin/support", ("/app/admin/support",), "people"),
                                 PULSE_RESULTS, HEATMAP)),  # the same scopes as those pages: surveys_hr may read them
     ("Тримач ключа", "surveys_key_holder", KEY_HOLDER),
@@ -60,9 +64,17 @@ GROUPS = (
 )
 
 
-def nav_groups(scopes, path):
+def trust_page_on() -> bool:
+    """`Branding.trust_page`, read where the templates read it (`brand`), so the pages, the menu and the route agree."""
+    return templates.env.globals["brand"].trust_page
+
+
+def nav_groups(scopes, path, email=None):
     """Groups visible to a person with these scopes; each item gets `on` when `path` is under one of its prefixes
     (a prefix in EXACT matches only exactly, otherwise it would be current on its sub-pages)."""
+    own_report = bool(email) and path.startswith("/app/reports/") and path.lower().endswith("/" + email.lower())
+    # HR has both report items: the own report belongs to «Мій звіт», everything else to «Звіти 360°»
+    both = "surveys_hr" in scopes
     out = []
     seen = set()  # W3: a person with several scopes sees each (label, link) once, in the first group that has it
     for title, scope, items in GROUPS:
@@ -72,8 +84,12 @@ def nav_groups(scopes, path):
         for label, href, prefixes, icon in items:
             if (label, href) in seen or (href == "/app/holder/key" and "surveys_admin" in scopes):
                 continue  # U3: an admin cannot hold a key, the page refuses them
+            if href == "/app/trust" and not trust_page_on():
+                continue
             seen.add((label, href))
             on = any(path == p if p in EXACT else path.startswith(p) for p in prefixes)
+            if both and href == "/app/reports":
+                on = on and (label == "Мій звіт") == own_report
             rows.append({"label": i18n.tr(label), "href": href, "icon": icon, "on": on})
         if rows:
             out.append({"title": i18n.tr(title), "items": rows})
@@ -95,8 +111,10 @@ def shell_context(request):
     email = (getattr(request.state, "view_as", None) or {}).get("email") or request.scope.get("session", {}).get("email")
     scopes = getattr(request.state, "scopes", frozenset())
     return {"csrf": request.scope.get("session", {}).get("csrf", ""),  # the session's own token: forms in any shell page
-            "nav_groups": nav_groups(scopes, request.url.path) if email else [], "nav_email": email,
-            "nav_initials": initials(email) if email else "", "shell_js_sri": SHELL_JS_SRI,
+            "nav_groups": nav_groups(scopes, request.url.path, email) if email else [], "nav_email": email,
+            "nav_initials": initials(email) if email else "",
+            "support": getattr(request.app.state, "support", ("", "")), "shell_js_sri": SHELL_JS_SRI,
+            "kept_open": getattr(request.state, "kept_open", None),  # which kept answer copies the browser may hold
             "protocol_namespace": protocol.namespace()}  # handed to the crypto JS as data-ns (veilback/core/protocol.py)
 
 

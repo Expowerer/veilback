@@ -16,6 +16,7 @@ from veilback.core.run_mode import mode_for
 from veilback.jobs import lifecycle
 from veilback.web import repo_manage, repo_pulse
 from veilback.web.web import create_app
+from sealed import sealed
 from test_surveys_cycle_setup import SETTINGS
 from test_surveys_testkeys import ADMIN_URL, conns, db, dbname  # noqa: F401  (fixtures)
 from test_surveys_web_shell import STATE, FakeMsal, FakeRepo
@@ -145,7 +146,7 @@ def test_every_table_that_points_at_a_cycle_is_decided(conns):  # noqa: F811
         "holder_leak", "report_access", "cycle_reshuffled", "reissue_log", "notify_outbox", "notify_request",
         "notify_close_request", "retention_purge", "cycle_code_announced", "pulse_issuance", "pulse_result",
         "cycle_cancel_request", "reminder_record", "cycle_aggregation_time", "receipt", "relay_unclean_start",
-        "ballot_reissue", "outside_reviewer_count"}
+        "ballot_reissue", "outside_reviewer_count", "late_reviewer_count", "cycle_reviewee_person", "notify_added"}
     undecided = found - deleted - never_on_a_draft
     known = {r[0] for r in admin.execute("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")}
     assert not undecided, f"decide what delete_draft_cycle does with {undecided} (known tables: {sorted(known)})"
@@ -310,7 +311,8 @@ def test_cancel_refusals_in_sql(conns):  # noqa: F811
     assert repo_manage.request_cancel(web, real, "adm", real_name, "why") == "real"
     assert status(admin, real) == "launched" and keys_left(admin, real) == 1
     opened, opened_name = cycle(admin, "closed", flushed=True)
-    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'a@x.test', '{}')", (opened,))
+    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'a@x.test', %s)",
+                  (opened, sealed(admin, opened, "a@x.test", {})))
     assert repo_manage.request_cancel(web, opened, "adm", opened_name, "why") == "opened"
     opening, opening_name = cycle(admin, "closed", flushed=True)
     admin.execute("INSERT INTO cycle_reshuffled (cycle_id) VALUES (%s)", (opening,))
@@ -383,7 +385,7 @@ def test_cancel_through_the_routes(conns, dbname):  # noqa: F811
     assert post(c, draft, "cancel", confirm_name=draft_name, reason="why").status_code == 409
     real, real_name = cycle(admin, "closed", real=True)
     page = c.get(f"/app/admin/manage/{real}").text
-    assert "lifecycle --abandon" in page and "Скасувати цикл" not in page
+    assert "команду з посібника оператора" in page and "veilback." not in page and "Скасувати цикл" not in page
     assert post(c, real, "cancel", confirm_name=real_name, reason="why").status_code == 409
     ok = post(c, cid, "cancel", confirm_name=name, reason="why")
     assert ok.status_code == 303
@@ -421,17 +423,18 @@ def test_two_requests_at_once(conns, dbname):  # noqa: F811
     assert both(lambda i: post(clients[i], cid, "delete", confirm_name=name).status_code) == [303, 404]
 
 
-def test_real_mode_refuses_everything(conns, dbname):  # noqa: F811
+def test_real_mode_refuses_everything_but_a_draft_delete(conns, dbname):  # noqa: F811
     admin, _, agg = conns
     c = client(dbname, mode="real")
     cid, name = cycle(admin)
     launched, launched_name = cycle(admin, "launched")
-    for target, action, data in ((cid, "delete", {"confirm_name": name}), (cid, "rename", {"name": "TEST z"}),
+    for target, action, data in ((cid, "rename", {"name": "TEST z"}),
                                  (launched, "deadline", {"closes_at": "2099-05-06T12:00"}),
                                  (launched, "cancel", {"confirm_name": launched_name, "reason": "r"})):
         r = post(c, target, action, **data)
         assert r.status_code == 409 and 'id="real-path"' in r.text, action
     assert status(admin, cid) == "draft" and status(admin, launched) == "launched"
+    assert post(c, cid, "delete", confirm_name=name).status_code == 303 and status(admin, cid) is None
     with pytest.raises(lifecycle.LifecycleError):
         lifecycle.run_pending(agg, {})
 

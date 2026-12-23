@@ -1,0 +1,45 @@
+{% extends "shell.html" %}
+{% block title %}Додати людей · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> › <a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a></div><h1>Додати людей</h1></div></div>
+{% if added %}<div class="note ok" id="added">Додано рядків: {{ added }}. Нові люди отримають звичайний лист-запрошення, якщо надсилання листів увімкнено.</div>{% endif %}
+{% if error %}<div class="note bad" id="add-error">{{ error }}</div>{% endif %}
+{% if not open %}<div class="note warn" id="add-closed">Людей можна додати лише в запущений цикл і лише до дедлайну.</div>
+{% elif summary %}
+<form class="card" method="post" action="/app/admin/cycles/{{ cycle.id }}/add-people" id="add-confirm">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="{{ summary.kind }}"><input type="hidden" name="reviewee" value="{{ summary.reviewee }}">
+{% if summary.kind == "new" %}{% for r in summary.rows %}{% if r.role == "manager" %}<input type="hidden" name="manager" value="{{ r.email }}">{% elif r.role == "report" %}<input type="hidden" name="reports" value="{{ r.email }}">{% elif r.role == "peer" %}<input type="hidden" name="peers" value="{{ r.email }}">{% endif %}{% endfor %}
+{% else %}<input type="hidden" name="reviewer" value="{{ summary.rows[0].email }}"><input type="hidden" name="role" value="{{ summary.rows[0].role }}">{% endif %}
+<h2>Перевірте: кого буде додано</h2>
+<p><b>{{ summary.reviewee_name }}</b></p>
+<ul>{% for r in summary.rows %}<li>{{ r.role_name }}: {{ r.name }}</li>{% endfor %}</ul>
+{% if summary.kind == "new" %}<div class="note warn">Це новий працівник у циклі. Увесь список тих, хто його оцінює, додається зараз одним кроком; потім до нього можна додати людину лише за правилом для наявних.</div>
+{% if summary.thin %}<div class="note warn" id="thin">Колег менше трьох: їхні відповіді у звіті не покажуться.</div>{% endif %}
+{% elif summary.rows[0].role == "manager" %}<div class="note warn" id="one-manager">У цієї людини не було керівника. Відповідь одного керівника показується у звіті окремо: вона не анонімна.</div>
+{% else %}<div class="note warn" id="raise">Ця група тепер потребуватиме на одну відповідь більше, щоб зʼявитися у звіті. Тому додавання ніколи не відкриє приховану групу, але може приховати ту, яку звіт показав би без нього.</div>{% endif %}
+{% for g in summary.groups %}<div class="note{{ ' warn' if g.short }} group-need">{{ g.title }}: призначено зараз {{ g.now }}, після додавання {{ g.after }}; щоб група зʼявилася у звіті, потрібно відповідей: {{ g.need }}.{% if g.short %} <b>Це більше, ніж людей у групі: її відповіді у звіті не покажуться.</b>{% endif %}</div>{% endfor %}
+<p class="muted">Скасувати додавання не можна. Дію записано в журнал.</p>
+<div class="row"><label>Щоб підтвердити, введіть <b>{{ word }}</b> <input name="confirm" autocomplete="off" required></label><button class="btn primary" type="submit">Додати в цикл</button><a class="btn" href="/app/admin/cycles/{{ cycle.id }}/add-people">Назад</a></div>
+</form>
+{% else %}
+<form class="card" method="post" action="/app/admin/cycles/{{ cycle.id }}/add-people" id="add-one">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="one">
+<h2>Ще один рецензент для людини, яка вже в циклі</h2>
+<p class="muted small">Група, до якої додаєте, потребуватиме на одну відповідь більше, щоб зʼявитися у звіті. Керівника можна додати лише тому, у кого його немає.</p>
+<div class="row wrap"><label>Кого оцінюють <select name="reviewee" required><option value="">оберіть</option>{% for p in reviewees %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label>
+<label>Хто оцінює <select name="reviewer" required><option value="">оберіть</option>{% for p in directory %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label>
+<label>Роль <select name="role"><option value="peer">Колега</option><option value="report">Підлеглий</option><option value="manager">Керівник</option></select></label>
+<button class="btn" type="submit">Далі</button></div>
+</form>
+<form class="card" method="post" action="/app/admin/cycles/{{ cycle.id }}/add-people" id="add-new">
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="new">
+<h2>Новий працівник у циклі</h2>
+<p class="muted small">Оберіть людину та всіх, хто її оцінює: самооцінка додається сама (крім циклу без самооцінок). Колег можна обрати не більше ніж {{ max_peers }}. Утримуйте Ctrl, щоб обрати кількох.</p>
+<div class="row wrap"><label>Працівник <select name="reviewee" required><option value="">оберіть</option>{% for p in new_people %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label>
+<label>Керівник <select name="manager"><option value="">без керівника</option>{% for p in directory %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label></div>
+<div class="row wrap"><label>Підлеглі <select name="reports" multiple size="8">{% for p in directory %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label>
+<label>Колеги <select name="peers" multiple size="8">{% for p in directory %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label></div>
+<div class="row"><button class="btn" type="submit">Далі</button></div>
+</form>
+{% endif %}
+{% endblock %}

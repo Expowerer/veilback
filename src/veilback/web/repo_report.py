@@ -3,19 +3,39 @@ read is the `report.payload` the aggregate job published (A1-A8): never an answe
 Every predicate is scoped by the signed-in PERSON: the address is only used to look the person up, and the report
 side is compared by `person_key` recorded at release (rename keeps access; a reused address gets none)."""
 
+from veilback.web import report_seal
+
 # An acknowledgement of an older version does not count: a corrected report asks again. For a query with `report r`.
 ACKNOWLEDGED = ("CASE WHEN r.corrected_at IS NULL OR r.acknowledged_at > r.corrected_at "
                 "THEN r.acknowledged_at END")
 ME = "(SELECT d.person_key FROM directory d WHERE lower(d.work_email) = lower(%s))"  # the signed-in person
+# For a query with `report r`: the person the report is about is still in the directory (by person key, so a rename
+# keeps it). After they leave, only HR reads the report, also one published before (the manager loses access).
+STILL_HERE = "EXISTS (SELECT 1 FROM directory h WHERE h.person_key = r.reviewee_person)"
+# For a query with `report r`: the signed-in person is one of the (at most two) who open it as a manager.
+RECIPIENT = ME + " IN (r.access_manager_person, r.access_manager2_person)"
+# Left before the release (frozen then) or since: what the pages call «не працює в компанії».
+LEFT = "(r.reviewee_left OR (r.reviewee_person IS NOT NULL AND NOT " + STILL_HERE + ")) AS reviewee_left"
+
+
+def manager_names(conn, cycle_id, reviewee) -> dict:
+    """role -> the name of the manager who answers in it: two managers sign their scores (0104)."""
+    rows = conn.execute(
+        """SELECT p.role, COALESCE(d.display_name, p.reviewer) AS name
+             FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewer)
+            WHERE p.cycle_id = %s AND lower(p.reviewee) = lower(%s) AND p.role IN ('manager', 'manager2')""",
+        (cycle_id, reviewee)).fetchall()
+    return {r["role"]: r["name"] for r in rows}
 
 
 def is_manager_of(conn, email, cycle_id, reviewee) -> bool:
     """R2: the person is the reviewee's manager AS DECIDED AT RELEASE (`report.access_manager`: the
-    directory manager then, or the HR override). Not the launch-time participant row. E-L: a leaver has no manager."""
+    directory manager then, or the HR override). Not the launch-time participant row. E-L: a leaver has no manager,
+    whether they left before the release or after it."""
     row = conn.execute(
-        """SELECT 1 FROM report
-            WHERE cycle_id = %s AND lower(reviewee) = lower(%s) AND released_at IS NOT NULL
-              AND access_manager_person = """ + ME + """ AND NOT reviewee_left
+        """SELECT 1 FROM report r
+            WHERE r.cycle_id = %s AND lower(r.reviewee) = lower(%s) AND r.released_at IS NOT NULL
+              AND """ + RECIPIENT + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """
             LIMIT 1""",
         (cycle_id, reviewee, email),
     ).fetchone()
@@ -57,11 +77,11 @@ def set_access_override(conn, cycle_id, reviewee, manager_email, actor):
 
 def get_report(conn, cycle_id, reviewee):
     """A released report with the cycle's locked R2/R3 settings, or None (not released counts as missing)."""
-    return conn.execute(
+    row = conn.execute(
         """SELECT c.id AS cycle_id, c.name AS cycle_name, c.manager_report_view, c.hr_sees_comments, c.report_access_level,
-                  r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
+                  c.report_blocks, r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
                   """ + ACKNOWLEDGED + """ AS acknowledged_at,
-                  r.calibrated, r.calibration_reason, r.version, r.corrected_at, r.reviewee_left,
+                  r.calibrated, r.calibration_reason, r.version, r.corrected_at, """ + LEFT + """,
                   r.acknowledged_at IS NOT NULL AS acknowledged_before, r.audit_ref
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
@@ -69,6 +89,19 @@ def get_report(conn, cycle_id, reviewee):
               AND r.cycle_id = %s AND lower(r.reviewee) = lower(%s)""",
         (cycle_id, reviewee),
     ).fetchone()
+    return report_seal.for_cycle(conn, cycle_id).open_row(row, row["reviewee"]) if row else None
+
+
+def get_block_setting(conn, cycle_id):
+    """The report-blocks setting of one 360 cycle (0100), or None."""
+    return conn.execute("SELECT name, status, report_blocks FROM cycle WHERE id = %s AND kind = '360'",
+                        (cycle_id,)).fetchone()
+
+
+def set_report_blocks(conn, cycle_id, blocks: list) -> bool:
+    """Draft only. False = not a draft 360 cycle (the database refuses the change too)."""
+    return conn.execute("UPDATE cycle SET report_blocks = %s::text[] WHERE id = %s AND kind = '360' AND status = 'draft'",
+                        (blocks, cycle_id)).rowcount == 1
 
 
 def assigned_roles(conn, cycle_id, reviewee) -> dict:
@@ -78,6 +111,49 @@ def assigned_roles(conn, cycle_id, reviewee) -> dict:
     rows = conn.execute("SELECT role, count(*)::integer AS n FROM participant WHERE cycle_id = %s AND lower(reviewee) = lower(%s) "
                         "AND approved GROUP BY role", (cycle_id, reviewee)).fetchall()
     return {r["role"]: r["n"] for r in rows}
+
+
+def team_reports(conn, cycle_id, reviewee, email, is_hr: bool):
+    """The OTHER released reports of the reviewee's department in this cycle (the department frozen at release, M8):
+    rows of (payload, known), `known` = this viewer can open that report or could before. Only a `released` cycle: the
+    whole team is published at once. Leavers STAY in (unlike the heatmap): dropping one later would change the figure
+    between two views and give that person's score by subtraction. No department = no team."""
+    rows = conn.execute(
+        """SELECT r.reviewee, r.payload,
+                  COALESCE(%s OR r.reviewee_person = """ + ME + """ OR """ + RECIPIENT + """
+                           OR EXISTS (SELECT 1 FROM report_share_live s WHERE s.cycle_id = r.cycle_id
+                                        AND lower(s.reviewee) = lower(r.reviewee) AND s.recipient_person = """ + ME + """),
+                           false) AS known
+             FROM report t JOIN cycle c ON c.id = t.cycle_id
+             JOIN report r ON r.cycle_id = t.cycle_id AND r.department = t.department
+            WHERE t.cycle_id = %s AND lower(t.reviewee) = lower(%s) AND t.released_at IS NOT NULL
+              AND c.status = 'released' AND r.released_at IS NOT NULL AND lower(r.reviewee) <> lower(t.reviewee)""",
+        (is_hr, email, email, email, cycle_id, reviewee),
+    ).fetchall()
+    if not rows:
+        return []
+    seal = report_seal.for_cycle(conn, cycle_id)
+    return [{"payload": seal.open(x["reviewee"], "payload", x["payload"]), "known": x["known"]} for x in rows]
+
+
+def earlier_report(conn, cycle_id, reviewee, email, is_hr: bool):
+    """The latest earlier published report of the SAME person (by person key) that this viewer may open under the same
+    rules as `list_visible`: own, HR, or its own approved manager. The earlier cycle was launched before this one and
+    is of the same run kind (a test run is not compared with a real one). None = nothing to compare with."""
+    row = conn.execute(
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, c.report_access_level, r.released_at, r.payload, r.reviewee
+             FROM report t JOIN cycle tc ON tc.id = t.cycle_id
+             JOIN report r ON r.reviewee_person = t.reviewee_person
+             JOIN cycle c ON c.id = r.cycle_id
+            WHERE t.cycle_id = %s AND lower(t.reviewee) = lower(%s) AND t.released_at IS NOT NULL
+              AND c.status IN ('closed', 'released') AND r.released_at IS NOT NULL AND c.id <> tc.id
+              AND c.launched_at < tc.launched_at AND c.real_run IS NOT DISTINCT FROM tc.real_run
+              AND (r.reviewee_person = """ + ME + """ OR %s
+                   OR (""" + RECIPIENT + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """))
+            ORDER BY c.launched_at DESC, r.released_at DESC LIMIT 1""",
+        (cycle_id, reviewee, email, is_hr, email),
+    ).fetchone()
+    return report_seal.for_cycle(conn, row["cycle_id"]).open_row(row, row["reviewee"]) if row else None  # encrypted (0095)
 
 
 def acknowledge(conn, cycle_id, email) -> bool:
@@ -95,7 +171,7 @@ def acknowledge(conn, cycle_id, email) -> bool:
 
 def get_questions(conn, cycle_id):
     return conn.execute(
-        "SELECT question_id, text, roles, title, note, text_self, text_manager, text_report, scored "
+        "SELECT question_id, text, roles, title, note, text_self, text_manager, text_report, scored, competency "
         "FROM cycle_question WHERE cycle_id = %s ORDER BY position", (cycle_id,)
     ).fetchall()
 
@@ -103,13 +179,13 @@ def get_questions(conn, cycle_id):
 def list_visible(conn, email, is_hr: bool):
     """Released reports this person may open: their own, their direct reports' (approved manager), or all (HR)."""
     return conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, r.reviewee, r.released_at, """ + ACKNOWLEDGED + """ AS acknowledged_at, r.reviewee_left,
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, r.reviewee, r.released_at, """ + ACKNOWLEDGED + """ AS acknowledged_at, """ + LEFT + """,
                   COALESCE(d.display_name, r.reviewee) AS reviewee_name
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
             WHERE c.status IN ('closed', 'released') AND r.released_at IS NOT NULL
               AND (r.reviewee_person = """ + ME + """ OR %s
-                   OR (r.access_manager_person = """ + ME + """ AND NOT r.reviewee_left))
+                   OR (""" + RECIPIENT + """ AND NOT r.reviewee_left AND """ + STILL_HERE + """))
             ORDER BY r.released_at DESC, c.name, reviewee_name""",
         (email, is_hr, email),
     ).fetchall()

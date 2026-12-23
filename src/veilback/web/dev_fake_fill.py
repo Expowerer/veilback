@@ -91,7 +91,7 @@ def plan_others(conn, cycle_id, rng: random.Random | None = None) -> list:
     rng = rng or random.Random()
     rows = conn.execute(
         """SELECT p.reviewer, p.reviewee, p.role FROM participant p
-            WHERE p.cycle_id = %s AND p.approved AND NOT p.done
+            WHERE p.cycle_id = %s AND p.approved AND NOT p.done AND NOT p.declined
               AND NOT EXISTS (SELECT 1 FROM participant d WHERE d.cycle_id = p.cycle_id AND d.done
                                AND lower(d.reviewer) = lower(p.reviewer))
               AND NOT EXISTS (SELECT 1 FROM issuance i WHERE i.cycle_id = p.cycle_id
@@ -150,14 +150,14 @@ def load_context(conn, cycle_id) -> dict:
 def fill_one(conn, ctx, master_key, cycle_id, a, bias, rng, post=post_relay, repo=repo_web) -> str:
     """One assignment through the real path. Returns the relay's status word; the done flag is set only when it stored."""
     cid, reviewee, role = str(cycle_id), a["reviewee"], a["role"]
-    pk = ctx["keys"][role]
+    pk = ctx["keys"][blind_ballot.key_role(role)]
     ballot = blind_ballot.blind(pk, blind_ballot.prepare(blind_ballot.ballot_message(cid, reviewee, role)),
                                 blind_ballot.ballot_info(cid, reviewee, role))
     sig_b64 = issuance.issue_ballot(conn, master_key, cycle_id, a["reviewer"], reviewee, role, _b64(ballot.blinded_msg), repo)
     sig = blind_ballot.finalize(pk, ballot, base64.b64decode(sig_b64))
     salt = rng.randbytes(SALT_BYTES)
     plain = json.dumps({"v": SCHEMA_VERSION, "reviewee": reviewee, "role": role, "salt": _b64(salt), "attempt": 0,
-                        "answers": make_answers(rng, [q for q in ctx["questions"] if role in q["roles"]], bias)},
+                        "answers": make_answers(rng, [q for q in ctx["questions"] if blind_ballot.key_role(role) in q["roles"]], bias)},
                        separators=(",", ":")).encode()  # as the browser writes it: the same padding bucket
     body = json.dumps({"cycle_id": cid, "reviewee": reviewee, "role": role, "salt": _b64(salt),
                        "message": _b64(ballot.message), "signature": _b64(sig),

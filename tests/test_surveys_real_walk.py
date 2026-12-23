@@ -26,6 +26,7 @@ from test_surveys_testkeys import MASTER, conns, db, dbname  # noqa: F401  (fixt
 from test_surveys_testkeys_walk import relay_for
 from test_surveys_web_shell import SETTINGS, FakeMsal
 from veilback.web.web import create_app
+from sealed import opened
 
 ADMIN, HR, ANN, BOSS = "admin@x.test", "hr@x.test", "ann@x.test", "boss@x.test"
 PEERS = ["p1@x.test", "p2@x.test", "p3@x.test"]
@@ -118,7 +119,7 @@ def test_a_real_cycle_from_holder_keys_to_the_report(conns, dbname, monkeypatch,
     seed_people(admin)
     import contextlib
     import dataclasses
-    app = create_app(dataclasses.replace(SETTINGS, real_cycles=True, announce_place="канал «Усі»"),
+    app = create_app(dataclasses.replace(SETTINGS, real_cycles=True, manual_scores=True, announce_place="канал «Усі»"),
                      connect=lambda: contextlib.nullcontext(web), msal_app=(msal := FakeMsal()), master_key=MASTER)
     app.state.fake_msal = msal
     pages = {}
@@ -224,7 +225,8 @@ console.log(JSON.stringify(await u.prepareConfirmation({ file: input.file, passp
     assert admin.execute("SELECT count(*) FROM unlock_share WHERE window_id = %s", (wid,)).fetchone()[0] == 0
     assert admin.execute("SELECT count(*), count(sign_private_key_enc) FROM cycle_role_key WHERE cycle_id = %s",
                          (cid,)).fetchone() == (4, 0)
-    groups = admin.execute("SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()[0]["total"]["groups"]
+    groups = opened(admin, cid, ANN, admin.execute(
+        "SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()[0])["total"]["groups"]
     assert groups["peer"]["shown"] is True and groups["report"]["shown"] is False  # the threshold of 3
 
     # calibrate, name the manager with access, release; the reviewee reads it
@@ -232,13 +234,13 @@ console.log(JSON.stringify(await u.prepareConfirmation({ file: input.file, passp
     pages["results_cal"] = boss_hr.get(f"/app/results?tab=cal&cycle={cid}").text
     form = {"csrf": csrf(boss_hr), "cycle": str(cid), "reviewee": ANN, "manager": BOSS, "all": "1", f"c:{ANN}": "4.5",
             f"w:{ANN}": "причина"}
-    for path in ("calibrate", "access", "release"):
-        assert boss_hr.post(f"/app/results/{path}", data=form).status_code == 303, path
+    for path, expected in (("calibrate", 403), ("access", 409), ("release", 303)):  # no score by hand; 0104: no other manager
+        assert boss_hr.post(f"/app/results/{path}", data=form).status_code == expected, path
     assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "released"
     pages["results_rel"] = boss_hr.get(f"/app/results?tab=rel&cycle={cid}").text
     ann = signed_in(app, ANN)
     report = ann.get(f"/app/reports/{cid}/{ANN}")
-    assert report.status_code == 200 and "4.5" in report.text
+    assert report.status_code == 200 and "причина" not in report.text
     pages["report"] = report.text
 
     # each respondent's browser receipt (the form's own function) is on the published list

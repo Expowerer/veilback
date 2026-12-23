@@ -15,12 +15,14 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, RedirectResponse
 
+from veilback.core import window_sign
 from veilback.core.cycle_kind import step_refusal
 from veilback.core.run_mode import mode_for
 from veilback.core.shamir import display_fingerprint
 from veilback.i18n import tr
 from veilback.web import holders as holders_repo, labels, repo_cycles, repo_unlock, testkeys
 from veilback.web.screens import answer_form
+from veilback.web.screens.answer_form import closes_label
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -29,6 +31,7 @@ ADMIN_SCOPE = "surveys_admin"
 HR_SCOPE = "surveys_hr"
 UNLOCK_JS = answer_form.STATIC / "js" / "unlock.js"
 HOLDER_JS = answer_form.STATIC / "js" / "holder_key.js"
+PIN_JS = answer_form.STATIC / "js" / "service_pin.js"
 MAX_BODY = 4096  # a share envelope is ~150 bytes; anything bigger is not one
 WAIT_SECONDS, WAIT_STEP = 45.0, 0.5  # one button press waits this long for the unlock service
 REFRESH_SECONDS = 4
@@ -37,13 +40,30 @@ NO_WORKER = ("Службова програма відкриття резуль�
 NOT_CLOSED = "Відкрити результати можна лише для закритого циклу."
 
 
+def window_alarm(cycle_id, window, service) -> str | None:
+    """0102, real mode with a service key registered: what the admin must see about the latest window. None = nothing.
+    A heartbeat and these rows live in the database, so this is a warning, not proof against whoever writes there."""
+    if not window or window["status"] not in ("open", "refused"):
+        return "silent" if service["reported"] and service["stale"] and not (window and window["status"] == "done") else None
+    if window["status"] == "refused":
+        return "refused"
+    if window["has_key"]:
+        signed = window["worker_signature"] is not None and window_sign.verify(
+            bytes(service["public_key"]), bytes(window["worker_signature"]), window_sign.message(
+                cycle_id, window["id"], bytes(window["worker_public_key"]), window["expires_epoch"],
+                window["worker_image"] or ""))
+        return None if signed else "unsigned"
+    return "silent" if window["waited"] or service["stale"] else None
+
+
 def unlock_import_map() -> str:
-    """The answer form's import map plus integrity entries for the two scripts this page loads (W5, K6)."""
+    """The answer form's import map plus integrity entries for the scripts this page loads (W5, K6)."""
     manifest = json.loads((answer_form.STATIC / "vendor" / "MANIFEST.json").read_text(encoding="utf-8"))
     m = json.loads(answer_form.import_map(manifest, answer_form._sri(UNLOCK_JS.read_bytes())))
     m["integrity"].pop("/app/static/js/answer_form.js")  # this page does not load the form script
     m["integrity"]["/app/static/js/unlock.js"] =answer_form._sri(UNLOCK_JS.read_bytes())
     m["integrity"]["/app/static/js/holder_key.js"] = answer_form._sri(HOLDER_JS.read_bytes())
+    m["integrity"]["/app/static/js/service_pin.js"] = answer_form._sri(PIN_JS.read_bytes())
     return json.dumps(m, sort_keys=True, separators=(",", ":"))
 
 
@@ -136,6 +156,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         mine = {r["id"]: r["idx"] for r in held}
         rows = unlock.closed_cycles(conn, mode) if is_admin else held
         leaks = holders_repo.leak_warnings(conn, email, bool(scopes & {ADMIN_SCOPE, HR_SCOPE}))
+        service = unlock.service_state(conn) if mode == "real" else None  # 0102
         items = []
         for c in rows:
             w = unlock.last_window(conn, c["id"])
@@ -151,6 +172,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
                           "flushed": bool(c.get("flushed", True)),
                           "fingerprint": display_fingerprint(w["worker_fingerprint"])
                           if is_admin and mode != "real" and not system and w and w["status"] == "open" and w.get("worker_fingerprint") else None,
+                          "alarm": window_alarm(c["id"], w, service) if service and is_admin else None,
+                          "signed": bool(mine_open and mine_open.get("worker_signature") is not None),
+                          "vacuum_pending": bool(service and w and w["status"] == "open" and not w["has_key"]
+                                                 and not unlock.vacuumed(conn, c["id"])),
                           "can_confirm": mine_open is not None and not mine_open["confirmed"],
                           "confirmed": mine_open is not None and mine_open["confirmed"]})
         request.state.importmap = importmap
@@ -162,7 +187,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
             "csrf": csrf_token(request), "items": items, "is_admin": is_admin, "refused": tr(refused) if refused else refused, "email": email, "leaks": leaks,
             "importmap": importmap, "unlock_js_sri": js_sri, "dev_launch": dev_launch, "real_mode": mode == "real",
             "no_anonymity": tr(testkeys.NO_ANONYMITY), "system_holder": tr(testkeys.SYSTEM_HOLDER), "test_keys_on": test_keys,
-            "refresh": refresh, "results_text": {code: tr(text) for code, text in labels.RESULTS.items()}, "can_calibrate": HR_SCOPE in scopes},
+            "service": bool(service), "service_key_b64": base64.b64encode(bytes(service["public_key"])).decode() if service else "",
+            "show_pin": bool(service and held), "refresh": refresh, "results_text": {code: tr(text) for code, text in labels.RESULTS.items()}, "is_hr": HR_SCOPE in scopes, "manual": getattr(request.app.state, "manual_scores", False)},
             status_code=status)
 
     @app.get("/app/unlock")
@@ -227,7 +253,14 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         row = await run_in_threadpool(unlock.holder_window_data, conn, cycle_id, email)
         if row is None:
             return JSONResponse({"error": tr("Для вас немає відкритого вікна з ключем службової програми розблокування.")}, status_code=404)
-        return {"cycle_id": str(cycle_id), "window_id": str(row["window_id"]), "idx": row["idx"],
+        signed = {}
+        service = await run_in_threadpool(unlock.service_state, conn) if mode == "real" else None  # 0102
+        if service:  # a registered service key: the browser takes no unsigned window, so no typed code
+            signed["service_registered"] = True
+        if row.get("worker_signature") is not None:  # the browser checks it against the holder's own pin
+            signed.update(signature_b64=base64.b64encode(bytes(row["worker_signature"])).decode(), expires=row["expires"],
+                          service_key_b64=base64.b64encode(bytes(service["public_key"])).decode() if service else "")
+        return {**signed, "cycle_id": str(cycle_id), "window_id": str(row["window_id"]), "idx": row["idx"],
                 "worker_public_key_b64": base64.b64encode(bytes(row["worker_public_key"])).decode(),
                 "wrapped_share_b64": base64.b64encode(bytes(row["wrapped"])).decode(),
                 "cycle_fingerprint": row["cycle_fp"], "confirmed": row["confirmed"],
@@ -249,3 +282,6 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         except holders_repo.Refused as e:
             return refusal(e)
         return {"ok": True}
+
+
+templates.env.filters["kyiv_time"] = closes_label  # the opening page shows Kyiv time

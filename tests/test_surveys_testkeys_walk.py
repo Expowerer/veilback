@@ -194,7 +194,7 @@ def test_with_the_setting_off_every_step_still_demands_holders(conns):  # noqa: 
     admin, web, agg = conns
     client = make_app(web, enabled=False)
     cid = seed_cycle(admin, "TEST off")
-    assert "тримачі ключа обираються на наступному кроці" in client.get(f"/app/admin/cycles/{cid}", headers=as_(ADMIN)).text
+    assert "Тримачі ключа обираються на наступному кроці" in client.get(f"/app/admin/cycles/{cid}", headers=as_(ADMIN)).text
     page = client.get(f"/app/admin/cycles/{cid}/launch", headers=as_(ADMIN)).text
     assert PICKER in page and 'id="test-keys-card"' not in page and "Потрібно щонайменше 3" in page
     r = client.post(f"/app/admin/cycles/{cid}/launch", data={"test_keys": "1"}, headers=as_(ADMIN))

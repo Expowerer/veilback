@@ -1,10 +1,16 @@
 {
+ "Архів циклів": "Archived cycles",
  "Цикли оцінювання": "Review cycles",
- "Створити цикл": "Create cycle",
+ "Шаблони форм": "Form templates",
+ "Цикл відновлено: він знову в списку циклів.": "The cycle is restored: it is back in the list of cycles.",
+ "Тип циклу": "Cycle type",
+ "Усі типи": "All types",
+ "← До списку циклів": "← Back to the cycles",
+ "Архів (": "Archive (",
  "Назва": "Name",
  "Тип": "Type",
  "Питань": "Questions",
- "Вигляд для менеджера": "Manager view",
+ "Вигляд для керівника": "Manager view",
  "HR бачить коментарі": "HR sees comments",
  "Статус": "Status",
  "повний": "full",
@@ -12,7 +18,12 @@
  "так": "yes",
  "ні": "no",
  "Копіювати цикл": "Copy cycle",
+ "Відновити": "Restore",
+ "Архівувати": "Archive",
+ "В архіві циклів немає.": "No archived cycles.",
+ "Циклів цього типу немає.": "No cycles of this type.",
  "Циклів ще немає.": "No cycles yet.",
  "Новий цикл": "New cycle",
- "Назва циклу": "Cycle name"
+ "Назва циклу": "Cycle name",
+ "Створити цикл": "Create cycle"
 }

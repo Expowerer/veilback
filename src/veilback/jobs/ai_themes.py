@@ -15,7 +15,7 @@ from typing import Any, Sequence
 
 from veilback.core.run_mode import DEV, TEST, require_mode
 
-ENV_AI_PROVIDER = "SURVEYS_AI_PROVIDER"  # "fake" = sample provider (test / dev only, no outside call); empty = by key
+ENV_AI_PROVIDER = "SURVEYS_AI_PROVIDER"  # test / dev only: "fake" = sample answers, "openrouter" = use the key
 FAKE_PROVIDER = "fake"
 
 MIN_COMMENTS = 5  # per question and group, paraphrased comments only
@@ -34,6 +34,9 @@ THEME_PROMPT = (
     "Виділи від однієї до чотирьох тем. Для кожної теми дай коротку назву, одне нейтральне речення власними словами "
     "та кількість відгуків, на яких тема ґрунтується. Один відгук враховуй не більше ніж в одній темі. "
     "Не цитуй відгуки й не називай людей, проєктів, клієнтів чи дат. Пиши українською. "
+    "Зберігай конкретну проблему та її масштаб (як довго, як часто). Не помʼякшуй негативні відгуки, "
+    "не додавай порад чи похвали, яких у них немає. "
+    "Тему чи обовʼязок, що вказують на одну людину, називай загально (запити, погодження, рішення). "
     'Виведи тільки JSON такого вигляду: {"themes":[{"title":"...","summary":"...","count":3}]}'
 )
 
@@ -43,13 +46,18 @@ _FENCE = re.compile(r"\A```(?:json)?\s*(.*?)\s*```\Z", re.DOTALL)
 _SECOND_SENTENCE = re.compile(r"[.!?…]\s+\S")
 
 
+def openrouter_selected(env) -> bool:
+    """True when the deployment switched the configured OpenRouter key on by name (test and dev modes only)."""
+    return (env.get(ENV_AI_PROVIDER) or "").strip().lower() == "openrouter"
+
+
 def fake_selected(env) -> bool:
     """True = the sample provider. Real mode refuses it; an unknown value refuses too (fail closed)."""
     value = (env.get(ENV_AI_PROVIDER) or "").strip().lower()
-    if not value:
+    if not value or value == "openrouter":
         return False
     if value != FAKE_PROVIDER:
-        raise ValueError(f"{ENV_AI_PROVIDER} must be empty or '{FAKE_PROVIDER}'")
+        raise ValueError(f"{ENV_AI_PROVIDER} must be empty, 'openrouter' or '{FAKE_PROVIDER}'")
     require_mode((TEST, DEV), env, what="sample AI provider")
     return True
 
@@ -115,14 +123,16 @@ class FakeClient:
 
     sample = True
     _SENTENCES = (
-        "Зразок відгуку: колега добре пояснює свої рішення.",
-        "Зразок відгуку: варто раніше повідомляти про затримки.",
-        "Зразок відгуку: допомагає команді, коли виникають труднощі.",
-        "Зразок відгуку: іноді бракує уваги до деталей.",
-        "Зразок відгуку: відкрито ділиться знаннями з іншими.",
+        "Зразок: колега добре пояснює свої рішення.",
+        "Зразок: варто раніше повідомляти про затримки.",
+        "Зразок: допомагає команді, коли виникають труднощі.",
+        "Зразок: іноді бракує уваги до деталей.",
+        "Зразок: відкрито ділиться знаннями з іншими.",
     )
 
     def complete(self, system: str, text: str, max_tokens: int | None = None) -> tuple[str, int]:
+        if '"risky"' in system:  # step 1 of the rewrite: nothing to remove from a sample
+            return json.dumps({"hide": False, "risky": [], "scale": [], "strength": "нейтральний"}), 0
         if system != THEME_PROMPT:
             return self._SENTENCES[hashlib.sha256(text.encode("utf-8")).digest()[0] % len(self._SENTENCES)], 0
         n = text.count("</відгук>")

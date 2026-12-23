@@ -11,5 +11,8 @@
  "Назва": "Name",
  "Аудиторія": "Audience",
  "Уся компанія (з довідника на момент запуску)": "The whole company (from the directory at the time of launch)",
- "Створити серію": "Create series"
+ "Створити серію": "Create series",
+ "Пульс: результати": "Pulse: results",
+ "Відкрийте серію, а в ній хвилю.": "Open a series and then a wave.",
+ "Результатів ще немає: вони зʼявляються після закриття хвилі.": "No results yet: they appear after a wave closes."
 }

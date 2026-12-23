@@ -1,5 +1,6 @@
-"""«Копіювати цикл» (any 360 cycle, any status) and «Завантажити питання» / «Експортувати питання». surveys_admin only.
-A copy and a question upload only ever write a draft; an upload is shown first and saved by a second click."""
+"""«Копіювати цикл» (any 360 cycle, any status), «Завантажити питання» / «Експортувати питання» and «Шаблони форм».
+surveys_admin only. A copy, a question upload and a template only ever write a draft (a template also its own row); an
+upload is shown first and saved by a second click."""
 import os
 import uuid
 from functools import partial
@@ -21,8 +22,11 @@ from veilback.web.security import csrf_token
 SUFFIX = " (копія)"
 PREFIX = "/app/admin/cycles/{cycle_id}"
 TEXT_LABELS = {"title": "Коротка назва", "note": "Примітка", "text_self": "Для самооцінки",
-               "text_manager": "Для керівника", "text_report": "Для підлеглих"}
+               "text_manager": "Для керівника", "text_report": "Для підлеглих",
+               "competency": "Компетенція"}
 ONE_SOURCE = "Вставте текст або виберіть файл: щось одне."
+TEMPLATES = "/app/admin/templates"
+NAME_TAKEN = "Шаблон із такою назвою вже є."
 
 
 def default_name(name: str) -> str:
@@ -43,7 +47,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
     def ai_allowed() -> bool:  # the same rule as the setup screen (P3)
         if bool(test_mode) or bool(getattr(app.state, "pulse_demo", False)):
             return True
-        return bool(dev_launch) and ai_themes.fake_selected(os.environ)
+        return bool(dev_launch) and (ai_themes.fake_selected(os.environ)
+                                     or ai_themes.openrouter_selected(os.environ))
 
     once = Once()
 
@@ -89,13 +94,18 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         if done is None:
             raise HTTPException(status_code=404)
         query = "&".join(f"{k}={int(done[k])}" for k in ("people", "gone", "peers", "skipped_peers", "approver_gone"))
+        if people != "none":  # ids only: the names of the people left out are read again by the page, never in a URL
+            query += f"&source={cycle_id}&mode={people}"
         return RedirectResponse(f"/app/admin/cycles/{done['id']}/copied?{query}", status_code=303)
 
     @app.get(PREFIX + "/copied")
     def copied(cycle_id: uuid.UUID, request: Request, people: int = 0, gone: int = 0, peers: int = 0,
-               skipped_peers: int = 0, approver_gone: int = 0, conn=Depends(admin)):
-        return page(request, "copied.html", cycle=cycle_360(conn, cycle_id), people=people, gone=gone, peers=peers,
-                    skipped_peers=skipped_peers, approver_gone=approver_gone)
+               skipped_peers: int = 0, approver_gone: int = 0, source: uuid.UUID | None = None, mode: str = "",
+               conn=Depends(admin)):
+        cycle = cycle_360(conn, cycle_id)
+        left = copies.left_behind(conn, source, mode == "peers") if source else {"people": [], "reviewers": []}
+        return page(request, "copied.html", cycle=cycle, people=people, gone=gone, peers=peers,
+                    skipped_peers=skipped_peers, approver_gone=approver_gone, left=left)
 
     def questions_page(request, conn, cycle, status_code=200, **ctx):
         return page(request, "questions.html", status_code, cycle=cycle,
@@ -188,6 +198,59 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
             return await run_in_threadpool(partial(from_page, request, conn, cycle, source_id, 400, errors=errors,
                                                    ticked=ticked, ask_text=ask_text))
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}?added={len(items)}&step=f", status_code=303)
+
+    def templates_page(request, conn, cycle=None, status_code=200, **ctx):
+        saved = [{**t, "count": len(question_file.parse_json(t["questions"])[0])} for t in copies.list_templates(conn)]
+        return page(request, "templates.html", status_code, cycle=cycle, saved_templates=saved,
+                    **{"name": "", "done": None, **ctx})
+
+    def bad_name(name):
+        return tr("Назва обовʼязкова, до {n} символів.", n=MAX_NAME) if not name or len(name) > MAX_NAME else None
+
+    @app.get(TEMPLATES)
+    def template_list(request: Request, cycle: uuid.UUID | None = None, conn=Depends(admin)):
+        return templates_page(request, conn, cycle_360(conn, cycle) if cycle else None,
+                              done=request.query_params.get("saved"))
+
+    @app.post(TEMPLATES)
+    async def template_save(request: Request, conn=Depends(admin)):
+        form = await request.form()
+        try:
+            cycle_id = uuid.UUID(str(form.get("cycle") or ""))
+        except ValueError:
+            raise HTTPException(status_code=404) from None
+        cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
+        name = str(form.get("name") or "").strip()
+        error = bad_name(name)
+        if not error:
+            actor = request.session["email"]
+            result, error = await run_in_threadpool(once, (actor, "template-save", cycle_id, name), partial(
+                copies.save_template, conn, cycle_id, name, actor, coverage_refusal))
+            if result == "name_taken":
+                error = tr(NAME_TAKEN)
+        if error:
+            return await run_in_threadpool(partial(templates_page, request, conn, cycle, 400, error=error, name=name))
+        return RedirectResponse(TEMPLATES + "?saved=1", status_code=303)
+
+    @app.post(TEMPLATES + "/{template_id}/use")
+    async def template_use(template_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        name = str((await request.form()).get("name") or "").strip()
+        error = bad_name(name)
+        if not error:
+            actor = request.session["email"]
+            result, value = await run_in_threadpool(once, (actor, "template", template_id, name), partial(
+                copies.create_from_template, conn, template_id, name, coverage_refusal))
+            if result == "gone":
+                raise HTTPException(status_code=404)
+            if result == "ok":
+                return RedirectResponse(f"/app/admin/cycles/{value}?step=f", status_code=303)
+            error = value
+        return await run_in_threadpool(partial(templates_page, request, conn, None, 400, error=error))
+
+    @app.post(TEMPLATES + "/{template_id}/delete")
+    async def template_delete(template_id: uuid.UUID, conn=Depends(admin)):
+        await run_in_threadpool(copies.delete_template, conn, template_id)
+        return RedirectResponse(TEMPLATES, status_code=303)
 
     @app.get(PREFIX + "/questions.json")
     def export(cycle_id: uuid.UUID, conn=Depends(admin)):

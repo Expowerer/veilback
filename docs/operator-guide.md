@@ -24,6 +24,11 @@ A deployment supplies its own directory source, grants provider and notifier in 
 `SURVEYS_ADAPTERS_MODULE` (see `veilback.core.ports`). Without it, the jobs that need one stop with
 "no … configured". The same module may supply branding and the protocol namespace.
 
+Branding setting `trust_page` (default `True`): with `False` the page «Як захищена анонімність» (`/app/trust`)
+answers 404 and no screen links to it, so people no longer see in the app what only that page shows (the counts
+of the last closed cycle, the script hashes, how to verify the form, your `branding/trust_extra.html`). The
+screens never print server commands: they say "the command from the operator guide", and the commands are here.
+
 ## Run modes
 
 One variable, `SURVEYS_RUN_MODE` = `real` | `test` | `dev`. Unset means `real`. Every process reads it at
@@ -43,7 +48,7 @@ explicit value, stop the process from starting. The web log's first line states 
 | Dev fake fill on «Прогрес» | no | no | yes |
 | Demo data (heatmap with no cycle) | no | yes | no |
 | View-as («Переглянути як…» [View as]) | never | with the allowlist + `SURVEYS_ALLOW_IMPERSONATION=1` | same |
-| Outside-AI paraphrase switch in the cycle builder | disabled | enabled | disabled |
+| Outside-AI paraphrase switch in the cycle builder | disabled | enabled | disabled; enabled with `SURVEYS_AI_PROVIDER=fake` or `openrouter` |
 | Default signing key size | 2048 bits | 2048 | 2048 |
 | Start-up checks | - | refuses if anything looks like prod: an env-name variable says prod, `SURVEYS_BASE_URL` is not localhost, `SURVEYS_ENTRA_CLIENT_SECRET` is set, or the database is not `surveys_dev` | refuses unless the database is `surveys_dev` and no env-name variable says prod |
 
@@ -67,10 +72,15 @@ check to their own database URL.
 | `SURVEYS_ALLOW_IMPERSONATION` | off | `1` lets view-as exist (test/dev only) |
 | `SURVEYS_TEST_KEYS` | off | `1` offers [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) on TEST cycles: no anonymity; test/dev only, a real-mode process refuses to start |
 | `SURVEYS_REAL_CYCLES` | off | `1` lets real mode launch real 360 cycles. Gates the launch only. The process refuses to start with it in test or dev mode, without `SURVEYS_MASTER_KEY`, or when the database URL names `surveys_dev` or no database. See [Real cycles](#real-cycles) |
+| `SURVEYS_MANUAL_SCORES` | off | `1` lets HR change an overall score by hand (calibration), in test and dev mode only; any other value is off. [What it means](#changing-scores-by-hand) |
+| `SURVEYS_SHARE_LINKS` | off | `1` lets a published report be passed to another person by link ([roles.md](roles.md#passing-a-report-to-another-person)). Off: no share section, sharing is refused, earlier links do not open. Set the same value for the web app and the notification sender |
+| `SURVEYS_SUPPORT_CONTACT` | empty | plain text: who to write to about a problem. Shown to everyone in the menu and on error pages; empty shows nothing |
+| `SURVEYS_SUPPORT_RESPONSE` | empty | plain text: the promised response time, shown beside the contact (say there if it is shorter for critical errors during a cycle) |
 | `SURVEYS_ANNOUNCE_PLACE` | empty | plain text: where the key holders post the cycle code, for example the name of an all-staff channel. Set the same value for the web app and the notification sender |
 | `SURVEYS_PULSE_REAL_LAUNCH` | off | retired: `1` in real mode refuses to start ([pulse.md](pulse.md#limited-to-test-and-dev)) |
 | `SURVEYS_SYNC_MAX_AGE_SECONDS` | 86400 | a directory or grants copy older than this (or never synced) refuses every privileged action; must be positive |
 | `SURVEYS_MASTER_KEY` | unset | encrypts the cycle signing keys and stamps holder keys; unset means ballot issuance, launch and holder-key verification answer 503 |
+| `SURVEYS_REPORT_KEY` | required in real mode | the private half of the [report key](#report-key). Web app only. Real mode refuses to start without it; a key that does not open the stored reports refuses the start too. Test/dev without it: the app starts, report pages answer 503 |
 | `SURVEYS_SIGNER_KEY_BITS` | 2048 | signing key size, a multiple of 16 from 2048 to 8192. Launch makes four keys inside the request (see [Real cycles](#real-cycles)). Larger keys take far longer; 4096 bits has not been timed and is not advised |
 | `SURVEYS_EXPECTED_DB` | required (may be unset only with `SURVEYS_TEST_MODE=1`) | every connection checks `current_database()` against it and refuses otherwise |
 | `SURVEYS_ADAPTERS_MODULE` | the neutral defaults | host adapters, see above |
@@ -91,17 +101,89 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_NOTIFY_APP_URL` | notification sender | required unless `off` | the link in every mail |
 | `SURVEYS_NOTIFY_WEBHOOK_URL`, `SURVEYS_NOTIFY_WEBHOOK_SECRET`, `SURVEYS_NOTIFY_ALLOWLIST` | notification sender | empty | passed to your notifier |
 | `SURVEYS_ANNOUNCE_PLACE` | notification sender | empty | named in the launch mail of a real cycle |
+| `SURVEYS_SHARE_LINKS` | notification sender | off | the web app's setting; off means no «your report was shared» mail |
+| `SURVEYS_NOTIFY_TEAMS` | notification sender | off | `1` asks your notifier to send reminders in Teams too, see [Reminders in Teams](#reminders-in-teams) |
 | `SURVEYS_AGGREGATE_DATABASE_URL` | reshuffle, unlock worker, aggregation, abandon | required | as `surveys_aggregate` |
+| `SURVEYS_REPORT_PUBLIC_KEY` | unlock worker, unlock service, aggregation | required | the public half of the [report key](#report-key); without it, or when it does not belong to the key the web app last started with, nothing is aggregated or destroyed |
 | `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI |
-| `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 300, 150000 | hard cap per run |
-| `SURVEYS_AI_PROVIDER` | aggregation, unlock service | empty | `fake` (test and dev only) gives sample paraphrases and themes with no outside call, and wins over every key; empty: chosen by the keys above |
-| `DEPLOYED_IMAGE_SHA` | unlock worker | `unknown` | the version string shown to holders on the unlock card |
+| `SURVEYS_OPENROUTER_PROVIDERS` | same | `anthropic` | comma list of upstream providers, tried in this order; never any other |
+| `SURVEYS_OPENROUTER_REASONING` | same | `off` | for a model that refuses to have reasoning switched off (HTTP 400): `low` asks for the least effort (cheaper), `default` sends no setting. No temperature is sent with either |
+| `SURVEYS_OPENROUTER_ZDR` | same | on | `off` stops asking for zero data retention. No data collection and no fallback are always asked for |
+| `SURVEYS_AI_PARALLEL` | same | 16 | comments worked on at once, at most 64 |
+| `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 30000, 35000000 | hard cap per run, see [AI rewrite of a large cycle](#ai-rewrite-of-a-large-cycle) |
+| `SURVEYS_AI_PROVIDER` | web, aggregation, unlock service | empty | test and dev only, refused in real mode. `openrouter`: use the OpenRouter key, also in dev mode, where a key is otherwise ignored. `fake`: sample paraphrases and themes with no outside call, wins over every key. Empty: in test mode chosen by the keys above, in dev mode no outside call |
+| `DEPLOYED_IMAGE_SHA` | unlock worker, unlock service | `unknown` | the version string shown to holders on the unlock card; signed by the service |
+| `SURVEYS_UNLOCK_REAL` | unlock service | off | `1` serves real windows; real mode with `SURVEYS_REAL_CYCLES=1` only. See [Real windows without an operator](#real-windows-without-an-operator) |
+| `SURVEYS_UNLOCK_SIGNING_KEY` | unlock service | required with the above | path of the private signing key file |
 | `SURVEYS_RETENTION_DATABASE_URL` | retention purge | required | as `surveys_retention` |
 | `SURVEYS_RETENTION_*_DAYS` | retention purge | see [Retention purge](#retention-purge) | periods |
 | `SURVEYS_OWNER_DATABASE_URL`, `SURVEYS_OWNER_ROLE` | migrations | required, the database owner | who may run DDL |
 
-A real cycle cannot launch with outside AI on, so its comments are shown word for word. On other real data with
-AI on, a comment that the AI did not reword is dropped.
+## Changing scores by hand
+
+`SURVEYS_MANUAL_SCORES` is read at the start of the web process. In real mode the web app refuses to start with it
+set to `1`, and a cycle launched as real never accepts a changed score, whatever the process. Off (the default): no
+screen offers a change of a score and the save request is refused. Values stored earlier stay in use and stay marked
+([hr-guide.md](hr-guide.md#calibration-off-by-default)).
+
+Be clear with the people it concerns: **the switch belongs to whoever runs the server.** They can turn it on,
+change scores through an HR account and turn it off again. Who can see what:
+
+- HR can tell that it is on, because the controls appear. Nobody is notified, and switching it writes nothing to a
+  cycle log. The web process writes one line at start (`manual score change: on` or `off`), visible only to who reads
+  the server logs.
+- A score that was actually changed is marked «Після калібрування» for everyone who can open the report, and the
+  change is written to the cycle log with who made it.
+- The switch limits the application. It is not a protection against a person who controls the server and its keys.
+
+## Reminders in Teams
+
+Off by default. The engine does not talk to Teams and holds no Teams secret: with `SURVEYS_NOTIFY_TEAMS=1` the
+payload of the two reminders (before the deadline, and the one HR asks for) carries
+`"channels": ["mail", "teams"]`. Recipient, subject, text and link are those of the mail. No other mail has the key.
+A notifier or workflow that ignores it sends the mail only, so make it handle the key first:
+
+- send the mail, then a personal (one-to-one) Teams message to `recipient_email` with `text`;
+- answer success once the mail has left, even if the chat message failed: an error makes the sender try again, and
+  the mail would go twice. The engine does not learn whether the Teams message arrived;
+- the mode and allow-list of the mail cover the chat message too, as long as it goes out through the same `send`;
+- send from a service or bot account that HR, administrators and managers cannot open. Its chats (and read marks),
+  like a mail system's logs, show who was reminded, so who had not finished. Do not keep saved workflow executions.
+
+A comment from real data reaches a report only as the AI rewrote it, never word for word. With AI rewrite off, or
+when a comment gets no rewrite, the report has no such comment. A real cycle cannot launch with outside AI on, so
+for now it cannot launch with free text or open questions either: nobody would read what people write. A real
+cycle launched before this rule, with free text on, shows no comments, and its form says so. With AI on, all
+comments are sent, the self review and a single
+manager's comment included; a comment the AI marks as impossible to make safe is left out.
+
+## AI rewrite of a large cycle
+
+Comments go to an outside AI service that the operator chooses (the key, the model and the providers are settings).
+
+Each comment takes 2 or 3 requests, rarely 4: one lists what could give the author away, one rewrites, and the
+rewrite is asked for once more when the application's check refuses it. 16 comments are worked on at a time
+(`SURVEYS_AI_PARALLEL`), in one random order. 150 people with 6 reviewers and 10 questions are up to 9,000 comments.
+
+- **Cost.** With a small low-cost model, about 0.07 USD per 1,000 comments at list price (measured on made-up
+  comments). It depends on the model you set: a larger model, the default included, costs many times more.
+- **Before the first request** the job prints an estimate (the calls at 3 per comment, and
+  `comments x about average tokens = total`) and stops, with nothing destroyed, when a cap cannot cover every comment.
+  The message names the needed numbers.
+- **A 429, a 5xx, a timeout or a broken answer** is retried 4 times (after 2, 5, 15 and 40 seconds). If the
+  request still fails, on real data the whole run rolls back and the opening can be repeated (the holders send
+  their shares again); test data keeps the remaining comments as written and the job says how many.
+- **Duration.** 9,000 comments are about 18,000 to 27,000 requests; at 16 comments in parallel and 1.5 to 3 seconds
+  per request that is about 30 to 80 minutes (an
+  estimate, not a measurement; rate limits make it longer). The unlock window's 48 hours are checked before the
+  run starts, not during it. The private key stays in the worker's memory for the whole run, and the run holds
+  the cycle transition lock: launching, closing or publishing any cycle answers "busy" until it ends. Do not
+  restart the worker meanwhile: the run would roll back.
+- **Routing.** Requests ask for no data collection and zero data retention (see `SURVEYS_OPENROUTER_ZDR`), with no
+  fallback to a provider you did not list. When OpenRouter has no such endpoint for the model at a listed provider, every request fails
+  and nothing is destroyed. Its public list (`/api/v1/endpoints/zdr`, read 2026-12-23) showed the default model
+  with zero data retention at `amazon-bedrock` and `google-vertex`, not at `anthropic`: try one run on test data
+  first, and set `SURVEYS_OPENROUTER_PROVIDERS` if it fails.
 
 ## Real cycles
 
@@ -118,6 +200,29 @@ independent security review.
 - **Turning the setting off** blocks new real launches only. Cycles already launched can still be answered, closed,
   opened and published.
 
+## Report key
+
+Finished 360 reports are encrypted in the database. One key pair per deployment does it; it is not the key the
+holders use for answers, and nothing in the application ever creates it for you.
+
+1. On a machine that is not the server, run `python -m veilback.jobs.report_key --new`. It prints both halves once.
+2. Make **two offline copies** of `SURVEYS_REPORT_KEY` (the private half), kept by two named people in two places,
+   for example printed or on an encrypted USB stick in a safe. Note who holds them and where.
+3. Put `SURVEYS_REPORT_KEY` into the environment of the **web app only**, in the same secret store as
+   `SURVEYS_MASTER_KEY`. Never into the database, the repository, an image, or anything that a database backup
+   contains.
+4. Put `SURVEYS_REPORT_PUBLIC_KEY` into the environment of the unlock worker, the unlock service and aggregation.
+   It is not secret.
+5. Start the web app before any aggregation: at start it records that it holds the key, and the job checks that
+   record.
+6. Check the copies: `python -m veilback.jobs.report_key --public` reads a private key from stdin and prints its
+   public half, which must equal `SURVEYS_REPORT_PUBLIC_KEY`. Do it for each copy, offline.
+
+**A lost key cannot be recovered.** The raw answers are destroyed at aggregation, so without the private half every
+retained report is gone. **A leaked key** plus a copy of the database opens every report in that copy, also reports
+purged later, until that copy expires. There is no rotation command yet: the app refuses to start with a key other
+than the one the stored reports use.
+
 ## Database roles and why they are split
 
 Migrations create six roles, all `NOLOGIN`. Giving each a login and password is a one-time step for you.
@@ -125,7 +230,7 @@ Migrations create six roles, all `NOLOGIN`. Giving each a login and password is 
 | Role | Can | Cannot |
 |---|---|---|
 | `surveys_web` | cycles, participants, issuance rows, reports, holder public keys, unlock windows | read answers (`submission`), spent tokens, or write a window's worker key |
-| `surveys_submit` | insert answers and spent tokens; read the public keys of launched cycles | read participants, issuance, the directory or reports |
+| `surveys_submit` | insert answers, spent tokens and ballot slots (opaque hashes that let a changed answer be sent again); read the public keys of launched cycles | read participants, issuance, the directory or reports |
 | `surveys_aggregate` | read and delete answers, write reports, run reshuffle and abandon | read issuance rows or the re-issue table (counts only, through functions) |
 | `surveys_sync` | replace the directory and grants copies | everything else |
 | `surveys_notify` | the mail outbox and the recipients it needs | answers, issuance, done flags |
@@ -153,7 +258,7 @@ that ever holds a person's identity next to a ballot request.
 | directory sync | `directory_sync --directory` | hourly | replaces the directory copy with the active people; a person who left loses sign-in at the next run; an empty result is refused, the old copy stays |
 | grants sync | `directory_sync --grants` | every 5 minutes or less | copies only `surveys_*` grants; a grant whose address now belongs to another person is withheld |
 | relay close flush | built into the relay | every 15 s while the relay runs | writes a closed cycle's remaining answers and its close marker; the unlock window needs the marker |
-| notification sender | `notify_sender` | every 5 minutes | derives due mails from cycle state and sends them |
+| notification sender | `notify_sender` | every 5 minutes | derives due mails from cycle state and sends them; also refreshes HR's once-a-day warning about too few answers (also with mail off, if `SURVEYS_NOTIFY_DATABASE_URL` is set), so without this job there is no warning |
 | reshuffle | `aggregate_destroy --cycle <id> --reshuffle` | once per cycle, after close and the close marker, before the unlock window | rewrites the cycle's answer rows in random order with new ids; then run `VACUUM FULL submission` to drop the old row versions |
 | unlock worker | `unlock_worker --window <id>` | once per unlock window | see below |
 | retention purge | `retention_purge` | daily | see below |
@@ -188,18 +293,60 @@ The employee's own flows keep working: forms, ballots, nominations, team, trust,
 ceremony. It needs the raw shares, which the holder pages never reveal. Exit codes: 3 conflicting answers
 (possible tampering), 4 too many answers fail the schema (more than max(2, 5%)), 1 other.
 
-### Unlock service (test and dev)
+### Unlock service
 
 `python -m veilback.jobs.unlock_service` runs all the time as `surveys_aggregate` and replaces the two manual steps above
 for test cycles. Every pass it reshuffles closed cycles and waves, serves open unlock windows with the same worker code,
-closes cycles whose deadline has passed and carries out cancellations. It refuses to start in real mode and on any
-database but `surveys_dev`.
+closes cycles whose deadline has passed and carries out cancellations. In test and dev mode it runs on the database
+`surveys_dev` only; in real mode it starts only with `SURVEYS_UNLOCK_REAL=1` ([below](#real-windows-without-an-operator)).
 
 - Settings: `SURVEYS_AGGREGATE_DATABASE_URL`, `SURVEYS_RUN_MODE`, `SURVEYS_EXPECTED_DB`; optional
   `SURVEYS_UNLOCK_POLL_SECONDS` (3) and `SURVEYS_UNLOCK_HEARTBEAT` (a file path).
 - Health check without a network port: `python -m veilback.jobs.unlock_service --healthcheck`.
 - Give it the same AI settings and the same master key as a worker started by hand. It must run the same version as the web app.
-- A window served by the service is not a window an operator vouches for. Keep the manual worker for real cycles.
+- A window served by the service is not a window an operator vouches for. For real cycles use the manual worker, or
+  set the service up as below.
+
+### Real windows without an operator
+
+Off by default. **Not independently reviewed**; read the limits in [SECURITY.md](../SECURITY.md) first. The admin still
+opens the window and 2 of 3 holders still confirm. The manual worker keeps working.
+
+One-time set-up:
+
+1. Apply migration 0102. PostgreSQL 17 or newer grants `surveys_aggregate` `MAINTAIN` on the answers table only, for
+   `VACUUM FULL`. On an older server the service waits until the owner has run `unlock_service --vacuum <cycle id>`
+   for each closed cycle.
+   The service reads PostgreSQL's VACUUM report, so it switches the messages of its own session to English. The
+   migration grants that right when a superuser applies it; otherwise a superuser runs
+   `GRANT SET ON PARAMETER lc_messages TO surveys_aggregate;`. Without it, on a server whose messages are not English,
+   the service marks nothing and publishes no window key (its log says so).
+2. On the service's host, outside the web app's reach:
+   `python -m veilback.jobs.unlock_service --make-key /secure/unlock-signing.pem`. It writes the private key (mode 0600,
+   never overwrites) and prints the fingerprint. Mount the file into the service only; keep no other copy in the
+   application, the repository or the database.
+3. As the database owner (`SURVEYS_OWNER_DATABASE_URL`, `SURVEYS_EXPECTED_DB`):
+   `python -m veilback.jobs.unlock_service --register /secure/unlock-signing.pem`.
+4. Give each key holder the fingerprint yourself, outside the application (in person, a call, paper). They save it on
+   «Ключ тримача».
+5. Start the service with `SURVEYS_RUN_MODE=real`, `SURVEYS_REAL_CYCLES=1`, `SURVEYS_UNLOCK_REAL=1`,
+   `SURVEYS_UNLOCK_SIGNING_KEY=/secure/unlock-signing.pem`, `SURVEYS_AGGREGATE_DATABASE_URL` (naming the real database),
+   `SURVEYS_EXPECTED_DB`, `SURVEYS_REPORT_PUBLIC_KEY` and `DEPLOYED_IMAGE_SHA`. It refuses to start when a setting is
+   missing or the key file is not the registered one.
+
+What it does for real cycles: reshuffle after close and the close marker, `VACUUM FULL submission`, then a signed window
+key for each open window. It serves no test cycle, closes and cancels nothing, and abandons nothing: a cycle with two
+leak reports or two holders gone is left alone (run the manual worker or `lifecycle --abandon` for it). The opening page
+shows the admin an alarm when a run is refused, a window key is not signed by the service, or the service does not answer.
+The key holders and the admin who opened a window get a mail (the notification sender must run).
+
+- While a service key is registered, holders' browsers accept signed windows only: a window started by hand is refused,
+  and there is no typed code. To start a window by hand, stop the service (it holds every window it serves) and delete
+  the row in `unlock_service_key` (as the owner). To go back, `--register` the same key file again.
+- A new signing key: stop the service, `--make-key` a new file, `--register` it, start, and give every holder the new
+  fingerprint outside the application. Their browsers refuse the new key until they save it.
+- Turning it off: stop the service. Delete the row in `unlock_service_key` (as the owner) to hide the holders' card and
+  the alarms.
 
 ### A real cycle whose holders are gone
 
@@ -222,12 +369,12 @@ closed.
 
 | Class | Variable | Default days | Counted from |
 |---|---|---|---|
-| released reports (with versions, shown comments, overrides, 9-box potential) | `SURVEYS_RETENTION_REPORT_DAYS` | 1825 | release |
+| released reports (with versions, shown comments, overrides, 9-box potential, the cycle's data key with its last report) | `SURVEYS_RETENTION_REPORT_DAYS` | 1825 | release |
 | receipt lists | `SURVEYS_RETENTION_RECEIPT_DAYS` | 90 | aggregation |
 | audit journal, reminder records | `SURVEYS_RETENTION_AUDIT_DAYS` | 365 | row time |
 | participation (assignments, issuance) | `SURVEYS_RETENTION_PARTICIPATION_DAYS` | 365 | aggregation |
 | ballot re-issue records | `SURVEYS_RETENTION_REISSUE_DAYS` | 365 | aggregation |
-| sign-in markers and saved interface language of people gone from the directory | `SURVEYS_RETENTION_DIRECTORY_DAYS` | 365 | first run that found them gone |
+| sign-in markers, saved interface language and own-group memberships of people gone from the directory | `SURVEYS_RETENTION_DIRECTORY_DAYS` | 365 | first run that found them gone |
 | pulse result cells | `SURVEYS_RETENTION_PULSE_RESULTS_DAYS` | 1825 | aggregation |
 
 Each class commits on its own. Last, it checks that no raw answers, spent tokens or key shares exist for an
@@ -293,6 +440,24 @@ code and cannot sign in with one. The notifier receives both the link and the co
 executions for these mails. The link's token is after `#` and never reaches a server or proxy log.
 
 ## Upgrading
+
+### To the next version
+
+`0095_report_encryption.sql` and `0096_report_view_audit.sql`. **0095 deletes every existing report** (test reports:
+they cannot be encrypted by SQL). It refuses to run when a report of a real cycle exists. Steps, in this order:
+
+1. Make the [report key](#report-key), with its two offline copies, and set both variables.
+2. Stop the web app and the jobs. Apply the migrations.
+3. As the database owner run `VACUUM FULL report, report_version, report_potential`, so that the deleted plain rows
+   leave the data files. Backups made before this step still hold them: let them expire or delete them.
+4. Install the wheel and start the web app first, then the jobs.
+5. Check: `SELECT left(payload::text, 40) FROM report LIMIT 3` (after the first new cycle) shows only `{"v": 1, ...`.
+6. Keep a note of a test restore: a database backup restored without the key shows no report text.
+
+`0087_people_after_launch.sql`: apply it, install the wheel, restart the web app and the notification sender. It
+adds the one function that may add reviewers to a launched cycle, and lets the sender read `participant.done`, so
+that reminders skip people who have finished. Run the new aggregation job afterwards: an older one does not raise
+the group thresholds for added reviewers.
 
 ### To 0.1.13
 

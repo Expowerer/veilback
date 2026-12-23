@@ -21,7 +21,7 @@
 {% if any_issued %}
 <div class="banner ok"><div><b>Для частини ваших форм анонімний дозвіл уже видано.</b> Він підписаний наосліп: сервер не може звʼязати його з вами. Якщо відповідь не дійшла, зверніться до HR.</div></div>
 {% else %}
-<div class="banner"><div><b>Жодного дозволу ще не видано.</b> Його буде видано, коли ви натиснете «Надіслати анонімно» у формі.</div></div>
+<div class="banner"><div><b>Жодного дозволу ще не видано.</b> Його буде видано, коли ви надішлете форму.</div></div>
 {% endif %}
 <div class="card"><div class="tablewrap"><table>
 <tr><th>Форма</th><th>Цикл</th><th>Доступ видано (сервер)</th><th>Стан у цьому браузері</th><th></th></tr>
@@ -31,7 +31,7 @@
 <td>{% if r.state == "done" %}<span class="chip ok">Надіслано ✓</span>
 {% elif r.state == "issued" %}<span class="chip warn">Доступ видано, ще не надіслано</span>
 {% else %}<span class="chip">Доступ ще не видано</span>{% endif %}</td>
-<td class="small muted">{% if r.state == "done" %}Нічого не зберігається{% else %}<span data-browser-key="{{ r.browser_key }}">…</span>{% endif %}</td>
+<td class="small muted">{% if r.state == "done" %}<span data-edit-key="{{ r.browser_key }}"><span data-edit-none>Копії відповіді в цьому браузері немає</span><a data-edit-link href="{{ r.href }}" hidden>Переглянути або змінити відповідь</a></span>{% else %}<span data-browser-key="{{ r.browser_key }}">…</span>{% endif %}</td>
 <td>{% if r.state != "done" %}<a class="btn sm primary" href="{{ r.href }}">Заповнити</a>{% endif %}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">Зараз немає відкритих форм.</td></tr>{% endfor %}
 </table></div></div>
@@ -46,5 +46,5 @@
     <li>який із дозволів належить вам;</li>
     <li>ваш IP та cookie при поданні: форма надсилає відповідь без cookie.</li></ul></div>
 </div>
-<p class="mt16"><a class="btn primary" href="/app/reviews">Перейти до моїх форм</a></p>
+<p class="mt16"><a class="btn primary" href="/app/reviews">Перейти до моїх оцінювань</a></p>
 {% endblock %}

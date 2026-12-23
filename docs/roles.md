@@ -11,7 +11,7 @@ grant overrides are all in [scopes-and-grants.md](scopes-and-grants.md).
 |---|---|---|
 | Employee (anyone in the directory) | «Головна» [Home], «Вхід і участь» [Sign-in and participation], «Мої оцінювання» [My reviews], «Обрати колег для оцінки», «Мій звіт» [My report], «Як захищена анонімність» [How anonymity is protected], «Акаунт» [Account] | answer own forms; propose 3-6 peers (not in admin-picks mode); read and acknowledge own released report; check own receipt |
 | Manager (directory `manager_email` of someone) | «Моя команда» [My team], plus the employee screens | approve, remove or add peers for direct reports (until the cycle is launched); see direct reports' released reports |
-| Admin (`surveys_admin`) | «Цикли», «Прогрес», «Результати циклу» (publication tab only), «Відкриття результатів», «Система» [System] | create and set up cycles; launch and close; assign peers in admin-picks mode; open and cancel unlock windows; queue reminders and the "cycle closed" mail |
+| Admin (`surveys_admin`) | «Цикли», «Прогрес», «Результати циклу» (publication tab only), «Відкриття результатів», «Система» [System] | create and set up cycles; launch and close; add people to a launched cycle; assign peers in admin-picks mode; open and cancel unlock windows; queue reminders and the "cycle closed" mail |
 | HR (`surveys_hr`) | «Звіти 360°» [360 reports], «Прогрес», «Допомога учасникам», «Результати циклу», «Теплова карта й 9-box», «Відкриття результатів» (leak warnings only) | calibrate, recalibrate, publish; name the manager who gets report access; set potential in the 9-box; queue reminders; mark a form done or re-issue a lost ballot |
 | Executive (`surveys_exec`) | «Теплова карта й 9-box» | read the department heatmap and the 9-box counts |
 | Key holder (`surveys_key_holder`, never together with `surveys_admin`) | «Ключ тримача», «Код циклу», «Відкриття результатів» | create, verify and rotate a key file; report a leak; post the cycle code and record that it was posted; confirm a key share in an unlock window |
@@ -58,12 +58,23 @@ at launch. It only narrows the two older settings (manager view, HR sees comment
 |---|---|
 | «Лише перегляд у порталі» [View in the portal only] (`view`) | manager and HR see figures but no comments, whatever the other settings say |
 | «Перегляд і передавання» [View and share] (`share`, default) | the manager-view and HR-comments settings apply as set |
-| «Перегляд, передавання й експорт» [View, share and export] (`full`) | as `share`, and those who may open the report can also export it (CSV, print view) |
+| «Перегляд, передавання й експорт» [View, share and export] (`full`) | as `share`, and those who may open the report, the reviewed person included, can also export it (CSV, print view, print button) |
 
-The person's own report is never narrowed. The answer form states the level before the person answers. A person can always export
-their own report. The browser's own print works at every level.
+What the person sees on their own report is never narrowed. The answer form states the level before the person answers.
+Downloading and printing exist only at `full`, also for the person the report is about; `view` also has no sharing. Below
+`full` the page hides itself from the browser's print. That is a deterrent only: whoever can read a page can copy it or
+take a screenshot.
 
 ## Passing a report to another person
+
+**Off by default.** It exists only when the deployment sets `SURVEYS_SHARE_LINKS=1`
+([operator guide](operator-guide.md#settings)). While it is off there is no share section, a request to share is refused,
+and a link made earlier does not open (the page says that links are off and nothing about whose report it was). Accesses
+already given are kept and work again, until they expire, if the setting is turned on. The access levels keep their other
+meaning, and their names change: `share` reads «Перегляд за налаштуваннями» [View as set] (the manager-view and
+HR-comments settings apply, no download), `full` reads «Перегляд і експорт» [View and export].
+
+With the setting on:
 
 At the levels `share` and `full`, «Поділитися звітом» [Share the report] on a published report gives one named person from
 the directory access to it. The reviewed person can share their own report; the manager with approved access can share a

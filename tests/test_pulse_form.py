@@ -13,8 +13,9 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from test_state_integrity import WINDOW, UnlockConn, Result, worker  # noqa: F401  (the worker fixture)
 from test_surveys_ballot import SAFE_P, SAFE_Q, safe_jwk
+import veilback.web
 from veilback.core import blind_ballot as bb
-from veilback.core import protocol
+from veilback.core import protocol, pulse_schema
 from veilback.core.hpke import decrypt_answer
 from veilback.core.pulse_schema import PULSE_TARGET, parse_pulse_answer, pulse_target_commit
 from veilback.core.shamir import new_secret
@@ -207,3 +208,26 @@ def test_poll_once_routes_a_pulse_wave_to_the_pulse_job(worker, monkeypatch, kin
         assert pulse_ran == [("cyc", {})] and ran == []  # no --k: the pulse threshold is the engine constant
     else:
         assert pulse_ran == [] and ran == [1]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
+def test_the_open_question_is_not_sent_as_a_score_row(tmp_path):
+    """The page renders the open question as one more fieldset: with it as a row the job refused the whole answer."""
+    page = (Path(veilback.web.__file__).parent / "templates/pulse_form.html").read_text(encoding="utf-8")
+    assert 'data-text="{{ q.code }}"' in page and 'data-q="{{ q.code }}"' in page
+    root = Path(__file__).resolve().parents[1].as_posix()
+    head = NODE.split("const pf = await", 1)[0] + 'const { readScores, buildPulseAnswer } = await import(at("js/pulse_form.js"));'
+    script = tmp_path / "scores.mjs"
+    script.write_text(head + f"""
+const set = (data, value) => ({{ dataset: data, querySelector: () => (value === undefined ? null : {{ value }}) }});
+const {{ items, touched }} = readScores([set({{ q: "enps" }}, "9"), set({{ q: "mood" }}, ""), set({{ text: "open" }})]);
+console.log(JSON.stringify({{ touched, none: readScores([set({{ q: "enps" }})]).touched,
+  body: buildPulseAnswer(items, {json.dumps(base64.b64encode(bytes(32)).decode())}, 0, null, null, "words") }}));
+""", encoding="utf-8")
+    r = subprocess.run(["node", str(script)], input=json.dumps({"root": root}), text=True, capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["touched"] is True and out["none"] is False
+    doc = json.loads(out["body"])
+    assert doc["answers"] == [{"q": "enps", "score": 9}, {"q": "mood", "score": None}] and doc["text"] == "words"
+    assert pulse_schema._check(doc, {"enps": "nps11", "mood": "agree5", "open": pulse_schema.TEXT_SCALE}, (), "department")

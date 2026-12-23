@@ -35,6 +35,7 @@ def real_cycle(monkeypatch):
     monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "TEST H2", "real_run": False})
     monkeypatch.setattr(results, "load", lambda conn, cid: ([{"question_id": "q1", "text": "Комунікація"}], REPORTS))
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [{"reviewee": "z@x.test", "name": "Zed"}])
+    monkeypatch.setattr(results.repo_viewlog, "openings", lambda conn, cid: [])
 
 
 @pytest.fixture(autouse=True)
@@ -43,6 +44,7 @@ def no_switcher(monkeypatch):
 
 
 def page(client, msal, repo, scopes, path="/app/results"):
+    client.app.state.manual_scores = True  # calibration as with SURVEYS_MANUAL_SCORES=1; off: test_surveys_manual_scores.py
     repo.scopes["ann@x.test"] = set(scopes)
     sign_in(client, msal)
     return client.get(path)
@@ -92,6 +94,7 @@ def test_access_level_is_a_read_only_card_not_radios(client, msal, repo, monkeyp
         "hr_sees_comments": True})
     monkeypatch.setattr(results, "load", lambda conn, cid: ([], REPORTS))
     monkeypatch.setattr(results, "load_unanswered", lambda conn, cid: [])
+    monkeypatch.setattr(results.repo_viewlog, "openings", lambda conn, cid: [])
     rel = page(client, msal, repo, {"surveys_hr"}, "/app/results?tab=rel").text
     assert 'type="radio"' not in rel and "не в POC" not in rel
     assert "<b>Лише перегляд у порталі</b>" in rel and "не бачить" not in rel and "HR бачить коментарі" in rel and "керівник бачить повний звіт" in rel
@@ -109,3 +112,10 @@ def test_publish_button_counts_only_what_is_left_and_the_map_link_opens_the_same
     assert 0 < left < len(REPORTS) and f"Опублікувати весь цикл ({left})" in text
     monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "TEST H2", "real_run": False, "status": "released"})
     assert f'href="/app/heatmap?cycle={CID}"' in page(client, msal, repo, {"surveys_hr"}).text
+
+
+def test_the_whole_cycle_csv_button_is_hidden_under_view_as(client, msal, repo, real_cycle, monkeypatch):
+    monkeypatch.setattr(results, "export_available", lambda cycle: True)
+    assert 'id="cycle-csv"' in page(client, msal, repo, {"surveys_hr"}, "/app/results?tab=rel").text
+    monkeypatch.setattr(results, "viewing_as", lambda request: True)
+    assert 'id="cycle-csv"' not in client.get("/app/results?tab=rel").text

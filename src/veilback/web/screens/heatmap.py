@@ -8,17 +8,19 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.i18n import tr
-from veilback.web import repo_heatmap
+from veilback.web import repo_heatmap, repo_viewlog
 from veilback.web.security import csrf_token
 from veilback.web.demo import results as demo
 from veilback.web.screens.report import _cell
 from veilback.web.screens.shell import templates
+from veilback.core import competency
 from veilback.core.aggregate import MIN_K
+from veilback.core.cycle_summary import summary
 from veilback.core.rounding import round_half_up
 
 K_MIN = MIN_K  # M1: the A1 threshold for 360 groups
 HEAT_SCOPES = {"surveys_exec", "surveys_hr"}  # R6: HR + the executive scope; managers never
-TABS = (("hm", "Теплова карта"), ("nb", "9-box"))
+TABS = (("hm", "Теплова карта"), ("nb", "9-box"), ("sum", "Підсумок"))
 
 
 def heat_class(mean):
@@ -50,6 +52,24 @@ def heatmap(questions, reports, k=K_MIN):
             cells.append({"text": f"{mean:.1f}", "cls": heat_class(mean)} if mean is not None else None)
         rows.append({"team": team, "n": len(members), "hidden": False, "cells": cells})
     return rows
+
+
+def by_competency(questions, heat):
+    """Heat map columns = competencies: the mean of the SHOWN question cells of a department, blank when none is shown,
+    so no rule gets weaker. A question without a competency keeps its own column. Returns (column titles, rows)."""
+    columns = [{"i": i, "text": q["text"], "competency": q.get("competency")} for i, q in enumerate(questions)]
+    groups = []
+    for name, block in competency.arrange(columns):
+        groups += [(name, block)] if name else [(c["text"], [c]) for c in block]
+    rows = []
+    for team in heat:
+        cells = []
+        for _, block in ([] if team["hidden"] else groups):
+            vals = [float(team["cells"][c["i"]]["text"]) for c in block if team["cells"][c["i"]]]
+            mean = round_half_up(sum(vals) / len(vals)) if vals else None
+            cells.append({"text": f"{mean:.1f}", "cls": heat_class(mean)} if mean is not None else None)
+        rows.append({**team, "cells": cells})
+    return [title for title, _ in groups], rows
 
 
 def hidden_counts(counts, k=K_MIN):
@@ -190,19 +210,30 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap
         tab = tab if tab in dict(TABS) else "hm"
         found = repo_heatmap.latest_cycle(conn, cycle)
         nine, nine_rows, is_hr = None, [], "surveys_hr" in scopes
+        digest = None
         if found:
             questions, reports = repo_heatmap.load(conn, found["id"])
-            head, heat, demo_heat_on = [q["text"] for q in questions], heatmap(questions, reports), False
+            heat, demo_heat_on = heatmap(questions, reports), False
             perf = performance(reports)
+            by_hand = any(r.get("calibrated") is not None for r in reports)
+            if tab == "sum":
+                digest = summary(questions, heat)
+            head, heat = by_competency(questions, heat)
             if tab == "nb":
-                nine_rows = repo_heatmap.load_nine(conn, found["id"])
+                nine_rows = [dict(r, name=f"{r['name']} ({tr('не працює в компанії')})") if r.get("left_company") else r
+                             for r in repo_heatmap.load_nine(conn, found["id"])]  # left after publication
+                nine_rows = [dict(r, name=f"{r['name']} ({tr('після калібрування')})") if r.get("calibrated") is not None
+                             else r for r in nine_rows]  # a value changed by hand is never used unmarked
                 nine = ninebox(nine_rows, with_names=is_hr, perf=perf)
+                if is_hr:  # 0096: the named grid places each person by their result
+                    repo_viewlog.record(conn, request, email, found["id"], [r["reviewee"] for r in nine_rows],
+                                        repo_viewlog.NINEBOX)
         else:
             head, heat, demo_heat_on = (demo.COMPETENCIES, demo_heat(), True) if test_mode else ([], [], False)
-            perf = None
+            perf, by_hand = None, False
         ctx = {"tabs": [(key, tr(title)) for key, title in TABS], "tab": tab, "cycle_name": found["name"] if found else (demo.CYCLE_NAME if test_mode else None),
                "heat": heat, "heat_head": head, "demo": demo_heat_on, "k": K_MIN,
-               "nine": nine, "perf": perf, "real_cycle": bool(found), "is_hr": is_hr, "csrf": csrf_token(request),
+               "nine": nine, "summary": digest, "perf": perf, "by_hand": by_hand, "manual": getattr(request.app.state, "manual_scores", False), "real_cycle": bool(found), "is_hr": is_hr, "csrf": csrf_token(request),
                "cycles": repo_heatmap.released_cycles(conn),
                "cycle_id": found["id"] if found else None, "people": nine_rows if is_hr else [],
                "potentials": [(key, tr(POTENTIAL_TITLES[key])) for key in NINE_POTENTIAL],

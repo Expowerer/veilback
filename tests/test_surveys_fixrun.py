@@ -15,11 +15,13 @@ from veilback.web.once import Once
 from veilback.web.screens import nominate, results
 from veilback.web.settings import load_settings
 from veilback.web.web import create_app
+from sealed import sealed
 
 TID = "11111111-1111-4111-8111-111111111111"
 ENV = {"SURVEYS_RUN_MODE": "dev", "SURVEYS_WEB_DATABASE_URL": "postgresql://surveys_web@127.0.0.1/surveys_dev",
        "SURVEYS_SESSION_SECRET": "s" * 32, "SURVEYS_BASE_URL": "https://surveys.test", "SURVEYS_ENTRA_TENANT_ID": TID,
-       "SURVEYS_ENTRA_CLIENT_ID": "c", "SURVEYS_ENTRA_CLIENT_SECRET": "s", "SURVEYS_TEST_KEYS": "1"}
+       "SURVEYS_ENTRA_CLIENT_ID": "c", "SURVEYS_ENTRA_CLIENT_SECRET": "s", "SURVEYS_TEST_KEYS": "1",
+       "SURVEYS_MANUAL_SCORES": "1"}
 
 
 def person(admin, email, name=None, manager=None, scopes=()):
@@ -125,7 +127,9 @@ def test_launch_refuses_nobody_and_warns_about_unfinished_lists(conns):  # noqa:
     thin = cycle(admin, "TEST thin " + uuid.uuid4().hex,
                  rows=[("thin@x.test", "thin@x.test", "self"), ("thin@x.test", "w@x.test", "peer", False)])
     ready = holders.readiness(web, thin)
-    assert ready == {"rows": 2, "thin": ["Тетяна Тонка"], "pending": ["Тетяна Тонка"]}
+    assert ready == {"rows": 2, "thin": ["Тетяна Тонка"], "pending": ["Тетяна Тонка"],
+                     "no_manager": ["Тетяна Тонка"], "few": [("Тетяна Тонка", 5)],  # self only, the peer not approved
+                     "two_managers": [], "reviewees": {"thin@x.test"}}
     page = client.get(f"/app/admin/cycles/{thin}/launch", headers=as_(ADMIN)).text
     assert 'id="unfinished"' in page and "Тетяна Тонка" in page and 'id="test-keys-card"' in page
 
@@ -234,6 +238,9 @@ def test_report_access_takes_only_a_directory_person_and_can_return_to_the_direc
     person(admin, me, manager=boss)
     cid = cycle(admin, "TEST access " + uuid.uuid4().hex, status="launched", rows=[(me, me, "self")])
     admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+    with admin.transaction():  # a cycle launched before 0104: only there HR may still name the manager
+        admin.execute("SET LOCAL session_replication_role = replica")
+        admin.execute("UPDATE cycle SET recipients_fixed = false WHERE id = %s", (cid,))
     client = signed_in(web, hr)
     csrf = token(client)
 
@@ -340,10 +347,10 @@ def test_the_pages_speak_ukrainian_and_name_people(conns):  # noqa: F811
     client = signed_in(web, me)
     page = client.get(f"/app/admin/cycles/{cid}/launch").text
     assert ">Активний</span>" in page and ">launched<" not in page
-    assert "Ваші відповіді анонімні." in client.get("/app/").text
+    assert "Відповіді колег і підлеглих показують лише групою." in client.get("/app/").text
 
     admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
-    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, '{}')", (cid, ann))
+    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s)", (cid, ann, sealed(admin, cid, ann, {})))
     r = client.post("/app/results/calibrate",
                     data={"csrf": token(client), "cycle": str(cid), f"c:{ann}": "9", f"w:{ann}": "x"})
     assert r.status_code == 400 and "Ганна Слово: оцінка має бути" in r.text and f"{ann}: оцінка" not in r.text
@@ -359,4 +366,4 @@ def test_the_home_page_does_not_promise_anonymity_for_a_cycle_with_system_keys(c
     admin.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cid,))
     admin.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cid,))
     page = signed_in(web, me).get("/app/").text
-    assert 'id="home-test-keys"' in page and "Ваші відповіді анонімні" not in page
+    assert 'id="home-test-keys"' in page and "показують лише групою" not in page

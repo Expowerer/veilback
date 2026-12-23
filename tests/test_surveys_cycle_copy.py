@@ -155,12 +155,11 @@ def test_the_copy_equals_the_source_in_every_copied_column_and_has_nothing_else(
 
 @db
 @pytest.mark.parametrize("status", ["draft", "launched", "closed", "abandoned"])
-def test_people_are_made_anew_from_todays_directory(conns, status):  # noqa: F811
+def test_people_are_copied_as_they_are_less_whoever_left(conns, status):  # noqa: F811
     admin, web, _ = conns
     src = source_cycle(admin, web, status)
     fixed = {("ann@x.test", "ann@x.test", "self", True), ("bob@x.test", "bob@x.test", "self", True),
-             ("ann@x.test", "boss@x.test", "manager", True), ("bob@x.test", "boss@x.test", "manager", True),
-             ("bob@x.test", "cat@x.test", "report", True)}
+             ("ann@x.test", "dan@x.test", "manager", True)}  # changed by hand: kept; rows nobody added stay absent
     done = repo_copy.copy_cycle(web, src, "TEST r", "reviewed", "dan@x.test", 6, True)
     assert rows_of(admin, done["id"]) == fixed and (done["people"], done["gone"], done["peers"]) == (2, 1, 0)
     done = repo_copy.copy_cycle(web, src, "TEST p", "peers", "dan@x.test", 6, True)

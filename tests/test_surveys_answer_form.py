@@ -62,7 +62,8 @@ def setting(monkeypatch):
 
 @pytest.fixture
 def client(setting):
-    app = create_app(SETTINGS, connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=(msal := FakeMsal()))
+    app = create_app(dataclasses.replace(SETTINGS, share_links=True), connect=contextlib.nullcontext, repo=FakeRepo(),
+                     msal_app=(msal := FakeMsal()))
     c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
     sign_in(c, msal)
     c.msal = msal
@@ -461,3 +462,12 @@ def test_padded_length_does_not_reveal_the_role_at_the_maximum_form(tmp_path):  
     assert r.returncode == 0, r.stderr[-800:]
     out = json.loads(r.stdout.strip().splitlines()[-1])
     assert len(reviewee) == 320 and out["padded"] == [2048], out
+
+
+@pytest.mark.parametrize("free_text, ai, real_run, shown", [
+    (True, True, False, {"af-ai"}), (True, False, False, set()), (False, True, False, set()),
+    (True, False, True, {"af-comments-unread"})])
+def test_the_form_says_where_the_comments_go(client, setting, free_text, ai, real_run, shown):
+    setting["review"] = {**review(free_text=free_text), "ai_paraphrase": ai, "real_run": real_run}
+    html = client.get(form_url()).text
+    assert {i for i in ("af-ai", "af-comments-unread") if f'id="{i}"' in html} == shown

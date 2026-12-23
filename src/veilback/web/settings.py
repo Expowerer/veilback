@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from veilback.core.run_mode import ENV_REAL_CYCLES, real_cycles_enabled, run_mode
+from veilback.core.run_mode import ENV_MANUAL_SCORES, ENV_REAL_CYCLES, manual_scores_enabled, real_cycles_enabled, run_mode
 
 # Mirrors the host application's surveys scopes (RULES R1).
 SURVEYS_SCOPES = frozenset({
@@ -34,8 +34,12 @@ class Settings:
     sync_max_age_seconds: int = 24 * 3600  # older directory / grant copies refuse privileged actions
     test_keys: bool = False  # SURVEYS_TEST_KEYS=1: a TEST cycle may be launched with system-held keys (test/dev mode only)
     real_cycles: bool = False  # SURVEYS_REAL_CYCLES=1: a real 360 cycle may be LAUNCHED (real mode only); later steps follow cycle.real_run
+    manual_scores: bool = False  # SURVEYS_MANUAL_SCORES=1: HR may change a score by hand (calibration)
     announce_place: str = ""  # SURVEYS_ANNOUNCE_PLACE: where the holders post the cycle code (plain text shown to staff)
+    support_contact: str = ""  # SURVEYS_SUPPORT_CONTACT: who to write to about a problem (plain text shown to everyone)
+    support_response: str = ""  # SURVEYS_SUPPORT_RESPONSE: the promised reaction time (plain text), shown beside it
     pulse_segments: bool = False  # SURVEYS_PULSE_SEGMENTS=1: a pulse wave launched now also gets results by department (test/dev)
+    share_links: bool = False  # SURVEYS_SHARE_LINKS=1: a published report may be passed to another person by link
 
 
 TEST_DB_NAME = "surveys_dev"
@@ -70,7 +74,21 @@ ENV_PULSE_REAL_LAUNCH = "SURVEYS_PULSE_REAL_LAUNCH"  # retired: "1" refuses to s
 ENV_TEST_KEYS = "SURVEYS_TEST_KEYS"  # "1" = system-held test keys may be chosen at launch; test / dev run mode only
 ENV_MASTER_KEY = "SURVEYS_MASTER_KEY"
 ENV_ANNOUNCE_PLACE = "SURVEYS_ANNOUNCE_PLACE"
+ENV_SUPPORT_CONTACT = "SURVEYS_SUPPORT_CONTACT"
+ENV_SUPPORT_RESPONSE = "SURVEYS_SUPPORT_RESPONSE"
 ENV_PULSE_SEGMENTS = "SURVEYS_PULSE_SEGMENTS"  # "1" = pulse results by department; test / dev run mode only
+
+
+ENV_SHARE_LINKS = "SURVEYS_SHARE_LINKS"  # "1" = report links on; default off. The mail sender reads it too
+
+
+def share_links_enabled(env) -> bool:
+    return env.get(ENV_SHARE_LINKS) == "1"
+
+
+def share_links_on(request) -> bool:
+    """What a screen asks: an app that was not told (a screen registered on its own) has report links off."""
+    return getattr(request.app.state, "share_links", False)
 
 
 def pulse_segments_enabled(env) -> bool:
@@ -131,6 +149,8 @@ def load_settings(env=None) -> Settings:
         raise RuntimeError(f"{ENV_TEST_KEYS}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
     if env.get(ENV_PULSE_REAL_LAUNCH) == "1" and mode == "real":
         raise RuntimeError(f"{ENV_PULSE_REAL_LAUNCH}=1 refused: a pulse wave runs only in test or dev mode")
+    if manual_scores_enabled(env) and mode == "real":  # a real cycle's scores are never changed by hand
+        raise RuntimeError(f"{ENV_MANUAL_SCORES}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
     pulse_segments = pulse_segments_enabled(env)
     if pulse_segments and mode == "real":
         raise RuntimeError(f"{ENV_PULSE_SEGMENTS}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
@@ -158,7 +178,10 @@ def load_settings(env=None) -> Settings:
             entra_client_secret="", session_secret=need("SURVEYS_SESSION_SECRET"),
             base_url=need("SURVEYS_BASE_URL").rstrip("/"), test_mode=True, view_as_admins=view_as,
             impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
-            announce_place=announce_place, pulse_segments=pulse_segments,
+            announce_place=announce_place, pulse_segments=pulse_segments, manual_scores=manual_scores_enabled(env),
+            share_links=share_links_enabled(env),
+            support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
+            support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
         )
     tenant = need("SURVEYS_ENTRA_TENANT_ID")
     try:  # a concrete tenant GUID, never common/organizations/consumers
@@ -174,4 +197,8 @@ def load_settings(env=None) -> Settings:
         base_url=need("SURVEYS_BASE_URL").rstrip("/"), dev_test_launch=dev_launch, view_as_admins=view_as,
         impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
         real_cycles=real_cycles, announce_place=announce_place, pulse_segments=pulse_segments,
+        manual_scores=manual_scores_enabled(env),
+        share_links=share_links_enabled(env),
+        support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
+        support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
     )

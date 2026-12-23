@@ -12,6 +12,7 @@ from veilback.web.screens import answer_form
 from veilback.web.screens.cycle_setup import OPEN_NEEDS_TEXT, apply_action, parse_form, validate
 from veilback.web.screens.report import build_view
 from veilback.web.screens.report_export import to_csv
+from sealed import opened
 from test_surveys_report_export import signed_in
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname, draft  # noqa: F401  (fixtures)
 from test_surveys_testkeys_walk import ADMIN, as_, make_app, relay_for, seed_cycle
@@ -63,7 +64,7 @@ def test_an_open_question_needs_k_written_comments_and_never_enters_a_figure():
     view = build_view(payload, [("q1", "A?"), ("q2", "O?")], True, meta={"q2": {"scored": False}})
     assert [r["text"] for r in view["rows"]] == ["A?"] and not view["mixed_roles"]
     blocks = {b["group"]: b for b in view["comments"][0]["blocks"]}
-    assert view["comments"][0]["open"] and blocks["peer"]["hidden"] and not blocks["report"]["hidden"]
+    assert view["comments"][0]["open"] and "peer" not in blocks and blocks["report"]["texts"]  # a hidden group: no block
     assert blocks["manager"]["single"] and "self" not in blocks
     assert build_view(payload, [("q2", "O?")], False, meta={"q2": {"scored": False}})["comments"] == []
 
@@ -127,10 +128,12 @@ def test_open_question_end_to_end(conns, dbname, monkeypatch):  # noqa: F811
     window = str(admin.execute("SELECT id FROM unlock_window WHERE cycle_id = %s", (cid,)).fetchone()[0])
     private_key, _ = unlock_worker.start(aggregate, window, "test-image")
     assert client.post(f"/app/unlock/{cid}/test-keys", headers=as_(ADMIN)).status_code == 303
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")  # test data: without AI the sample comments are quoted (never on real data)
     assert unlock_worker.poll_once(aggregate, window, private_key) == "done"
 
     reviewee, payload = admin.execute("SELECT reviewee, payload FROM report WHERE cycle_id = %s ORDER BY reviewee LIMIT 1",
                                       (cid,)).fetchone()
+    payload = opened(admin, cid, reviewee, payload)
     scored = [q for q in payload["questions"] if not q.get("open")]
     open_q = next(q for q in payload["questions"] if q.get("open"))
     assert scored and open_q["question"] == "q9" and open_q["comments"]["self"]
@@ -183,7 +186,7 @@ def test_the_report_page_and_csv_show_wordings_and_open_answers(monkeypatch):
     monkeypatch.setattr(repo_report, "get_questions", lambda conn, cid: [
         first, *plain[1:], {"question_id": "o1", "text": "Що змінити?", "scored": False}])
     text = client.get(url).text
-    assert "<b>Коротко.</b>" in text and "Як питання бачили інші ролі" in text and "Керівник: Для керівника?" in text
+    assert "<summary>1. Коротко</summary>" in text and "Як питання бачили інші ролі" in text and "Керівник: Для керівника?" in text
     assert "Відкрите питання" in text and "своя-відповідь" in text and "підказка" in text
     exported = client.get(url + "/export.csv").content.decode("utf-8-sig")
     assert "Коротко: " in exported and "своя-відповідь" in exported

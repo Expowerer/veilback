@@ -1,5 +1,73 @@
 # Changelog
 
+## v0.1.15 (2026-12-23)
+
+**Read before upgrading**
+
+- Migrations 0087 to 0105: apply them before the new web app, relay, jobs and mail sender start.
+- Finished 360 reports are now encrypted in the database (0095). Migration 0095 **deletes every existing test
+  report** and refuses to run when reports of a real cycle exist. New keys are required: `SURVEYS_REPORT_KEY` (web app only) and
+  `SURVEYS_REPORT_PUBLIC_KEY` (unlock worker, unlock service, aggregation).
+- Off by default now: changing a score by hand (`SURVEYS_MANUAL_SCORES`, refused in real mode) and passing a report on by
+  link (`SURVEYS_SHARE_LINKS`; give the mail sender the same value). Values and shares stored earlier are kept.
+- A real cycle can no longer be launched with comments or open questions while outside AI is refused in real mode.
+
+**Comments and AI**
+
+- On real data a comment reaches a report only as rewritten by AI, never as written. If the AI service fails or the limits are
+  too low, nothing is destroyed and the results can be opened again later.
+- The rewrite has two steps and a check in code: the model lists the words that could give the author away, rewrites without
+  them, and the program refuses a text that still has one (one retry, then the comment is hidden). The problem, its scale and
+  the tone must stay. Self comments and managers' comments go the same way. See `docs/ai-rewrite-check.md`.
+- A report says that some comments were hidden only in a cycle where enough reports have comments, without a number.
+- Settings: model, providers, reasoning, zero data retention (on), parallel requests, limits (30,000 calls, 35,000,000
+  tokens). In dev mode an outside service is used only with `SURVEYS_AI_PROVIDER=openrouter`.
+
+**For people who answer**
+
+- A half-filled form is saved on the device, encrypted, and removed after sending. The kept copy of a sent answer is encrypted
+  the same way.
+- A sent answer can be seen and changed until the deadline, in the browser it was sent from (0088).
+- A form can be declined ("I cannot assess this person") until the deadline and taken back while the cycle is open (0094).
+- An intro text, hints about short or personal comments, required questions, a notice and a mail when HR opens a form again.
+- The self review and the managers' answers say before sending that they are not anonymous.
+- A missing required answer is marked at the question; the forms can be opened and answered on a narrow screen.
+- **Pulse: an answer to a wave with the open question is no longer refused.** Since 0.1.6 the browser sent the open question
+  as one more score row, so the job rejected the whole answer while the person read that it was sent. An empty form now asks first.
+
+**For administrators and HR**
+
+- A second manager; both managers' scores are signed, and who opens a report is fixed at launch (0104).
+- Adding a forgotten person after launch, with a higher threshold for the group (0087). Own groups of people (0103).
+- Moving the deadline of a real cycle later, at most 180 days ahead (0091). A reminder schedule per cycle (0092). Reminders go
+  only to people with an open form; they can also go to Teams (`SURVEYS_NOTIFY_TEAMS`, off).
+- One sentence during a cycle that some groups may not get enough answers, at most once a day and never which (0105).
+- A manager or a direct report by the directory can no longer be added as an anonymous colleague when that form is switched off.
+  The number of forms no longer depends on the order in which groups are added.
+- After a launch with key holders the pages say who has to announce the cycle code and whether it is done.
+- HR sees who opened whose report and when. At most one reminder a day per person and cycle.
+- Form templates, competencies, a form preview, a choice of review types, copying a cycle with its people, archive, a list of
+  employees, a CSV of a whole cycle, a summary beside the heatmap.
+- Chosen report blocks and their order; the access level also covers download and print.
+
+**Reports**
+
+- The heatmap shows competencies. A person who gave no score is shown as "no answer", not as a hidden group.
+- Short question titles, average per competency, self against others, team average, comparison with the previous report,
+  development tips by fixed rules, named radar axes, comments by author group.
+
+**Security**
+
+- Two rounds of internal review. Every opening of someone else's report is logged by the report's reference, the comparison
+  and the team page included. One permit can no longer stop a cycle with unreadable versions; a person with several forms
+  still can (`SECURITY.md`, item 15).
+- The draft and the kept copy of an answer have keyed hashes as names in the browser storage. The launch page warns when a key
+  holder is rated in the cycle. The line about hidden comments needs 5 reports with comments.
+- Real results can be opened by a service with signed windows instead of an operator (`SURVEYS_UNLOCK_REAL`, off, not
+  independently reviewed; 0102).
+- A host can switch off the page "How anonymity is protected" (`trust_page=False`); screens no longer print module names.
+- The whole engine has still not been reviewed by an independent expert.
+
 ## v0.1.14
 
 - A launch takes seconds instead of minutes. The safe primes of the four signing keys come from the OpenSSL library on the

@@ -5,7 +5,15 @@
  ". Пропущено, бо їх уже немає в довіднику:": ". Skipped because they are no longer in the directory:",
  "Перенесено колег:": "Peers carried over:",
  ". Пропущено:": ". Skipped:",
- "(немає в довіднику або тепер є керівником чи підлеглим цієї людини).": "(not in the directory, or now this person’s manager or direct report).",
+ "(немає в довіднику).": "(not in the directory).",
  "Людини, яка затверджувала колег, уже немає в довіднику, тому колег тепер призначає адміністратор. Змініть це в кроці «Налаштування», якщо треба.": "The person who approved peers is no longer in the directory, so an administrator now assigns the peers. Change this at the “Settings” step if needed.",
- "Відкрити чернетку": "Open draft"
+ "Відкрити чернетку": "Open draft",
+ "Не перенесено, бо цих людей немає в довіднику:": "Not carried over, these people are not in the directory:",
+ "Пропущені рецензенти (немає в довіднику):": "Skipped reviewers (not in the directory):",
+ "Керівник": "Manager",
+ "Підлеглі": "Direct reports",
+ "Колеги": "Peers",
+ "Самооцінка": "Self-review",
+ ", запрошений з-поза компанії: запросіть знову": ", invited from outside the company: invite again",
+ "Другий керівник": "Second manager"
 }

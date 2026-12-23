@@ -1,9 +1,9 @@
 """Surveys email notifications, the pure part. No I/O, no clock reads: callers pass `now`.
 
-Events are cycle-level and go to every approved participant (launched, deadline near, closed, manual reminder) or to
-the reviewee (report released). Nothing here knows who has answered: the notifier never reads `participant.done`
-(X2), so a mail can never reveal participation. Texts carry no names, counts or answers, only the cycle name and the
-app home link (X4)."""
+Events are cycle-level and go to every approved participant (launched, closed) or to the reviewee (report released).
+The two reminders (deadline near, manual) go only to people who still have an open form, and say how many of their OWN
+forms are left (0087), the deadline and a link to the reader's own list of forms; nothing about anyone else is in a
+mail or in the audit. Other texts carry no names, counts or answers, only the cycle name and the app home link (X4)."""
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -14,13 +14,33 @@ MAX_ATTEMPTS = 5  # X6: one-shot events retry up to 5 times
 LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL = (
     "launched", "deadline_near", "closed", "report_released", "reminder_manual")
 REPORT_SHARED = "report_shared"  # to the reviewee when their manager shares the report (0072)
-KINDS = (LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL, REPORT_SHARED)
+REOPENED = "reopened"  # to the one person whose form HR opened again (0098)
+UNLOCK_WINDOW = "unlock_window"  # to the key holders and the admin who opened the window (0102, real cycles)
+KINDS = (LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL, REPORT_SHARED, REOPENED, UNLOCK_WINDOW)
 REMINDER_KINDS = (DEADLINE_NEAR, REMINDER_MANUAL)  # sent at the slot, never retried past it, deleted at close
+# neither audited nor logged, so no count of them is readable: who has not answered, whose form was opened again
+UNCOUNTED_KINDS = REMINDER_KINDS + (REOPENED,)
 ONE_SHOT_SLOT = "once"
 GUEST_INVITE, GUEST_CODE = "guest_invite", "guest_code"  # outside reviewers (0069): queued by the web app
 GUEST_KINDS = (GUEST_INVITE, GUEST_CODE)
 GUEST_CODE_LIFETIME = timedelta(minutes=10)
-DEADLINE_DAYS = (2, 1)  # T-2 and T-1
+DEADLINE_DAYS = (2, 1)  # T-2 and T-1: the default of a cycle's schedule (`cycle.reminder_days`, 0092)
+MAX_REMINDER_DAYS, MAX_REMINDERS = 30, 6  # the database check of 0092 repeats both
+
+
+def parse_reminder_days(raw: str) -> tuple[int, ...] | None:
+    """«3, 1, 0» -> (3, 1, 0): days before the deadline, 0 = the day itself. Empty = the default; None = not valid."""
+    parts = (raw or "").replace(",", " ").replace(";", " ").split()
+    if not parts:
+        return DEADLINE_DAYS
+    if not all(p.isascii() and p.isdigit() and len(p) <= 2 for p in parts):
+        return None
+    days = tuple(sorted({int(p) for p in parts}, reverse=True))
+    return days if len(days) <= MAX_REMINDERS and days[0] <= MAX_REMINDER_DAYS else None
+
+
+def reminder_days_text(days) -> str:
+    return ", ".join(str(d) for d in (days or DEADLINE_DAYS))
 
 
 def is_workday(d: date) -> bool:
@@ -37,11 +57,11 @@ def slot_label(d: date) -> str:
     return d.isoformat()
 
 
-def reminder_slots(closes_at: datetime) -> list[str]:
-    """X5: the slots of the deadline-near event: T-2 and T-1 days before the Kyiv deadline date, a weekend date
-    moved back to the Friday; two days that land on the same date make ONE slot."""
+def reminder_slots(closes_at: datetime, days=DEADLINE_DAYS) -> list[str]:
+    """X5: the slots of the deadline-near event: each of `days` before the Kyiv deadline date (0 = that date), a
+    weekend date moved back to the Friday; two days that land on the same date make ONE slot."""
     closes = closes_at.astimezone(KYIV).date()
-    return sorted({slot_label(_prev_workday(closes - timedelta(days=n))) for n in DEADLINE_DAYS})
+    return sorted({slot_label(_prev_workday(closes - timedelta(days=n))) for n in days})
 
 
 def slot_is_due(slot: str, now: datetime) -> bool:
@@ -94,12 +114,12 @@ def retry_status(kind: str, attempts_after: int, slot: str, now: datetime) -> st
 _TEXTS = {
     LAUNCHED: ("Опитування «{cycle}» розпочато",
                "Розпочато опитування «{cycle}». Відкрийте портал опитувань, щоб побачити свої форми:\n{link}"),
-    DEADLINE_NEAR: ("Нагадування: опитування «{cycle}» скоро завершується",
-                    "Опитування «{cycle}» скоро завершується. Якщо ви ще не заповнили форми, зробіть це на порталі "
-                    "(якщо вже заповнили, просто проігноруйте цей лист):\n{link}"),
+    DEADLINE_NEAR: ("Нагадування: опитування «{cycle}» триває",
+                    "Нагадування про опитування «{cycle}». Якщо ви ще не заповнили форми, зробіть це на порталі "
+                    "(якщо вже заповнили, просто проігноруйте це повідомлення):\n{link}"),
     REMINDER_MANUAL: ("Нагадування: опитування «{cycle}»",
                       "Нагадування про опитування «{cycle}». Якщо ви ще не заповнили форми, зробіть це на порталі "
-                      "(якщо вже заповнили, просто проігноруйте цей лист):\n{link}"),
+                      "(якщо вже заповнили, просто проігноруйте це повідомлення):\n{link}"),
     CLOSED: ("Опитування «{cycle}» завершено",
              "Опитування «{cycle}» завершено, нові відповіді більше не приймаються. Дякуємо за участь:\n{link}"),
     REPORT_RELEASED: ("Ваш звіт за опитуванням «{cycle}» доступний",
@@ -107,6 +127,13 @@ _TEXTS = {
     REPORT_SHARED: ("Вашим звітом за опитуванням «{cycle}» поділилися",
                     "Ваш керівник відкрив іншій людині доступ до оцінок з вашого звіту за опитуванням «{cycle}». Хто має "
                     "доступ і з якої дати, видно на сторінці звіту, там же доступ можна забрати:\n{link}"),
+    REOPENED: ("Форму опитування «{cycle}» відкрито повторно",
+               "Вам повторно відкрили одну з ваших форм в опитуванні «{cycle}». Заповніть і надішліть її ще раз до "
+               "завершення опитування:\n{link}"),
+    UNLOCK_WINDOW: ("Відкрито вікно результатів опитування «{cycle}»",
+                    "Відкрито вікно відкриття результатів опитування «{cycle}» на 48 годин. Тримачам ключа: підтвердьте "
+                    "свою частину на порталі, сторінка «Відкриття результатів». Якщо ви цього вікна не очікували, "
+                    "нічого не надсилайте й повідомте адміністратора опитувань:\n{link}"),
 }
 
 
@@ -119,12 +146,12 @@ _ANYWHERE = "в повідомленні для всіх працівників"
 _TEXTS_EN = {
     LAUNCHED: ("The survey “{cycle}” has started",
                "The survey “{cycle}” has started. Open the survey portal to see your forms:\n{link}"),
-    DEADLINE_NEAR: ("Reminder: the survey “{cycle}” ends soon",
-                    "The survey “{cycle}” ends soon. If you have not filled in your forms yet, do it on the portal "
-                    "(if you have already filled them in, just ignore this mail):\n{link}"),
+    DEADLINE_NEAR: ("Reminder: the survey “{cycle}” is still open",
+                    "A reminder about the survey “{cycle}”. If you have not filled in your forms yet, do it on the portal "
+                    "(if you have already filled them in, just ignore this message):\n{link}"),
     REMINDER_MANUAL: ("Reminder: the survey “{cycle}”",
                       "A reminder about the survey “{cycle}”. If you have not filled in your forms yet, do it on the portal "
-                      "(if you have already filled them in, just ignore this mail):\n{link}"),
+                      "(if you have already filled them in, just ignore this message):\n{link}"),
     CLOSED: ("The survey “{cycle}” has ended",
              "The survey “{cycle}” has ended, new answers are no longer accepted. Thank you for taking part:\n{link}"),
     REPORT_RELEASED: ("Your report for the survey “{cycle}” is available",
@@ -133,6 +160,13 @@ _TEXTS_EN = {
                     "Your manager has given another person access to the scores from your report for the survey “{cycle}”. "
                     "Who has access and from which date is shown on the report page, and you can take the access away "
                     "there:\n{link}"),
+    REOPENED: ("A form of the survey “{cycle}” has been opened again",
+               "One of your forms in the survey “{cycle}” has been opened for you again. Fill it in and send it once more "
+               "before the survey ends:\n{link}"),
+    UNLOCK_WINDOW: ("The results window of the survey “{cycle}” is open",
+                    "A 48-hour window to open the results of the survey “{cycle}” is open. Key holders: confirm your part "
+                    "on the portal, page “Opening results”. If you did not expect this window, send nothing and tell the "
+                    "surveys administrator:\n{link}"),
 }
 _CODE_AT_EN = ("\n\nBefore you answer, open the link with the cycle code that the key holders posted {where}. "
                "The code confirms that the encryption keys have not been replaced. This mail deliberately does not contain "
@@ -140,15 +174,33 @@ _CODE_AT_EN = ("\n\nBefore you answer, open the link with the cycle code that th
 _ANYWHERE_EN = "in a message to all employees"
 
 
+# The launch mail of a cycle where somebody has a second manager (0104).
+_TWO_MANAGERS = ("\n\nУ цьому опитуванні в частини людей двоє керівників: керівник і другий керівник. Оцінки керівників "
+                 "підписані: отримувачі звіту бачать, хто з них яку оцінку поставив. Хто відкриє звіт про людину, "
+                 "сказано у формі перед відповіддю.")
+_TWO_MANAGERS_EN = ("\n\nIn this survey some people have two managers: a manager and a second manager. Managers' scores are "
+                    "signed: those who receive the report see which of them gave which score. The form says, before you "
+                    "answer, who will open the report about a person.")
+
+
 def render(kind: str, cycle_name: str, link: str, real_run: bool = False, announce_place: str = "",
-           lang: str = "uk") -> tuple[str, str]:
-    """(subject, plain text) in `lang` ('en', anything else is Ukrainian). Only the cycle name, the link and, in a real
-    cycle's launch mail, the place of the code; whitespace in the name and the place is collapsed, so neither can add a
-    line break."""
+           lang: str = "uk", open_forms: int | None = None, deadline: datetime | None = None,
+           two_managers: bool = False) -> tuple[str, str]:
+    """(subject, plain text) in `lang` ('en', anything else is Ukrainian). Only the cycle name, the link, in a reminder
+    the deadline and the reader's own count of open forms, and in a real cycle's launch mail the place of the code;
+    whitespace in the name and the place is collapsed, so neither can add a line break."""
     en = lang == "en"
     subject, body = (_TEXTS_EN if en else _TEXTS)[kind]
     name, place = (" ".join((s or "").split()) for s in (cycle_name, announce_place))
     text = body.format(cycle=name, link=link)
+    if kind in REMINDER_KINDS and deadline:
+        when = deadline.astimezone(KYIV).strftime("%d.%m.%Y %H:%M")
+        text += f"\n\nDeadline: {when} (Kyiv time)." if en else f"\n\nДедлайн: {when} (за Києвом)."
+    if kind in REMINDER_KINDS and open_forms:  # the reader's own forms only
+        text += (f"\n\nYour forms still to fill in: {open_forms}." if en
+                 else f"\n\nНезаповнених форм у вас залишилося: {open_forms}.")
+    if kind == LAUNCHED and two_managers:
+        text += _TWO_MANAGERS_EN if en else _TWO_MANAGERS
     if kind == LAUNCHED and real_run:
         where = (f"here: {place}" if en else f"тут: {place}") if place else (_ANYWHERE_EN if en else _ANYWHERE)
         text += (_CODE_AT_EN if en else _CODE_AT).format(where=where)

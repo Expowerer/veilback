@@ -10,10 +10,11 @@ from fastapi.responses import RedirectResponse
 
 from veilback.core import people as outlook
 from veilback.i18n import tr
-from veilback.web import repo_cycles, repo_people
+from veilback.web import repo_cycles, repo_groups, repo_people
 
 SCOPE = "surveys_admin"
 SEARCH_LIMIT = 50
+MANAGERS = "managers"  # the id of the ready group
 MESSAGES = {"added": ("ok", "Додано людей на оцінювання: {n}."),
             "none": ("warn", "Нікого не додано: усі обрані вже є серед оцінюваних або нікого не обрано."),
             "removed": ("ok", "Прибрано."),
@@ -21,11 +22,23 @@ MESSAGES = {"added": ("ok", "Додано людей на оцінювання: 
             "gone": ("warn", "Такого рядка вже немає.")}
 
 
+def all_groups(data, conn, directory) -> list[dict]:
+    """The ready group «all managers» (never stored), then the saved ones."""
+    saved = data.groups(conn) if hasattr(data, "groups") else []
+    return [{"id": MANAGERS, "name": tr("Усі керівники"), "members": outlook.managers(directory)}, *saved]
+
+
 def context(data, conn, cycle, params=None, state=None) -> dict:
     """Everything the step shows. `data` = repo_people; `state` = what this request chose, searched or asks to confirm."""
     state = state or {}
     directory, rows = data.directory(conn), data.rows(conn, cycle["id"])
     shown = outlook.table(directory, rows)
+    if not any(p["manager"] for p in shown["people"]):  # no manager form in this cycle: nothing was «changed»
+        for p in shown["people"]:
+            p["changed"] = False
+    access = data.recipient_choices(conn, cycle["id"]) if hasattr(data, "recipient_choices") else {}
+    for p in shown["people"]:
+        p["open_first"], p["open_second"] = access.get(p["key"], (True, False))
     chosen = {p["key"] for p in shown["people"]}
     selected = set(state.get("sel", ()))
     counts = {}
@@ -33,17 +46,20 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
         counts[d["department"]] = counts.get(d["department"], 0) + 1
     needle = outlook.normal(state.get("dq", ""))
     departments = [{"value": name, "label": name or tr("Без відділу"), "n": n, "shown": needle in outlook.normal(name or tr("Без відділу"))}
-                   for name, n in sorted(counts.items(), key=lambda kv: (not kv[0], kv[0].lower()))]
+                   for name, n in sorted(counts.items(), key=lambda kv: (not kv[0], outlook.name_key(kv[0])))]
     tq, tdep = outlook.normal(state.get("tq", "")), state.get("tdep")
     status, n = (params or {}).get("m"), (params or {}).get("n", "")
     msg = MESSAGES.get(status)
-    return {**shown, "directory": directory, "total": len(directory), "heads": outlook.heads(directory),
+    groups = [{**g, **outlook.group_count(directory, g["members"], chosen | selected)}
+              for g in all_groups(data, conn, directory)]
+    return {**shown, "groups": groups, "group_result": state.get("group_result"), "directory": directory, "total": len(directory), "heads": outlook.heads(directory),
             "departments": departments, "sel": [d["email"] for d in directory if d["email"] in selected],
             "everyone": bool(selected and state.get("everyone")),
             "to_add": [d for d in directory if d["email"] in selected - chosen], "already": len(selected & chosen),
+            "types": state.get("types", list(repo_cycles.AUTO_TYPES)),
             "rows_shown": [p for p in shown["people"] if tq in outlook.normal(p["name"])
                            and (tdep is None or p["department"] == tdep)],
-            "table_departments": sorted({p["department"] for p in shown["people"]}, key=lambda d: (not d, d.lower())),
+            "table_departments": sorted({p["department"] for p in shown["people"]}, key=lambda d: (not d, outlook.name_key(d))),
             "tq": state.get("tq", ""), "tdep": tdep, "open": state.get("open", ""), "dq": state.get("dq", ""),
             "ticked_departments": state.get("departments", []), "q": state.get("q", ""), "found": state.get("found"),
             "chosen": chosen, "unknown": state.get("unknown", []), "ambiguous": state.get("ambiguous", []),
@@ -85,7 +101,8 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
         sel = dict.fromkeys(e for e in (form.get("sel") or "").split() if e in set(known))
         reviewed = {r["reviewee"].lower(): r["reviewee_name"] for r in data.rows(conn, cycle_id) if r["role"] == "self"}
         dep = form.get("tdep")
-        state = {"sel": sel, "everyone": form.get("everyone") == "1", "tq": (form.get("tq") or "").strip()[:100],
+        state = {"sel": sel, "types": [t for t in repo_cycles.AUTO_TYPES if t in form.getlist("types") or "types_form" not in form],
+                 "everyone": form.get("everyone") == "1", "tq": (form.get("tq") or "").strip()[:100],
                  "tdep": None if dep in (None, "*") else dep}
 
         def page():
@@ -116,6 +133,14 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
             result = done(cycles.set_manager(conn, cycle_id, lower("save_manager"), lower("manager"), actor))
             return RedirectResponse(f"{base}?p={ {'ok': 'ok', 'peer_conflict': 'peer'}.get(result, 'bad') }",
                                     status_code=303)
+        if "save_second" in form:
+            key = lower("save_second")
+            result = done(cycles.set_second_manager(conn, cycle_id, key, lower("second"), actor))
+            if result == "ok":  # the ticks on the same form are about the person just chosen
+                done(cycles.set_recipients(conn, cycle_id, key, form.get("open_first") == "1",
+                                           bool(lower("second")) and form.get("open_second") == "1", actor))
+            code = {"ok": "ok", "second_conflict": "second", "no_manager": "nofirst"}.get(result, "bad")
+            return RedirectResponse(f"{base}?p={code}", status_code=303)
         if "drop" in form:  # one reviewer of one person, asked first
             role, reviewee, reviewer = ((form.get("drop") or "").split() + ["", "", ""])[:3]
             names = {d["email"]: d["name"] for d in directory}
@@ -160,9 +185,31 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
                 return back("m=none")
             if state["everyone"] and reviewed and not confirmed:
                 return ask(action=action, have=len(reviewed), more=len(wanted))
-            added = cycles.generate_participants(conn, cycle_id, actor, wanted)
+            if not state["types"]:
+                state["note"] = ("warn", tr("Позначте, які форми створити."))
+                return page()
+            added = cycles.generate_participants(conn, cycle_id, actor, wanted, tuple(state["types"]))
             done("not_draft" if added is None else "ok")
             return back(f"m=added&n={added['self']}" if added["self"] else "m=none")
+
+        if "group" in form:  # «Додати групу»: its members of this moment become reviewees at once
+            state["open"] = "groups"
+            group = next((g for g in all_groups(data, conn, directory) if g["id"] == form.get("group")), None)
+            if group is None:
+                state["note"] = ("warn", tr("Такої групи вже немає."))
+                return page()
+            if not state["types"]:
+                state["note"] = ("warn", tr("Позначте, які форми створити."))
+                return page()
+            count = outlook.group_count(directory, group["members"], set(reviewed))
+            wanted = [e for e in count["emails"] if e not in reviewed]
+            with conn.transaction():
+                added = cycles.generate_participants(conn, cycle_id, actor, wanted, tuple(state["types"]))
+                done("not_draft" if added is None else "ok")
+                repo_groups.audit_use(conn, cycle_id, actor, group["id"], added["self"], count["n"], len(count["gone"]))
+            state["group_result"] = {"name": group["name"], "added": added["self"], "already": count["n"],
+                                     "gone": count["gone"]}
+            return page()
 
         # everything else changes what is chosen but not yet added
         adding = form.get("op") != "del"

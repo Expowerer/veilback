@@ -12,9 +12,9 @@
 {% if cycle.status in ("closed", "released", "abandoned") %}<div class="note" id="no-reopen">Відкрити приймання відповідей знову неможливо: ключі підпису знищено під час закриття.
 {% if pulse %}Створіть нову хвилю в серії.{% else %}<a href="/app/admin/cycles/{{ cycle.id }}/copy">Копіювати цикл</a>{% endif %}</div>{% endif %}
 
-{% if not allowed %}<div class="card" id="real-path"><h2>Справжній цикл</h2>
-<p>Видалення, перейменування, зміна дедлайну та скасування з порталу для справжнього циклу і в реальному режимі недоступні.</p>
-{% if cycle.status in ("launched", "closed") %}<p>Відповіді справжнього циклу знищуються без відкриття лише так: двоє тримачів ключа повідомляють про витік свого ключа (тоді службова задача залишає цикл і знищує відповіді), або, коли двоє тримачів вибули з довідника, оператор на сервері виконує для закритого циклу <code>python -m veilback.jobs.lifecycle --abandon {{ cycle.id }} --operator &lt;своя робоча пошта&gt;</code>.</p>{% endif %}</div>
+{% if not allowed %}<div class="card" id="real-path"><h2>Справжній цикл і реальний режим</h2>
+<p>Перейменування та скасування з порталу для справжнього циклу і в реальному режимі недоступні. Видалити можна лише чернетку, а в запущеному справжньому циклі можна відсунути дедлайн.</p>
+{% if cycle.status in ("launched", "closed") %}<p>Відповіді справжнього циклу знищуються без відкриття лише так: двоє тримачів ключа повідомляють про витік свого ключа (тоді службова задача залишає цикл і знищує відповіді), або, коли двоє тримачів вибули з довідника, оператор на сервері виконує для закритого циклу команду з посібника оператора, номер циклу <code>{{ cycle.id }}</code>.</p>{% endif %}</div>
 {% else %}
 {% if cycle.status == "released" or cycle.opened %}<div class="note" id="no-cancel">Результати вже відкрито, тому дедлайн змінити й цикл скасувати не можна.</div>{% endif %}
 {% if cycle.status in ("draft", "launched", "closed") %}<form method="post" action="/app/admin/manage/{{ cycle.id }}/rename" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Назва</h2>
@@ -30,12 +30,19 @@
 {% if cycle.status in ("launched", "closed") and not cycle.cancel_reason and not cycle.opened %}<form method="post" action="/app/admin/manage/{{ cycle.id }}/cancel" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Скасувати {{ what }}</h2>
 <div class="note bad">Незворотно. Усі відповіді буде знищено непрочитаними, звітів не буде. Залишаться лише загальні лічильники.</div>
 <div class="field"><label for="m-confirm">Введіть назву, щоб підтвердити: {{ cycle.name }}</label><input id="m-confirm" class="maxw520" type="text" name="confirm_name" maxlength="200" required autocomplete="off"></div>
-<div class="field"><label for="m-reason">Причина</label><input id="m-reason" class="maxw520" type="text" name="reason" maxlength="500" required></div>
+<div class="field"><label for="m-reason">Причина</label><input id="m-reason" class="maxw520" type="text" name="reason" maxlength="500" value="{{ request.state.reason or '' }}" required></div>
 <button class="btn" type="submit">{{ "Скасувати хвилю" if pulse else "Скасувати цикл" }}</button></form>{% endif %}
 
-{% if cycle.status == "draft" %}<form method="post" action="/app/admin/manage/{{ cycle.id }}/delete" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Видалити чернетку</h2>
+{% endif %}
+{% if real_deadline %}<form method="post" action="/app/admin/manage/{{ cycle.id }}/deadline" class="card" id="real-deadline"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Дедлайн</h2>
+<div class="note warn">Дату можна лише відсунути, не раніше завтрашнього дня. Повернути попередню не вийде. Учасники бачать нову дату на порталі, нагадування рахуються від неї, надіслані відповіді лишаються.</div>
+<div class="field"><label for="m-closes">Новий дедлайн (за Києвом)</label><input id="m-closes" type="datetime-local" name="closes_at" value="{{ closes_value }}" required></div>
+<div class="field"><label for="m-confirm-deadline">Введіть назву, щоб підтвердити: {{ cycle.name }}</label><input id="m-confirm-deadline" class="maxw520" type="text" name="confirm_name" maxlength="200" required autocomplete="off"></div>
+<p class="muted small">Приймання відповідей саме не закривається: цикл закриває адміністратор.</p>
+<button class="btn" type="submit">Відсунути дедлайн</button></form>{% endif %}
+
+{% if deletable %}<form method="post" action="/app/admin/manage/{{ cycle.id }}/delete" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Видалити чернетку</h2>
 <div class="note warn">Чернетку з питаннями та учасниками буде видалено назавжди.</div>
 <div class="field"><label for="m-delete">Введіть назву, щоб підтвердити: {{ cycle.name }}</label><input id="m-delete" class="maxw520" type="text" name="confirm_name" maxlength="200" required autocomplete="off"></div>
 <button class="btn" type="submit">Видалити чернетку</button></form>{% endif %}
-{% endif %}
 {% endblock %}

@@ -19,6 +19,7 @@ from veilback.core import cycle_kind
 from veilback.jobs import aggregate_destroy, lifecycle, unlock_worker
 from veilback.web import repo_cycles, repo_unlock
 from veilback.web.screens import cycle_setup, pulse, receipt, results, unlock
+from sealed import sealed
 
 ADM, HR = {"x-user": "admin@x.test"}, {"x-user": "hr@x.test"}
 TEST_LABELS = ("аудит безпеки ще не пройдено", "естові цикли", "естових циклів", "естового циклу")
@@ -36,6 +37,7 @@ def make_app(web, mode, test_keys=False):
         return request.headers["x-user"]
 
     app, get_conn = FastAPI(), lambda: web
+    app.state.manual_scores = True  # as with SURVEYS_MANUAL_SCORES=1
     test, dev = mode == "test", mode == "dev"
     app.add_middleware(SessionMiddleware, secret_key="s" * 32)
     cycle_setup.register(app, Repo(), repo_cycles, get_conn, me, test, dev_launch=dev)
@@ -50,7 +52,8 @@ def aggregated(admin, cid, reviewee):
     admin.execute("INSERT INTO published_counts (cycle_id, received, destroyed) VALUES (%s, 1, 1) ON CONFLICT (cycle_id) "
                   "DO UPDATE SET received = 1, destroyed = 1", (cid,))
     admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s)",
-                  (cid, reviewee, json.dumps({"questions": [], "total": {"groups": {}, "average": {"shown": True, "mean": 4.0}}})))
+                  (cid, reviewee, sealed(admin, cid, reviewee,
+                                         {"questions": [], "total": {"groups": {}, "average": {"shown": True, "mean": 4.0}}})))
 
 
 def later_steps(cid, holder):
@@ -120,8 +123,8 @@ def test_a_real_cycle_goes_from_close_to_receipts_in_a_real_process(conns):
     page = client.get(f"/app/results?tab=cal&cycle={cid}", headers=HR).text
     assert "Редагування вимкнено" not in page and "<select disabled" not in page
     form = {"cycle": str(cid), "reviewee": who, "manager": x.emails[1], "all": "1", f"c:{who}": "4.5", f"w:{who}": "причина"}
-    for path in ("calibrate", "access", "release"):
-        assert client.post(f"/app/results/{path}", data=form, headers=HR).status_code == 303, path
+    for path, expected in (("calibrate", 403), ("access", 409), ("release", 303)):  # no score by hand; 0104: no other manager
+        assert client.post(f"/app/results/{path}", data=form, headers=HR).status_code == expected, path
     assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "released"
     admin.execute("INSERT INTO receipt (cycle_id, receipt_hash) VALUES (%s, %s)", (cid, b"\x02" * 32))
     got = client.get(f"/app/cycles/{cid}/receipts", headers=holder).json()

@@ -1,0 +1,10 @@
+{# 0102: the holder pins the unlock service's fingerprint. The page never shows it: it must come from outside. The script
+   (holder_key.js) fills the state line. #}
+<div class="card service-pin" data-service-key="{{ service_key_b64 }}" data-ns="{{ protocol_namespace }}" data-email="{{ email }}">
+<h2>Відбиток ключа службової програми</h2>
+<div class="pin-state note" hidden></div>
+<p class="muted">Потрібен, щоб відкривати результати реальних циклів. Введіть відбиток, який вам передав той, хто обслуговує сервер, поза застосунком: особисто, дзвінком або на папері. Застосунок його навмисно не показує. Не беріть його з листа чи сторінки, які міг змінити сервер.</p>
+<div class="field"><label>Відбиток службової програми<input class="pin-input" type="text" autocomplete="off" placeholder="ab12 cd34 … (8 груп по 4)"></label></div>
+<button class="btn pin-save" type="button">Запам’ятати в цьому браузері</button>
+<div class="pin-msg note" hidden></div>
+</div>

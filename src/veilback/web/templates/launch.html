@@ -11,27 +11,35 @@
 {% if error %}<div class="note bad">{{ error }}</div>{% endif %}
 {% if refused %}<div class="note bad" id="refused">{{ refused }}</div>
 {% elif cycle.status != "draft" %}
-<div class="card"><h2>{{ "Цикл запущено" if cycle.status == "launched" else "Цикл уже запускали" }} <span class="chip {{ status_chip(cycle.status)[0] }}">{{ status_chip(cycle.status)[1] }}</span></h2>
+<div class="card"><h2>{{ "Цикл запущено" if cycle.status == "launched" else "Цикл уже запускали" }} <span class="chip {{ cycle_chip(cycle)[0] }}">{{ cycle_chip(cycle)[1] }}</span></h2>
 {% if system_keys %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>
 <p class="muted" id="system-holder">{{ system_holder }}: три частини ключа відповідей створила й тримає система, тримачів-людей у цього циклу немає. {{ open_steps }}</p></div>
 {% else %}
 <p class="muted">Ключ відповідей розділено на {{ 'дві частини (2 з 2, тест на dev)' if frozen|length == 2 else 'три частини (2 з 3)' }}, кожну зашифровано на публічний ключ свого тримача. Ключі тримачів зафіксовано на момент запуску. Кожен тримач звіряє свій відбиток. Якщо він не збігається, не збирайте відповіді й повідомте адміністратора сервера.</p>
 <ul class="timeline">{% for h in frozen %}<li><span class="dot">{{ h.idx }}</span><div><b>{{ h.name }}</b><div class="muted small">відбиток <code>{{ h.fp }}</code></div>{% if h.left %}<div class="note warn left-warning">Немає в довіднику: доступу не має. Результати циклу відкриваються двома, що лишилися.</div>{% endif %}</div></li>
-{% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul></div>
+{% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul>{% if holder_warning %}<div class="note warn" id="rated-holders">{{ holder_warning }}</div>{% endif %}</div>
 {% endif %}
+{% include "cycle_setup/_code_announce.html" %}
 {% if cycle.status == "launched" %}<div class="row next-step"><a class="btn primary" href="/app/admin/progress/{{ cycle.id }}">Далі: прогрес циклу</a></div>{% endif %}
 {% elif launching %}
 <div class="card" id="launching"><h2>Запуск триває</h2><p>Система створює ключі. Це може тривати кілька хвилин.</p>
 <p class="muted">Нічого не натискайте: сторінка оновлюється сама й покаже, коли цикл запущено. Її можна закрити, запуск продовжиться.</p></div>
 {% else %}
 <div class="note" id="people-check"><a href="/app/admin/cycles/{{ cycle.id }}/people">Перевірте учасників і пороги перед запуском</a>: скільки людей оцінюють і які групи будуть приховані.</div>
-{% if cycle.reviewer_mode != "admin" and not cycle.peers_open %}<div class="note warn" id="peers-not-open">Вибір колег зараз не відкрито. Якщо люди ще не пропонували колег, спершу <a href="/app/nominate?cycle={{ cycle.id }}">відкрийте вибір колег</a>: після запуску список колег фіксується, і нікого додати вже не можна.</div>{% endif %}
-{% set blocked = no_questions or (ready and not ready.rows) %}
+{% if cycle.reviewer_mode != "admin" and not cycle.peers_open %}<div class="note warn" id="peers-not-open">Вибір колег зараз не відкрито. Якщо люди ще не пропонували колег, спершу <a href="/app/nominate?cycle={{ cycle.id }}">відкрийте вибір колег</a>: після запуску список колег фіксується, і забуту людину зможе додати лише адміністратор на сторінці <a href="/app/admin/cycles/{{ cycle.id }}/add-people">«Додати людей»</a>.</div>{% endif %}
+<div class="note" id="invite-five">Радимо запрошувати в кожну анонімну групу щонайменше 5 людей: відповідають не всі, а група зʼявляється у звіті лише з 3 відповідями. Це порада, запуску вона не блокує.</div>
+{% set blocked = no_questions or (ready and (not ready.rows or ready.two_managers)) %}
+{% if ready and ready.two_managers %}<div class="note bad" id="two-managers">Два рядки «Керівник» у людини ({{ ready.two_managers|length }}): {{ ready.two_managers|join(", ") }}. Запуск неможливий. На сторінці <a href="/app/admin/cycles/{{ cycle.id }}/people">«Учасники»</a> оберіть цій людині керівника ще раз (зайвий рядок зникне), а другу людину, якщо треба, додайте як другого керівника.</div>{% endif %}
+{% if unread %}<div class="note warn" id="comments-unread">Блок «Відгуки» вимкнено, а форма просить коментарі або відкриті відповіді: цих текстів ніхто не прочитає.</div>{% endif %}
+{% if real and cycle.status == 'draft' and cycle.free_text %}<div class="note bad" id="real-no-text">Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише переписаним ШІ, а для справжніх циклів переписування недоступне. Вимкніть «Вільний текст (коментарі)» в налаштуваннях циклу й приберіть відкриті питання.</div>{% endif %}
 {% if no_questions %}<div class="note bad" id="no-questions">У циклі немає питань: спочатку додайте їх у кроці «Питання». Запуск неможливий.</div>{% endif %}
 {% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх у кроці «Учасники». Запуск неможливий.</div>
-{% elif ready and (ready.thin or ready.pending) %}<div class="note warn" id="unfinished"><b>Ще не завершено. Запустити можна, але перевірте:</b>
-<div>Після запуску нікого додати чи затвердити не можна: незатверджені пропозиції участі не візьмуть.</div>
-{% for label, names in (("Менше 3 затверджених колег", ready.thin), ("Пропозиції колег ще не затверджені", ready.pending)) %}{% if names %}<div>{{ label }} ({{ names|length }}): {{ names[:20]|join(", ") }}{% if names|length > 20 %} та ще {{ names|length - 20 }}{% endif %}.</div>{% endif %}{% endfor %}</div>{% endif %}
+{% elif ready and (ready.thin or ready.pending or ready.no_manager or ready.few) %}<div class="note warn" id="unfinished"><b>Ще не завершено. Запустити можна, але перевірте:</b>
+<div>Після запуску незатверджені пропозиції участі не візьмуть. Забуту людину адміністратор зможе додати до дедлайну на сторінці <a href="/app/admin/cycles/{{ cycle.id }}/add-people">«Додати людей»</a>; групі, до якої її додано, тоді потрібно на одну відповідь більше.</div>
+{% for label, names in (("Менше 3 затверджених колег", ready.thin), ("Пропозиції колег ще не затверджені", ready.pending)) %}{% if names %}<div>{{ label }} ({{ names|length }}): {{ names[:20]|join(", ") }}{% if names|length > 20 %} та ще {{ names|length - 20 }}{% endif %}.</div>{% endif %}{% endfor %}
+{% if ready.no_manager %}<div id="no-manager">Немає керівника серед рецензентів ({{ ready.no_manager|length }}): {{ ready.no_manager|join(", ") }}.</div>{% endif %}
+{% if ready.few %}<div id="few-reviewers">Менше 5 рецензентів без самооцінки ({{ ready.few|length }}):
+<ul>{% for name, missing in ready.few %}<li>{{ name }}: бракує {{ missing }}</li>{% endfor %}</ul></div>{% endif %}</div>{% endif %}
 {% if test_keys_option %}
 <div class="card" id="test-keys-card"><h2>Запуск із тестовими ключами</h2>
 <div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>
@@ -39,15 +47,16 @@
 <p class="muted small">{{ wait_note }}</p>
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-busy-submit data-busy-note="launch-busy-tk" data-busy-text="{{ busy_text }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="test_keys" value="1">
 <button class="btn primary" type="submit"{% if blocked %} disabled{% endif %}>Запустити тестовий цикл із ключами системи</button><div class="note warn" id="launch-busy-tk" role="status" hidden></div></form></div>
-<details class="card" id="real-holders"><summary>Запуск зі справжніми тримачами ключа (троє людей)</summary>
+<details class="card" id="real-holders"{% if picks %} open{% endif %}><summary>Запуск зі справжніми тримачами ключа (троє людей)</summary>
 {% else %}
 <div class="card">{% endif %}<h2>Тримачі ключа</h2>
 <p class="muted">{% if dev_launch %}Тест на dev: 2 тримачі, відкриття результатів потребує обох. Частину ключа 3 можна лишити порожньою; з трьома тримачами діє звичайне 2 з 3.{% else %}Оберіть трьох різних людей з активним ключем.{% endif %} Запуск не потребує, щоб вони були онлайн. Адміністратор частин ключа не отримує. Після запуску тримачів і налаштування змінити не можна.</p>
 {% set need = 2 if dev_launch else 3 %}{% if candidates|length < need %}<div class="note warn">Активних ключів: {{ candidates|length }}. Потрібно щонайменше {{ need }}: кожен тримач реєструє ключ на сторінці «Ключ тримача».</div>{% endif %}
-<form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-busy-submit data-busy-note="launch-busy" data-busy-text="{{ busy_text }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% if candidates|selectattr("rated")|list %}<div class="note warn" id="rated-candidates">Кого з тримачів оцінюють у цьому циклі, позначено в списку зірочкою (*). Два тримачі разом технічно можуть відкрити всі відповіді, також про себе, тому краще обирати людей, яких не оцінюють.</div>{% endif %}
+<form method="post" action="/app/admin/cycles/{{ cycle.id }}/launch" data-rated-one="{{ rated_one }}" data-rated-two="{{ rated_two }}" data-busy-submit data-busy-note="launch-busy" data-busy-text="{{ busy_text }}"><input type="hidden" name="csrf" value="{{ csrf }}">
 {% for i in (1, 2, 3) %}<div class="pickrow"><label for="holder{{ i }}">Частина ключа {{ i }}</label>
 <select id="holder{{ i }}" name="holder{{ i }}"{% if not (dev_launch and i == 3) %} required{% endif %}><option value="">{{ 'Без третього тримача (2 з 2)' if dev_launch and i == 3 else 'Оберіть тримача' }}</option>
-{% for c in candidates %}<option value="{{ c.email }}">{{ c.name }} ({{ c.email }})</option>{% endfor %}</select></div>{% endfor %}
+{% for c in candidates %}<option value="{{ c.email }}"{% if c.rated %} data-rated="1"{% endif %}{% if picks and picks[i - 1] == c.email %} selected{% endif %}>{{ c.name }} ({{ c.email }}){% if c.rated %} *{% endif %}</option>{% endfor %}</select></div>{% endfor %}
 <div class="note">Запуск створює ключі підпису ролей і ключ відповідей, ділить його, шифрує частини й блокує налаштування циклу. Це незворотно.</div>
 <p class="muted small">{{ wait_note }}</p>
 <button class="btn primary" type="submit"{% if candidates|length < need %} disabled title="Потрібно {{ need }} активні ключі"{% elif blocked %} disabled{% endif %}>{{ "Запустити реальний цикл" if real else "Запустити тестовий цикл" }}</button><div class="note warn" id="launch-busy" role="status" hidden></div></form>{% if test_keys_option %}</details>{% else %}</div>{% endif %}

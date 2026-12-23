@@ -329,6 +329,7 @@ def test_launch_refuses_a_cycle_without_questions_in_ukrainian(env):  # click-fi
     csrf = sign_in("admin@x.test")
     r = client.post(f"/app/admin/cycles/{cycles.cycle['id']}/launch", data={"csrf": csrf, **PICKS})
     assert r.status_code == 400 and "немає жодного питання" in r.text and not calls["launch"]
+    assert all(f'value="{v}" selected' in r.text for v in PICKS.values())  # K3: the chosen holders are kept
 
 
 def test_second_launch_click_goes_to_the_progress_page_not_the_draft_form(env, monkeypatch):  # click-fix 5

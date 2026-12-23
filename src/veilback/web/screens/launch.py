@@ -10,9 +10,11 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
+from veilback.core.report_blocks import comments_unread
 from veilback.core.run_mode import REAL, mode_for
 from veilback.i18n import tr
 from veilback.web import holders as holders_repo, launch_jobs, repo_cycles, testkeys
+from veilback.web.screens.holder_code import announce_state
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -61,6 +63,11 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         for name in ("error", "refused", "no_anonymity", "system_holder"):  # stored texts, translated as they are shown
             if ctx.get(name):
                 ctx[name] = tr(ctx[name])
+        if ctx.get("candidates") is not None:
+            ctx["candidates"] = marked(ctx["candidates"], ctx.get("ready"))
+        rated = sum(bool(h.get("rated")) for h in ctx.get("frozen") or ())
+        ctx["holder_warning"] = tr(holders_repo.RATED_HOLDERS if rated > 1 else holders_repo.RATED_HOLDER) if rated else None
+        ctx["rated_one"], ctx["rated_two"] = tr(holders_repo.RATED_HOLDER), tr(holders_repo.RATED_HOLDERS)
         return templates.TemplateResponse(request, "launch.html", {"csrf": csrf_token(request), "real": mode == REAL, "dev_launch": dev_launch,
                                                                     "error": None, **ctx}, status_code=status_code)
 
@@ -76,6 +83,14 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
     def candidates_for_launch(conn):
         return [c for c in holders.list_candidates(conn) if c["holds_scope"]]
 
+    def marked(candidates, ready):  # who of them is rated in this cycle
+        rated = (ready or {}).get("reviewees") or set()
+        return [dict(c, rated=c["email"].lower() in rated) for c in candidates]
+
+    def require_one_manager(ready):
+        if ready.get("two_managers"):
+            raise holders.Refused(holders_repo.TWO_MANAGERS, 400)
+
     @app.get("/app/admin/cycles/{cycle_id}/launch")
     def launch_page(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
         cycle = get_cycle_or_404(conn, cycle_id)
@@ -84,13 +99,14 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         shown = holders.list_cycle_holders(conn, cycle_id) if cycle["status"] != "draft" else []
         flagged = bool(cycle.get("test_keys"))  # the flag alone: the warning stays even if the setting is later turned off
         draft = cycle["status"] == "draft"
-        return page(request, cycle=cycle, refused=None, no_questions=draft and not holders.question_count(conn, cycle_id),
+        return page(request, cycle=cycle, refused=None,
+                    announce=announce_state(conn, cycle_id) if cycle["status"] == "launched" else None, no_questions=draft and not holders.question_count(conn, cycle_id),
                     launching=draft and launch_jobs.is_running(cycle_id),
                     error=launch_jobs.failure(cycle_id) if draft else None, candidates=candidates_for_launch(conn),
                     ready=holders.readiness(conn, cycle_id) if cycle["status"] == "draft" else None,
                     frozen=[{**dict(h), "fp": holders.display_fp(h["fingerprint"]), "left": h["left"] and not flagged} for h in shown],
                     test_keys_option=test_keys, system_keys=flagged, no_anonymity=testkeys.NO_ANONYMITY,
-                    system_holder=testkeys.SYSTEM_HOLDER)
+                    system_holder=testkeys.SYSTEM_HOLDER, unread=draft and comments_unread(cycle))
 
     @app.post("/app/admin/cycles/{cycle_id}/launch")
     async def launch(cycle_id: uuid.UUID, request: Request, email: str = Depends(signed_in_email), conn=Depends(admin)):
@@ -110,8 +126,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
                     raise holders.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
                 if not await run_in_threadpool(holders.question_count, conn, cycle_id):
                     raise holders.Refused(holders.NO_QUESTIONS, 400)
-                if not (await run_in_threadpool(holders.readiness, conn, cycle_id))["rows"]:
+                ready = await run_in_threadpool(holders.readiness, conn, cycle_id)
+                if not ready["rows"]:
                     raise holders.Refused(holders_repo.NO_PARTICIPANTS, 400)
+                require_one_manager(ready)
                 await launch_jobs.run(cycle_id, connect, lambda c: testkeys.launch(c, cycle_id, email, master_key, bits))
                 return RedirectResponse(f"/app/admin/cycles/{cycle_id}/launch", status_code=303)
             active = {r["email"]: r for r in await run_in_threadpool(candidates_for_launch, conn)}
@@ -122,8 +140,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
                 raise holders.Refused("Запуск не налаштовано (немає майстер-ключа).", 503)
             if not await run_in_threadpool(holders.question_count, conn, cycle_id):
                 raise holders.Refused(holders.NO_QUESTIONS, 400)
-            if not (await run_in_threadpool(holders.readiness, conn, cycle_id))["rows"]:
+            ready = await run_in_threadpool(holders.readiness, conn, cycle_id)
+            if not ready["rows"]:
                 raise holders.Refused(holders_repo.NO_PARTICIPANTS, 400)
+            require_one_manager(ready)
             if mode == REAL:
                 await run_in_threadpool(holders.check_real_cycle, conn, cycle)
             holders.check_keys_intact(rows, master_key)  # MAC + fingerprint of every holder row, BEFORE any share is built
@@ -134,6 +154,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
             if e.message == holders.NOT_DRAFT:  # a second click on a launch that already went through
                 return RedirectResponse(f"/app/admin/progress/{cycle_id}", status_code=303)
             return page(request, e.status, cycle=cycle, refused=None, error=e.message, frozen=[],
+                        picks=None if form.get("test_keys") == "1" else picks,
                         ready=await run_in_threadpool(holders.readiness, conn, cycle_id),
                         candidates=await run_in_threadpool(candidates_for_launch, conn),
                         test_keys_option=test_keys, no_anonymity=testkeys.NO_ANONYMITY)

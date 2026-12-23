@@ -295,31 +295,52 @@ def needed_keys(conn, email) -> list:
 def list_cycle_holders(conn, cycle_id):
     """The 3 frozen holders; `left` = no longer in the directory (U3-L warning)."""
     return conn.execute(
-        """SELECT h.idx, h.email, h.fingerprint, coalesce(d.display_name, h.email) AS name, d.work_email IS NULL AS "left"
+        """SELECT h.idx, h.email, h.fingerprint, coalesce(d.display_name, h.email) AS name, d.work_email IS NULL AS "left",
+                  EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = h.cycle_id
+                           AND lower(p.reviewee) IN (h.email, lower(d.work_email))) AS rated
              FROM cycle_holder h LEFT JOIN directory d
                ON CASE WHEN h.person_key IS NULL THEN lower(d.work_email) = h.email ELSE d.person_key = h.person_key END
             WHERE h.cycle_id = %s ORDER BY h.idx""", (cycle_id,)).fetchall()
 
 
 NO_PARTICIPANTS = "У циклі немає учасників: спочатку додайте їх у кроці «Учасники»."
+TWO_MANAGERS = ("У когось із оцінюваних два рядки «Керівник»: лишіть одного, а другого зробіть другим керівником "
+                "(крок «Учасники»).")
+# a key holder who is rated in the cycle: a warning, never a refusal
+RATED_HOLDER = ("Обраного тримача ключа оцінюють у цьому циклі: він бере участь у відкритті відповідей, також про себе. "
+                "Краще обрати людину, яку не оцінюють.")
+RATED_HOLDERS = ("Двох тримачів ключа оцінюють у цьому циклі: два тримачі разом технічно можуть відкрити всі відповіді, "
+                 "також про себе. Краще обрати людей, яких не оцінюють.")
 MIN_PEERS_WARN = 3
+MIN_REVIEWERS_WARN = 5  # everyone who answers about a person, self not counted
 LISTED = 20  # names shown in a launch warning
 
 
 def readiness(conn, cycle_id) -> dict:
     """What is unfinished before a 360 launch: {"rows": all participant rows, "thin": names of reviewed people with
-    under 3 approved peers, "pending": names of reviewed people with a proposal not yet approved}. Names only."""
+    under 3 approved peers, "two_managers": names with two plain manager rows (refuses the launch), "reviewees": the
+    addresses of everyone rated, "pending": names of reviewed people with a proposal not yet approved, "no_manager": names of
+    reviewed people with no manager among the reviewers, "few": [(name, how many reviewers are missing)] of reviewed
+    people with under 5 approved reviewers besides themselves}. Names only."""
     rows = conn.execute("SELECT count(*) AS n FROM participant WHERE cycle_id = %s", (cycle_id,)).fetchone()["n"]
     people = conn.execute(
         """SELECT COALESCE(d.display_name, p.reviewee) AS name,
                   count(*) FILTER (WHERE p.role = 'peer' AND p.approved)::integer AS peers,
                   count(*) FILTER (WHERE p.role = 'peer' AND NOT p.approved)::integer AS pending,
-                  bool_or(p.role = 'self') AS reviewed
+                  bool_or(p.role = 'self') AS reviewed,
+                  count(*) FILTER (WHERE p.role = 'manager' AND p.approved)::integer AS managers,
+                  count(DISTINCT lower(p.reviewer)) FILTER (WHERE p.role = 'manager')::integer AS manager_rows,
+                  lower(p.reviewee) AS address,
+                  count(*) FILTER (WHERE p.role <> 'self' AND p.approved)::integer AS reviewers
              FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
             WHERE p.cycle_id = %s GROUP BY lower(p.reviewee), COALESCE(d.display_name, p.reviewee) ORDER BY 1""",
         (cycle_id,)).fetchall()
-    return {"rows": rows, "thin": [r["name"] for r in people if r["reviewed"] and r["peers"] < MIN_PEERS_WARN],
-            "pending": [r["name"] for r in people if r["pending"]]}
+    return {"rows": rows, "reviewees": {r["address"] for r in people},
+            "two_managers": [r["name"] for r in people if r["manager_rows"] > 1], "thin": [r["name"] for r in people if r["reviewed"] and r["peers"] < MIN_PEERS_WARN],
+            "pending": [r["name"] for r in people if r["pending"]],
+            "no_manager": [r["name"] for r in people if r["reviewed"] and not r["managers"]],
+            "few": [(r["name"], MIN_REVIEWERS_WARN - r["reviewers"]) for r in people
+                    if r["reviewed"] and r["reviewers"] < MIN_REVIEWERS_WARN]}
 
 
 def question_count(conn, cycle_id) -> int:
@@ -331,6 +352,8 @@ def check_real_cycle(conn, cycle) -> None:
     at commit."""
     if cycle["ai_paraphrase"]:
         raise Refused(LAUNCH_CHECK["outside_ai"])
+    if cycle["free_text"]:  # nothing can rewrite a real cycle's comments yet, so nobody would read them
+        raise Refused(REAL_NO_TEXT, 400)
     if not conn.execute("SELECT EXISTS (SELECT 1 FROM participant WHERE cycle_id = %s AND approved) AS yes",
                         (cycle["id"],)).fetchone()["yes"]:
         raise Refused(LAUNCH_CHECK["participants"], 400)
@@ -345,6 +368,9 @@ def _launch_row(conn, cycle_id, lock=""):
     return conn.execute("SELECT status, name, kind, real_run, test_keys FROM cycle WHERE id = %s" + lock, (cycle_id,)).fetchone()
 
 
+REAL_NO_TEXT = ("Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише "
+                "переписаним ШІ, а для справжніх циклів переписування недоступне. Вимкніть «Вільний текст (коментарі)» "
+                "в налаштуваннях циклу й приберіть відкриті питання.")
 APPROVER_GONE = ("Людини, яка затверджує колег, уже немає в довіднику. "
                  "Оберіть іншу в налаштуваннях циклу та запустіть ще раз.")
 OPEN_NEEDS_TEXT = ("У циклі є відкрите питання, а вільний текст вимкнено. Увімкніть «Вільний текст (коментарі)» в "
@@ -394,6 +420,8 @@ def _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, se
         if conn.execute("SELECT 1 FROM cycle c JOIN cycle_question q ON q.cycle_id = c.id WHERE c.id = %s "
                         "AND NOT q.scored AND NOT c.free_text", (cycle_id,)).fetchone():  # 0075 repeats this
             raise Refused(OPEN_NEEDS_TEXT, 400)
+        if real_run and conn.execute("SELECT 1 FROM cycle WHERE id = %s AND free_text", (cycle_id,)).fetchone():
+            raise Refused(REAL_NO_TEXT, 400)  # again under the row lock: the draft may have been saved since the check
         if test_keys:  # fixed from here on (the 0057 trigger); the audit row is the visible record of the choice
             conn.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cycle_id,))
             audit(conn, cycle_id, "launch_test_keys", actor, "test keys: the system holds this cycle's keys, no anonymity, testing only")

@@ -16,6 +16,7 @@ from veilback.core import cycle_kind
 from veilback.web.screens import results
 from veilback.web.screens.report import access
 from veilback.web.web import create_app
+from sealed import opened, sealed
 from test_surveys_web_shell import SETTINGS, repo  # noqa: F401  (fixture)
 
 CID = uuid.uuid4()
@@ -51,7 +52,7 @@ def test_gates_released_cycle_allows_recalibration_but_not_release():  # rule: V
 @pytest.fixture
 def test_client(repo, monkeypatch):
     monkeypatch.setattr(web, "list_test_users", lambda conn: [{"work_email": "ann@x.test", "display_name": "Ann"}])
-    app = create_app(dataclasses.replace(SETTINGS, test_mode=True), connect=contextlib.nullcontext, repo=repo)
+    app = create_app(dataclasses.replace(SETTINGS, test_mode=True, manual_scores=True), connect=contextlib.nullcontext, repo=repo)
     c = TestClient(app, base_url="http://localhost", follow_redirects=False)
     c.post("/app/test-login", data={"email": "ann@x.test", "csrf": _csrf(c)})
     repo.scopes["ann@x.test"] = {"surveys_hr"}
@@ -124,8 +125,8 @@ def db(monkeypatch):
 def _released_cycle(db, status="released", reports=2):
     cid = db.execute("INSERT INTO cycle (name, status) VALUES ('TEST x', %s) RETURNING id", (status,)).fetchone()["id"]
     for i in range(reports):
-        db.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, %s, '{\"k\": 1}', now())",
-                   (cid, f"p{i}@x.test"))
+        db.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, %s, %s, now())",
+                   (cid, f"p{i}@x.test", sealed(db, cid, f"p{i}@x.test", {"k": 1})))
     return cid
 
 
@@ -147,9 +148,10 @@ def test_db_released_cycle_recalibrates_as_a_new_version_and_the_freezes_hold(db
     assert repo_calibrate.save_calibration(db, cid, "hr@x.test", [("p0@x.test", None, "повернули")]) == 1  # back to calculated
     db.execute("RESET ROLE")
     r = db.execute("SELECT version, corrected_at, calibrated, calibration_reason FROM report WHERE reviewee = 'p0@x.test'").fetchone()
-    assert r["version"] == 3 and r["corrected_at"] is not None and r["calibrated"] is None and r["calibration_reason"] == "повернули"
+    assert r["version"] == 3 and r["corrected_at"] is not None and r["calibrated"] is None
+    assert opened(db, cid, "p0@x.test", r["calibration_reason"], "calibration_reason") == "повернули"
     old = db.execute("SELECT version, calibrated FROM report_version WHERE reviewee = 'p0@x.test' ORDER BY version").fetchall()
-    assert [(v["version"], v["calibrated"]) for v in old] == [(1, None), (2, 3.5)]  # old versions kept
+    assert [(v["version"], v["calibrated"] is not None) for v in old] == [(1, False), (2, True)]  # old versions kept, values encrypted
     assert db.execute("SELECT count(*) AS n FROM cycle_audit WHERE cycle_id = %s AND action = 'correct'", (cid,)).fetchone()["n"] == 2
     assert db.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()["status"] == "released"
     assert db.execute("SELECT version FROM report WHERE reviewee = 'p1@x.test'").fetchone()["version"] == 1  # others untouched
@@ -165,15 +167,17 @@ def test_db_released_cycle_recalibrates_as_a_new_version_and_the_freezes_hold(db
 
 def test_db_unreleased_report_is_not_calibrated_in_a_released_cycle_and_closed_cycles_still_work(db):  # rule: V
     cid = _released_cycle(db, reports=1)
-    db.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'late@x.test', '{}')", (cid,))
-    _refused(db, "UPDATE report SET calibrated = 3.0, calibration_reason = 'x' WHERE reviewee = 'late@x.test'")
+    db.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'late@x.test', %s)", (cid, sealed(db, cid, "late@x.test", {})))
+    cal = (sealed(db, cid, "late@x.test", 3, "calibrated"), sealed(db, cid, "late@x.test", "x", "calibration_reason"))
+    _refused(db, "UPDATE report SET calibrated = %s, calibration_reason = %s WHERE reviewee = 'late@x.test'", *cal)
     closed = _released_cycle(db, status="closed", reports=1)
     db.execute("SET ROLE surveys_web")
     assert repo_calibrate.save_calibration(db, closed, "hr@x.test", [("p0@x.test", 2.5, "x")]) == 1  # a closed cycle: as before
     db.execute("RESET ROLE")
     assert db.execute("SELECT version FROM report WHERE cycle_id = %s", (closed,)).fetchone()["version"] == 2
     db.execute("UPDATE cycle SET status = 'abandoned' WHERE id = %s", (closed,))
-    _refused(db, "UPDATE report SET calibrated = 1.5, calibration_reason = 'x' WHERE cycle_id = %s", closed)  # other states refused
+    cal = (sealed(db, closed, "p0@x.test", 1.5, "calibrated"), sealed(db, closed, "p0@x.test", "x", "calibration_reason"))
+    _refused(db, "UPDATE report SET calibrated = %s, calibration_reason = %s WHERE cycle_id = %s", *cal, closed)  # other states refused
 
 
 def test_a_correction_asks_for_a_new_acknowledgement(db):
@@ -181,7 +185,7 @@ def test_a_correction_asks_for_a_new_acknowledgement(db):
     cid = _released_cycle(db, reports=0)
     db.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES ('p0@x.test', 'P0', 'pk-p0')")
     db.execute("INSERT INTO report (cycle_id, reviewee, reviewee_person, payload, released_at) "
-               "VALUES (%s, 'p0@x.test', 'pk-p0', '{}', now())", (cid,))
+               "VALUES (%s, 'p0@x.test', 'pk-p0', %s, now())", (cid, sealed(db, cid, "p0@x.test", {})))
 
     def seen():
         return repo_report.get_report(db, cid, "p0@x.test")["acknowledged_at"]

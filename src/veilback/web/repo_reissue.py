@@ -90,13 +90,16 @@ def mark_done(conn, cycle_id, reviewer, reviewee, role, actor) -> bool:
     no such open row (not launched, not approved, or already done), nothing written."""
     with conn.transaction():
         row = conn.execute(
-            """UPDATE participant p SET done = true FROM cycle c
+            """UPDATE participant p SET done = true, declined = false FROM cycle c
                 WHERE c.id = p.cycle_id AND c.status = 'launched' AND p.approved AND NOT p.done
                   AND p.cycle_id = %s AND lower(p.reviewer) = lower(%s)
                   AND lower(p.reviewee) = lower(%s) AND p.role = %s
-            RETURNING p.role""", (cycle_id, reviewer, reviewee, role)).fetchone()
+            RETURNING p.cycle_id, p.reviewee, p.reviewer, p.role""", (cycle_id, reviewer, reviewee, role)).fetchone()
         if row is None:
             return False
+        conn.execute(  # 0105: done without an answer, so the «too few answers» check does not count it
+            "INSERT INTO hr_marked_done (cycle_id, reviewee, reviewer, role) VALUES (%s, %s, %s, %s)",
+            (row["cycle_id"], row["reviewee"], row["reviewer"], row["role"]))
         conn.execute(
             "INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'mark_done', %s, %s)",
             (cycle_id, actor, f"позначено виконаним ({row['role']})"))  # F-d: no reviewer, no reviewee

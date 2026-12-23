@@ -78,6 +78,9 @@ class FakeNom:
         self.rows.append({"reviewee": reviewee, "reviewer": reviewer, "approved": approved, "nominated_by": by})
         return True
 
+    def list_rejected(self, conn, cid, reviewee):
+        return []
+
     fixed = frozenset()  # (reviewee, reviewer) pairs that hold a manager/report row (W4)
 
     def holds_fixed_role(self, conn, cid, reviewee, reviewer):
@@ -97,7 +100,7 @@ def env(monkeypatch):
     fake, msal, repo = FakeNom(), FakeMsal(), FakeRepo()
     repo.scopes.update({"bob@x.test": set(), "mia@x.test": set(), "dan@x.test": set(), "zed@x.test": set()})
     for name in ("pick_cycle", "directory_people", "get_person", "reviewees", "list_nominations", "add_peer",
-                 "approve", "remove", "holds_fixed_role", "open_cycles"):
+                 "approve", "remove", "holds_fixed_role", "open_cycles", "list_rejected"):
         monkeypatch.setattr(repo_nominate, name, getattr(fake, name))
     app = create_app(SETTINGS, connect=contextlib.nullcontext, repo=repo, msal_app=msal)
     client = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
@@ -231,7 +234,7 @@ def test_manager_mode_refuses_a_self_proposal_and_stores_the_managers_add_as_app
     data = {"cycle": str(CID), "colleague": "cat@x.test"}
     assert client.post("/app/nominate/add", data={**data, "csrf": token}).status_code == 403 and fake.rows == []
     page = client.get("/app/nominate").text
-    assert 'action="/app/nominate/add"' not in page and "колег додає керівник" in page
+    assert 'action="/app/nominate/add"' not in page and "колег обирає керівник" in page
     assert "Пропонувати самому в цьому циклі не потрібно" in page
     token = sign_in("mia@x.test")
     assert client.post("/app/nominate/add", data={**data, "reviewee": "dan@x.test", "csrf": token}).status_code == 303

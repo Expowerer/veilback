@@ -16,7 +16,7 @@ from test_pulse_migrations import ADMIN_URL
 from veilback.core import blind_ballot as bb
 from veilback.core.shamir import new_secret, public_key_fingerprint
 from veilback.jobs import notify_sender
-from veilback.web import repo_manage, repo_pulse, repo_reissue
+from veilback.web import repo_manage, repo_pulse, repo_reissue, repo_web
 from veilback.web.screens import reissue
 
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
@@ -135,6 +135,17 @@ def test_a_lost_ballot_is_reissued_once_and_the_threshold_grows_with_it(env, adm
     counts = close_and_run(env, cid, shares, admin)
     assert counts == {"received": 10, "rejected": 0, "destroyed": 10, "results": 0}
     assert count(admin, "pulse_reissue", cid) == 0
+
+
+def test_a_wave_re_issue_is_seen_by_its_owner_only(env, admin, monkeypatch):  # noqa: F811
+    cid, _ = launch(env, monkeypatch, "Notice")
+    ballot(env, cid, PEOPLE[0])
+    with env.connect("surveys_web") as c:
+        repo_reissue.reissue_wave(c, cid, PEOPLE[0], "hr@x.test")
+        for person, told in ((PEOPLE[0], [True]), (PEOPLE[1], [False])):
+            assert [w["reopened"] for w in repo_web.list_my_waves(c, person) if str(w["cycle_id"]) == str(cid)] == told
+    queued = admin.execute("SELECT recipient FROM notify_reopened WHERE cycle_id = %s", (cid,)).fetchall()
+    assert queued == [(PEOPLE[0].lower(),)]
 
 
 def test_the_support_screen_finds_a_wave_and_says_when_nothing_is_found(env, admin, monkeypatch):  # noqa: F811

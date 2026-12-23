@@ -13,6 +13,7 @@ from veilback.web import dev_fake_fill, repo_report
 from veilback.web.screens import answer_form
 from veilback.web.screens.report import build_view
 from veilback.web.screens.report_export import to_csv
+from sealed import opened
 
 from test_surveys_report_export import signed_in
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname  # noqa: F401  (module fixtures)
@@ -62,8 +63,10 @@ class Client:
         self.themes, self.fail_theme, self.theme_requests = themes, fail_theme, []
 
     def complete(self, system, text, max_tokens=ap.MAX_OUTPUT_TOKENS):
+        if system == ap.STEP1_PROMPT:
+            return '{"hide": false, "risky": [], "scale": ["0 1 2 3 4 5 6 7 8 9"], "strength": "нейтральний"}', 10
         if system != at.THEME_PROMPT:
-            return "переписано: " + text.split("\n")[1].replace("СИРЕ", "чисте"), 10
+            return "переписано: " + text.split("\n")[-2].replace("СИРЕ", "чисте"), 10
         self.theme_requests.append(text)
         if self.fail_theme:
             raise TimeoutError(f"boom {text}")
@@ -180,7 +183,8 @@ def test_a_cycle_with_the_sample_provider_publishes_themes(conns, dbname, monkey
     env = {"SURVEYS_RUN_MODE": "test", at.ENV_AI_PROVIDER: "fake"}
     paraphraser = unlock_worker.paraphraser_from_env(env, real_data=False)
     assert unlock_worker.poll_once(agg, wid, priv, paraphraser=paraphraser) == "done"
-    stored = admin.execute("SELECT payload FROM report WHERE cycle_id = %s", (cid,)).fetchone()[0]
+    who, stored = admin.execute("SELECT reviewee, payload FROM report WHERE cycle_id = %s", (cid,)).fetchone()
+    stored = opened(admin, cid, who, stored)
     assert stored["questions"][0]["themes"]["peer"]["items"][0]["count"] == 5
     # released as usual, the report page view reads the stored themes
     admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))

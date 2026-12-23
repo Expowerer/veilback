@@ -1,0 +1,2028 @@
+{
+ "payload": {
+  "questions": [
+   {
+    "question": "q1",
+    "groups": {
+     "self": {
+      "shown": true,
+      "mean": 4.0,
+      "n": 1
+     },
+     "manager": {
+      "shown": true,
+      "mean": 3.0,
+      "n": 1
+     },
+     "peer": {
+      "shown": true,
+      "mean": 3.8,
+      "n": 4
+     },
+     "report": {
+      "shown": true,
+      "mean": 4.0,
+      "n": 3
+     }
+    },
+    "average": {
+     "shown": true,
+     "mean": 3.8
+    },
+    "comments": {
+     "self": [
+      "self comment 0"
+     ],
+     "manager": [
+      "manager comment 0"
+     ],
+     "peer": [
+      "peer comment 3",
+      "peer comment 1",
+      "peer comment 0",
+      "peer comment 2"
+     ],
+     "report": [
+      "report comment 1",
+      "report comment 0",
+      "report comment 2"
+     ]
+    }
+   },
+   {
+    "question": "q2",
+    "groups": {
+     "self": {
+      "shown": true,
+      "mean": 5.0,
+      "n": 1
+     },
+     "manager": {
+      "shown": true,
+      "mean": 4.0,
+      "n": 1
+     },
+     "peer": {
+      "shown": true,
+      "mean": 4.5,
+      "n": 4
+     },
+     "report": {
+      "shown": true,
+      "mean": 4.7,
+      "n": 3
+     }
+    },
+    "average": {
+     "shown": true,
+     "mean": 4.5
+    },
+    "comments": {}
+   },
+   {
+    "question": "q3",
+    "groups": {
+     "self": {
+      "shown": true,
+      "n": 1
+     },
+     "manager": {
+      "shown": true,
+      "n": 1
+     },
+     "peer": {
+      "shown": true,
+      "n": 4
+     },
+     "report": {
+      "shown": true,
+      "n": 3
+     }
+    },
+    "average": {
+     "shown": false
+    },
+    "comments": {
+     "self": [
+      "self open 0"
+     ],
+     "manager": [
+      "manager open 0"
+     ],
+     "peer": [
+      "peer open 1",
+      "peer open 3",
+      "peer open 2",
+      "peer open 0"
+     ],
+     "report": [
+      "report open 2",
+      "report open 0",
+      "report open 1"
+     ]
+    },
+    "open": true
+   }
+  ],
+  "total": {
+   "question": "TOTAL",
+   "groups": {
+    "self": {
+     "shown": true,
+     "mean": 4.5
+    },
+    "manager": {
+     "shown": true,
+     "mean": 3.5
+    },
+    "peer": {
+     "shown": true,
+     "mean": 4.1
+    },
+    "report": {
+     "shown": true,
+     "mean": 4.3
+    }
+   },
+   "average": {
+    "shown": true,
+    "mean": 4.1
+   },
+   "comments": {}
+  }
+ },
+ "view": {
+  "hidden_some": false,
+  "sections": [
+   {
+    "name": null,
+    "rows": [
+     {
+      "n": 1,
+      "text": "Question q1",
+      "title": null,
+      "note": null,
+      "others": [
+       [
+        "Керівник",
+        "For the manager q1"
+       ]
+      ],
+      "cells": {
+       "self": {
+        "shown": true,
+        "mean": 4.0,
+        "text": "4.0",
+        "cls": "s4",
+        "n": 1,
+        "single": true,
+        "band": null
+       },
+       "manager": {
+        "shown": true,
+        "mean": 3.0,
+        "text": "3.0",
+        "cls": "s3",
+        "n": 1,
+        "single": true,
+        "band": null
+       },
+       "peer": {
+        "shown": true,
+        "mean": 3.8,
+        "text": "3.8",
+        "cls": "s4",
+        "n": 4,
+        "single": false,
+        "band": null
+       },
+       "report": {
+        "shown": true,
+        "mean": 4.0,
+        "text": "4.0",
+        "cls": "s4",
+        "n": 3,
+        "single": false,
+        "band": null
+       }
+      },
+      "average": {
+       "shown": true,
+       "mean": 3.8,
+       "text": "3.8",
+       "cls": "s4",
+       "n": null,
+       "single": false,
+       "band": null
+      },
+      "short": "Question q1",
+      "competency": null,
+      "diff": "+0.2"
+     },
+     {
+      "n": 2,
+      "text": "Question q2",
+      "title": null,
+      "note": null,
+      "others": [
+       [
+        "Керівник",
+        "For the manager q2"
+       ]
+      ],
+      "cells": {
+       "self": {
+        "shown": true,
+        "mean": 5.0,
+        "text": "5.0",
+        "cls": "s5",
+        "n": 1,
+        "single": true,
+        "band": null
+       },
+       "manager": {
+        "shown": true,
+        "mean": 4.0,
+        "text": "4.0",
+        "cls": "s4",
+        "n": 1,
+        "single": true,
+        "band": null
+       },
+       "peer": {
+        "shown": true,
+        "mean": 4.5,
+        "text": "4.5",
+        "cls": "s4",
+        "n": 4,
+        "single": false,
+        "band": null
+       },
+       "report": {
+        "shown": true,
+        "mean": 4.7,
+        "text": "4.7",
+        "cls": "s5",
+        "n": 3,
+        "single": false,
+        "band": null
+       }
+      },
+      "average": {
+       "shown": true,
+       "mean": 4.5,
+       "text": "4.5",
+       "cls": "s4",
+       "n": null,
+       "single": false,
+       "band": null
+      },
+      "short": "Question q2",
+      "competency": null,
+      "diff": "+0.5"
+     }
+    ],
+    "head": null
+   }
+  ],
+  "grouped": false,
+  "trend": null,
+  "tips": [
+   {
+    "name": "Question q1",
+    "mean": "3.8",
+    "actions": [
+     "Вибрати один тип ситуацій з цієї теми й перед кожною коротко записувати, що саме зробити інакше.",
+     "Раз на два тижні просити одну людину про короткий відгук щодо однієї конкретної ситуації."
+    ],
+    "sign": "У двох відгуках поспіль є приклад бажаної поведінки."
+   },
+   {
+    "name": "Question q2",
+    "mean": "4.5",
+    "actions": [
+     "Закріпити те, що вже виходить: записати два приклади, де це спрацювало, і повторювати ті самі кроки.",
+     "Взяти завдання, де ця сторона потрібна більше, ніж зазвичай, або допомогти з нею колезі.",
+     "Самооцінка вища за оцінку інших: спитати двох людей, якої саме поведінки їм бракує."
+    ],
+    "sign": "Нова складніша ситуація пройшла без допомоги, а колега, якому допомагали, застосовує пораду."
+   }
+  ],
+  "has_diff": true,
+  "group_n": {
+   "self": 1,
+   "manager": 1,
+   "peer": 4,
+   "report": 3
+  },
+  "mixed_roles": false,
+  "rows": [
+   {
+    "n": 1,
+    "text": "Question q1",
+    "title": null,
+    "note": null,
+    "others": [
+     [
+      "Керівник",
+      "For the manager q1"
+     ]
+    ],
+    "cells": {
+     "self": {
+      "shown": true,
+      "mean": 4.0,
+      "text": "4.0",
+      "cls": "s4",
+      "n": 1,
+      "single": true,
+      "band": null
+     },
+     "manager": {
+      "shown": true,
+      "mean": 3.0,
+      "text": "3.0",
+      "cls": "s3",
+      "n": 1,
+      "single": true,
+      "band": null
+     },
+     "peer": {
+      "shown": true,
+      "mean": 3.8,
+      "text": "3.8",
+      "cls": "s4",
+      "n": 4,
+      "single": false,
+      "band": null
+     },
+     "report": {
+      "shown": true,
+      "mean": 4.0,
+      "text": "4.0",
+      "cls": "s4",
+      "n": 3,
+      "single": false,
+      "band": null
+     }
+    },
+    "average": {
+     "shown": true,
+     "mean": 3.8,
+     "text": "3.8",
+     "cls": "s4",
+     "n": null,
+     "single": false,
+     "band": null
+    },
+    "short": "Question q1",
+    "competency": null,
+    "diff": "+0.2"
+   },
+   {
+    "n": 2,
+    "text": "Question q2",
+    "title": null,
+    "note": null,
+    "others": [
+     [
+      "Керівник",
+      "For the manager q2"
+     ]
+    ],
+    "cells": {
+     "self": {
+      "shown": true,
+      "mean": 5.0,
+      "text": "5.0",
+      "cls": "s5",
+      "n": 1,
+      "single": true,
+      "band": null
+     },
+     "manager": {
+      "shown": true,
+      "mean": 4.0,
+      "text": "4.0",
+      "cls": "s4",
+      "n": 1,
+      "single": true,
+      "band": null
+     },
+     "peer": {
+      "shown": true,
+      "mean": 4.5,
+      "text": "4.5",
+      "cls": "s4",
+      "n": 4,
+      "single": false,
+      "band": null
+     },
+     "report": {
+      "shown": true,
+      "mean": 4.7,
+      "text": "4.7",
+      "cls": "s5",
+      "n": 3,
+      "single": false,
+      "band": null
+     }
+    },
+    "average": {
+     "shown": true,
+     "mean": 4.5,
+     "text": "4.5",
+     "cls": "s4",
+     "n": null,
+     "single": false,
+     "band": null
+    },
+    "short": "Question q2",
+    "competency": null,
+    "diff": "+0.5"
+   }
+  ],
+  "total": {
+   "cells": {
+    "self": {
+     "shown": true,
+     "mean": 4.5,
+     "text": "4.5",
+     "cls": "s4",
+     "n": null,
+     "single": true,
+     "band": null
+    },
+    "manager": {
+     "shown": true,
+     "mean": 3.5,
+     "text": "3.5",
+     "cls": "s4",
+     "n": null,
+     "single": false,
+     "band": null
+    },
+    "peer": {
+     "shown": true,
+     "mean": 4.1,
+     "text": "4.1",
+     "cls": "s4",
+     "n": null,
+     "single": false,
+     "band": null
+    },
+    "report": {
+     "shown": true,
+     "mean": 4.3,
+     "text": "4.3",
+     "cls": "s4",
+     "n": null,
+     "single": false,
+     "band": null
+    }
+   },
+   "average": {
+    "shown": true,
+    "mean": 4.1,
+    "text": "4.1",
+    "cls": "s4",
+    "n": null,
+    "single": false,
+    "band": null
+   },
+   "diff": "+0.4"
+  },
+  "team": false,
+  "by_author": [
+   {
+    "title": "Самооцінка",
+    "items": [
+     [
+      {
+       "n": 1,
+       "open": false,
+       "blocks": [
+        {
+         "group": "self",
+         "title": "Самооцінка",
+         "texts": [
+          "self comment 0"
+         ],
+         "entries": [
+          {
+           "text": "self comment 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "manager",
+         "title": "Керівник",
+         "texts": [
+          "manager comment 0"
+         ],
+         "entries": [
+          {
+           "text": "manager comment 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "peer",
+         "title": "Колеги",
+         "texts": [
+          "peer comment 3",
+          "peer comment 1",
+          "peer comment 0",
+          "peer comment 2"
+         ],
+         "entries": [
+          {
+           "text": "peer comment 3",
+           "kind": null
+          },
+          {
+           "text": "peer comment 1",
+           "kind": null
+          },
+          {
+           "text": "peer comment 0",
+           "kind": null
+          },
+          {
+           "text": "peer comment 2",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 4
+        },
+        {
+         "group": "report",
+         "title": "Підлеглі",
+         "texts": [
+          "report comment 1",
+          "report comment 0",
+          "report comment 2"
+         ],
+         "entries": [
+          {
+           "text": "report comment 1",
+           "kind": null
+          },
+          {
+           "text": "report comment 0",
+           "kind": null
+          },
+          {
+           "text": "report comment 2",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 3
+        }
+       ],
+       "text": "Question q1",
+       "short": "Question q1",
+       "title": null,
+       "note": null,
+       "others": [
+        [
+         "Керівник",
+         "For the manager q1"
+        ]
+       ],
+       "competency": null
+      },
+      {
+       "group": "self",
+       "title": "Самооцінка",
+       "texts": [
+        "self comment 0"
+       ],
+       "entries": [
+        {
+         "text": "self comment 0",
+         "kind": null
+        }
+       ],
+       "ai": false,
+       "single": true,
+       "themes": null,
+       "n": 1
+      }
+     ],
+     [
+      {
+       "n": null,
+       "open": true,
+       "blocks": [
+        {
+         "group": "self",
+         "title": "Самооцінка",
+         "texts": [
+          "self open 0"
+         ],
+         "entries": [
+          {
+           "text": "self open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "manager",
+         "title": "Керівник",
+         "texts": [
+          "manager open 0"
+         ],
+         "entries": [
+          {
+           "text": "manager open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "peer",
+         "title": "Колеги",
+         "texts": [
+          "peer open 1",
+          "peer open 3",
+          "peer open 2",
+          "peer open 0"
+         ],
+         "entries": [
+          {
+           "text": "peer open 1",
+           "kind": null
+          },
+          {
+           "text": "peer open 3",
+           "kind": null
+          },
+          {
+           "text": "peer open 2",
+           "kind": null
+          },
+          {
+           "text": "peer open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 4
+        },
+        {
+         "group": "report",
+         "title": "Підлеглі",
+         "texts": [
+          "report open 2",
+          "report open 0",
+          "report open 1"
+         ],
+         "entries": [
+          {
+           "text": "report open 2",
+           "kind": null
+          },
+          {
+           "text": "report open 0",
+           "kind": null
+          },
+          {
+           "text": "report open 1",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 3
+        }
+       ],
+       "text": "Question q3",
+       "short": "Question q3",
+       "title": null,
+       "note": null,
+       "others": [
+        [
+         "Керівник",
+         "For the manager q3"
+        ]
+       ],
+       "competency": null
+      },
+      {
+       "group": "self",
+       "title": "Самооцінка",
+       "texts": [
+        "self open 0"
+       ],
+       "entries": [
+        {
+         "text": "self open 0",
+         "kind": null
+        }
+       ],
+       "ai": false,
+       "single": true,
+       "themes": null,
+       "n": 1
+      }
+     ]
+    ]
+   },
+   {
+    "title": "Керівник",
+    "items": [
+     [
+      {
+       "n": 1,
+       "open": false,
+       "blocks": [
+        {
+         "group": "self",
+         "title": "Самооцінка",
+         "texts": [
+          "self comment 0"
+         ],
+         "entries": [
+          {
+           "text": "self comment 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "manager",
+         "title": "Керівник",
+         "texts": [
+          "manager comment 0"
+         ],
+         "entries": [
+          {
+           "text": "manager comment 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "peer",
+         "title": "Колеги",
+         "texts": [
+          "peer comment 3",
+          "peer comment 1",
+          "peer comment 0",
+          "peer comment 2"
+         ],
+         "entries": [
+          {
+           "text": "peer comment 3",
+           "kind": null
+          },
+          {
+           "text": "peer comment 1",
+           "kind": null
+          },
+          {
+           "text": "peer comment 0",
+           "kind": null
+          },
+          {
+           "text": "peer comment 2",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 4
+        },
+        {
+         "group": "report",
+         "title": "Підлеглі",
+         "texts": [
+          "report comment 1",
+          "report comment 0",
+          "report comment 2"
+         ],
+         "entries": [
+          {
+           "text": "report comment 1",
+           "kind": null
+          },
+          {
+           "text": "report comment 0",
+           "kind": null
+          },
+          {
+           "text": "report comment 2",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 3
+        }
+       ],
+       "text": "Question q1",
+       "short": "Question q1",
+       "title": null,
+       "note": null,
+       "others": [
+        [
+         "Керівник",
+         "For the manager q1"
+        ]
+       ],
+       "competency": null
+      },
+      {
+       "group": "manager",
+       "title": "Керівник",
+       "texts": [
+        "manager comment 0"
+       ],
+       "entries": [
+        {
+         "text": "manager comment 0",
+         "kind": null
+        }
+       ],
+       "ai": false,
+       "single": true,
+       "themes": null,
+       "n": 1
+      }
+     ],
+     [
+      {
+       "n": null,
+       "open": true,
+       "blocks": [
+        {
+         "group": "self",
+         "title": "Самооцінка",
+         "texts": [
+          "self open 0"
+         ],
+         "entries": [
+          {
+           "text": "self open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "manager",
+         "title": "Керівник",
+         "texts": [
+          "manager open 0"
+         ],
+         "entries": [
+          {
+           "text": "manager open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "peer",
+         "title": "Колеги",
+         "texts": [
+          "peer open 1",
+          "peer open 3",
+          "peer open 2",
+          "peer open 0"
+         ],
+         "entries": [
+          {
+           "text": "peer open 1",
+           "kind": null
+          },
+          {
+           "text": "peer open 3",
+           "kind": null
+          },
+          {
+           "text": "peer open 2",
+           "kind": null
+          },
+          {
+           "text": "peer open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 4
+        },
+        {
+         "group": "report",
+         "title": "Підлеглі",
+         "texts": [
+          "report open 2",
+          "report open 0",
+          "report open 1"
+         ],
+         "entries": [
+          {
+           "text": "report open 2",
+           "kind": null
+          },
+          {
+           "text": "report open 0",
+           "kind": null
+          },
+          {
+           "text": "report open 1",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 3
+        }
+       ],
+       "text": "Question q3",
+       "short": "Question q3",
+       "title": null,
+       "note": null,
+       "others": [
+        [
+         "Керівник",
+         "For the manager q3"
+        ]
+       ],
+       "competency": null
+      },
+      {
+       "group": "manager",
+       "title": "Керівник",
+       "texts": [
+        "manager open 0"
+       ],
+       "entries": [
+        {
+         "text": "manager open 0",
+         "kind": null
+        }
+       ],
+       "ai": false,
+       "single": true,
+       "themes": null,
+       "n": 1
+      }
+     ]
+    ]
+   },
+   {
+    "title": "Колеги",
+    "items": [
+     [
+      {
+       "n": 1,
+       "open": false,
+       "blocks": [
+        {
+         "group": "self",
+         "title": "Самооцінка",
+         "texts": [
+          "self comment 0"
+         ],
+         "entries": [
+          {
+           "text": "self comment 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "manager",
+         "title": "Керівник",
+         "texts": [
+          "manager comment 0"
+         ],
+         "entries": [
+          {
+           "text": "manager comment 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "peer",
+         "title": "Колеги",
+         "texts": [
+          "peer comment 3",
+          "peer comment 1",
+          "peer comment 0",
+          "peer comment 2"
+         ],
+         "entries": [
+          {
+           "text": "peer comment 3",
+           "kind": null
+          },
+          {
+           "text": "peer comment 1",
+           "kind": null
+          },
+          {
+           "text": "peer comment 0",
+           "kind": null
+          },
+          {
+           "text": "peer comment 2",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 4
+        },
+        {
+         "group": "report",
+         "title": "Підлеглі",
+         "texts": [
+          "report comment 1",
+          "report comment 0",
+          "report comment 2"
+         ],
+         "entries": [
+          {
+           "text": "report comment 1",
+           "kind": null
+          },
+          {
+           "text": "report comment 0",
+           "kind": null
+          },
+          {
+           "text": "report comment 2",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 3
+        }
+       ],
+       "text": "Question q1",
+       "short": "Question q1",
+       "title": null,
+       "note": null,
+       "others": [
+        [
+         "Керівник",
+         "For the manager q1"
+        ]
+       ],
+       "competency": null
+      },
+      {
+       "group": "peer",
+       "title": "Колеги",
+       "texts": [
+        "peer comment 3",
+        "peer comment 1",
+        "peer comment 0",
+        "peer comment 2"
+       ],
+       "entries": [
+        {
+         "text": "peer comment 3",
+         "kind": null
+        },
+        {
+         "text": "peer comment 1",
+         "kind": null
+        },
+        {
+         "text": "peer comment 0",
+         "kind": null
+        },
+        {
+         "text": "peer comment 2",
+         "kind": null
+        }
+       ],
+       "ai": false,
+       "single": false,
+       "themes": null,
+       "n": 4
+      }
+     ],
+     [
+      {
+       "n": null,
+       "open": true,
+       "blocks": [
+        {
+         "group": "self",
+         "title": "Самооцінка",
+         "texts": [
+          "self open 0"
+         ],
+         "entries": [
+          {
+           "text": "self open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "manager",
+         "title": "Керівник",
+         "texts": [
+          "manager open 0"
+         ],
+         "entries": [
+          {
+           "text": "manager open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "peer",
+         "title": "Колеги",
+         "texts": [
+          "peer open 1",
+          "peer open 3",
+          "peer open 2",
+          "peer open 0"
+         ],
+         "entries": [
+          {
+           "text": "peer open 1",
+           "kind": null
+          },
+          {
+           "text": "peer open 3",
+           "kind": null
+          },
+          {
+           "text": "peer open 2",
+           "kind": null
+          },
+          {
+           "text": "peer open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 4
+        },
+        {
+         "group": "report",
+         "title": "Підлеглі",
+         "texts": [
+          "report open 2",
+          "report open 0",
+          "report open 1"
+         ],
+         "entries": [
+          {
+           "text": "report open 2",
+           "kind": null
+          },
+          {
+           "text": "report open 0",
+           "kind": null
+          },
+          {
+           "text": "report open 1",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 3
+        }
+       ],
+       "text": "Question q3",
+       "short": "Question q3",
+       "title": null,
+       "note": null,
+       "others": [
+        [
+         "Керівник",
+         "For the manager q3"
+        ]
+       ],
+       "competency": null
+      },
+      {
+       "group": "peer",
+       "title": "Колеги",
+       "texts": [
+        "peer open 1",
+        "peer open 3",
+        "peer open 2",
+        "peer open 0"
+       ],
+       "entries": [
+        {
+         "text": "peer open 1",
+         "kind": null
+        },
+        {
+         "text": "peer open 3",
+         "kind": null
+        },
+        {
+         "text": "peer open 2",
+         "kind": null
+        },
+        {
+         "text": "peer open 0",
+         "kind": null
+        }
+       ],
+       "ai": false,
+       "single": false,
+       "themes": null,
+       "n": 4
+      }
+     ]
+    ]
+   },
+   {
+    "title": "Підлеглі",
+    "items": [
+     [
+      {
+       "n": 1,
+       "open": false,
+       "blocks": [
+        {
+         "group": "self",
+         "title": "Самооцінка",
+         "texts": [
+          "self comment 0"
+         ],
+         "entries": [
+          {
+           "text": "self comment 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "manager",
+         "title": "Керівник",
+         "texts": [
+          "manager comment 0"
+         ],
+         "entries": [
+          {
+           "text": "manager comment 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "peer",
+         "title": "Колеги",
+         "texts": [
+          "peer comment 3",
+          "peer comment 1",
+          "peer comment 0",
+          "peer comment 2"
+         ],
+         "entries": [
+          {
+           "text": "peer comment 3",
+           "kind": null
+          },
+          {
+           "text": "peer comment 1",
+           "kind": null
+          },
+          {
+           "text": "peer comment 0",
+           "kind": null
+          },
+          {
+           "text": "peer comment 2",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 4
+        },
+        {
+         "group": "report",
+         "title": "Підлеглі",
+         "texts": [
+          "report comment 1",
+          "report comment 0",
+          "report comment 2"
+         ],
+         "entries": [
+          {
+           "text": "report comment 1",
+           "kind": null
+          },
+          {
+           "text": "report comment 0",
+           "kind": null
+          },
+          {
+           "text": "report comment 2",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 3
+        }
+       ],
+       "text": "Question q1",
+       "short": "Question q1",
+       "title": null,
+       "note": null,
+       "others": [
+        [
+         "Керівник",
+         "For the manager q1"
+        ]
+       ],
+       "competency": null
+      },
+      {
+       "group": "report",
+       "title": "Підлеглі",
+       "texts": [
+        "report comment 1",
+        "report comment 0",
+        "report comment 2"
+       ],
+       "entries": [
+        {
+         "text": "report comment 1",
+         "kind": null
+        },
+        {
+         "text": "report comment 0",
+         "kind": null
+        },
+        {
+         "text": "report comment 2",
+         "kind": null
+        }
+       ],
+       "ai": false,
+       "single": false,
+       "themes": null,
+       "n": 3
+      }
+     ],
+     [
+      {
+       "n": null,
+       "open": true,
+       "blocks": [
+        {
+         "group": "self",
+         "title": "Самооцінка",
+         "texts": [
+          "self open 0"
+         ],
+         "entries": [
+          {
+           "text": "self open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "manager",
+         "title": "Керівник",
+         "texts": [
+          "manager open 0"
+         ],
+         "entries": [
+          {
+           "text": "manager open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": true,
+         "themes": null,
+         "n": 1
+        },
+        {
+         "group": "peer",
+         "title": "Колеги",
+         "texts": [
+          "peer open 1",
+          "peer open 3",
+          "peer open 2",
+          "peer open 0"
+         ],
+         "entries": [
+          {
+           "text": "peer open 1",
+           "kind": null
+          },
+          {
+           "text": "peer open 3",
+           "kind": null
+          },
+          {
+           "text": "peer open 2",
+           "kind": null
+          },
+          {
+           "text": "peer open 0",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 4
+        },
+        {
+         "group": "report",
+         "title": "Підлеглі",
+         "texts": [
+          "report open 2",
+          "report open 0",
+          "report open 1"
+         ],
+         "entries": [
+          {
+           "text": "report open 2",
+           "kind": null
+          },
+          {
+           "text": "report open 0",
+           "kind": null
+          },
+          {
+           "text": "report open 1",
+           "kind": null
+          }
+         ],
+         "ai": false,
+         "single": false,
+         "themes": null,
+         "n": 3
+        }
+       ],
+       "text": "Question q3",
+       "short": "Question q3",
+       "title": null,
+       "note": null,
+       "others": [
+        [
+         "Керівник",
+         "For the manager q3"
+        ]
+       ],
+       "competency": null
+      },
+      {
+       "group": "report",
+       "title": "Підлеглі",
+       "texts": [
+        "report open 2",
+        "report open 0",
+        "report open 1"
+       ],
+       "entries": [
+        {
+         "text": "report open 2",
+         "kind": null
+        },
+        {
+         "text": "report open 0",
+         "kind": null
+        },
+        {
+         "text": "report open 1",
+         "kind": null
+        }
+       ],
+       "ai": false,
+       "single": false,
+       "themes": null,
+       "n": 3
+      }
+     ]
+    ]
+   }
+  ],
+  "no_answers": [],
+  "radar": null,
+  "comments": [
+   {
+    "n": 1,
+    "open": false,
+    "blocks": [
+     {
+      "group": "self",
+      "title": "Самооцінка",
+      "texts": [
+       "self comment 0"
+      ],
+      "entries": [
+       {
+        "text": "self comment 0",
+        "kind": null
+       }
+      ],
+      "ai": false,
+      "single": true,
+      "themes": null,
+      "n": 1
+     },
+     {
+      "group": "manager",
+      "title": "Керівник",
+      "texts": [
+       "manager comment 0"
+      ],
+      "entries": [
+       {
+        "text": "manager comment 0",
+        "kind": null
+       }
+      ],
+      "ai": false,
+      "single": true,
+      "themes": null,
+      "n": 1
+     },
+     {
+      "group": "peer",
+      "title": "Колеги",
+      "texts": [
+       "peer comment 3",
+       "peer comment 1",
+       "peer comment 0",
+       "peer comment 2"
+      ],
+      "entries": [
+       {
+        "text": "peer comment 3",
+        "kind": null
+       },
+       {
+        "text": "peer comment 1",
+        "kind": null
+       },
+       {
+        "text": "peer comment 0",
+        "kind": null
+       },
+       {
+        "text": "peer comment 2",
+        "kind": null
+       }
+      ],
+      "ai": false,
+      "single": false,
+      "themes": null,
+      "n": 4
+     },
+     {
+      "group": "report",
+      "title": "Підлеглі",
+      "texts": [
+       "report comment 1",
+       "report comment 0",
+       "report comment 2"
+      ],
+      "entries": [
+       {
+        "text": "report comment 1",
+        "kind": null
+       },
+       {
+        "text": "report comment 0",
+        "kind": null
+       },
+       {
+        "text": "report comment 2",
+        "kind": null
+       }
+      ],
+      "ai": false,
+      "single": false,
+      "themes": null,
+      "n": 3
+     }
+    ],
+    "text": "Question q1",
+    "short": "Question q1",
+    "title": null,
+    "note": null,
+    "others": [
+     [
+      "Керівник",
+      "For the manager q1"
+     ]
+    ],
+    "competency": null
+   },
+   {
+    "n": null,
+    "open": true,
+    "blocks": [
+     {
+      "group": "self",
+      "title": "Самооцінка",
+      "texts": [
+       "self open 0"
+      ],
+      "entries": [
+       {
+        "text": "self open 0",
+        "kind": null
+       }
+      ],
+      "ai": false,
+      "single": true,
+      "themes": null,
+      "n": 1
+     },
+     {
+      "group": "manager",
+      "title": "Керівник",
+      "texts": [
+       "manager open 0"
+      ],
+      "entries": [
+       {
+        "text": "manager open 0",
+        "kind": null
+       }
+      ],
+      "ai": false,
+      "single": true,
+      "themes": null,
+      "n": 1
+     },
+     {
+      "group": "peer",
+      "title": "Колеги",
+      "texts": [
+       "peer open 1",
+       "peer open 3",
+       "peer open 2",
+       "peer open 0"
+      ],
+      "entries": [
+       {
+        "text": "peer open 1",
+        "kind": null
+       },
+       {
+        "text": "peer open 3",
+        "kind": null
+       },
+       {
+        "text": "peer open 2",
+        "kind": null
+       },
+       {
+        "text": "peer open 0",
+        "kind": null
+       }
+      ],
+      "ai": false,
+      "single": false,
+      "themes": null,
+      "n": 4
+     },
+     {
+      "group": "report",
+      "title": "Підлеглі",
+      "texts": [
+       "report open 2",
+       "report open 0",
+       "report open 1"
+      ],
+      "entries": [
+       {
+        "text": "report open 2",
+        "kind": null
+       },
+       {
+        "text": "report open 0",
+        "kind": null
+       },
+       {
+        "text": "report open 1",
+        "kind": null
+       }
+      ],
+      "ai": false,
+      "single": false,
+      "themes": null,
+      "n": 3
+     }
+    ],
+    "text": "Question q3",
+    "short": "Question q3",
+    "title": null,
+    "note": null,
+    "others": [
+     [
+      "Керівник",
+      "For the manager q3"
+     ]
+    ],
+    "competency": null
+   }
+  ],
+  "group_titles": {
+   "self": "Самооцінка",
+   "manager": "Керівник",
+   "peer": "Колеги",
+   "report": "Підлеглі"
+  }
+ },
+ "csv": [
+  [
+   "Звіт",
+   "Person"
+  ],
+  [
+   "Цикл",
+   "Cycle"
+  ],
+  [
+   "Опубліковано",
+   "02.01.2026"
+  ],
+  [],
+  [
+   "Тема",
+   "Середнє",
+   "Самооцінка",
+   "Керівник (n=1, не анонімно)",
+   "Колеги (n=4)",
+   "Підлеглі (n=3)",
+   "Різниця: самооцінка мінус інші"
+  ],
+  [
+   "1. Question q1",
+   "3,8",
+   "4,0",
+   "3,0",
+   "3,8",
+   "4,0",
+   "+0,2"
+  ],
+  [
+   "2. Question q2",
+   "4,5",
+   "5,0",
+   "4,0",
+   "4,5",
+   "4,7",
+   "+0,5"
+  ],
+  [
+   "Загалом",
+   "4,1",
+   "4,5",
+   "3,5",
+   "4,1",
+   "4,3",
+   "+0,4"
+  ],
+  [],
+  [
+   "Поради для розвитку",
+   "Дія",
+   "Ознака, що це працює"
+  ],
+  [
+   "Question q1",
+   "Вибрати один тип ситуацій з цієї теми й перед кожною коротко записувати, що саме зробити інакше.",
+   "У двох відгуках поспіль є приклад бажаної поведінки."
+  ],
+  [
+   "Question q1",
+   "Раз на два тижні просити одну людину про короткий відгук щодо однієї конкретної ситуації.",
+   "У двох відгуках поспіль є приклад бажаної поведінки."
+  ],
+  [
+   "Question q2",
+   "Закріпити те, що вже виходить: записати два приклади, де це спрацювало, і повторювати ті самі кроки.",
+   "Нова складніша ситуація пройшла без допомоги, а колега, якому допомагали, застосовує пораду."
+  ],
+  [
+   "Question q2",
+   "Взяти завдання, де ця сторона потрібна більше, ніж зазвичай, або допомогти з нею колезі.",
+   "Нова складніша ситуація пройшла без допомоги, а колега, якому допомагали, застосовує пораду."
+  ],
+  [
+   "Question q2",
+   "Самооцінка вища за оцінку інших: спитати двох людей, якої саме поведінки їм бракує.",
+   "Нова складніша ситуація пройшла без допомоги, а колега, якому допомагали, застосовує пораду."
+  ],
+  [],
+  [
+   "Тема",
+   "Група",
+   "Коментар",
+   "Позначка"
+  ],
+  [
+   "Question q1",
+   "Самооцінка",
+   "self comment 0",
+   ""
+  ],
+  [
+   "Question q1",
+   "Керівник (n=1)",
+   "manager comment 0",
+   "не анонімно"
+  ],
+  [
+   "Question q1",
+   "Колеги (n=4)",
+   "peer comment 3",
+   ""
+  ],
+  [
+   "Question q1",
+   "Колеги (n=4)",
+   "peer comment 1",
+   ""
+  ],
+  [
+   "Question q1",
+   "Колеги (n=4)",
+   "peer comment 0",
+   ""
+  ],
+  [
+   "Question q1",
+   "Колеги (n=4)",
+   "peer comment 2",
+   ""
+  ],
+  [
+   "Question q1",
+   "Підлеглі (n=3)",
+   "report comment 1",
+   ""
+  ],
+  [
+   "Question q1",
+   "Підлеглі (n=3)",
+   "report comment 0",
+   ""
+  ],
+  [
+   "Question q1",
+   "Підлеглі (n=3)",
+   "report comment 2",
+   ""
+  ],
+  [
+   "Question q3",
+   "Самооцінка",
+   "self open 0",
+   ""
+  ],
+  [
+   "Question q3",
+   "Керівник (n=1)",
+   "manager open 0",
+   "не анонімно"
+  ],
+  [
+   "Question q3",
+   "Колеги (n=4)",
+   "peer open 1",
+   ""
+  ],
+  [
+   "Question q3",
+   "Колеги (n=4)",
+   "peer open 3",
+   ""
+  ],
+  [
+   "Question q3",
+   "Колеги (n=4)",
+   "peer open 2",
+   ""
+  ],
+  [
+   "Question q3",
+   "Колеги (n=4)",
+   "peer open 0",
+   ""
+  ],
+  [
+   "Question q3",
+   "Підлеглі (n=3)",
+   "report open 2",
+   ""
+  ],
+  [
+   "Question q3",
+   "Підлеглі (n=3)",
+   "report open 0",
+   ""
+  ],
+  [
+   "Question q3",
+   "Підлеглі (n=3)",
+   "report open 1",
+   ""
+  ]
+ ]
+}

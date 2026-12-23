@@ -22,20 +22,23 @@ from starlette.middleware.sessions import SessionMiddleware
 import logging
 
 from veilback.core import cycle_kind, db_guard
+from veilback.core.report_crypto import ReportKeyError
 from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
 from veilback import i18n
 from veilback.i18n import tr
-from veilback.web import auth, db, dev_gate, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web
-from veilback.web.screens import account, answer_form, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_export, results, signin_ballot, system, team, trust, unlock, view_as
-from veilback.web.screens import cycle_copy, cycle_manage, people, shell
+from veilback.web import auth, db, dev_gate, report_seal, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web
+from veilback.web.screens import account, add_people, answer_form, cycle_export, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_blocks, report_export, results, signin_ballot, system, team, trust, unlock, view_as
+from veilback.web.screens import cycle_copy, cycle_manage, employees, groups, people, shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csp_middleware, csrf_token, require_csrf
 from veilback.web.settings import (
     LOGIN_COOKIE_MAX_AGE_SECONDS, LOGIN_COOKIE_NAME, SESSION_COOKIE_NAME, SESSION_COOKIE_PATH, SESSION_MAX_AGE_SECONDS, Settings, load_settings,
 )
 
-ROLES = ("self", "manager", "peer", "report")
-SIGN_IN_FAILED = "Не вдалося увійти. Спробуйте ще раз."
+ROLES = ("self", "manager", "manager2", "peer", "report")
+SIGN_IN_FAILED = "Не вдалося увійти. Спробуйте ще раз; якщо не вийде, зверніться до HR."
+SIGN_IN_FOREIGN = "Не вдалося увійти. Потрібен робочий акаунт компанії: увійдіть ним або зверніться до HR."
+FOREIGN_REASONS = ("guest_account", "wrong_tenant", "no_email_claim")  # trying again cannot help these
 # W3: screen -> the R1 scope that opens it (employee/manager views need no scope).
 SCREEN_SCOPES = {
     "admin": "surveys_admin", "hr": "surveys_hr", "ninebox": "surveys_ninebox",
@@ -135,6 +138,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     if settings.real_cycles and (mode != REAL or master_key is None):
         raise RunModeError("real cycles need real mode and the master key")
     logging.getLogger("surveys.web").info(startup_line(mode, settings.real_cycles))
+    logging.getLogger("surveys.web").info("manual score change: %s", "on" if settings.manual_scores else "off")
     if not test_mode:  # test mode has no Entra; building the client would also call out
         msal_app = msal_app or auth.build_msal_app(
             settings.entra_client_id, settings.entra_tenant_id, settings.entra_client_secret)
@@ -168,7 +172,10 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     # What every screen may read at request time (request.app.state), set before any screen registers:
     app.state.run_mode = mode  # with core/cycle_kind.py: launch_refusal(cycle, run_mode, real_cycles), step_refusal(cycle, run_mode)
     app.state.real_cycles = settings.real_cycles  # gates LAUNCH only
+    app.state.manual_scores = settings.manual_scores  # off: no screen offers a score change and the save route refuses
     app.state.announce_place = settings.announce_place  # where the holders post the cycle code
+    app.state.share_links = settings.share_links  # off: no screen offers or opens a report link
+    app.state.support = (settings.support_contact, settings.support_response)  # menu and error pages
     app.add_middleware(  # W2
         SessionMiddleware, secret_key=settings.session_secret, session_cookie=SESSION_COOKIE_NAME,
         path=SESSION_COOKIE_PATH, same_site="lax", https_only=not test_mode,  # test mode: http://localhost tunnel
@@ -189,6 +196,16 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         if wants_page(request):
             return refusal_page(request, 422, None)
         return await request_validation_exception_handler(request, exc)
+
+    @app.exception_handler(ReportKeyError)
+    async def report_key_missing(request: Request, exc: ReportKeyError):
+        """0095: a missing or wrong report key. Fixed page, the reason (never content or a key) goes to the log."""
+        logging.getLogger("surveys.web").error("report key: %s", exc)
+        text = tr("Звіти зараз недоступні: ключ звітів не налаштований або не той. Зверніться до адміністратора.")
+        if wants_page(request):
+            return templates.TemplateResponse(request, "error.html",
+                                              {"heading": tr("Дію не виконано"), "text": text}, status_code=503)
+        return PlainTextResponse(text, status_code=503)
 
     @app.exception_handler(StarletteHTTPException)
     async def page_errors(request: Request, exc: StarletteHTTPException):
@@ -273,6 +290,13 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         request.state.view_as = {"name": name, "email": str(target), "csrf": csrf_token(request)}
         return str(target)
 
+    def kept_open(request: Request, email: str, cycles) -> None:
+        """For shell.js: the person's own open cycles and deadlines, so a kept copy of an answer is dropped as soon as
+        its cycle is not open for them. Not while viewing as someone else: the browser is not that person's."""
+        if not getattr(request.state, "view_as", None):
+            request.state.kept_open = {"rh": answer_form.reviewer_hash(email), "cycles": {
+                str(c["id"]): c["closes_at"].isoformat() if c.get("closes_at") else "" for c in cycles}}
+
     def signed_in_email(request: Request, conn=Depends(get_conn)) -> str:
         """W3: the session email, re-checked against the directory copy on every request."""
         email = current_identity(request, conn)
@@ -286,6 +310,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
                         request.url.path, lambda cid, who: repo_report.is_reviewee(conn, email, cid, who)):
                     raise HTTPException(status_code=503, detail=msg)
                 request.state.own_report_only = True  # the report screens then use no scope and no one else's row
+        if request.method == "GET":  # every portal page tidies the browser's kept answer copies
+            kept_open(request, email, repo.list_my_cycles(conn, email))
         return email
 
     @app.get("/app/")
@@ -300,19 +326,25 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             request.state.scopes = repo.get_scopes(conn, email)
             tasks = repo.list_my_tasks(conn, email)
             my_cycles = repo.list_my_cycles(conn, email)
+            kept_open(request, email, my_cycles)
             ids = answer_form.link_code_cycle_ids([t["cycle_id"] for t in tasks if not t["done"]],
                                                   {str(c["id"]): c["name"] for c in my_cycles},
                                                   test_mode, settings.dev_test_launch)
             codes = (answer_form.cycle_codes(conn, email, ids, lambda *a: repo.list_cycle_keys(*a))
                      if ids else None)  # test mode / dev TEST cycles: link carries #k=
-            tasks = [{**t, "href": answer_form.form_href(t["cycle_id"], t["role"], t["reviewee"], codes)} for t in tasks]
-            ctx["waves"] = [{**w, "href": pulse.answer_href(repo_pulse, conn, w["cycle_id"], email,
-                                                            test_mode or settings.dev_test_launch)}
+            viewing = getattr(request.state, "view_as", None)  # «view as» shows a declined form like an unanswered one
+            tasks = [{**t, "declined": bool(t.get("declined")) and not viewing,
+                      "reopened": bool(t.get("reopened")) and not viewing,  # the person's own notice only
+                      "href": answer_form.form_href(t["cycle_id"], t["role"], t["reviewee"], codes)} for t in tasks]
+            ctx["waves"] = [{**w, "reopened": bool(w.get("reopened")) and not viewing,
+                             "href": pulse.answer_href(repo_pulse, conn, w["cycle_id"], email,
+                                                       test_mode or settings.dev_test_launch)}
                             for w in repo.list_my_waves(conn, email)]
             ctx["peer_choices"] = repo.list_peer_choices(conn, email)
             ctx["open_cycles"] = [c for c in my_cycles if not c.get("test_keys")]
             ctx["system_key_cycles"] = [c["name"] for c in my_cycles if c.get("test_keys")]
             ctx.update(email=email, csrf=csrf_token(request), cycles=my_cycles, tasks=tasks,
+                       rhash=answer_form.reviewer_hash(email),
                        **receipt.receipt_context(request, email))
         return templates.TemplateResponse(request, "landing.html", ctx)
 
@@ -362,7 +394,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             except auth.SignInError as exc:
                 log_signin_failure(exc.reason)
                 request.session.clear()
-                return back(SIGN_IN_FAILED)
+                return back(SIGN_IN_FOREIGN if exc.reason in FOREIGN_REASONS else SIGN_IN_FAILED)
             request.session.clear()  # no session fixation
             # W3: the person is the bound ACCOUNT (tenant + oid); the address only picks the directory row to bind to,
             # and only for a person who has no account yet. Not in the directory / not bindable -> refused.
@@ -442,9 +474,13 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     cycle_setup.register(app, repo, cycles_repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)
     cycle_copy.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # copy a cycle, question files
     people.register(app, repo, get_conn, signed_in_email, cycles_repo)  # step «Учасники»: who is reviewed
+    employees.register(app, repo, get_conn, signed_in_email)  # read-only directory: admin and HR
+    groups.register(app, repo, get_conn, signed_in_email)  # 0103: own lists of people to copy into a draft
+    add_people.register(app, repo, get_conn, signed_in_email, mode, cycles_repo)  # 0087: people added after launch
     cycle_manage.register(app, repo, get_conn, signed_in_email, mode)  # delete, rename, deadline, cancel
     report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
     report_export.register(app, get_conn, signed_in_email)  # CSV + print view of one report (after report.register)
+    report_blocks.register(app, repo, repo_report, get_conn, signed_in_email)  # 0100: blocks of the report, per cycle
     trust.register(app, get_conn, signed_in_email)  # anonymity-page
     nominate.register(app, repo, get_conn, signed_in_email)  # N1-N7
     system.register(app, repo, get_conn, signed_in_email, test_mode, settings.sync_max_age_seconds,
@@ -457,6 +493,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     progress.register(app, repo, get_conn, signed_in_email, master_key, settings.dev_test_launch, connect)  # Q10 fake fill: dev only; mock «Прогрес»
     reissue.register(app, repo, get_conn, signed_in_email)  # L4 mark done + L5 re-issue (surveys_hr)
     team.register(app, get_conn, signed_in_email, test_mode)  # team screen (R2, N4)
+    cycle_export.register(app, repo, get_conn, signed_in_email)  # one CSV for a whole published cycle
     heatmap.register(app, repo, get_conn, signed_in_email, test_mode)  # M: exec heatmap + 9-box
     results.register(app, repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)  # results: heatmap, 9-box, calibration, release
     holder_keys.register(app, repo, get_conn, signed_in_email, master_key=master_key)  # K2, K3, K8: holder key page
@@ -489,6 +526,22 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     return app
 
 
+def check_report_key(settings, env=None, connect=None) -> None:
+    """0095, at start: real mode refuses to run without the report key; a key that is set must be valid and must open
+    what is stored. Its proof is recorded in the database (the aggregate job relies on it). Test / dev without a key
+    start, but every report page answers 503 and the aggregate job refuses."""
+    env = os.environ if env is None else env
+    real = not (settings.test_mode or settings.dev_test_launch)
+    if not real and not env.get(report_seal.ENV_PRIVATE):
+        logging.getLogger("surveys.web").warning("%s is not set: reports are unavailable", report_seal.ENV_PRIVATE)
+        return
+    report_seal.private_key(env)  # ReportKeyError names the variable, never its value
+    with (connect or db.connect)(settings.database_url) as conn:
+        report_seal.register_web_key(conn, env)
+
+
 def app_factory() -> FastAPI:
     """`uvicorn veilback.web.web:app_factory --factory`"""
-    return create_app(load_settings(), master_key=os.environ.get("SURVEYS_MASTER_KEY") or None)
+    settings = load_settings()
+    check_report_key(settings)
+    return create_app(settings, master_key=os.environ.get("SURVEYS_MASTER_KEY") or None)

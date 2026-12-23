@@ -5,14 +5,14 @@ import base64
 import hashlib
 from pathlib import Path
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
 
 from veilback.i18n import tr
 from veilback.web import testkeys
-from veilback.web.screens.shell import templates
+from veilback.web.screens.shell import templates, trust_page_on
 
 
-HOLDER_JS = ("holder_key.js", "unlock.js", "holder_code.js")  # K16: the pages whose code a holder must trust (K6)
+HOLDER_JS = ("holder_key.js", "service_pin.js", "unlock.js", "holder_code.js")  # K16: the pages whose code a holder must trust (K6)
 
 
 FORM_JS = ("answer_form.js", "signin_ballot.js", "receipt.js", "announce_code.js")  # the form scripts the in-browser check hashes
@@ -41,7 +41,11 @@ def register(app, get_conn, signed_in_email):
     js_hashes = holder_js_hashes()  # fixed files of this image: read once
     form_hashes = holder_js_hashes(names=FORM_JS)
 
-    @app.get("/app/trust")
+    def switched_on():  # before the sign-in check: a switched-off page is 404 for everybody
+        if not trust_page_on():
+            raise HTTPException(status_code=404)
+
+    @app.get("/app/trust", dependencies=[Depends(switched_on)])
     def trust_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         return templates.TemplateResponse(request, "trust.html", {"counts": latest_counts(conn), "js_hashes": js_hashes,
             "form_hashes": form_hashes, "fingerprint_js_sri": FINGERPRINT_JS_SRI, "test_keys_note": tr(testkeys.TRUST_NOTE)})

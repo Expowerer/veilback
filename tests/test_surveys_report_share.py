@@ -1,6 +1,7 @@
 """Report sharing (migration 0072, screens/report.py) on a real Postgres: every refusal is tried through the route and
 against the SQL itself, as `surveys_web`. Needs VEILBACK_TEST_PG_DSN."""
 import contextlib
+import dataclasses
 import json
 import os
 import re
@@ -14,13 +15,15 @@ from veilback.core import notify as n
 from veilback.jobs import apply_migrations, notify_sender
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
+from sealed import sealed
 
 PG = os.environ.get("VEILBACK_TEST_PG_DSN")
 pytestmark = pytest.mark.skipif(not PG, reason="VEILBACK_TEST_PG_DSN not set")
 
 ANN, MGR, BOB, CAT, EVE, HR = (f"{w}@x.test" for w in ("ann", "mgr", "bob", "cat", "eve", "hr"))
 SECRET = "ТАЄМНИЙ-КОМЕНТАР"
-SETTINGS = Settings("postgresql://surveys_web@h/surveys_dev", "", "", "", "s" * 32, "http://testserver", test_mode=True)
+SETTINGS = Settings("postgresql://surveys_web@h/surveys_dev", "", "", "", "s" * 32, "http://testserver", test_mode=True,
+                    share_links=True)
 PAYLOAD = {"questions": [{"question": "q1", "groups": {"peer": {"shown": True, "mean": 4.2, "n": 4}},
                           "comments": {"peer": [SECRET]}}], "total": {}}
 
@@ -69,10 +72,15 @@ class Env:
                               "RETURNING id", (level,)).fetchone()["id"]
         self.db.execute("INSERT INTO cycle_question (cycle_id, question_id, position, text) VALUES (%s, 'q1', 1, 'Q one')",
                         (cid,))
+        for who, role in ((ANN, "self"), (MGR, "manager")):  # 0104: who opens the report is written at launch
+            self.db.execute("INSERT INTO participant (cycle_id, reviewer, reviewee, role, approved) "
+                            "VALUES (%s, %s, %s, %s, true)", (cid, who, ANN, role))
         for status in ("launched", "closed"):
             self.db.execute("UPDATE cycle SET status = %s WHERE id = %s", (status, cid))
         self.db.execute("INSERT INTO report (cycle_id, reviewee, payload, calibrated, calibration_reason) "
-                        "VALUES (%s, %s, %s, 3.8, 'ПРИЧИНА')", (cid, ANN, json.dumps(PAYLOAD)))
+                        "VALUES (%s, %s, %s, %s, %s)",
+                        (cid, ANN, sealed(self.db, cid, ANN, PAYLOAD), sealed(self.db, cid, ANN, 3.8, "calibrated"),
+                         sealed(self.db, cid, ANN, "ПРИЧИНА", "calibration_reason")))
         if released:
             self.db.execute("UPDATE report SET released_at = now() WHERE cycle_id = %s", (cid,))
         return cid
@@ -102,13 +110,13 @@ class Env:
         return [(r["action"], r["actor"], r["detail"]) for r in self.db.execute(
             "SELECT action, actor, detail FROM cycle_audit WHERE action LIKE 'report_share%%' ORDER BY id").fetchall()]
 
-    def client(self, email):
+    def client(self, email, settings=SETTINGS):
         @contextlib.contextmanager
         def connect():
             with self.web() as conn:
                 yield conn
 
-        client = TestClient(create_app(SETTINGS, connect=connect), follow_redirects=False)
+        client = TestClient(create_app(settings, connect=connect), follow_redirects=False)
         token = re.search(r'name="csrf" value="([^"]+)"', client.get("/app/login").text).group(1)
         assert client.post("/app/test-login", data={"email": email, "csrf": token}).status_code == 303
         client.csrf = re.search(r'name="csrf" value="([^"]+)"', client.get("/app/reports").text).group(1)
@@ -149,6 +157,11 @@ def test_the_reviewee_shares_and_the_recipient_sees_figures_only(env):
     assert env.create(BOB, cid, EVE) == "refused" and len(env.shares()) == 1
     assert env.audits() == [("report_share", ANN, f"share #{share['id']}"),
                             ("report_share_view", BOB, f"share #{share['id']}")]
+    # 0096: the recipient's opening is logged by the report's reference; the person's own openings above are not
+    ref = env.db.execute("SELECT audit_ref FROM report WHERE cycle_id = %s", (cid,)).fetchone()["audit_ref"]
+    assert [(r["actor"], r["detail"]) for r in env.db.execute(
+        "SELECT actor, detail FROM cycle_audit WHERE action = 'report_view'").fetchall()] == [
+        (BOB, f"report 360 shared link; report {ref}")]
 
 
 def test_the_manager_shares_and_both_may_withdraw(env):
@@ -285,7 +298,8 @@ def test_the_reviewee_is_mailed_when_the_manager_shares_and_not_about_their_own(
     with env.web() as conn:
         conn.execute("RESET ROLE")
         conn.execute("SET ROLE surveys_notify")
-        queued = notify_sender.queue_events(conn, datetime.now(timezone.utc))
+        assert notify_sender.queue_events(conn, datetime.now(timezone.utc))[n.REPORT_SHARED] == 0  # links off
+        queued = notify_sender.queue_events(conn, datetime.now(timezone.utc), share_links=True)
     assert queued[n.REPORT_SHARED] == 1  # one mail a day, whatever the number of shares
     rows = env.db.execute("SELECT recipient FROM notify_outbox WHERE kind = 'report_shared'").fetchall()
     assert [r["recipient"] for r in rows] == [ANN]
@@ -315,3 +329,24 @@ def test_the_reviewee_also_sees_withdrawn_and_ended_accesses(env):  # migration 
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         env.sql("SELECT count(*) FROM report_share")
 
+
+
+def test_report_links_off_by_default(env):
+    """SURVEYS_SHARE_LINKS unset: no share section, a hand-made POST is refused, an old link stops opening and names
+    nobody (the same page as for an id that never existed)."""
+    cid = env.report("full")
+    assert env.create(ANN, cid, BOB) == "ok"
+    share = env.shares()[0]["id"]
+    off = dataclasses.replace(SETTINGS, share_links=False)
+    assert Settings(*["x"] * 6).share_links is False
+    ann, bob = env.client(ANN, off), env.client(BOB, off)
+    page = ann.get(base(cid) + "?share=ok").text
+    assert "Поділитися звітом" not in page and 'id="share"' not in page and "Доступ відкрито" not in page
+    assert post(ann, base(cid) + "/share", recipient=CAT).status_code == 403
+    assert len(env.shares()) == 1
+    assert "Спільні зі мною" not in bob.get("/app/reports").text
+    old, never = bob.get(f"/app/shared/{share}"), bob.get("/app/shared/987654")
+    assert old.status_code == never.status_code == 403
+    assert "вимкнено" in old.text and "Ann" not in old.text and ANN not in old.text and "TEST share" not in old.text
+    assert old.text.split("<h1")[1].split("</main>")[0] == never.text.split("<h1")[1].split("</main>")[0]
+    assert [a for a, _, _ in env.audits()] == ["report_share"]  # no view was recorded

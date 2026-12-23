@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from veilback.web import holders, repo_report
 from veilback.web.screens import report_export, view_as
 from veilback.web.web import create_app
+from sealed import sealed
 from test_surveys_cycle_setup import FakeRepo
 from test_surveys_report import SETTINGS, SECRET, FakeReports
 from test_surveys_web_shell import STATE, FakeMsal
@@ -27,7 +28,7 @@ REF = uuid.UUID("00000000-0000-4000-8000-00000000a0d1")  # the report's audit_re
 COMMENTS = {"self": ["своє-самооцінка"], "manager": ["слово-керівника"], "peer": [SECRET]}
 
 
-def signed_in(monkeypatch, email, released=True, level=None, view="summary", hr=False, calibrated=None, mutate=None):
+def signed_in(monkeypatch, email, released=True, level="full", view="summary", hr=False, calibrated=None, mutate=None):
     fake = FakeReports(released=released, view=view, hr=hr)
     if fake.row:
         fake.row["payload"]["questions"][0]["comments"] = COMMENTS
@@ -65,17 +66,19 @@ def page_table(text):
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.S)[1:]:
         cells = [re.sub(r'<div class="small" id="calibrated">.*?</div>', "", td, flags=re.S)
                  for td in re.findall(r"<td>(.*?)</td>", tr, re.S)]
-        rows.append([" ".join(html.unescape(re.sub(r"<[^>]+>", " ", c)).split()) for c in cells])
+        words = [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", c)).split()) for c in cells]
+        # the screen says it short (the long sentence is its title), the file has no hover: it keeps the sentence
+        rows.append([report_export.TOO_FEW if w == "приховано" else w for w in words])
     return rows
 
 
 def csv_table(rows):
     start = next(i for i, r in enumerate(rows) if r and r[0] == "Тема") + 1
     end = next(i for i, r in enumerate(rows) if r and r[0] == "Загалом") + 1
-    return [[re.sub(r"\((?!потрібно)(.*?)\)$", r"\1", re.sub(r"^(\d),(\d)", r"\1.\2", c)) for c in r] for r in rows[start:end]]
+    return [[re.sub(r"\((?!потрібно)(.*?)\)$", r"\1", re.sub(r"^([+\u2212]?\d),(\d)", r"\1.\2", c)) for c in r] for r in rows[start:end]]
 
 
-VIEWERS = [*(("ann@x.test", {"level": lv}) for lv in (None, "view", "share", "full")),
+VIEWERS = [("ann@x.test", {}),
            *(("mgr@x.test", {"view": v, "level": "full"}) for v in ("summary", "full")),
            *(("hr@x.test", {"hr": h, "level": "full"}) for h in (False, True))]
 
@@ -98,11 +101,14 @@ def test_the_export_holds_exactly_what_the_page_shows_this_viewer(monkeypatch, e
 
 
 @pytest.mark.parametrize("email,kw", [
+    *(("ann@x.test", {"level": lv}) for lv in (None, "view", "share", "everything")),
     *(("mgr@x.test", {"view": v, "level": lv}) for v in ("summary", "full") for lv in (None, "view", "share")),
     *(("hr@x.test", {"hr": h, "level": lv}) for h in (False, True) for lv in (None, "view", "share"))])
-def test_below_full_only_the_person_exports_their_report(monkeypatch, email, kw):
+def test_below_full_nobody_exports_or_prints_the_person_included(monkeypatch, email, kw):
     client, url, _, audits = signed_in(monkeypatch, email, **kw)
-    assert client.get(url).status_code == 200
+    page = client.get(url)
+    assert page.status_code == 200 and "noexport" in page.text and "id=\"no-export\"" in page.text
+    assert "export.csv" not in page.text and "data-print" not in page.text
     for path in ("/export.csv", "/print"):
         response = client.get(url + path)
         assert response.status_code == 403 and SECRET not in response.text
@@ -168,10 +174,11 @@ def test_under_view_as_the_audit_row_names_the_real_person_and_the_viewed_one(mo
 
     class Request:
         session = {"view_as": "ann@x.test", "email": "adm@x.test"}
+        state = type("State", (), {})()
 
     app = type("App", (), {"routes": [], "get": lambda self, path: (lambda f: self.routes.append(f) or f)})()
     app.routes.append(type("R", (), {"path": report_export.PAGE_PATH, "methods": {"GET"}, "endpoint": staticmethod(
-        lambda **kw: type("P", (), {"body": b"<head></head>", "context": {"own": True, "report": {"audit_ref": REF}}})())})())
+        lambda **kw: type("P", (), {"body": b"<head></head>", "context": {"own": True, "report": {"audit_ref": REF, "report_access_level": "full"}}})())})())
     report_export.register(app, None, None)
     app.routes[-1](cycle_id=uuid.uuid4(), reviewee="ann@x.test", request=Request(), email="ann@x.test", conn=None)
     assert seen == [("adm@x.test", f"report 360 print; report {REF}; view-as ann@x.test")]
@@ -201,8 +208,8 @@ def test_db_the_web_role_may_write_the_export_audit_row_for_a_360_cycle(monkeypa
         with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as db:
             cid = db.execute("INSERT INTO cycle (name, status) VALUES ('TEST x', 'released') RETURNING id").fetchone()["id"]
             for who in ("ann@x.test", "bob@x.test"):
-                db.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, %s, '{}', now())",
-                           (cid, who))
+                db.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, %s, %s, now())",
+                           (cid, who, sealed(db, cid, who, {})))
             db.execute("SET ROLE surveys_web")
             ref = repo_report.get_report(db, cid, "ann@x.test")["audit_ref"]
             holders.audit(db, cid, report_export.AUDIT_ACTION, "hr@x.test", f"report 360 csv; report {ref}")
@@ -227,3 +234,42 @@ def test_db_the_web_role_may_write_the_export_audit_row_for_a_360_cycle(monkeypa
     ("=1;=2", "'=1;'=2"), ("a-b = c; d", "a-b = c; d"), (None, "")])
 def test_a_formula_after_a_separator_inside_a_text_is_neutralised(text, out):
     assert report_export.safe(text) == out
+
+
+@pytest.mark.skipif(not PG, reason="VEILBACK_TEST_PG_DSN not set")
+def test_db_the_team_rows_are_the_others_of_the_department_of_a_released_cycle(monkeypatch):
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+    from psycopg.rows import dict_row
+
+    from veilback.jobs import apply_migrations
+
+    name = "vb_report_team_" + uuid.uuid4().hex[:8]
+    with psycopg.connect(PG, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{name}"')
+    try:
+        dsn = make_conninfo(PG, dbname=name)
+        monkeypatch.setenv("SURVEYS_OWNER_DATABASE_URL", dsn)
+        monkeypatch.setenv("SURVEYS_EXPECTED_DB", name)
+        monkeypatch.delenv("SURVEYS_OWNER_ROLE", raising=False)
+        monkeypatch.setattr("sys.argv", ["apply_migrations"])
+        assert apply_migrations.main() == 0
+        with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as db:
+            cid = db.execute("INSERT INTO cycle (name, status) VALUES ('TEST t', 'launched') RETURNING id").fetchone()["id"]
+            for who, dep in (("ann", "A"), ("bob", "A"), ("cat", "A"), ("dan", "B"), ("mgr", None)):
+                db.execute("INSERT INTO directory (person_key, work_email, display_name, department) VALUES (%s, %s, %s, %s)",
+                           (who, who + "@x.test", who, dep))
+                if dep:
+                    db.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, %s, %s, now())",
+                               (cid, who + "@x.test", sealed(db, cid, who + "@x.test", {"who": who})))
+            db.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+            db.execute("INSERT INTO published_counts (cycle_id, received, destroyed) VALUES (%s, 1, 1)", (cid,))
+            db.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (cid,))  # freezes the departments
+            db.execute("SET ROLE surveys_web")
+            rows = repo_report.team_reports(db, cid, "ANN@x.test", "ann@x.test", False)
+            assert sorted((r["payload"]["who"], r["known"]) for r in rows) == [("bob", False), ("cat", False)]
+            assert [r["known"] for r in repo_report.team_reports(db, cid, "ann@x.test", "mgr@x.test", True)] == [True, True]
+            assert repo_report.team_reports(db, cid, "dan@x.test", "dan@x.test", False) == []
+    finally:
+        with psycopg.connect(PG, autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')

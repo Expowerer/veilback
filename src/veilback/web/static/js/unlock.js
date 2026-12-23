@@ -1,10 +1,14 @@
-// Unlock confirmation (RULES U2, U4, U5, K6). ES module; imports ONLY the vendored HPKE files and holder_key.js (SRI in the
-// page's import map). A named key holder types the window fingerprint they got from the operator, selects their key file,
+// Unlock confirmation (RULES U2, U4, U5, K6). ES module; imports ONLY the vendored HPKE files, holder_key.js and
+// service_pin.js (SRI in the page's import map). A window signed by the unlock service (0102) is checked against the
+// fingerprint this holder pinned, and must be the open window the page shows. Where a service key is registered an unsigned
+// window is refused; only without one the holder types the window fingerprint they got from the operator. Then the holder selects their key file,
 // the browser opens it (K12), unwraps their K4 share in memory, checks it (U4) and encrypts it to the worker's one-time key
-// (U5). Only that ciphertext is posted. No storage, no inline script, no key or share leaves this module in plaintext.
+// (U5). Only that ciphertext is posted. No inline script, no key or share leaves this module in plaintext.
 // Not security audited.
 import { CipherSuite, DhkemX25519HkdfSha256, HkdfSha256, Aes128Gcm } from "../vendor/hpke-core-1.10.1/esm/mod.js";
-import { openKeyFile, shareInfo, labelPrefix, unb64, b64, fingerprintHex } from "./holder_key.js";
+import { openKeyFile, shareInfo, labelPrefix, unb64, b64, fingerprintHex,
+  windowMessage, verifyWindow, cleanPin, pinMatches } from "./holder_key.js";
+import { readPin } from "./service_pin.js";
 
 const SUITE_BYTE = 0x01;
 const enc = new TextEncoder();
@@ -18,14 +22,41 @@ const suite = () => new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new
 
 export class UnlockError extends Error {}
 
-/** U4 + U5. `win` is the server's GET /app/unlock/<cycle>/window JSON. Returns what to show and the ciphertext to post;
+const untrusted = () => new UnlockError((EN
+  ? "This window is not trusted: it has no valid signature of the unlock service. Nothing was sent. Tell the person who runs the server and the survey administrator."
+  : "Цьому вікну не можна довіряти: немає дійсного підпису службової програми. Нічого не надіслано. Повідомте того, хто обслуговує сервер, і адміністратора опитувань."));
+
+/** The service's signature over this window (0102), checked against the PINNED fingerprint, and that it is the window of
+ * this cycle that the page shows as open: an older window stays correctly signed until it expires. Throws on anything wrong. */
+async function checkSigned({ win, ns, pin, cycle, shownWindow, now }) {
+  if (!pin) throw new UnlockError((EN ? "First save the service fingerprint (the card above). Nothing was sent." : "Спершу збережіть відбиток службової програми (картка вище). Нічого не надіслано."));
+  if (!(await pinMatches(pin, win.service_key_b64))) throw new UnlockError((EN ? "The service key does not match your saved fingerprint: it was changed or replaced. Nothing was sent." : "Ключ службової програми не збігається зі збереженим відбитком: його змінили або підмінили. Нічого не надіслано."));
+  const message = windowMessage(ns, win.cycle_id, win.window_id, win.worker_public_key_b64, win.expires, win.worker_image);
+  if (!(await verifyWindow(win.service_key_b64, win.signature_b64, message))) throw untrusted();
+  if (!cycle || win.cycle_id !== cycle || !shownWindow || win.window_id !== shownWindow) {
+    throw new UnlockError((EN ? "The server sent another window than the open one this page shows. Nothing was sent. Reload the page; if it repeats, tell the person who runs the server." : "Сервер надіслав не те відкрите вікно, яке показує ця сторінка. Нічого не надіслано. Оновіть сторінку; якщо це повториться, повідомте того, хто обслуговує сервер."));
+  }
+  if (!(win.expires * 1000 > now)) throw new UnlockError((EN ? "This window has expired. Nothing was sent." : "Це вікно вже минуло. Нічого не надіслано."));
+}
+
+/** U4 + U5. `win` is the server's GET /app/unlock/<cycle>/window JSON; `pin` the fingerprint saved in this browser (the key
+ * file's own is used when there is none); `cycle` and `shownWindow` the cycle and the open window the page shows;
+ * `serviceRegistered` what the page said about a registered service key (the typed code is then refused). Returns what to show and the ciphertext to post;
  * throws UnlockError (nothing is sent) on any mismatch. */
-export async function prepareConfirmation({ file, passphrase, typedCode, win, ns }) {
-  const code = (typedCode || "").replace(/\s+/g, "").toLowerCase();
-  if (!/^[0-9a-f]{16}$/.test(code)) throw new UnlockError((EN ? "Window fingerprint: 16 characters (4 × 4)." : "Відбиток вікна: 16 символів (4 × 4)."));
+export async function prepareConfirmation({ file, passphrase, typedCode, win, ns, pin = null, cycle = null, shownWindow = null,
+  serviceRegistered = false, now = Date.now() }) {
   const workerPub = unb64(win.worker_public_key_b64);
-  if (workerPub.length !== 32 || !(await fingerprintHex(workerPub)).startsWith(code)) {
-    throw new UnlockError((EN ? "The fingerprint does not match the window key. Nothing was sent." : "Відбиток не збігається з ключем вікна. Нічого не надіслано."));
+  if (win.signature_b64) {
+    if (workerPub.length !== 32) throw new UnlockError((EN ? "The window key is not valid. Nothing was sent." : "Ключ вікна некоректний. Нічого не надіслано."));
+    await checkSigned({ win, ns, pin: pin || cleanPin(file.service_fingerprint), cycle, shownWindow, now });
+  } else if (serviceRegistered || win.service_registered) {
+    throw untrusted();
+  } else {
+    const code = (typedCode || "").replace(/\s+/g, "").toLowerCase();
+    if (!/^[0-9a-f]{16}$/.test(code)) throw new UnlockError((EN ? "No signature of the service: type the window fingerprint, 16 characters (4 × 4). Nothing was sent." : "Підпису службової програми немає: введіть відбиток вікна, 16 символів (4 × 4). Нічого не надіслано."));
+    if (workerPub.length !== 32 || !(await fingerprintHex(workerPub)).startsWith(code)) {
+      throw new UnlockError((EN ? "The fingerprint does not match the window key. Nothing was sent." : "Відбиток не збігається з ключем вікна. Нічого не надіслано."));
+    }
   }
   const opened = await openKeyFile(file, passphrase);
   const s = suite();
@@ -76,9 +107,11 @@ function wire(root) {
         if (!f) throw new UnlockError((EN ? "Choose the key file." : "Оберіть файл ключа."));
         const win = await call("GET", `/app/unlock/${form.dataset.cycle}/window`, null, csrf);
         prepared = await prepareConfirmation({ file: JSON.parse(await f.text()), passphrase: q(".u-pass").value,
-          typedCode: q(".u-code").value, win, ns: root.dataset.ns });
+          typedCode: q(".u-code")?.value, win, ns: root.dataset.ns, cycle: form.dataset.cycle,
+          shownWindow: form.dataset.window, serviceRegistered: root.dataset.service === "1",
+          pin: readPin(root.dataset.ns, root.dataset.email) });
         q(".u-pass").value = "";
-        say(q(".u-fp"), (EN ? `Cycle key fingerprint: ${prepared.display} · seat ${prepared.idx} · split ${prepared.splitId}. Compare it with what was announced to you at the launch.` : `Відбиток ключа циклу: ${prepared.display} · місце ${prepared.idx} · розділення ${prepared.splitId}. Звірте з тим, що вам оголосили на запуску.`), "ok");
+        say(q(".u-fp"), (EN ? `Cycle key fingerprint: ${prepared.display} · seat ${prepared.idx} · split ${prepared.splitId}. Your file matches this cycle; there is nothing to compare by hand.` : `Відбиток ключа циклу: ${prepared.display} · місце ${prepared.idx} · розділення ${prepared.splitId}. Ваш файл підходить до цього циклу; звіряти вручну нічого не треба.`), "ok");
         q(".u-send").hidden = false;
         q(".u-msg").hidden = true;
       } catch (e) { say(q(".u-msg"), (EN ? "Not verified: " : "Не перевірено: ") + (e instanceof UnlockError ? e.message : (EN ? "the file or the passphrase did not work." : "файл або парольна фраза не підійшли.")), "bad"); }

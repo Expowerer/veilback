@@ -1,21 +1,23 @@
 {% extends "shell.html" %}
 {% from "_icons.html" import icon %}
 {% block title %}Прогрес · {{ brand.title }}{% endblock %}
-{% block css %}<link rel="stylesheet" href="/app/static/css/progress.css">{% endblock %}
+{% block css %}<link rel="stylesheet" href="/app/static/css/progress.css">{% if starting %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block body %}
 {% if not cycle %}
-<div class="pagehead"><div><div class="crumb">{% if cycles_link %}<a href="/app/admin/cycles">Цикли</a>{% else %}Цикли{% endif %} ›</div><h1>Прогрес</h1></div></div>
-<div class="card"><p class="muted">Жоден цикл ще не запущено, тож прогресу немає.</p></div>
+<div class="pagehead"><div><div class="crumb">{% if cycles_link %}<a href="/app/admin/cycles">Цикли</a>{% else %}Цикли{% endif %} ›</div><h1>Прогрес{% if starting %}: {{ starting.name }}{% endif %}</h1></div></div>
+<div class="card">{% if starting %}<p id="launching"><b>Запуск триває.</b> Сторінка оновиться сама й покаже прогрес, коли цикл буде запущено.</p>{% else %}<p class="muted">Жоден цикл ще не запущено, тож прогресу немає.</p>{% endif %}</div>
 {% else %}
 <div class="pagehead"><div><div class="crumb">{% if cycles_link %}<a href="/app/admin/cycles">Цикли</a>{% else %}Цикли{% endif %} ›</div>
 <h1>Прогрес: {{ cycle.name }}</h1> <span class="chip {{ status[0] }}">{{ status[1] }}</span>{% if deadline %}<div class="muted">{{ deadline }}</div>{% endif %}</div>
-<div class="right row">{% if cycle.status == "launched" %}<form method="post" action="/app/admin/progress/{{ cycle.id }}/remind"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit" title="Ставить нагадування всім учасникам у чергу на 10:00 (Київ) найближчого робочого дня, не частіше ніж раз на добу. Лист піде, лише якщо надсилання листів увімкнено">{{ icon("people") }} Нагадати</button></form>{% else %}<button class="btn" type="button" disabled title="Нагадувати можна лише в запущеному циклі">{{ icon("people") }} Нагадати</button>{% endif %}</div></div>
+<div class="right row">{% if cycle.status == "launched" %}<form method="post" action="/app/admin/progress/{{ cycle.id }}/remind"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit" title="Ставить у чергу на 10:00 (Київ) найближчого робочого дня нагадування тим, у кого лишилися незаповнені форми, не частіше ніж раз на добу. Лист піде, лише якщо надсилання листів увімкнено">{{ icon("people") }} Нагадати</button></form>{% else %}<button class="btn" type="button" disabled title="Нагадувати можна лише в запущеному циклі">{{ icon("people") }} Нагадати</button>{% endif %}</div></div>
 {% if cycle.status == "launched" and cycles_link %}<div class="row next-step"><a class="btn" id="to-close" href="/app/admin/cycles/{{ cycle.id }}#close">Далі: закрити цикл</a><span class="muted small">Коли всі, хто хотів, відповіли.</span></div>{% elif cycle.status == "closed" %}<div class="row next-step"><a class="btn primary" href="/app/unlock">Далі: відкрити результати</a></div>{% elif cycle.status == "released" %}<div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle.id }}">Далі: опубліковані звіти</a></div>{% endif %}
-{% if request.query_params.get("reminded") == "queued" %}<div class="note ok" id="reminded">Нагадування поставлено в чергу: воно піде всім учасникам циклу о 10:00 (Київ) найближчого робочого дня.</div>{% elif request.query_params.get("reminded") == "already" %}<div class="note ok" id="reminded">Нагадування на сьогодні вже в черзі: повторно його надсилати не можна, лише раз на добу.</div>{% endif %}
+{% if request.query_params.get("reminded") == "queued" %}<div class="note ok" id="reminded">Нагадування поставлено в чергу: о 10:00 (Київ) найближчого робочого дня воно піде тим, у кого лишилися незаповнені форми. Кому саме і скільком, не показується.</div>{% elif request.query_params.get("reminded") == "already" %}<div class="note ok" id="reminded">Сьогодні нагадування вже поставлено в чергу: повторно його надсилати не можна, лише раз на добу.</div>{% endif %}
+{% if warning == "short" %}<div class="note warn" id="few-answers">У деяких групах відповідей може бути недостатньо для звіту. Подумайте про продовження дедлайну. Перевіряється раз на добу, о 09:00 (Київ).</div>{% elif warning == "small" %}<div class="note" id="few-answers">Попередження про брак відповідей для цього циклу не показується: анонімних груп менше пʼяти, і воно могло б видати окремі відповіді.</div>{% endif %}
+{% include "cycle_setup/_code_announce.html" %}
 {% include "progress_fill.html" %}
 {% if cycles|length > 1 %}<div class="row wrap">{% for c in cycles %}<a class="chip{{ ' brand' if c.id == cycle.id else '' }}" href="/app/admin/progress/{{ c.id }}">{{ c.name }} · {{ c.status_label }}</a>{% endfor %}</div>{% endif %}
 {% if cycle.status == "abandoned" %}<div class="note warn">Цикл скасовано: відповіді знищено нечитаними, звітів не буде.</div>{% endif %}
-<div class="banner">{{ icon("lock") }}<div><b>Відповіді не можна переглянути під час циклу.</b> Тут лише факт участі та кількість розпочатих форм. Жодна відповідь не привʼязана до людини ні для HR, ні для адміністратора.</div></div>
+<div class="banner">{{ icon("lock") }}<div><b>{{ "Відповіді не можна переглянути під час циклу." if cycle.status == "launched" else "Окремі відповіді переглянути не можна." }}</b> Тут лише факт участі та кількість розпочатих форм. Жодна відповідь не привʼязана до людини ні для HR, ні для адміністратора.</div></div>
 <div class="grid4">
 <div class="tile"><span class="ico">{{ icon("chart") }}</span><b>{{ overall_label }}</b><span>Загальна участь</span></div>
 <div class="tile"><span class="ico">{{ icon("people") }}</span><b>{{ count }}</b><span>Учасників</span></div>
@@ -25,7 +27,7 @@
 <div class="card mt16"><div class="tablewrap"><table>
 <tr><th>Працівник</th><th>Команда</th>{% if exact %}<th>Участь</th><th>Розпочали заповнення</th><th>Статус</th>{% endif %}</tr>
 {% for p in people %}
-<tr><td><div class="row"><span class="avatar">{{ p.initials }}</span><b>{{ p.name }}</b></div></td><td>{{ p.team }}</td>
+<tr><td><div class="row"><span class="avatar">{{ p.initials }}</span><b>{{ p.name }}</b>{% if p.left %} <span class="chip bad" title="Ймовірно, звільнився">Немає в довіднику</span>{% endif %}</div></td><td>{{ p.team }}</td>
 {% if exact %}<td><div class="row"><div class="bar{{ ' ok' if p.full else '' }}"><i class="{{ p.wcls }}"></i></div>{{ p.label }}</div></td>
 <td>{{ p.issued }}/{{ p.assigned }}</td><td><span class="chip {{ p.chip }}">{{ p.status }}</span></td>{% endif %}</tr>
 {% else %}<tr><td colspan="{{ 5 if exact else 2 }}" class="muted">У циклі ще немає затверджених учасників.</td></tr>{% endfor %}

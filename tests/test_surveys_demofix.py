@@ -104,6 +104,7 @@ def test_results_switcher_lists_cycles_and_tabs_keep_the_choice(client, msal, mo
     monkeypatch.setattr(results, "result_cycles", lambda conn: [{"id": i, "name": n} for i, n in names.items()])
     monkeypatch.setattr(results, "latest_cycle", lambda conn, c=None: {"id": c or new, "name": names[c or new], "real_run": False})
     monkeypatch.setattr(results, "load", lambda conn, c: ([], []))
+    monkeypatch.setattr(results.repo_viewlog, "openings", lambda conn, c: [])
     monkeypatch.setattr(results, "load_unanswered", lambda conn, c: [])
     sign_in(client, msal, "bob@x.test")  # surveys_hr
     page = client.get(f"/app/results?tab=rel&cycle={old}").text

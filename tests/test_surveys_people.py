@@ -24,6 +24,7 @@ from veilback.jobs import aggregate_destroy, unlock_worker
 from veilback.web import dev_fake_fill, repo_cycles, repo_people, repo_web
 from veilback.web.screens import answer_form, launch as launch_screen
 from veilback.web.web import create_app
+from sealed import opened
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname  # noqa: F401  (fixtures)
 from test_surveys_testkeys_walk import relay_for
 from test_surveys_web_shell import SETTINGS, FakeMsal, sign_in
@@ -292,6 +293,9 @@ def test_three_people_run_a_whole_cycle_on_dev(clean, dbname, monkeypatch):  # n
     wid = str(admin.execute("SELECT id FROM unlock_window WHERE cycle_id = %s", (cid,)).fetchone()[0])
     priv, _ = unlock_worker.start(agg, wid, "test-image")
     assert post(y, f"/app/unlock/{cid}/test-keys").status_code == 303
+    # the job reads the process mode as well: on dev it insists on its own DSN naming `surveys_dev`, here it is a scratch database
+    monkeypatch.delenv("SURVEYS_DEV_TEST_LAUNCH")
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")
     assert unlock_worker.poll_once(agg, wid, priv) == "done"
     assert admin.execute("SELECT received, rejected FROM published_counts WHERE cycle_id = %s", (cid,)).fetchone() == (total, 0)
     assert post(y, "/app/results/release", cycle=cid, all="1").status_code == 303
@@ -299,8 +303,8 @@ def test_three_people_run_a_whole_cycle_on_dev(clean, dbname, monkeypatch):  # n
     for client, email in ((o, O), (n, N)):
         page = client.get(f"/app/reports/{cid}/{email}")
         assert page.status_code == 200 and NAMES[email] in page.text
-        groups = admin.execute("SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s",
-                               (cid, email)).fetchone()[0]["total"]["groups"]
+        groups = opened(admin, cid, email, admin.execute(
+            "SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, email)).fetchone()[0])["total"]["groups"]
         assert groups["self"]["shown"] and groups["manager"]["shown"] and groups["peer"]["shown"]
         assert y.get(f"/app/reports/{cid}/{email}").status_code == 200
     assert o.get(f"/app/reports/{cid}/{N}").status_code == 403

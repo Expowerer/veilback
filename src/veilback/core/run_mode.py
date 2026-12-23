@@ -9,7 +9,10 @@ Legacy aliases: SURVEYS_TEST_MODE=1 means test, SURVEYS_DEV_TEST_LAUNCH=1 means 
 explicit value (or the other alias) refuses to start. A cycle's name or a flag never turns a test/dev process into a
 real one: the mode is read from the environment at start, nowhere else.
 SURVEYS_REAL_CYCLES=1 (default off, real mode only) lets the web app LAUNCH a real cycle; every later step follows the stored
-`cycle.real_run` (core/cycle_kind.py). Pure: no I/O, no personal data in messages."""
+`cycle.real_run` (core/cycle_kind.py).
+SURVEYS_MANUAL_SCORES=1 (default off, test and dev only: the web app refuses to start with it in real mode) lets HR
+change an overall score by hand (calibration); any other value is off. A cycle launched as real never accepts a changed
+score, whatever the process. Stored manual values stay marked and in use whatever the setting says. Pure: no I/O, no personal data in messages."""
 import os
 
 ENV_RUN_MODE = "SURVEYS_RUN_MODE"
@@ -17,6 +20,8 @@ ENV_TEST_MODE = "SURVEYS_TEST_MODE"  # legacy alias: "1" = test
 ENV_DEV_TEST_LAUNCH = "SURVEYS_DEV_TEST_LAUNCH"  # legacy alias: "1" = dev
 
 ENV_REAL_CYCLES = "SURVEYS_REAL_CYCLES"  # "1" = real cycles may be launched; real mode only, default off
+
+ENV_MANUAL_SCORES = "SURVEYS_MANUAL_SCORES"  # "1" = HR may change a score by hand; default off, never real
 
 REAL, TEST, DEV = "real", "test", "dev"
 MODES = (REAL, TEST, DEV)
@@ -56,6 +61,12 @@ def real_cycles_enabled(env=None) -> bool:
     return True
 
 
+def manual_scores_enabled(env=None) -> bool:
+    """The deployment switch for changing a score by hand. Only "1" is on."""
+    env = os.environ if env is None else env
+    return env.get(ENV_MANUAL_SCORES) == "1"
+
+
 def mode_for(test_mode: bool, dev_flag: bool) -> str:
     """The mode of an already-built Settings (test_mode / dev_test_launch)."""
     if test_mode and dev_flag:
@@ -75,5 +86,5 @@ def startup_line(mode: str, real_cycles: bool = False) -> str:
     if mode == REAL:
         return f"run mode: real; off: {', '.join(DEV_TEST_FEATURES)}; real cycle launch: {'on' if real_cycles else 'off'}"
     on = ("demo data and test sign-in, view-as, outside-AI paraphrase" if mode == TEST
-          else "dev fake fill, dev launch shortcuts, 2-of-2 holders, view-as, sample AI paraphrase (no outside call)")
+          else "dev fake fill, dev launch shortcuts, 2-of-2 holders, view-as, AI paraphrase (no outside call unless SURVEYS_AI_PROVIDER=openrouter)")
     return f"run mode: {mode}; NOT a real-cycle mode; dev/test features on: {on}"

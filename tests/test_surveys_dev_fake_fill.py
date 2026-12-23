@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from veilback.jobs import aggregate_destroy, unlock_worker
 from veilback.web import dev_fake_fill
 from veilback.web.screens import progress
+from sealed import opened
 import test_surveys_testkeys_walk as walk
 from test_surveys_testkeys import conns, dbname  # noqa: F401  (module fixtures)
 from test_surveys_view_as import ADMIN, DEV, SETTINGS, csrf_of, make, msal, sign_in, start  # noqa: F401  (fixtures)
@@ -23,10 +24,12 @@ def cycle(status="launched"):
 
 @pytest.fixture
 def state(monkeypatch):
+    monkeypatch.setattr("veilback.web.screens.progress.announce_state", lambda conn, cid: None)
     s = {"cycle": cycle(), "started": []}
     monkeypatch.setattr(progress.repo_progress, "list_cycles", lambda conn: [s["cycle"]])
     monkeypatch.setattr(progress.repo_progress, "get_cycle", lambda conn, cid: s["cycle"] if cid == CID else None)
     monkeypatch.setattr(progress.repo_progress, "reviewer_rows", lambda conn, cid: [])
+    monkeypatch.setattr(progress.repo_progress, "answers_warning", lambda conn, cid: None)
     monkeypatch.setattr(dev_fake_fill, "plan", lambda conn, cid, share: ["a", "b"])
     monkeypatch.setattr(dev_fake_fill, "audit", lambda conn, cid, actor, share, n: s.setdefault("audit", (actor, share, n)))
     monkeypatch.setattr(dev_fake_fill, "start_background", lambda connect, key, cid, todo: s["started"].append(todo) or True)
@@ -150,6 +153,7 @@ def test_q10_fake_fill_of_a_role_split_cycle_aggregates_with_nothing_rejected(co
     assert unlock_worker.poll_once(agg, wid, priv) == "done"
     assert admin.execute("SELECT received, rejected FROM published_counts WHERE cycle_id = %s",
                          (cid,)).fetchone() == (4, 0)
-    q1, q2 = admin.execute("SELECT payload FROM report WHERE cycle_id = %s", (cid,)).fetchone()[0]["questions"]
+    who, stored = admin.execute("SELECT reviewee, payload FROM report WHERE cycle_id = %s", (cid,)).fetchone()
+    q1, q2 = opened(admin, cid, who, stored)["questions"]
     assert q1["groups"]["self"]["shown"] and q1["groups"]["peer"] == {"shown": False, "asked": False}
     assert q2["groups"]["peer"]["n"] == 3 and q2["groups"]["self"] == {"shown": False, "asked": False}

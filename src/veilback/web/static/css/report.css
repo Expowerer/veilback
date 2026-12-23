@@ -1,14 +1,28 @@
 /* Report page: only what the shared mock stylesheet (surveys.css) does not have (the radar is server-side SVG;
    colours come from classes because the CSP forbids inline style). */
-:root{--c-manager:#F93C16;--c-report:#B8741A}
+:root{--c-manager:#F93C16;--c-manager2:#7A3FB0;--c-report:#B8741A}
 .chip.band{background:var(--bg);border:1px solid var(--line)}
 .legend .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:var(--c)}
-svg.radar{display:block;margin:0 auto;width:100%;max-width:440px;height:auto}
+svg.radar{display:block;margin:0 auto;width:100%;max-width:640px;height:auto}
 .radar .ring,.radar .spoke{fill:none;stroke:var(--line);stroke-width:1}
 .radar .axis{font-size:11px;fill:var(--muted);text-anchor:middle;dominant-baseline:middle}
+.radar .axis.start{text-anchor:start}.radar .axis.end{text-anchor:end}
 .radar .series{fill:none;stroke-width:2;stroke:var(--c)}
 .radar polygon.series{fill:var(--c);fill-opacity:.08}.radar .dot{fill:var(--c)}
-.ser-self{--c:var(--c-self)}.ser-manager{--c:var(--c-manager)}.ser-peer{--c:var(--c-peer)}.ser-report{--c:var(--c-report)}
+.ser-self{--c:var(--c-self)}.ser-manager{--c:var(--c-manager)}.ser-manager2{--c:var(--c-manager2)}.ser-peer{--c:var(--c-peer)}.ser-report{--c:var(--c-report)}.ser-avg{--c:var(--muted)}
+.radar .series.ser-avg{stroke-dasharray:6 4;fill:none}
 details.sec.inner{box-shadow:none}
+/* below the access level «full» the browser's own print gives one line, not the report (a deterrent, not a lock) */
+.printoff{display:none}
+@media print{.noexport{display:none!important}.printoff{display:block}}
+details.qtext summary{cursor:pointer}
+details.qtext>div{margin-top:4px}
 .avatar.lg{flex:none}
 @media(max-width:600px){.top-row h1{font-size:20px}}
+tr.competency th,tr.competency td{font-weight:600;border-top:2px solid currentColor}
+/* the score table fits two managers: headers wrap */
+.scores table th{white-space:normal;vertical-align:bottom}
+.scores table th,.scores table td{padding-left:6px;padding-right:6px}
+/* 9-box: the result labels are read horizontally */
+.nine{grid-template-columns:96px repeat(3,minmax(0,1fr))}
+.nine .vert{writing-mode:horizontal-tb;transform:none;text-align:center}

@@ -9,7 +9,7 @@ import uuid
 
 from veilback.i18n import tr
 
-DENIED_MESSAGE = "Доступ до тестування на dev лише для учасників тесту"
+DENIED_MESSAGE = "Доступ до тестування на dev лише для учасників тесту. Щоб долучитися, зверніться до HR"
 SYNC_TYPES = ("directory", "grants")
 # Routes that stay open to a grant holder when the copies are stale: the employee's own flows, incl. ballot issuance.
 # Pulse: the own list, the form, its keys and its ballot only; the series, wave and result pages under /app/pulse stay privileged.

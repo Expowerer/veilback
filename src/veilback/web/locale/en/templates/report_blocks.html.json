@@ -1,0 +1,12 @@
+{
+ "Блоки звіту ·": "Report blocks ·",
+ "Назад": "Back",
+ "Блоки звіту:": "Report blocks:",
+ "Які блоки показує звіт цього циклу: на екрані, у версії для друку та у файлі CSV. Порядок діє на екрані та в друці, у CSV він сталий. Оцінки не змінюються. Порівняння оцінок є у звіті завжди. Після запуску не змінюється.": "Which blocks the report of this cycle shows: on screen, in the print version and in the CSV file. The order applies on screen and in print; in the CSV it is fixed. The scores do not change. The score comparison is always in the report. This does not change after launch.",
+ "Збережено.": "Saved.",
+ "Блок": "Block",
+ "Показувати": "Show",
+ "Місце": "Place",
+ "Зберегти": "Save",
+ "Блок «Відгуки» вимкнено, а форма просить коментарі або відкриті відповіді: цих текстів ніхто не прочитає.": "The «Comments» block is switched off while the form asks for comments or open answers: nobody will read these texts."
+}

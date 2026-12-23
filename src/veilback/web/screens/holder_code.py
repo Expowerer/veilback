@@ -48,6 +48,19 @@ def public_keys(conn, cycle_id) -> dict:
             "hpke": item(answer["hpke_public_key"], answer["hpke_fingerprint"]) if answer else None}
 
 
+def announce_state(conn, cycle_id) -> dict | None:
+    """What the launch and progress pages say about «Код циклу»: only a launched 360 cycle with people as holders."""
+    if conn is None:  # unit tests without a database
+        return None
+    cycle = conn.execute("SELECT c.real_run, a.announced_at FROM cycle c LEFT JOIN cycle_code_announced a ON a.cycle_id = c.id "
+                         "WHERE c.id = %s AND c.status = 'launched' AND c.kind = '360' AND NOT c.test_keys",
+                         (cycle_id,)).fetchone()
+    names = [h["name"] for h in holders.list_cycle_holders(conn, cycle_id)] if cycle else []
+    if not names:
+        return None
+    return {"names": names, "real": cycle["real_run"], "announced": answer_form.closes_label(cycle["announced_at"])}
+
+
 def announce(conn, seat) -> bool:
     """Once per cycle: the first holder's click writes the row and the audit entry, any later one changes nothing."""
     with conn.transaction():

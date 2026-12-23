@@ -20,7 +20,7 @@
  "За локацією": "By location",
  "За стажем роботи": "By length of service",
  "Результат з'явиться після закриття хвилі й підсумку.": "The result appears after the wave is closed and summarised.",
- "У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому та dev режимах.": "Pulse is turned off in real mode: waves are launched only in test and dev modes.",
+ "У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому режимі.": "Pulse is turned off in real mode: waves are launched only in test mode.",
  "Розбивку результатів на цьому сервері вимкнено.": "The results breakdown is turned off on this server.",
  "Вас немає в довіднику.": "You are not in the directory.",
  "Запуск не налаштовано (немає майстер-ключа).": "Launch is not set up (there is no master key).",

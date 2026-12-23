@@ -1,4 +1,5 @@
 {
+ "сервіс ШІ не відповів; нічого не змінено, відкрийте звіти пізніше ще раз": "the AI service did not answer; nothing changed, open the reports again later",
  "Головна": "Home",
  "Вхід і участь": "Sign-in and participation",
  "Мої оцінювання": "My reviews",
@@ -92,7 +93,8 @@
  "Перегляд як {who} лише для читання. Вийдіть з перегляду, щоб щось змінити.": "Viewing as {who} is read only. Stop viewing to change anything.",
  "Ви переглядаєте як": "You are viewing as",
  "Вийти з перегляду": "Stop viewing",
- "Не вдалося увійти. Спробуйте ще раз.": "Sign-in failed. Try again.",
+ "Не вдалося увійти. Спробуйте ще раз; якщо не вийде, зверніться до HR.": "Sign-in failed. Try again; if it still fails, contact HR.",
+ "Не вдалося увійти. Потрібен робочий акаунт компанії: увійдіть ним або зверніться до HR.": "Sign-in failed. A work account of the company is needed: sign in with it or contact HR.",
  "ТЕСТОВИЙ РЕЖИМ: реальні оцінювання не збираються. Усі дані вигадані.": "TEST MODE: no real reviews are collected. All data is made up.",
  "Немає доступу": "No access",
  "У вас немає права відкрити цю сторінку.": "You do not have permission to open this page.",
@@ -103,7 +105,7 @@
  "Дію не виконано": "The action was not done",
  "Лише для читання": "Read only",
  "Вашого акаунта немає в довіднику працівників. Зверніться до HR.": "Your account is not in the employee directory. Contact HR.",
- "Доступ до тестування на dev лише для учасників тесту": "Access to testing on dev is for test participants only",
+ "Доступ до тестування на dev лише для учасників тесту. Щоб долучитися, зверніться до HR": "Access to testing on dev is for test participants only. To join, contact HR",
  "Дані прав доступу застаріли або ще не синхронізовані ({types}); привілейовані дії тимчасово недоступні.": "The access rights data is out of date or not synced yet ({types}); privileged actions are temporarily unavailable.",
  "Цикл запущено зі справжніми тримачами ключів: тестові ключі не застосовуються.": "The cycle was launched with real key holders: test keys do not apply.",
  "Частину ключа не вдалося розшифрувати.": "The key share could not be decrypted.",
@@ -113,5 +115,9 @@
  "Тестові ключі. На тестовому сервері або на dev адміністратор може запустити тестовий цикл, ключі якого тримає сама система замість трьох людей. Такий цикл не дає жодної гарантії анонімності, бо сервер може відкрити всі його відповіді. Попередження про це стоїть там, де ви відповідаєте, у звіті 360°, у списку й результатах пульсу та на сторінках запуску й відкриття відповідей. На робочому сервері цей режим вимкнено.": "Test keys. On a test server or on dev an administrator can launch a test cycle whose keys are held by the system itself instead of three people. Such a cycle gives no anonymity guarantee at all, because the server can open all of its answers. A warning about this is shown where you answer, in the 360° report, in the pulse list and results, and on the pages for launching and opening answers. On the production server this mode is switched off.",
  "Немає відкритого вікна з опублікованим ключем службової програми розблокування.": "There is no open window with a published key of the unlock service.",
  "Вибір колег": "Peer choice",
- "Цикл уже запущено: список колег зафіксовано, нікого додати чи затвердити не можна. Колег додають до запуску.": "The cycle is already launched: the list of peers is fixed, nobody can be added or approved. Peers are added before launch."
+ "Цикл уже запущено: список колег зафіксовано, нікого додати чи затвердити не можна. Забуту людину може додати адміністратор на сторінці «Додати людей».": "The cycle is already launched: the list of peers is fixed, nobody can be added or approved. An admin can add a forgotten person on the «Add people» page.",
+ "ключ вікна підмінили: вікно закрито, нічого не змінено. Повідомте того, хто обслуговує сервер": "the window key was replaced: the window is closed, nothing was changed. Tell the person who runs the server",
+ "Рівень доступу до звіту «Перегляд за налаштуваннями»: керівник і HR бачитимуть те, що дозволяють налаштування цього циклу.": "Report access level ‘View as set’: the manager and HR will see what this cycle’s settings allow.",
+ "Рівень доступу до звіту «Перегляд і експорт»: керівник і HR бачитимуть те, що дозволяють налаштування цього циклу.": "Report access level ‘View and export’: the manager and HR will see what this cycle’s settings allow.",
+ "Оцінка підлеглого (другий керівник)": "Direct report review (second manager)"
 }

@@ -49,7 +49,7 @@ def test_reminders_of_a_real_cycle_wait_for_the_announcement(conns, dbname):  # 
         admin.execute("INSERT INTO cycle_code_announced (cycle_id, idx, holder_email, announced_at) VALUES (%s, 1, %s, %s)",
                       (cid, x.emails[0], now))
         notify_sender.queue_events(nc, now)
-    assert kinds() == {n.LAUNCHED, n.DEADLINE_NEAR, n.REMINDER_MANUAL}
+    assert kinds() == {n.LAUNCHED, n.DEADLINE_NEAR}  # HR's own reminder of the same day is the same mail: one a day
 
 
 @db
@@ -204,7 +204,14 @@ def test_a_recalibration_without_a_reason_says_so(conns, monkeypatch):  # noqa: 
         raise repo_calibrate.ReasonNeeded()
 
     monkeypatch.setattr(repo_calibrate, "save_calibration", refuse)
-    r = make_app(web, "real").post("/app/results/calibrate", headers=HR,
+    # a real cycle takes no changed score at all, so the message is reached on a test cycle in a dev process
+    monkeypatch.setattr(repo_calibrate, "get_cycle",
+                        lambda conn, cid: {"id": cid, "name": "TEST r", "status": "closed", "kind": "360", "real_run": False})
+    latest = results.latest_cycle
+    monkeypatch.setattr(results, "latest_cycle", lambda conn, cycle=None: {**latest(conn, cycle), "real_run": False})
+    c = make_app(web, "dev")
+    c.app.state.manual_scores = True  # SURVEYS_MANUAL_SCORES=1
+    r = c.post("/app/results/calibrate", headers=HR,
                                    data={"cycle": str(cid), f"c:{x.emails[0]}": "", f"w:{x.emails[0]}": ""})
     assert r.status_code == 409 and results.REASON_NEEDED in r.text and "not closed" not in r.text
 
@@ -226,5 +233,5 @@ def test_draft_and_key_pages_say_test_only_outside_real_mode(conns, mode, settin
         for text in (setup, key_page):
             assert not [s for s in ("лише тестові", "тестових циклів", "тест ·", "аудит безпеки") if s in text]
     else:
-        assert "на dev відповіді тестові" in setup
+        assert "На dev відповіді тестові" in setup
         assert "тест · аудит безпеки ще не пройдено" in key_page and "Лише для тестових циклів." in key_page

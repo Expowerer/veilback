@@ -6,7 +6,7 @@ A person with no direct reports sees an empty state."""
 from fastapi import Depends, Request
 
 from veilback.i18n import tr
-from veilback.web import repo_nominate, repo_team
+from veilback.web import repo_nominate, repo_team, repo_viewlog
 from veilback.web.screens.nominate import admin_picks, is_approver, preparing
 from veilback.web.screens.report import _cell
 from veilback.web.screens import shell
@@ -28,7 +28,7 @@ def initials(name: str) -> str:
 def report_row(r: dict) -> dict:
     """One direct report -> what the table shows. Not released = no figures at all (the payload is None from SQL)."""
     out = {"name": r["display_name"], "initials": initials(r["display_name"]), "released": bool(r["released"]),
-           "link": None, "released_on": None, "avg": None, "ack": None,
+           "link": None, "released_on": None, "avg": None, "by_hand": False, "ack": None,
            "cycle": r.get("cycle_name"), "waiting": bool(r.get("cycle_id")) and not r["released"]}
     if not r["released"]:
         return out
@@ -38,8 +38,9 @@ def report_row(r: dict) -> dict:
     calibrated = r.get("calibrated")  # the value the report page and the 9-box show (V7)
     avg = _cell({"shown": True, "mean": float(calibrated)} if calibrated is not None else total.get("average"), "avg")
     out["avg"] = avg if avg["shown"] else None
+    out["by_hand"] = calibrated is not None  # a value changed by hand is never shown unmarked
     out["ack"] = date_label(r["acknowledged_at"]) if r["acknowledged_at"] else None
-    out["link"] = f"/app/reports/{r['cycle_id']}/{r['email']}"
+    out["link"] = f"/app/reports/{r['cycle_id']}/{r.get('reviewee') or r['email']}"
     return out
 
 
@@ -48,6 +49,10 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
     def team_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         people = trepo.direct_reports(conn, email)
         me = email.lower()
+        for cid in {p["cycle_id"] for p in people if p["released"]}:  # 0096: their averages are on this page
+            repo_viewlog.record(conn, request, email, cid,
+                                [p["reviewee"] for p in people if p["released"] and p["cycle_id"] == cid],
+                                repo_viewlog.TEAM)
         led = [c for c in nrepo.open_cycles(conn, me) if (c.get("leads") or c.get("to_decide")) and not admin_picks(c) and not preparing(c)]
         wanted = request.query_params.get("cycle")
         cycle = next((c for c in led if str(c["id"]) == wanted), None) or \
@@ -73,6 +78,6 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
         names = {r["cycle"] for r in reports if r["cycle"]}  # each report is the person's latest, so cycles can differ
         reports_cycle = names.pop() if len(names) == 1 else None
         return templates.TemplateResponse(request, "team.html", {
-            "csrf": csrf_token(request), "reports": reports, "pending": pending, "cycle": cycle,
+            "csrf": csrf_token(request), "reports": reports, "manual": getattr(request.app.state, "manual_scores", False), "pending": pending, "cycle": cycle,
             "reports_cycle": reports_cycle, "approver": approver, "approver_mode": approver_mode,
             "switcher": led if len(led) > 1 else [], "cycle_id": str(cycle["id"]) if cycle else None, "nominations_cycle": (cycle or {}).get("name"), "count": len(people), "test_mode": test_mode})

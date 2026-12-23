@@ -15,8 +15,10 @@ HR.
 
 On «Обрати колег для оцінки» [Choose peers to review], pick 3 to 6 people you worked with over the last 6
 months. Your manager approves, removes or adds names. All of this happens before the cycle is launched: from
-the launch on, the list is fixed and nobody can add to it. In some cycles the administrator picks colleagues
-instead, and this page tells you so.
+the launch on, the list is fixed. The one exception: until the deadline an administrator can add a forgotten person,
+and the group they join then needs one answer more. In some cycles the administrator picks colleagues
+instead, and this page tells you so. A colleague you proposed who was turned down is listed under
+«Відхилені пропозиції» [Rejected proposals], with "by the manager" or "by HR"; no reason is recorded.
 
 ## 3. Real cycle: open the link with the code first
 
@@ -42,9 +44,36 @@ people, of your direct reports.
 3. For each question pick 1 to 5, from «Зовсім не погоджуюсь» [Strongly disagree] to «Повністю погоджуюсь»
    [Strongly agree], or «Не можу оцінити» [Cannot rate].
 4. If the cycle allows comments, some questions have an optional box for an example.
+   A question marked «обовʼязкове» [required] needs a score, «Не можу оцінити» [cannot rate], or, when it has no
+   scale, your text. The form names the ones still unanswered and sends nothing until they are filled.
 5. The page shows what your manager and HR will see. Read it before you answer.
-6. Press «Надіслати анонімно» [Send anonymously].
-7. You see «Надіслано ✓» [Sent]. You cannot change or open an answer after sending.
+6. Press «Надіслати анонімно» [Send anonymously]. If a comment is very short, gives no example or describes the person
+   instead of what they did, a hint appears under it first: change the text, or press the button again to send it as it
+   is. The check runs in your browser; nothing is sent or stored by it.
+7. You see «Надіслано ✓» [Sent].
+
+**A draft.** What you type is saved on this device as you go and is filled in again if you reload or come back the
+next day. It is encrypted and not sent anywhere: neither HR nor the server knows it exists. It is deleted when you
+send the form, decline it, the deadline passes or the questions change; «Видалити чернетку» [Delete the draft] removes
+it at once. It protects against a casual look, not against somebody who uses the same browser profile, so on a shared
+computer delete it. Outside reviewers have no drafts.
+
+**Changing a sent answer.** Until the deadline you can open it again with «Переглянути або змінити відповідь» [See or
+change the answer], change it and press «Зберегти зміни» [Save changes]. Only the last version counts. The saved change
+goes out without your sign-in, so the stored answers do not say it is yours; server access logs, if your company keeps
+them, can show that you opened a sent form and that something was sent right after. It works only in the browser you sent from, because that browser keeps a copy of your
+answer. The copy is stored encrypted, but anyone who can use that browser can still read it. On a shared computer untick «Залишити
+копію…» [Keep a copy] before sending, or press «Видалити копію з цього пристрою» [Remove the copy from this device];
+after that the answer cannot be seen or changed. Otherwise the copy goes at the deadline; if the cycle closes earlier,
+when you next open the portal in this browser. An answer sent before this version of the service, and a guest's
+answer, cannot be changed.
+
+**If you cannot assess a person** (for example you hardly worked together), open the form and press «Не можу оцінити
+цю людину» [I cannot assess this person] under it, then confirm. You are not asked why, nothing goes into the report,
+and reminders about this form stop. While the cycle runs no page shows this to HR, an administrator or the person; after
+it closes HR sees the form like any other that was not filled in. Until the cycle closes you can take it back: «Форми»
+[Forms] → «Передумали?» [Changed your mind?] → «Повернути форму» [Take the form back]. It is not offered for your self
+review, and not after you have sent an answer (or started sending one).
 
 If the page says «Оновіть браузер» [Update your browser], your browser cannot encrypt the answer. Use a
 current Chrome, Edge, Firefox or Safari. There is no unencrypted way to send.
@@ -90,8 +119,12 @@ When HR publishes your report, it appears under «Мій звіт» [My report].
 
 - Your **self review** is shown on its own, as your self review.
 - If you are someone's **only** manager, your review is shown on its own, as the manager's review.
-- **Comments** (when a cycle allows them) are shown word for word, unless a cycle uses AI rewording. Your
-  wording or an example can give you away. Write only what you are comfortable being recognised by.
+- If a person has **two managers**, each manager's score is signed: those who receive the report see which of them gave
+  which score. The form says this, and who will open the report, before you answer.
+- **Comments** (when a cycle allows them). From a real cycle a comment reaches a report only as rewritten by AI,
+  never word for word; while rewriting is not available for real cycles, a real cycle cannot ask for comments.
+  In a test cycle without AI, comments are shown word for word. A rewrite can still keep a detail that gives you
+  away: write only what you are comfortable being recognised by.
 - **Small groups**: if everyone in a group of three gives the same score, anyone who knows who was in the group
   knows what each person gave.
 - **Your browser** keeps traces: the receipt and a stored attempt stay in the browser, and its history shows

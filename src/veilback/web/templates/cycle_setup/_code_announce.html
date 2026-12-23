@@ -1,0 +1,3 @@
+{% if announce %}<div class="note {{ 'ok' if announce.announced else 'warn' }}" id="code-announce">
+{% if announce.announced %}<b>Код циклу оголошено:</b> {{ announce.announced }}. Тримачі ключа: {{ announce.names|join(", ") }}.
+{% else %}<b>Код циклу ще не оголошено.</b> Наступний крок: тримачі ключа мають оголосити його всім на сторінці «Код циклу». Тримачі: {{ announce.names|join(", ") }}.{% if announce.real %} Лист про запуск чекає на оголошення.{% endif %}{% endif %}</div>{% endif %}

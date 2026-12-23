@@ -47,7 +47,7 @@ def check_add(colleague: str, current: list[str]) -> str | None:
     return None
 
 
-PEER_CONFLICT = ("Ця людина вже є керівником або підлеглим цієї особи в циклі, тому не може бути колегою: "
+PEER_CONFLICT = ("Ця людина є керівником або підлеглим цієї особи, тому не може бути колегою: "
                  "інакше її відповідь можна буде впізнати (анонімність).")
 
 
@@ -63,7 +63,7 @@ def admin_picks(cycle: dict) -> bool:
 
 
 LAUNCHED_FIXED = ("Цикл уже запущено: список колег зафіксовано, нікого додати чи затвердити не можна. "
-                  "Колег додають до запуску.")
+                  "Забуту людину може додати адміністратор на сторінці «Додати людей».")
 
 
 def may_propose_own(cycle: dict, is_admin: bool) -> bool:
@@ -82,7 +82,7 @@ def preparing(cycle: dict) -> bool:
 
 
 MODE_LABELS = {"employee": "працівник пропонує, керівник затверджує", "admin": "колег призначає адміністратор",
-               "manager": "колег додає керівник", "approver": "працівник пропонує, затверджує призначена людина"}
+               "manager": "колег обирає керівник", "approver": "працівник пропонує, затверджує призначена людина"}
 
 
 def is_approver(cycle: dict, me: str) -> bool:
@@ -111,6 +111,9 @@ def status_of(row: dict, mode: str | None = None) -> tuple[str, str]:
         # approver mode: only an admin can add for someone else
         return "brand", tr("Додано адміністратором") if mode == "approver" else tr("Додано керівником")
     return "ok", tr("Затверджено")
+
+
+REJECTED_LABELS = {"manager": "Відхилено керівником", "approver": "Відхилено", "hr": "Відхилено HR"}
 
 
 def initials(name: str) -> str:
@@ -160,6 +163,9 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         team = [t for t in team if t["work_email"] != me]
         rows = nrepo.list_nominations(conn, cycle["id"], [me] + [t["work_email"] for t in team])             if not (admin_picks(cycle) and not is_admin) else []
         mine_rows = [dict(r, chip=status_of(r, mode), initials=initials(r["name"])) for r in rows if r["reviewee"] == me]
+        rejected = [] if admin_picks(cycle) and not is_admin else [
+            dict(r, label=tr(REJECTED_LABELS[r["by_role"]]), initials=initials(r["name"]))
+            for r in nrepo.list_rejected(conn, cycle["id"], me)]
         groups = [{"person": t, "rows": [dict(r, chip=status_of(r, mode), initials=initials(r["name"]))
                                          for r in rows if r["reviewee"] == t["work_email"]]} for t in team]
         approver_row = nrepo.get_person(conn, cycle["peer_approver"]) if mode == "approver" else None
@@ -168,8 +174,9 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         own_decide = is_admin and mode != "approver" and not (person or {}).get("manager_name")
         return templates.TemplateResponse(request, "nominate.html", {
             "csrf": csrf_token(request), "cycle": cycle, "person": person, "in_cycle": in_cycle, "own_decide": own_decide,
+            "access": nrepo.manager_access(conn, cycle["id"], me) if in_cycle and conn is not None else {},
             "switcher": switcher(conn, me, is_admin),
-            "people": nrepo.directory_people(conn), "mine": mine_rows, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
+            "people": nrepo.directory_people(conn), "mine": mine_rows, "rejected": rejected, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
             "status": labels.cycle_chip(cycle), "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,
             "approver_name": (approver_row or {}).get("display_name"),
             "can_add_own": may_propose_own(cycle, is_admin), "can_add_others": cycle["status"] == "draft" and (mode != "approver" or is_admin),
@@ -185,7 +192,12 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         if cycle_id is None:
             chosen = repo_nominate.choose_cycle(shown_cycles(conn, email.lower(), ADMIN_SCOPE in repo.get_scopes(conn, email)))
             if chosen is None:
-                return templates.TemplateResponse(request, "nominate.html", {"csrf": csrf_token(request), "cycle": None})
+                # an admin-picks cycle is in no list above: say who chooses instead of "no cycle". Launched only,
+                # a draft being prepared is still not named to anybody (0083)
+                picked = [c["name"] for c in nrepo.open_cycles(conn, email.lower())
+                          if admin_picks(c) and c.get("status") == "launched" and (c.get("takes_part") or c.get("leads"))]
+                return templates.TemplateResponse(request, "nominate.html", {
+                    "csrf": csrf_token(request), "cycle": None, "picked": picked, "admin_only": tr(ADMIN_ONLY)})
             cycle_id = chosen["id"]
         cycle, is_admin = ctx(request, conn, email, cycle_id)
         if not is_admin and not any(c.get("takes_part") or c.get("to_decide") or c.get("leads")

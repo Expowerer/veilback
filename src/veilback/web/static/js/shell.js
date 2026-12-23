@@ -92,7 +92,199 @@
   }
   watchScripts();
 
+  // Kept copies of sent answers and drafts of unsent ones (answer_form.js). A signed-in page names the signed-in
+  // person's open cycles and their deadlines (<meta name="sv-open">, above this script): their copy or draft of any
+  // other cycle is dropped, and a moved deadline replaces the one in it. Every page also drops one whose deadline has
+  // passed. An entry's stored name says nothing about its cycle, role or rated person (storedName below); one an
+  // earlier version left under a plain name is tidied here at once and renamed right after.
+  function openCycles() {
+    var meta = document.querySelector('meta[name="sv-open"]');
+    var open = meta && JSON.parse(meta.getAttribute("data-kept-open"));
+    return open && { rh: meta.getAttribute("data-rh"), cycles: open };
+  }
+  // The entry under `k` (parsed as `st`) takes its cycle's deadline `until`, or goes when it is past it.
+  function keep(k, st, until) {
+    if (until !== undefined && (st.until || "") !== until) {
+      if (until) st.until = until; else delete st.until;
+      window.localStorage.setItem(k, JSON.stringify(st));
+    }
+    if (st.until && Date.parse(st.until) < Date.now()) window.localStorage.removeItem(k);
+  }
+  function entries(run) {
+    for (var i = window.localStorage.length - 1; i >= 0; i--) {
+      var k = window.localStorage.key(i);
+      var draft = k.indexOf("sv-draft:") === 0;
+      if (draft || k.indexOf("sv-ballot:") === 0) run(k, k.split(":"), draft);
+    }
+  }
+  function syncCopies() {
+    try {
+      var mine = openCycles();
+      entries(function (k, part, draft) {
+        var st = JSON.parse(window.localStorage.getItem(k));
+        if (!st || !(draft || st.sealed || st.answers)) return;
+        var own = mine && part[1] === mine.rh;
+        if (part.length === 3) { if (!own) keep(k, st); return; } // the signed-in person's own: syncStored
+        if (own && !Object.prototype.hasOwnProperty.call(mine.cycles, part[2])) { window.localStorage.removeItem(k); return; }
+        keep(k, st, own ? mine.cycles[part[2]] : undefined);
+      });
+    } catch (e) { /* storage blocked or a broken entry */ }
+  }
+  syncCopies();
+
+  // The keys of one person in IndexedDB, as answer_form.js keeps them: AES-GCM for the content (under the person's
+  // hash), HMAC for the stored names (under "name:" + the hash). Neither can be exported.
+  function done(request) {
+    return new Promise(function (ok, no) {
+      request.onsuccess = function () { ok(request.result); };
+      request.onerror = function () { no(request.error); };
+    });
+  }
+  var asked = {}; // one request per key and page, however many entries wait for it
+  function personKey(slot, algorithm, uses) {
+    if (!asked[slot]) asked[slot] = storedKey(slot, algorithm, uses);
+    return asked[slot];
+  }
+  function storedKey(slot, algorithm, uses) {
+    var open = window.indexedDB.open("sv-seal", 1);
+    open.onupgradeneeded = function () { open.result.createObjectStore("keys"); };
+    return done(open).then(function (db) {
+      // generated before the transaction: one cannot wait inside it
+      return window.crypto.subtle.generateKey(algorithm, false, uses).then(function (fresh) {
+        var store = db.transaction("keys", "readwrite").objectStore("keys");
+        return new Promise(function (ok, no) {
+          var get = store.get(slot);
+          get.onerror = function () { no(get.error); };
+          get.onsuccess = function () {
+            if (get.result) { ok(get.result); return; }
+            done(store.put(fresh, slot)).then(function () { ok(fresh); }, no);
+          };
+        });
+      }).then(function (key) { db.close(); return key; }, function (e) { db.close(); throw e; });
+    });
+  }
+  function mac(person, text) {
+    return personKey("name:" + person, { name: "HMAC", hash: "SHA-256" }, ["sign"]).then(function (key) {
+      return window.crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text));
+    }).then(function (data) {
+      return Array.prototype.map.call(new Uint8Array(data), function (x) { return (x < 16 ? "0" : "") + x.toString(16); }).join("");
+    });
+  }
+  // `sv-<kind>:<person>:<cycle>:<role>:<reviewee>` -> `sv-<kind>:<person>:<c>.<r>`, as answer_form.js storedName.
+  function storedName(logical) {
+    var part = logical.split(":");
+    return Promise.all([mac(part[1], "c\n" + part[2]), mac(part[1], "r\n" + part.slice(2).join(":"))]).then(function (m) {
+      return part[0] + ":" + part[1] + ":" + m[0].slice(0, 16) + "." + m[1].slice(0, 32);
+    });
+  }
+  window.svName = storedName;
+
+  function base64(bytes) {
+    var s = "";
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return window.btoa(s);
+  }
+  // The prepared message holds the cycle, the rated person and the role in clear: keep only what the form cannot
+  // rebuild (answer_form.js packPrepared).
+  function packPrepared(st, part) {
+    if (!st.prepared) return;
+    var raw = window.atob(st.prepared), info = "";
+    [part[2], part.slice(4).join(":"), part[3]].forEach(function (s) {
+      var u = new TextEncoder().encode(s);
+      info += String.fromCharCode(u.length >> 8, u.length & 255);
+      for (var i = 0; i < u.length; i++) info += String.fromCharCode(u[i]);
+    });
+    if (raw.length !== info.length + 64 || raw.slice(32, 32 + info.length) !== info) return;
+    st.pre = window.btoa(raw.slice(0, 32) + raw.slice(32 + info.length));
+    delete st.prepared;
+  }
+  // The plain text of a copy goes under the person's key, the entry's logical name as additional data (answer_form.js).
+  function sealed(logical, st) {
+    if (!st.answers) return Promise.resolve();
+    var iv = window.crypto.getRandomValues(new Uint8Array(12));
+    return personKey(logical.split(":")[1], { name: "AES-GCM", length: 256 }, ["encrypt", "decrypt"]).then(function (key) {
+      var params = { name: "AES-GCM", iv: iv, additionalData: new TextEncoder().encode(logical) };
+      return window.crypto.subtle.encrypt(params, key, new TextEncoder().encode(JSON.stringify(st.answers)));
+    }).then(function (data) {
+      delete st.answers;
+      st.sealed = { iv: base64(iv), data: base64(new Uint8Array(data)) };
+    });
+  }
+  function convert(name) {
+    var raw = window.localStorage.getItem(name), st = JSON.parse(raw);
+    return storedName(name).then(function (next) {
+      if (name.indexOf("sv-ballot:") === 0) packPrepared(st, name.split(":"));
+      return sealed(name, st).then(function () {
+        if (window.localStorage.getItem(name) !== raw) return; // another tab changed it meanwhile
+        // a newer version of this one is already there under the stored name: only the old one goes
+        if (window.localStorage.getItem(next) === null) window.localStorage.setItem(next, JSON.stringify(st));
+        window.localStorage.removeItem(name);
+      });
+    });
+  }
+  // The signed-in person's own entries under stored names: the same rule as syncCopies, by the name of each open cycle.
+  function syncStored() {
+    var mine = openCycles();
+    if (!mine) return Promise.resolve();
+    var held = [];
+    entries(function (k, part) { if (part.length === 3 && part[1] === mine.rh) held.push(k); });
+    if (!held.length) return Promise.resolve();
+    var ids = Object.keys(mine.cycles);
+    return Promise.all(ids.map(function (c) { return mac(mine.rh, "c\n" + c); })).then(function (tags) {
+      var until = {};
+      ids.forEach(function (c, i) { until[tags[i].slice(0, 16)] = mine.cycles[c]; });
+      held.forEach(function (k) {
+        var st = JSON.parse(window.localStorage.getItem(k));
+        if (!st || !(k.indexOf("sv-draft:") === 0 || st.sealed || st.answers)) return;
+        var c = k.split(":")[2].split(".")[0];
+        if (Object.prototype.hasOwnProperty.call(until, c)) keep(k, st, until[c]); else window.localStorage.removeItem(k);
+      });
+    });
+  }
+  // The form script waits for this before it reads a copy or a draft.
+  function tidyStored() {
+    var waits = [], none = function () { /* no key store: left as it is */ };
+    try {
+      entries(function (k, part) { if (part.length > 3) waits.push(convert(k).catch(none)); });
+    } catch (e) { /* storage blocked or a broken entry */ }
+    return Promise.all(waits).then(syncStored).catch(none);
+  }
+  window.svSealed = tidyStored();
+
+  // A form the page names as declined or sent keeps no draft.
+  function dropDrafts() {
+    all("[data-draft-drop]").forEach(function (el) {
+      var k = el.getAttribute("data-draft-drop");
+      if (k.indexOf("sv-draft:") !== 0) return;
+      try { window.localStorage.removeItem(k); } catch (e) { /* storage blocked */ }
+      window.svSealed.then(function () { return storedName(k); })
+        .then(function (name) { window.localStorage.removeItem(name); }).catch(function () { /* no key store */ });
+    });
+  }
+
+  // The lists show the "view or change" link only where this browser has a copy.
+  function hasCopy(k) {
+    try {
+      var st = JSON.parse(window.localStorage.getItem(k));
+      return !!(st && (st.sealed || st.answers));
+    } catch (e) { return false; } // storage blocked or a broken entry: no link is shown
+  }
+  function showLink(el) {
+    all("[data-edit-link]", el).forEach(function (a) { a.hidden = false; });
+    all("[data-edit-none]", el).forEach(function (n) { n.hidden = true; });
+  }
+  function keptCopies() {
+    all("[data-edit-key]").forEach(function (el) {
+      var k = el.getAttribute("data-edit-key");
+      if (hasCopy(k)) { showLink(el); return; }
+      window.svSealed.then(function () { return storedName(k); })
+        .then(function (name) { if (hasCopy(name)) showLink(el); }).catch(function () { /* no key store */ });
+    });
+  }
+
   function init() {
+  keptCopies();
+  dropDrafts();
   all("[data-theme-set]").forEach(function (b) {
     b.addEventListener("click", function () { setTheme(b.getAttribute("data-theme-set")); });
   });
@@ -201,6 +393,19 @@
     var snapshot = function () { return new URLSearchParams(new FormData(f)).toString(); };
     var first = snapshot();
     warnOnLeave(f, function () { return f.hasAttribute("data-unsaved") || snapshot() !== first; });
+  });
+
+  // Launch: a chosen key holder who is rated in this cycle (data-rated on the option) asks once more. A warning only.
+  all("form[data-rated-one]").forEach(function (f) {
+    f.addEventListener("submit", function (e) {
+      var rated = all("select", f).filter(function (s) {
+        var o = s.options[s.selectedIndex];
+        return !!o && o.getAttribute("data-rated") !== null;
+      }).length;
+      if (!rated || window.confirm(f.getAttribute(rated > 1 ? "data-rated-two" : "data-rated-one"))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation(); // nothing is sent: the button stays usable
+    });
   });
 
   // A slow POST (the launch takes up to a minute): on submit, disable the button and show the form's own wait text

@@ -6,23 +6,24 @@
 <script type="module" src="/app/static/js/answer_form.js" integrity="{{ form_js_sri }}"></script>
 {% endblock %}
 {% block body %}
+{% import "answer_form/_send.html" as send %}
 {# A real cycle: the code comes from the key holders' post, never from this app or its mail. #}
 {% set by_holders = request.app.state.run_mode == "real" %}{% set place = request.app.state.announce_place %}
-<div class="pagehead"><div>{% if not guest %}<div class="crumb"><a href="/app/reviews">Форми</a> ›</div>{% endif %}
+<div class="pagehead"><div>{% if not guest %}<div class="crumb"><a href="/app/reviews">Мої оцінювання</a> ›</div>{% endif %}
   <h1>{{ review.cycle_name }}</h1>
-  <div class="muted">{% if closes %}Дедлайн {{ closes }}. {% endif %}{% if review.role == "self" %}Самооцінку показано окремо, як самооцінку.{% elif review.role == "manager" %}Якщо ви єдиний призначений керівник, вашу відповідь показано окремо, як відповідь керівника.{% else %}Відповіді колег і підлеглих показано лише в групі від {{ k_min }} людей.{% endif %}</div>
+  <div class="muted">{% if closes %}Дедлайн {{ closes }}. {% endif %}{{ send.who(review.role, k_min) }}</div>
 </div><div class="right row"></div></div>
 
 <div id="af" data-ns="{{ protocol_namespace }}" data-cycle-id="{{ review.cycle_id }}" data-reviewee="{{ review.reviewee }}" data-role="{{ review.role }}"
-     data-csrf="{{ csrf }}" data-done="{{ 1 if review.done else 0 }}" data-closed="{{ 1 if closed else 0 }}" data-code-link="{{ 0 if by_holders else 1 }}"
-     data-rh="{{ rhash }}" data-receipt="{{ 1 if receipt else 0 }}" data-gen="{{ review.issue_gen or 0 }}" data-open='{{ open_rows|tojson }}'{% if guest %} data-keys-url="/app/guest/keys" data-hpke-url="/app/guest/hpke-key" data-issue-url="/app/guest/ballots" data-done-url="/app/guest/done" data-submitted-url="/app/guest/submitted"{% endif %}>
+     data-csrf="{{ csrf }}" data-done="{{ 1 if review.done else 0 }}" data-closed="{{ 1 if closed else 0 }}" data-code-link="{{ 0 if by_holders else 1 }}" data-draft="{{ 1 if draft else 0 }}"
+     data-rh="{{ rhash }}" data-receipt="{{ 1 if receipt else 0 }}" data-gen="{{ review.issue_gen or 0 }}" data-open='{{ open_rows|tojson }}' data-sent='{{ sent_rows|default([])|tojson }}' data-until="{{ review.closes_at.isoformat() if review.closes_at else '' }}" data-deadlines='{{ deadlines|default({})|tojson }}'{% if guest %} data-keys-url="/app/guest/keys" data-hpke-url="/app/guest/hpke-key" data-issue-url="/app/guest/ballots" data-done-url="/app/guest/done" data-submitted-url="/app/guest/submitted"{% endif %}>
   <div id="af-unsupported" class="banner" hidden><div><b>Оновіть браузер.</b> Ваш браузер не підтримує шифрування X25519 (WebCrypto), тому відповідь не можна надіслати безпечно. Відкрийте форму в актуальному Chrome, Edge, Firefox або Safari. Незашифрований запасний варіант не передбачений.</div></div>
 
   <div class="card" id="af-card">
     <h2>{{ title }}</h2>
     {% if no_anonymity %}<div class="note bad" id="af-test-keys">{{ no_anonymity }}</div>{% endif %}
-    <p class="muted">Ви оцінюєте: {{ review.reviewee_name }}{% if review.role == "report" %} (ваш керівник){% elif review.role == "manager" %} (ваш підлеглий){% elif review.role == "peer" %} (колега){% endif %}.</p>
-    {% if closed %}<div class="banner" id="af-closed"><div><b>Цикл закрито.</b> Відповідь більше не можна надіслати.</div></div>
+    <p class="muted">Ви оцінюєте: {{ review.reviewee_name }}{{ send.rated(review.role) }}.</p>
+    {% if closed %}<div class="banner" id="af-closed"><div><b>Цикл закрито.</b> {% if review.done %}Вашу відповідь надіслано.{% elif review.declined %}Ви відмовилися оцінювати цю людину.{% else %}Відповідь більше не можна надіслати.{% endif %}</div></div>
     {% elif closes and auto_close %}<div class="note" id="af-closes">Відповіді приймаються до {{ closes }}. Після цього надіслати відповідь буде неможливо.</div>
     {% elif closes %}<div class="note" id="af-closes">Дедлайн {{ closes }}. Приймання відповідей припиняється, коли адміністратор закриває цикл.</div>{% endif %}
     <div class="small af-secure" id="af-secure" hidden title="Ключі циклу збігаються з кодом {{ "від тримачів ключів" if by_holders else "із повідомлення про запуск" }}, тому ніхто не міг підмінити їх, щоб вас впізнати.">✓ Відповідь надсилається зашифрованою</div>
@@ -34,34 +35,27 @@
     </div>
     <div class="small muted" id="af-level">{{ level_text }}</div>
     <div class="small muted" id="af-r4" data-manager-view="{{ review.manager_report_view }}" data-hr-comments="{{ 1 if review.hr_sees_comments else 0 }}">
-      Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }}; групи менші за {{ k_min }} людей приховані.{% if not guest %} <a href="/app/trust">Як захищена анонімність</a>{% endif %}</div>
+      Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }}; групи менші за {{ k_min }} людей приховані.{% if not guest and brand.trust_page %} <a href="/app/trust">Як захищена анонімність</a>{% endif %}</div>
+    {% if review.free_text and review.ai_paraphrase %}<div class="note" id="af-ai">Коментарі цього циклу переписує зовнішній сервіс ШІ: після закриття циклу їхні тексти надсилаються йому, а у звіт потрапляє переписаний зміст.</div>{% endif %}
+    {% if review.real_run and review.free_text %}<div class="note warn" id="af-comments-unread">Коментарі цього циклу не показують нікому: дослівний текст у звіт не потрапляє.</div>{% endif %}
+    {{ send.managers(review) }}
+    {% if review.intro %}<div class="intro" id="af-intro">{{ review.intro }}</div>{% endif %}
+    {% if closed and (review.done or review.declined) %}<div hidden>{% endif %}
     <form id="af-form" method="dialog" novalidate>
-      {% for q in questions %}
-      <fieldset class="q" data-q="{{ q.question_id }}">
-        <legend class="t">{{ loop.index }}. {% if q.title %}<b>{{ q.title }}.</b> {% endif %}{{ q.text }}</legend>
-        {% if q.note %}<div class="small muted qnote">{{ q.note }}</div>{% endif %}
-        {% set scored = q.scored is not defined or q.scored %}
-        {% if scored %}<div class="scale">
-          {% for label in scale %}
-          <label><input type="radio" name="s-{{ q.question_id }}" value="{{ loop.index }}"><b>{{ loop.index }}</b><span>{{ label }}</span></label>
-          {% endfor %}
-        </div>
-        <div class="small muted stat">Оберіть оцінку</div>
-        <label class="small cant"><input type="radio" name="s-{{ q.question_id }}" value=""> Не можу оцінити</label>{% endif %}
-        {% if q.has_comment and review.free_text %}
-        <div class="field mt8"><label for="c-{{ q.question_id }}">{{ "Наведіть конкретний приклад (необовʼязково)" if scored else "Ваша відповідь (необовʼязково)" }}</label>
-          <textarea id="c-{{ q.question_id }}" name="c-{{ q.question_id }}" maxlength="4000" placeholder="{{ 'Який конкретний приклад це ілюструє?' if scored else 'Напишіть своїми словами' }}"></textarea></div>
-        {% endif %}
-      </fieldset>
-      {% else %}
-      <p class="muted">У цьому циклі ще немає запитань.</p>
-      {% endfor %}
-      <div class="note">Текст обробляється в браузері й не залишає пристрій, поки ви не натиснете «Надіслати». Після надсилання змінити відповідь буде неможливо.</div>
-      <div class="row"><button id="af-send" class="btn primary" type="submit" disabled>{# answer_form.js turns it on; without the script the browser would put the answers in the address #}Надіслати анонімно</button>
+      {% include "answer_form/_questions.html" %}
+      {% set alone = review.role in ("self", "manager2") or (review.role == "manager" and review.manager_count == 1) %}
+      {{ send.notes(review.role, alone, guest=guest, second=review.second, deadline=closes) }}
+      <div class="row"><button id="af-send" class="btn primary" type="submit" disabled>{# answer_form.js turns it on; without the script the browser would put the answers in the address #}{{ send.send_label(alone or no_anonymity) }}</button>
         <button id="af-code-reset" class="btn sm" type="button" hidden>Перевірити код заново</button>
         <button id="af-discard" class="btn sm" type="button" hidden>Скасувати цю спробу</button>
+        <button id="af-forget" class="btn sm" type="button" hidden>Видалити копію з цього пристрою</button>
         <span id="af-status" class="muted small" role="status" aria-live="polite">{% if review.done %}Ви вже надіслали цю відповідь.{% endif %}</span></div>
     </form>
+    {% if closed and (review.done or review.declined) %}</div>{% endif %}
+    {% if draft %}<p class="small muted"><span id="af-draft" role="status" aria-live="polite"></span>
+      <span id="af-draft-box" hidden><button id="af-draft-delete" class="btn sm" type="button">Видалити чернетку</button>
+      Чернетка зашифрована й нікуди не надсилається. Це захищає від побіжного погляду, але не від того, хто користується цим самим профілем браузера.</span></p>{% endif %}
+    {% if decline_href %}<p class="small" id="af-decline"><a href="{{ decline_href }}">Не можу оцінити цю людину</a></p>{% endif %}
     <details class="fp small" id="af-fp"><summary>Технічні деталі</summary>
       <div><b>Відбитки ключів цього циклу</b> (форма перевіряє, що отримані ключі їм відповідають):</div>
       <ul id="af-fp-list"></ul>

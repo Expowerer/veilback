@@ -23,11 +23,12 @@ def package_version() -> str:
 
 
 def outbox_counts(conn) -> dict:
-    """Mails waiting / failed in the notification outbox (the web role may read only its status column)."""
+    """Mails waiting / failed in the notification outbox (the web role may read only its status and kind columns).
+    Reminders are left out: they go to people with an open form, so their number would say how many have not finished."""
     row = conn.execute(
         """SELECT count(*) FILTER (WHERE status = 'pending') AS pending,
                   count(*) FILTER (WHERE status = 'failed') AS failed
-             FROM notify_outbox""").fetchone()
+             FROM notify_outbox WHERE kind NOT IN ('deadline_near', 'reminder_manual', 'reopened')""").fetchone()
     return {"pending": int(row["pending"]), "failed": int(row["failed"])}
 
 
@@ -66,7 +67,8 @@ def health_rows(conn, repo, max_age_seconds):
     conn.execute("SELECT 1").fetchone()
     ms = max(1, round((time.perf_counter() - t0) * 1000))
     rows = [{"name": tr("База даних"), "ok": True, "detail": tr("час відповіді {ms} мс", ms=ms)},
-            {"name": tr("Версія пакета"), "ok": True, "detail": package_version()}]
+            {"name": tr("Версія пакета"), "ok": True, "detail": package_version(),
+             **({"chip": tr("невідома")} if package_version() == tr("невідома") else {})}]
     box = outbox_counts(conn)
     rows.append({"name": tr("Черга сповіщень"), "ok": box["failed"] == 0,
                  "detail": tr("{pending} у черзі, {failed} із помилкою", pending=box["pending"], failed=box["failed"])})
