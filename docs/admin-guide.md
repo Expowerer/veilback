@@ -75,6 +75,20 @@ three names. Each one can also take people out of the choice.
 People can be removed only while the cycle is a draft. A manager change is refused when the new manager is already an
 approved peer of that person, or the other way round: one person may not sit in two groups of the same report.
 
+### Your own groups of people
+
+«Групи» [Groups] (surveys_admin and surveys_hr) keeps named lists, for example the heads of departments: create one,
+rename it, delete it, and tick its members in the directory. On step 3 of a **draft**, «Групи» › «Додати групу» [Add
+group] adds the current members to the reviewees at once and says how many were added, how many were already there, and
+who is no longer in the directory. Each group shows «Обрано N з M у цій групі» [Selected N of M in this group] with the
+names still missing, counting both the people in the cycle and the current choice. «Усі керівники» [All managers] is a
+ready group: everybody with at least one direct report in the directory; it is not stored.
+
+The members are copied at that moment: changing or deleting a group never changes a cycle. Members are matched by the
+person, not the address. A group gives no rights and appears in no report, export or progress page. Creating, changing,
+deleting and using a group is audited with counts, without names. A group keeps the name of a member who has left the
+directory until you remove them.
+
 ### Adding a directory reviewer
 
 Use this to add a reviewer who is in the directory but not in the generated set. When everybody is already in the

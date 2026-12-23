@@ -27,6 +27,18 @@
 <button class="btn" type="submit" name="op" value="add">Обрати всю компанію ({{ flow.total }})</button>
 <button class="btn" type="submit" name="op" value="del">Прибрати з вибору</button></form></div></details>
 
+<details class="sec who" name="who" {{ "open" if flow.open == "groups" }} id="groups"><summary>Групи <span class="muted small">готові списки людей</span></summary><div class="body">
+{% set r = flow.group_result %}{% if r %}<div class="note ok" id="group-result"><p>Група «{{ r.name }}». Додано людей: {{ r.added }}. Уже були в циклі: {{ r.already }}.</p>
+{% if r.gone %}<p>Немає в довіднику, не додано: {{ r.gone|join(", ") }}</p>{% endif %}</div>{% endif %}
+<p class="muted small">«Додати групу» одразу додає її теперішній склад до оцінюваних. Пізніші зміни групи цей цикл не змінюють. <a href="/app/admin/groups">Керувати групами</a></p>
+<form method="post" action="{{ url }}" data-needs-saved>{{ hidden(false) }}
+<fieldset class="plain"><legend>Які форми створити</legend><input type="hidden" name="types_form" value="1">
+{% for value, label in [("self", "Самооцінка"), ("manager", "Керівник"), ("report", "Підлеглі")] %}<label><input type="checkbox" name="types" value="{{ value }}" {{ "checked" if value in flow.types }}> {{ label }}</label> {% endfor %}</fieldset>
+{% for g in flow.groups %}<div class="mt8"><div class="row"><b class="grow">{{ g.name }}</b><button class="btn sm" type="submit" name="group" value="{{ g.id }}">Додати групу</button></div>
+<div class="small">Обрано {{ g.n }} з {{ g.m }} у цій групі.</div>
+{% if g.missing %}<details {{ "open" if g.n and g.missing|length <= 5 }}><summary class="small">Ще не обрані ({{ g.missing|length }})</summary><div class="who-list small">{{ g.missing|join(", ") }}</div></details>{% endif %}
+{% if g.gone %}<div class="small muted">Немає в довіднику: {{ g.gone|join(", ") }}</div>{% endif %}</div>{% endfor %}</form></div></details>
+
 <details class="sec who" name="who" {{ "open" if flow.open == "block" }}><summary>Блок <span class="muted small">керівник і всі під ним</span></summary><div class="body">
 <p class="muted small">У довіднику немає поля «блок», тому блок — це гілка керівника: усі, хто підпорядкований обраній людині на всіх рівнях.</p>
 <form method="post" action="{{ url }}" data-needs-saved>{{ hidden() }}<input type="hidden" name="action" value="block">

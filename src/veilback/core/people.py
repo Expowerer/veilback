@@ -90,6 +90,23 @@ def heads(directory) -> list[dict]:
             for d in directory if d["email"] in below]
 
 
+def managers(directory) -> list[dict]:
+    """Everybody with at least one direct report other than themself, as group members ({key, name})."""
+    bosses = {d["manager"] for d in directory if d["manager"] and d["manager"] != d["email"]}
+    return [{"key": d["key"], "name": d["name"]} for d in directory if d["email"] in bosses and d.get("key")]
+
+
+def group_count(directory, members, picked) -> dict:
+    """A group against the people picked (`picked` = addresses). Members are matched by person key, never by address.
+    `emails` = the members in the directory today, `n` = how many of them are picked, `missing` = the names of the rest,
+    `gone` = the names of members who are no longer in the directory."""
+    by_key = {d["key"]: d for d in directory if d.get("key")}
+    here = [by_key[m["key"]] for m in members if m["key"] in by_key]
+    return {"emails": [d["email"] for d in here], "m": len(here), "n": sum(d["email"] in picked for d in here),
+            "missing": [d["name"] for d in here if d["email"] not in picked],
+            "gone": [m["name"] for m in members if m["key"] not in by_key]}
+
+
 def normal(text: str) -> str:
     """For comparing names: case, repeated spaces and the kind of apostrophe do not matter."""
     return " ".join(text.translate(str.maketrans("\u2019\u02bc\u2018`", "''\''")).split()).casefold()

@@ -10,15 +10,22 @@ from fastapi.responses import RedirectResponse
 
 from veilback.core import people as outlook
 from veilback.i18n import tr
-from veilback.web import repo_cycles, repo_people
+from veilback.web import repo_cycles, repo_groups, repo_people
 
 SCOPE = "surveys_admin"
 SEARCH_LIMIT = 50
+MANAGERS = "managers"  # the id of the ready group
 MESSAGES = {"added": ("ok", "Додано людей на оцінювання: {n}."),
             "none": ("warn", "Нікого не додано: усі обрані вже є серед оцінюваних або нікого не обрано."),
             "removed": ("ok", "Прибрано."),
             "removed_many": ("ok", "Прибрано людей: {n}."),
             "gone": ("warn", "Такого рядка вже немає.")}
+
+
+def all_groups(data, conn, directory) -> list[dict]:
+    """The ready group «all managers» (never stored), then the saved ones."""
+    saved = data.groups(conn) if hasattr(data, "groups") else []
+    return [{"id": MANAGERS, "name": tr("Усі керівники"), "members": outlook.managers(directory)}, *saved]
 
 
 def context(data, conn, cycle, params=None, state=None) -> dict:
@@ -37,7 +44,9 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
     tq, tdep = outlook.normal(state.get("tq", "")), state.get("tdep")
     status, n = (params or {}).get("m"), (params or {}).get("n", "")
     msg = MESSAGES.get(status)
-    return {**shown, "directory": directory, "total": len(directory), "heads": outlook.heads(directory),
+    groups = [{**g, **outlook.group_count(directory, g["members"], chosen | selected)}
+              for g in all_groups(data, conn, directory)]
+    return {**shown, "groups": groups, "group_result": state.get("group_result"), "directory": directory, "total": len(directory), "heads": outlook.heads(directory),
             "departments": departments, "sel": [d["email"] for d in directory if d["email"] in selected],
             "everyone": bool(selected and state.get("everyone")),
             "to_add": [d for d in directory if d["email"] in selected - chosen], "already": len(selected & chosen),
@@ -168,6 +177,25 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
             added = cycles.generate_participants(conn, cycle_id, actor, wanted, tuple(state["types"]))
             done("not_draft" if added is None else "ok")
             return back(f"m=added&n={added['self']}" if added["self"] else "m=none")
+
+        if "group" in form:  # «Додати групу»: its members of this moment become reviewees at once
+            state["open"] = "groups"
+            group = next((g for g in all_groups(data, conn, directory) if g["id"] == form.get("group")), None)
+            if group is None:
+                state["note"] = ("warn", tr("Такої групи вже немає."))
+                return page()
+            if not state["types"]:
+                state["note"] = ("warn", tr("Позначте, які форми створити."))
+                return page()
+            count = outlook.group_count(directory, group["members"], set(reviewed))
+            wanted = [e for e in count["emails"] if e not in reviewed]
+            with conn.transaction():
+                added = cycles.generate_participants(conn, cycle_id, actor, wanted, tuple(state["types"]))
+                done("not_draft" if added is None else "ok")
+                repo_groups.audit_use(conn, cycle_id, actor, group["id"], added["self"], count["n"], len(count["gone"]))
+            state["group_result"] = {"name": group["name"], "added": added["self"], "already": count["n"],
+                                     "gone": count["gone"]}
+            return page()
 
         # everything else changes what is chosen but not yet added
         adding = form.get("op") != "del"
