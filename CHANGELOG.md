@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Each cycle has its own reminder schedule (step 2 of the builder): days before the deadline, 0 is the deadline day.
+  The default is the old one, two days and one day before. A reminder now names the deadline and links to the reader's
+  own list of forms. New migration 0092: apply it before the new app and the mail sender start.
+- Fixed: the «your report is available» mail is no longer sent about a person who has left, and goes to the person's
+  current address, never to a new owner of an old one.
 - 360 report: a question shows its short title (or its first words); the full text opens on a click, and the print view
   has it in full.
 - 360 report: a new column «Team average» compares each average with the other people of the same department in the

@@ -10,7 +10,7 @@
 {% if system_key_cycles %}<div class="note bad" id="home-test-keys">Тестові цикли, ключі яких тримає система: {{ system_key_cycles|join(", ") }}. Анонімність у них не гарантується, пишіть лише вигадані відповіді.</div>{% endif %}
 {% if not system_key_cycles or open_cycles %}<div class="banner brand">{% from "_icons.html" import icon %}{{ icon("shield") }}<div><b>Ваші відповіді анонімні{{ " в інших циклах" if system_key_cycles }}.</b> Система знає лише, що ви взяли участь. <a href="/app/trust">Докладніше: як захищена анонімність</a>.</div></div>{% endif %}
 {% for c in peer_choices %}<div class="note" data-peer-choice><b>{{ c.name }}</b>: {% if c.to_decide %}колеги, яких запропонували, чекають на ваше рішення. <a href="/app/team?cycle={{ c.id }}">Перейти до рішень</a>{% elif c.adds %}додайте колег, які оцінять ваших підлеглих. <a href="/app/nominate?cycle={{ c.id }}">Додати колег</a>{% else %}відкрито вибір колег. Запропонуйте тих, хто вас оцінить. <a href="/app/nominate?cycle={{ c.id }}">Обрати колег</a>{% endif %}</div>{% endfor %}
-<div class="card"><h2>Форми до заповнення</h2><div class="tablewrap"><table>
+<div class="card" id="my-forms"><h2>Форми до заповнення</h2><div class="tablewrap"><table>
 <tr><th>Форма</th><th>Тип</th><th>Цикл</th><th></th></tr>
 {% for t in tasks if not t.done %}
 <tr><td><div class="row"><span class="avatar">{{ (t.reviewee_name or t.reviewee)|initials }}</span><b>{{ t.reviewee_name or t.reviewee }}</b></div></td>

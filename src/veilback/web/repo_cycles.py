@@ -29,7 +29,7 @@ def get_cycle(conn, cycle_id):
     return conn.execute(
         "SELECT id, name, status, kind, real_run, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at, "
         "reviewer_mode, report_access_level, test_keys, cycle_type, peer_approver, peers_open, intro, share_announced, "
-        "EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = cycle.id) AS cancelling FROM cycle WHERE id = %s",
+        "reminder_days, EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = cycle.id) AS cancelling FROM cycle WHERE id = %s",
         (cycle_id,)
     ).fetchone()
 
@@ -208,13 +208,14 @@ def get_questions(conn, cycle_id, role=None):
 def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, closes_at, questions,
                ai_paraphrase=False, free_text=False, reviewer_mode="employee",
                report_access_level="share", cycle_type=None, peer_approver=None, question_roles=None,
-               extras=None, intro=None) -> bool:
+               extras=None, intro=None, reminder_days=None) -> bool:
     """Replace name, settings, the closing time (None = not set) and the whole ordered question list of a DRAFT
     cycle in one transaction.
     `questions` = [(text, has_comment), ...] in display order; `question_roles` = the role list of each, in the same
     order (None = every role answers every question). `extras` = a dict per question, same order, with any of
     title, note, text_self, text_manager, text_report, scored (0075). `intro` = the text before the first question
-    (0089; None = keep it). False = no such cycle or not a draft."""
+    (0089; None = keep it). `reminder_days` = the reminder schedule (0092; None = keep it). False = no such cycle or
+    not a draft."""
     if any(not text.strip() for text, _ in questions):
         raise ValueError("a question needs text")
     with conn.transaction():
@@ -224,9 +225,11 @@ def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, clos
         conn.execute(
             "UPDATE cycle SET name = %s, manager_report_view = %s, hr_sees_comments = %s, closes_at = %s, "
             "ai_paraphrase = %s, free_text = %s, reviewer_mode = %s, report_access_level = %s, "
-            "cycle_type = %s, peer_approver = %s, peers_open = peers_open AND %s <> 'admin', intro = COALESCE(%s, intro) WHERE id = %s",  # 0083
+            "cycle_type = %s, peer_approver = %s, peers_open = peers_open AND %s <> 'admin', intro = COALESCE(%s, intro), "  # 0083
+            "reminder_days = COALESCE(%s::smallint[], reminder_days) WHERE id = %s",
             (name, manager_report_view, hr_sees_comments, closes_at, ai_paraphrase, free_text, reviewer_mode,
-             report_access_level, cycle_type, peer_approver, reviewer_mode, intro, cycle_id),
+             report_access_level, cycle_type, peer_approver, reviewer_mode, intro,
+             None if reminder_days is None else list(reminder_days), cycle_id),
         )
         conn.execute("DELETE FROM cycle_question WHERE cycle_id = %s", (cycle_id,))
         for pos, (text, has_comment) in enumerate(questions, start=1):

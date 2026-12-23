@@ -2,8 +2,8 @@
 
 Events are cycle-level and go to every approved participant (launched, closed) or to the reviewee (report released).
 The two reminders (deadline near, manual) go only to people who still have an open form, and say how many of their OWN
-forms are left (0087); nothing about anyone else is in a mail or in the audit. Other texts carry no names, counts or
-answers, only the cycle name and the app home link (X4)."""
+forms are left (0087), the deadline and a link to the reader's own list of forms; nothing about anyone else is in a
+mail or in the audit. Other texts carry no names, counts or answers, only the cycle name and the app home link (X4)."""
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -20,7 +20,23 @@ ONE_SHOT_SLOT = "once"
 GUEST_INVITE, GUEST_CODE = "guest_invite", "guest_code"  # outside reviewers (0069): queued by the web app
 GUEST_KINDS = (GUEST_INVITE, GUEST_CODE)
 GUEST_CODE_LIFETIME = timedelta(minutes=10)
-DEADLINE_DAYS = (2, 1)  # T-2 and T-1
+DEADLINE_DAYS = (2, 1)  # T-2 and T-1: the default of a cycle's schedule (`cycle.reminder_days`, 0092)
+MAX_REMINDER_DAYS, MAX_REMINDERS = 30, 6  # the database check of 0092 repeats both
+
+
+def parse_reminder_days(raw: str) -> tuple[int, ...] | None:
+    """«3, 1, 0» -> (3, 1, 0): days before the deadline, 0 = the day itself. Empty = the default; None = not valid."""
+    parts = (raw or "").replace(",", " ").replace(";", " ").split()
+    if not parts:
+        return DEADLINE_DAYS
+    if not all(p.isascii() and p.isdigit() and len(p) <= 2 for p in parts):
+        return None
+    days = tuple(sorted({int(p) for p in parts}, reverse=True))
+    return days if len(days) <= MAX_REMINDERS and days[0] <= MAX_REMINDER_DAYS else None
+
+
+def reminder_days_text(days) -> str:
+    return ", ".join(str(d) for d in (days or DEADLINE_DAYS))
 
 
 def is_workday(d: date) -> bool:
@@ -37,11 +53,11 @@ def slot_label(d: date) -> str:
     return d.isoformat()
 
 
-def reminder_slots(closes_at: datetime) -> list[str]:
-    """X5: the slots of the deadline-near event: T-2 and T-1 days before the Kyiv deadline date, a weekend date
-    moved back to the Friday; two days that land on the same date make ONE slot."""
+def reminder_slots(closes_at: datetime, days=DEADLINE_DAYS) -> list[str]:
+    """X5: the slots of the deadline-near event: each of `days` before the Kyiv deadline date (0 = that date), a
+    weekend date moved back to the Friday; two days that land on the same date make ONE slot."""
     closes = closes_at.astimezone(KYIV).date()
-    return sorted({slot_label(_prev_workday(closes - timedelta(days=n))) for n in DEADLINE_DAYS})
+    return sorted({slot_label(_prev_workday(closes - timedelta(days=n))) for n in days})
 
 
 def slot_is_due(slot: str, now: datetime) -> bool:
@@ -141,14 +157,17 @@ _ANYWHERE_EN = "in a message to all employees"
 
 
 def render(kind: str, cycle_name: str, link: str, real_run: bool = False, announce_place: str = "",
-           lang: str = "uk", open_forms: int | None = None) -> tuple[str, str]:
-    """(subject, plain text) in `lang` ('en', anything else is Ukrainian). Only the cycle name, the link and, in a real
-    cycle's launch mail, the place of the code; whitespace in the name and the place is collapsed, so neither can add a
-    line break."""
+           lang: str = "uk", open_forms: int | None = None, deadline: datetime | None = None) -> tuple[str, str]:
+    """(subject, plain text) in `lang` ('en', anything else is Ukrainian). Only the cycle name, the link, in a reminder
+    the deadline and the reader's own count of open forms, and in a real cycle's launch mail the place of the code;
+    whitespace in the name and the place is collapsed, so neither can add a line break."""
     en = lang == "en"
     subject, body = (_TEXTS_EN if en else _TEXTS)[kind]
     name, place = (" ".join((s or "").split()) for s in (cycle_name, announce_place))
     text = body.format(cycle=name, link=link)
+    if kind in REMINDER_KINDS and deadline:
+        when = deadline.astimezone(KYIV).strftime("%d.%m.%Y %H:%M")
+        text += f"\n\nDeadline: {when} (Kyiv time)." if en else f"\n\nДедлайн: {when} (за Києвом)."
     if kind in REMINDER_KINDS and open_forms:  # the reader's own forms only
         text += (f"\n\nYour forms still to fill in: {open_forms}." if en
                  else f"\n\nНезаповнених форм у вас залишилося: {open_forms}.")

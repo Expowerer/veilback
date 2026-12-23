@@ -216,7 +216,15 @@ list.
   вже в черзі…». The page never tells you how many people will get it or who has answered.
 - What a reminder does today: it creates a queued request. Mail goes out only if the operator runs the
   notification sender with a mode other than `off` and a configured notifier. With the default `off`,
-  nothing is sent. The sender also mails all participants at launch (for a real cycle, after «Код оголошено»), and people with an open form two days and one day before the deadline if one is set (a date that falls on a weekend moves back to Friday).
+  nothing is sent. The sender also mails all participants at launch (for a real cycle, after «Код оголошено»), and people with an open form on the days of the cycle's reminder schedule before the deadline, if one is set.
+- Reminder schedule: step 2 of the builder, a list of days before the deadline (0 is the deadline day itself; up to 6
+  values from 0 to 30; default `2, 1`). It is set while the cycle is a draft and copied with the cycle. Each mail goes
+  at 10:00 (Kyiv); a date on a weekend moves back to Friday. Nothing goes after the deadline, so a deadline earlier
+  than 10:00 gets no mail on its own day.
+- A reminder names the deadline as it is at the moment of sending (not shown once it has passed) and links to the
+  reader's own list of forms on the home page.
+- «Ваш звіт… доступний» [your report is available] goes once per publication, to the reviewed person only, at their
+  current address. Nothing is sent for an unpublished report or to someone who has left.
 - Lost ballot or "I answered but it says not done": HR uses «Допомога учасникам» (see
   [hr-guide.md](hr-guide.md#participant-support)).
 

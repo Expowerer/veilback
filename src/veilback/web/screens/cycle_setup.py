@@ -19,6 +19,7 @@ from veilback.web.screens.shell import templates
 from veilback.i18n import tr
 from veilback.web.security import csrf_token
 from veilback.core.cycle_kind import step_refusal
+from veilback.core.notify import MAX_REMINDER_DAYS, MAX_REMINDERS, parse_reminder_days, reminder_days_text
 from veilback.core.run_mode import mode_for
 from veilback.jobs import ai_themes
 from veilback.web.screens.nominate import MAX_PEERS
@@ -138,6 +139,9 @@ def parse_form(form) -> dict:
         # kept only in approver mode: no other mode has an appointed person
         "peer_approver": ((form.get("peer_approver") or "").strip().lower() or None)
         if form.get("reviewer_mode") == "approver" else None,
+        # None = the page sent no schedule box: the stored days are left alone
+        "reminder_raw": form.get("reminder_days"),
+        "reminder_days": None if form.get("reminder_days") is None else parse_reminder_days(form.get("reminder_days")),
         "closes_raw": closes_raw,
         "closes_at": parse_closes_at(closes_raw) if closes_raw else None,
         "rows": rows,  # never cut: too many is refused, so nothing is lost
@@ -154,6 +158,9 @@ def problems(values: dict) -> list[tuple]:
         out.append((None, "t", tr("Назва обовʼязкова, до {n} символів.", n=MAX_NAME)))
     if len(values.get("intro") or "") > MAX_INTRO:
         out.append((None, "t", tr("Вступний текст: до {n} символів.", n=MAX_INTRO)))
+    if values.get("reminder_raw") is not None and values["reminder_days"] is None:
+        out.append((None, "s", tr("Дні нагадувань: до {count} цілих чисел від 0 до {days} через кому.",
+                                  count=MAX_REMINDERS, days=MAX_REMINDER_DAYS)))
     if len(rows) > MAX_QUESTIONS:
         out.append((None, "f", tr("Не більше {n} питань.", n=MAX_QUESTIONS)))
     for i, r in enumerate(rows):
@@ -281,6 +288,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
                     ai_allowed=ai_allowed(), kept_peers=approved_peers_warning(conn, cycle),
                     closes_value=closes_input(cycle["closes_at"]), people=people,
+                    reminder_value=reminder_days_text(cycle.get("reminder_days")),
                     approvers=cycles.directory_options(conn) if cycle["status"] == "draft" else [],
                     guests=cycles.guest_options(conn, cycle_id) if people and cycle["status"] == "draft" else [],
                     external=external_guests(conn, cycle_id),
@@ -424,7 +432,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     values["ai_paraphrase"], values["free_text"], values["reviewer_mode"], values["report_access_level"], values["cycle_type"],
                     values["peer_approver"], [r["roles"] for r in rows],
                     **({"extras": rows} if any("scored" in r or EXTRA_TEXTS.keys() & r.keys() for r in rows) else {}),
-                    **({"intro": values["intro"]} if values["intro"] is not None else {}))
+                    **({"intro": values["intro"]} if values["intro"] is not None else {}),
+                    **({"reminder_days": values["reminder_days"]} if values["reminder_days"] is not None else {}))
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
                 here = f"/app/admin/cycles/{cycle_id}"
@@ -455,6 +464,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                  "intro": cycle.get("intro") if values["intro"] is None else values["intro"]}
         return page(request, "edit.html", 400 if error else 200, cycle=shown, rows=rows, editable=True,
                     error=error, saved=None, unsaved=True, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
+                    reminder_value=reminder_days_text(cycle.get("reminder_days")) if values["reminder_raw"] is None
+                    else values["reminder_raw"],
                     added=None, **questions_context(shown, rows, found, confirm, focus),
                     kept_peers=await run_in_threadpool(approved_peers_warning, conn, shown),
                     people=(people := await run_in_threadpool(cycles.list_people, conn, cycle_id)),
