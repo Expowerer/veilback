@@ -12,6 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.web import repo_people, testkeys
+from veilback.web.screens import answer_form
 from veilback.web.once import Once
 from veilback.web.screens import people as people_step
 from veilback.web.screens.shell import templates
@@ -305,6 +306,21 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     @app.get("/app/admin/cycles/{cycle_id}")
     def edit_page(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
         return setup_page(request, conn, cycle_360(conn, cycle_id))
+
+    @app.get("/app/admin/cycles/{cycle_id}/preview")
+    def preview(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        """The form as a reviewer of `?role=` sees it, read-only: no key, no ballot, nothing to submit."""
+        cycle = cycle_360(conn, cycle_id)
+        role = request.query_params.get("role")
+        role = role if role in ROLES else "self"
+        level = cycle.get("report_access_level") or "share"
+        return templates.TemplateResponse(request, "answer_form/preview.html", {
+            "csrf": csrf_token(request), "cycle": cycle, "role": role, "title": answer_form.ROLE_TITLES[role],
+            "role_titles": answer_form.ROLE_TITLES, "closes": answer_form.closes_label(cycle["closes_at"]),
+            "level_text": answer_form.level_text(level, cycle.get("share_announced", True)), "k_min": answer_form.K_MIN,
+            "r4": answer_form.r4_texts(cycle["manager_report_view"], cycle["hr_sees_comments"], level),
+            "review": {"free_text": cycle["free_text"]}, "scale": [tr(x) for x in answer_form.SCALE],
+            "questions": cycles.get_questions(conn, cycle_id, role)})
 
     @app.post("/app/admin/cycles/{cycle_id}/participants")
     async def participants(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):

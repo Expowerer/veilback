@@ -1,9 +1,15 @@
-"""0.1.15 setup rows over a real Postgres as surveys_web (VEILBACK_TEST_PG_ADMIN_URL): cycle intro text (0089)."""
+"""0.1.15 setup rows over a real Postgres as surveys_web (VEILBACK_TEST_PG_ADMIN_URL): cycle intro text (0089), form preview."""
+import contextlib
+
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 
 from veilback.web import repo_copy, repo_cycles
 from veilback.web.screens import cycle_setup
+from veilback.web.web import create_app
+from test_surveys_cycle_setup import SETTINGS, FakeRepo
+from test_surveys_web_shell import STATE, FakeMsal
 from test_surveys_testkeys import conns, db, dbname  # noqa: F401  (fixtures)
 
 QUESTIONS = [("A?", False)]
@@ -11,6 +17,25 @@ QUESTIONS = [("A?", False)]
 
 def draft(admin, name="TEST a"):
     return admin.execute("INSERT INTO cycle (name) VALUES (%s) RETURNING id", (name,)).fetchone()[0]
+
+
+@pytest.fixture
+def client_on_db(conns):
+    """Signed-in client over the real repo_cycles as surveys_web; grants from a fake."""
+    web = conns[1]
+
+    def make(email, scopes):
+        repo = FakeRepo()
+        repo.scopes = {email: scopes}
+        msal = FakeMsal()
+        msal.email = email
+        client = TestClient(create_app(SETTINGS, connect=lambda: contextlib.nullcontext(web), repo=repo, msal_app=msal),
+                            base_url="https://surveys.test", follow_redirects=False)
+        client.get("/app/login")
+        client.get("/app/auth/callback", params={"state": STATE, "code": "c"})
+        return client
+
+    return make
 
 
 def intro_of(web, cid):
@@ -43,3 +68,16 @@ def test_intro_form_field_is_normalised_and_capped():
     assert cycle_setup.parse_form(Form())["intro"] is None
     values = cycle_setup.parse_form(Form(name="x", intro="y" * 4001))
     assert any("4000" in message for _, _, message in cycle_setup.problems(values))
+
+
+def test_preview_shows_the_roles_own_questions_and_nothing_to_send(conns, client_on_db):
+    admin, web, _ = conns
+    cid = draft(admin, "TEST p")
+    assert repo_cycles.save_draft(web, cid, "TEST p", "summary", False, None, [("Для всіх?", True), ("Лише колегам?", False)],
+                                  free_text=True, question_roles=[["self", "peer"], ["peer"]], intro="Вітаємо.\n\nДругий абзац.")
+    client = client_on_db("ann@x.test", {"surveys_admin"})
+    page = client.get(f"/app/admin/cycles/{cid}/preview?role=peer").text
+    assert "Вітаємо.\n\nДругий абзац." in page and "Лише колегам?" in page and "<textarea" in page
+    assert "<form method" not in page.split('id="af"')[1] and "answer_form.js" not in page
+    assert "Лише колегам?" not in client.get(f"/app/admin/cycles/{cid}/preview?role=self").text
+    assert client_on_db("bob@x.test", {"surveys_hr"}).get(f"/app/admin/cycles/{cid}/preview").status_code == 403

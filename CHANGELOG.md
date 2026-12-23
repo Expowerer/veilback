@@ -5,6 +5,8 @@
 - A cycle can carry an intro text (step 1 of the builder): purpose, instructions, how the feedback is used. The
   reviewer reads it above the first question, paragraphs kept. It is copied with the cycle and cannot change after
   launch. New migration 0089: apply it before the new app starts.
+- Step 2 of the builder has a read-only form preview with a role switch (self, manager, peers, direct reports): intro,
+  questions, scale and comment boxes as a reviewer sees them. No script and no send; nothing typed there is stored.
 
 ## v0.1.14
 

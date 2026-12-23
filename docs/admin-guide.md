@@ -41,6 +41,9 @@ cannot be changed after launch.
 
 A cycle with no question cannot be launched.
 
+«Попередній перегляд форми» shows the saved draft as each kind of reviewer sees it (self, manager, peers, direct
+reports). Nothing can be sent or stored from the preview.
+
 ## 3. Participants (step 3, «Учасники»)
 
 «Кого оцінюємо?» [Whom do we review?] has four ways to choose people. They add up: a branch, then two departments, then
