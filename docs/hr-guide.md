@@ -126,7 +126,8 @@ The database keeps the old version and makes the report version + 1. The person 
 | admin, executive, key holder (by that scope alone) | no | no |
 
 A person who has left the company is shown as «Не працює в компанії» [No longer with the company], also when
-they left after publication. Their manager loses access, and they are left out of the heatmap and 9-box.
+they left after publication. Their manager loses access. Someone who had left by publication is left out of the
+heatmap and 9-box. Someone who leaves after publication stays in both; the 9-box marks them «не працює в компанії».
 
 Groups in every report:
 

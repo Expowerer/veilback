@@ -25,7 +25,7 @@
  "Керівник": "Manager",
  "Далі": "Next",
  "Новий працівник у циклі": "A new employee in the cycle",
- "Оберіть людину та всіх, хто її оцінює: самооцінка додається сама. Колег можна обрати не більше ніж": "Choose the person and everyone who reviews them: the self review is added by itself. The most peers you can choose is",
+ "Оберіть людину та всіх, хто її оцінює: самооцінка додається сама (крім циклу без самооцінок). Колег можна обрати не більше ніж": "Choose the person and everyone who reviews them: the self review is added by itself (except in a cycle without self reviews). The most peers you can choose is",
  ". Утримуйте Ctrl, щоб обрати кількох.": ". Hold Ctrl to choose several.",
  "Працівник": "Employee",
  "без керівника": "no manager",

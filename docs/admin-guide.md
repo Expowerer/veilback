@@ -124,7 +124,7 @@ the time of the last refresh and the mismatch list. Read only: fix people in the
 | «Що менеджер бачить у звіті підлеглого» [What the manager sees in a report's report] | «Стислий звіт» [Summary] / «Повний звіт» [Full] | Summary | on this branch the summary is the figures without comments |
 | «Як обираються колеги для оцінки» [How peers are chosen] | employee proposes, manager approves / «Колег обирає керівник» [The manager picks] / «Працівник пропонує, затверджує призначена людина» [A named person approves; pick them below] / «Колег призначає адміністратор» [The admin assigns peers] | employee proposes | see below |
 | «Рівень доступу до звіту» [Report access level] | view / share / full | share | only narrows; download and print (the reviewed person too) exist only at full; see [roles.md](roles.md#report-access-levels) |
-| «Блоки звіту» [Report blocks] (own page, link under the access level) | score table (always), radar, comparison with an earlier cycle, development tips, comments; each shown or not, in a chosen order | all, in this order | applies to the page, the print view and the CSV; locked at launch; copied with the cycle |
+| «Блоки звіту» [Report blocks] (own page, link under the access level) | score table (always), radar, comparison with an earlier cycle, development tips, comments; each shown or not (the order does not apply to the CSV; a warning says so when comments are off while the form asks for them), in a chosen order | all, in this order | applies to the page, the print view and the CSV; locked at launch; copied with the cycle |
 | «HR бачить коментарі» [HR sees comments] | on / off | off | |
 | «Вільний текст (коментарі)» [Free text] | on / off | off | off: no comment fields, and an answer that carries comment text is rejected at aggregation |
 | «Зовнішній ШІ для перефразування коментарів» [Outside AI to paraphrase comments] | on / off | off | needs free text; the switch works only in test mode, elsewhere it is disabled with «Недоступно, поки не підтверджено умови обробки даних» [Unavailable until the data processing terms are confirmed] |
@@ -163,7 +163,8 @@ On the page of a launched cycle, until its deadline, an admin can add people. Th
 and asks you to type «ДОДАТИ». It cannot be undone.
 
 - **A person who is not under review yet** (a new employee, or somebody left out): choose their manager, direct
-  reports and peers. The self review is added by itself. The whole set goes in at once.
+  reports and peers. The self review is added by itself (not in a cycle
+  made without self forms). The whole set goes in at once.
 - **One more reviewer for a person already in the cycle**: the group they join (peers or direct reports) then needs
   one answer more to appear in the report. It can therefore hide a group that would have been shown, and it can
   never show one that would have been hidden. A manager can be added only where there is none.
@@ -241,12 +242,13 @@ It never blocks the launch.
   mail says how many of the reader's own forms are left. (A pulse wave has no such flag: everyone asked is
   reminded.) Only one can be queued per cycle per day. A second press says «Нагадування на сьогодні
   вже в черзі…». The page never tells you how many people will get it or who has answered.
+- The reviewer can take a declined form back while the cycle runs, also after the deadline.
 - A form its reviewer declined gets no reminder. No page tells you which forms those are, and the progress figures
   treat them as not filled in.
 - What a reminder does today: it creates a queued request. Mail goes out only if the operator runs the
   notification sender with a mode other than `off` and a configured notifier. With the default `off`,
   nothing is sent. The sender also mails all participants at launch (for a real cycle, after «Код оголошено»), and people with an open form on the days of the cycle's reminder schedule before the deadline, if one is set.
-- Reminder schedule: step 2 of the builder, a list of days before the deadline (0 is the deadline day itself; up to 6
+- Reminder schedule: step 4 of the builder («Налаштування»), a list of days before the deadline (0 is the deadline day itself; up to 6
   values from 0 to 30; default `2, 1`). It is set while the cycle is a draft and copied with the cycle. Each mail goes
   at 10:00 (Kyiv); a date on a weekend moves back to Friday. Nothing goes after the deadline, so a deadline earlier
   than 10:00 gets no mail on its own day.
@@ -331,6 +333,11 @@ undone.
 
 In step 3, «Які форми створити» [Which forms to create] chooses what «Додати до циклу» makes for the people you add: self review, manager, direct reports (all ticked by default). Peers are chosen separately. Without the self review the person is still reviewed, but gets no form about themselves.
 
+To give such a person a self form later, while the cycle is a draft: remove them with «Прибрати з оцінюваних»
+[Remove from the reviewed] (this also removes their manager, peers and reports) and add them again with the self
+review ticked. After launch it cannot be done. A person added after launch gets no self form if the cycle has no
+self forms at all.
+
 ## 11. Copy, rename, delete, cancel
 
 | Action | When | What happens |
@@ -339,9 +346,13 @@ In step 3, «Які форми створити» [Which forms to create] choose
 | Export and load questions | export any cycle's questions; load into a draft | text (one question per line), CSV or JSON. A preview comes first, and nothing is saved while a line has an error |
 | «Перейменувати» [Rename] | test and dev, before release | audited |
 | «Змінити дедлайн» [Move the deadline] | test and dev, launched | to a future moment; people see the new date |
-| «Відсунути дедлайн» [Move the deadline later] | real mode, a launched real 360 cycle | only later, not before tomorrow (Kyiv), type the name to confirm; audited. People see the new date, reminders follow it, sent answers and kept browser copies stay. The cycle still closes only by hand |
+| «Відсунути дедлайн» [Move the deadline later] | real mode, a launched real 360 cycle | only later, not before tomorrow (Kyiv), type the name to confirm; audited. People see the new date, reminders follow it, sent answers stay (kept browser copies: see the note below the table). The cycle still closes only by hand |
 | «Видалити чернетку» [Delete the draft] | every run mode, a draft | type the name to confirm; cannot be undone |
 | «Скасувати цикл» [Cancel the cycle] | test and dev, launched or closed, results not open | type the name and give a reason. The unlock service destroys the answers unread; only the counts stay |
+
+Kept browser copies after a deadline move: a copy takes the new date the next time its owner opens a portal page,
+signed in, in that browser. If a page without sign-in is opened there first, after the old date, the copy is removed
+and that answer can no longer be changed from there.
 
 A closed cycle cannot be reopened: its signing keys are gone. Copy it instead.
 

@@ -90,7 +90,7 @@ def mark_done(conn, cycle_id, reviewer, reviewee, role, actor) -> bool:
     no such open row (not launched, not approved, or already done), nothing written."""
     with conn.transaction():
         row = conn.execute(
-            """UPDATE participant p SET done = true FROM cycle c
+            """UPDATE participant p SET done = true, declined = false FROM cycle c
                 WHERE c.id = p.cycle_id AND c.status = 'launched' AND p.approved AND NOT p.done
                   AND p.cycle_id = %s AND lower(p.reviewer) = lower(%s)
                   AND lower(p.reviewee) = lower(%s) AND p.role = %s

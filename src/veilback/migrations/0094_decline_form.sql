@@ -8,8 +8,8 @@ ALTER TABLE participant ADD COLUMN declined boolean NOT NULL DEFAULT false;
 ALTER TABLE participant ADD CONSTRAINT participant_self_not_declined CHECK (NOT (declined AND role = 'self'));
 GRANT SELECT (declined) ON participant TO surveys_notify;
 
--- Decline (p_declined) or take back. False = not allowed and nothing changed: the cycle is not running or its deadline
--- has passed, the row is not an approved non-self row of this reviewer, or (for a decline) a permission to answer was
+-- Decline (p_declined) or take back. False = not allowed and nothing changed: the cycle is not running, the deadline has
+-- passed (declining only: taking back stays possible while the cycle runs, as sending does), the row is not an approved non-self row of this reviewer, or (for a decline) a permission to answer was
 -- already issued for it, now or before an HR re-issue: an answer may be in, and declining would not remove it.
 -- Locks: the cycle (a close waits, then erases the flag), then the row (an issuance waits, then sees the flag; see
 -- claim_issuance). The issuance check is a later statement, so it sees a permission committed while the row lock was
@@ -20,7 +20,7 @@ DECLARE
     r record;
 BEGIN
     PERFORM 1 FROM cycle c WHERE c.id = p_cycle AND c.status = 'launched'
-        AND (c.closes_at IS NULL OR c.closes_at > clock_timestamp()) FOR SHARE;
+        AND (NOT p_declined OR c.closes_at IS NULL OR c.closes_at > clock_timestamp()) FOR SHARE;
     IF NOT FOUND THEN
         RETURN false;
     END IF;

@@ -2,8 +2,9 @@
 {% block title %}Блоки звіту · {{ brand.title }}{% endblock %}
 {% block body %}
 <div class="row mb6 top-row"><a href="/app/admin/cycles/{{ cycle_id }}" title="Назад">←</a><h1 class="m0">Блоки звіту: {{ cycle.name }}</h1></div>
-<p class="muted">Які блоки показує звіт цього циклу і в якому порядку: на екрані, у версії для друку та у файлі CSV. Оцінки не змінюються. Порівняння оцінок є у звіті завжди. Після запуску не змінюється.</p>
+<p class="muted">Які блоки показує звіт цього циклу: на екрані, у версії для друку та у файлі CSV. Порядок діє на екрані та в друці, у CSV він сталий. Оцінки не змінюються. Порівняння оцінок є у звіті завжди. Після запуску не змінюється.</p>
 {% if saved %}<div class="note" id="saved">Збережено.</div>{% endif %}
+{% if unread %}<div class="note warn" id="comments-unread">Блок «Відгуки» вимкнено, а форма просить коментарі або відкриті відповіді: цих текстів ніхто не прочитає.</div>{% endif %}
 <div class="card">
 <form method="post" action="/app/admin/cycles/{{ cycle_id }}/report-blocks">
 <input type="hidden" name="csrf" value="{{ csrf }}">

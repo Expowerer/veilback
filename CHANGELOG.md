@@ -13,6 +13,11 @@
 - The AI comment rewrite is told to keep the problem, its scale and the tone, to add nothing and to generalise a topic
   that points to one person. A manual check list is in `docs/ai-rewrite-check.md`.
 - The screens for choosing colleagues and the launch page advise inviting at least 5 people per anonymous group.
+- Fixes: a declined form marked done no longer keeps the mark; a person added after launch to a cycle without self
+  forms gets no self form; a warning on the report blocks and launch pages when comments are switched off but the form
+  asks for them; the whole-cycle CSV button is hidden while viewing as another person; saving a form template twice by
+  a double click succeeds; the manager preview says «if you are the only assigned manager»; corrected texts on copying
+  a cycle, block order in the CSV, kept browser copies, people who left and adding people after launch.
 - Own groups of people («Групи»): save a named list once and add it to a draft cycle on step 3, with a count of who is
   selected and who is missing; «all managers» is offered ready-made. The members are copied at that moment and give no
   rights. New migration 0103: apply it before the new app starts.
@@ -45,11 +50,11 @@
   rules over the figures shown in the report; no AI, no comments. They cannot be edited.
 - The administrator chooses which blocks the report of a cycle shows and in which order (link in step settings of the
   builder). The score table always stays. New migration 0100: apply it before the new app starts.
-- A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back until the
-  deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
+- A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back while the cycle
+  runs (also after the deadline; declining ends at the deadline). It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
   filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration
   0094: apply it before the new app starts.
-- Each cycle has its own reminder schedule (step 2 of the builder): days before the deadline, 0 is the deadline day.
+- Each cycle has its own reminder schedule (step 4 of the builder): days before the deadline, 0 is the deadline day.
   The default is the old one, two days and one day before. A reminder now names the deadline and links to the reader's
   own list of forms. New migration 0092: apply it before the new app and the mail sender start.
 - Fixed: the «your report is available» mail is no longer sent about a person who has left, and goes to the person's

@@ -54,7 +54,8 @@ What it does not prevent:
 - A share that has expired or been withdrawn is not counted as something the reader knows.
 - A share given after the figure was seen is not foreseen: a reader who saw the team figure and is later given
   access to some of the averaged reports then knows more of them than the rule assumed, and may work out another.
-- An executive who also reads the heatmap (which leaves leavers out) can compare the two after someone has left.
+- An executive who also reads the heatmap (which leaves out people who had left by publication, but keeps those who
+  leave later) can compare the two when somebody had left by publication.
 
 ## Honest limits
 
@@ -103,7 +104,8 @@ From the trust page:
   promises.
 - A reviewer can decline one form (not the self review), until the deadline and only before a permission to answer it
   was issued. No reason is asked and no page shows it to anyone else; for progress, counts and thresholds it is a form
-  nobody answered. The database does hold the mark until the cycle closes (see SECURITY.md).
+  nobody answered. The database does hold the mark until the cycle closes (see SECURITY.md). Taking the form back is
+  possible while the cycle runs, also after the deadline.
 
 Pulse results by department (off by default, test and dev only; [pulse.md](pulse.md#results-by-department)):
 

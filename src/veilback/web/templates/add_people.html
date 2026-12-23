@@ -34,7 +34,7 @@
 <form class="card" method="post" action="/app/admin/cycles/{{ cycle.id }}/add-people" id="add-new">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="new">
 <h2>Новий працівник у циклі</h2>
-<p class="muted small">Оберіть людину та всіх, хто її оцінює: самооцінка додається сама. Колег можна обрати не більше ніж {{ max_peers }}. Утримуйте Ctrl, щоб обрати кількох.</p>
+<p class="muted small">Оберіть людину та всіх, хто її оцінює: самооцінка додається сама (крім циклу без самооцінок). Колег можна обрати не більше ніж {{ max_peers }}. Утримуйте Ctrl, щоб обрати кількох.</p>
 <div class="row wrap"><label>Працівник <select name="reviewee" required><option value="">оберіть</option>{% for p in new_people %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label>
 <label>Керівник <select name="manager"><option value="">без керівника</option>{% for p in directory %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label></div>
 <div class="row wrap"><label>Підлеглі <select name="reports" multiple size="8">{% for p in directory %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label>

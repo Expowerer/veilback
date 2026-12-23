@@ -33,6 +33,12 @@ def add(conn, cycle_id, reviewee, rows, new: bool, actor: str, max_peers: int, p
     return row["n"]
 
 
+def no_self_forms(conn, cycle_id) -> bool:
+    """The cycle was made without self forms (its self rows are not approved): the function adds none either (0087)."""
+    return conn.execute("SELECT coalesce(NOT bool_or(approved), false) AS off FROM participant "
+                        "WHERE cycle_id = %s AND role = 'self'", (cycle_id,)).fetchone()["off"]
+
+
 def outside_counts(conn, cycle_id) -> dict:
     """{reviewee lower-case: outside reviewers at launch} (0080), for dict rows."""
     rows = conn.execute("SELECT reviewee, n FROM outside_reviewer_counts(%s)", (cycle_id,)).fetchall()

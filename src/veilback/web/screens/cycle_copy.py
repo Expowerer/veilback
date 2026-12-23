@@ -222,8 +222,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         name = str(form.get("name") or "").strip()
         error = bad_name(name)
         if not error:
-            result, error = await run_in_threadpool(copies.save_template, conn, cycle_id, name,
-                                                    request.session["email"], coverage_refusal)
+            actor = request.session["email"]
+            result, error = await run_in_threadpool(once, (actor, "template-save", cycle_id, name), partial(
+                copies.save_template, conn, cycle_id, name, actor, coverage_refusal))
             if result == "name_taken":
                 error = tr(NAME_TAKEN)
         if error:
