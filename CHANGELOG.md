@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.14
+
+- A launch takes seconds instead of minutes. The safe primes of the four signing keys come from the OpenSSL library on the
+  server and the four keys are made at the same time. Key size and key rules are the same, and every prime is still checked
+  in full by our own code. Without OpenSSL the slower search in Python is used, as before. No migration.
+
 ## v0.1.13
 
 - The list of reviewers is fixed at launch. Before, the manager or an admin could still add a peer to a running
