@@ -1,6 +1,7 @@
 """SQL of the «Учасники» screen: the directory choices and removing people from a DRAFT cycle. Runs as
 `surveys_web`. Every delete carries its own draft condition, so nothing is removed after launch even if a caller skips
 the status check (the trigger of 0015 lets the web role delete a pending colleague of a launched cycle: not here)."""
+from veilback.web import repo_groups
 from veilback.web.repo_cycles import _audit, _is_draft
 
 _DRAFT = "EXISTS (SELECT 1 FROM cycle c WHERE c.id = p.cycle_id AND c.status = 'draft')"
@@ -10,7 +11,10 @@ def directory(conn):
     """The whole directory copy, for `core/people` (a few hundred rows)."""
     return conn.execute(
         "SELECT lower(work_email) AS email, display_name AS name, coalesce(department, '') AS department, "
-        "lower(manager_email) AS manager FROM directory ORDER BY display_name, work_email").fetchall()
+        "lower(manager_email) AS manager, person_key AS key FROM directory ORDER BY display_name, work_email").fetchall()
+
+
+groups = repo_groups.listing  # step «Учасники»: «Додати групу»
 
 
 def rows(conn, cycle_id):

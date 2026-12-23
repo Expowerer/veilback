@@ -33,6 +33,7 @@ HR_ADMIN = (
     ("Цикли", "/app/admin/cycles", ("/app/admin/cycles",), "cal"),
     ("Прогрес", "/app/admin/progress", ("/app/admin/progress",), "list"),
     ("Співробітники", "/app/admin/employees", ("/app/admin/employees",), "people"),
+    ("Групи", "/app/admin/groups", ("/app/admin/groups",), "people"),
     ("Результати циклу", "/app/results", ("/app/results",), "chart"),
     ("Відкриття результатів", "/app/unlock", ("/app/unlock",), "key"),  # U1: the admin opens the window
     ("Пульс: конструктор", "/app/pulse/new", ("/app/pulse/new",), "plus"),
@@ -53,6 +54,7 @@ GROUPS = (
     ("Звіти й підтримка HR", "surveys_hr", (("Звіти 360°", "/app/reports", ("/app/reports",), "chart"),
                                 ("Прогрес", "/app/admin/progress", ("/app/admin/progress",), "list"),
                                 ("Співробітники", "/app/admin/employees", ("/app/admin/employees",), "people"),
+                                ("Групи", "/app/admin/groups", ("/app/admin/groups",), "people"),
                                 ("Допомога учасникам", "/app/admin/support", ("/app/admin/support",), "people"),
                                 PULSE_RESULTS, HEATMAP)),  # the same scopes as those pages: surveys_hr may read them
     ("Тримач ключа", "surveys_key_holder", KEY_HOLDER),

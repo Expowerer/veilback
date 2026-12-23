@@ -1,0 +1,20 @@
+{
+ "Групи ·": "Groups ·",
+ "Групи": "Groups",
+ "Готовий список людей, щоб не позначати їх щоразу. Групу додають у чернетку циклу на кроці «Учасники»: склад копіюється в ту мить, пізніші зміни групи циклів не змінюють. Групи не дають жодних прав.": "A ready list of people, so that you do not tick them every time. A group is added to a draft cycle on the “Participants” step: its members are copied at that moment, later changes of the group do not change cycles. Groups give no rights.",
+ "Групу збережено.": "Group saved.",
+ "Збережені групи (": "Saved groups (",
+ "людей:": "people:",
+ "Груп ще немає.": "No groups yet.",
+ "Назва нової групи": "Name of the new group",
+ "Створити": "Create",
+ "Видалити цю групу? Цикли, куди її вже додали, не зміняться.": "Delete this group? Cycles it was already added to will not change.",
+ "Так, видалити": "Yes, delete",
+ "Скасувати": "Cancel",
+ "Назва": "Name",
+ "Цих людей уже немає в довіднику (зніміть позначку, щоб прибрати з групи):": "These people are no longer in the directory (untick to remove them from the group):",
+ "Позначте людей із довідника.": "Tick people from the directory.",
+ "Довідник порожній.": "The directory is empty.",
+ "Зберегти": "Save",
+ "Видалити групу": "Delete group"
+}

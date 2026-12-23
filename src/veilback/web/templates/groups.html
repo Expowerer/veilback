@@ -1,0 +1,28 @@
+{% extends "shell.html" %}
+{% block title %}Групи · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Групи</h1>
+<div class="muted">Готовий список людей, щоб не позначати їх щоразу. Групу додають у чернетку циклу на кроці «Учасники»: склад копіюється в ту мить, пізніші зміни групи циклів не змінюють. Групи не дають жодних прав.</div></div></div>
+{% if error %}<div class="note warn" id="group-error">{{ error }}</div>{% endif %}
+{% if saved %}<div class="note ok">Групу збережено.</div>{% endif %}
+<div class="card" id="group-list"><h2>Збережені групи ({{ groups|length }})</h2>
+{% if groups %}<ul>{% for g in groups %}<li><a href="/app/admin/groups/{{ g.id }}">{{ g.name }}</a> <span class="muted">людей: {{ g.members|length }}</span></li>{% endfor %}</ul>
+{% else %}<p class="muted">Груп ще немає.</p>{% endif %}
+<form method="post" action="/app/admin/groups" class="row"><input type="hidden" name="csrf" value="{{ csrf }}">
+<input type="text" class="grow" name="name" maxlength="200" required aria-label="Назва нової групи" placeholder="Назва нової групи">
+<button class="btn" type="submit">Створити</button></form></div>
+{% if group %}
+<div class="card" id="group"><h2>{{ group.name }}</h2>
+{% if confirm %}<div class="note warn"><p>Видалити цю групу? Цикли, куди її вже додали, не зміняться.</p>
+<form method="post" action="/app/admin/groups/{{ group.id }}/delete" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="confirm" value="1">
+<button class="btn primary" type="submit">Так, видалити</button><a class="btn" href="/app/admin/groups/{{ group.id }}">Скасувати</a></form></div>{% endif %}
+<form method="post" action="/app/admin/groups/{{ group.id }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="name">Назва</label><input type="text" id="name" name="name" value="{{ group.name }}" maxlength="200" required></div>
+{% if gone %}<div class="note warn"><p>Цих людей уже немає в довіднику (зніміть позначку, щоб прибрати з групи):</p>
+{% for m in gone %}<label class="pick"><input type="checkbox" name="member" value="{{ m.key }}" checked> <span>{{ m.name }}</span></label>{% endfor %}</div>{% endif %}
+<p class="muted small">Позначте людей із довідника.</p>
+<div class="scrollbox tall">{% for d in directory %}<label class="pick"><input type="checkbox" name="member" value="{{ d.key }}" {{ "checked" if d.key in ticked }}> <span>{{ d.name }}{% if d.department %} <span class="muted">· {{ d.department }}</span>{% endif %}</span></label>{% else %}<div class="muted">Довідник порожній.</div>{% endfor %}</div>
+<div class="row mt8"><button class="btn primary" type="submit">Зберегти</button></div></form>
+<form method="post" action="/app/admin/groups/{{ group.id }}/delete" class="mt12"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Видалити групу</button></form></div>
+{% endif %}
+{% endblock %}

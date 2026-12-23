@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Own groups of people («Групи»): save a named list once and add it to a draft cycle on step 3, with a count of who is
+  selected and who is missing; «all managers» is offered ready-made. The members are copied at that moment and give no
+  rights. New migration 0103: apply it before the new app starts.
 - Reminders can also go to Teams: `SURVEYS_NOTIFY_TEAMS=1` (off by default) adds `"channels": ["mail", "teams"]` to
   the two reminders handed to your notifier, with the same recipients, text and link. The engine sends nothing to Teams
   itself and needs no new secret: your notifier or workflow must handle the key (operator guide, «Reminders in Teams»).

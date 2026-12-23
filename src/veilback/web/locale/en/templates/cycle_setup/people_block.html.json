@@ -72,5 +72,18 @@
  "Самооцінка": "Self-review",
  "Керівник": "Manager",
  "Підлеглі": "Direct reports",
- "Створюються позначені форми: самооцінка, форма керівника й форми прямих підлеглих. Колег обирають окремо. Нікого не буде додано двічі, зміни, зроблені вручну, лишаються.": "The ticked forms are created: self-review, the manager's form and the forms of direct reports. Peers are chosen separately. Nobody is added twice, changes made by hand stay."
+ "Створюються позначені форми: самооцінка, форма керівника й форми прямих підлеглих. Колег обирають окремо. Нікого не буде додано двічі, зміни, зроблені вручну, лишаються.": "The ticked forms are created: self-review, the manager's form and the forms of direct reports. Peers are chosen separately. Nobody is added twice, changes made by hand stay.",
+ "Групи": "Groups",
+ "готові списки людей": "ready lists of people",
+ "». Додано людей:": "”. People added:",
+ ". Уже були в циклі:": ". Already in the cycle:",
+ "Немає в довіднику, не додано:": "Not in the directory, not added:",
+ "«Додати групу» одразу додає її теперішній склад до оцінюваних. Пізніші зміни групи цей цикл не змінюють.": "“Add group” adds its current members to the reviewees at once. Later changes of the group do not change this cycle.",
+ "Керувати групами": "Manage groups",
+ "Додати групу": "Add group",
+ "Обрано": "Selected",
+ "з": "of",
+ "у цій групі.": "in this group.",
+ "Ще не обрані (": "Not selected yet (",
+ "Немає в довіднику:": "Not in the directory:"
 }
