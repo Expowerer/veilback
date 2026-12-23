@@ -1,213 +1,72 @@
 # Changelog
 
-## Unreleased
+## v0.1.15 (2026-12-23)
 
-- **0.1.15: comments are rewritten in two steps with a check in code.** The model first lists the words that could give
-  the author away, the scale and the tone, then rewrites; the application checks the text (no listed word by stem, no
-  first person, no "author" or "feedback", no number or Latin word outside the scale, at most 300 characters), asks once
-  more and then hides the comment. So a comment takes 2 to 3 requests: default caps are now 30,000 calls and
-  35,000,000 tokens, and 16 comments run at once. New settings `SURVEYS_AI_PARALLEL` and `SURVEYS_OPENROUTER_ZDR`
-  (on by default). It replaces the single instruction and its hide marker.
-- The draft and the kept copy of an answer are stored under keyed hashes, so their names no longer show the cycle, the
-  role or the rated person, and the stored ballot no longer holds them in clear. Entries of earlier versions are
-  converted at the next visit. The form script, `shell.js` and `signin_ballot.js` changed: regenerate the hash list.
-- The launch page warns, without refusing, when a chosen key holder is rated in the cycle.
-- A person cannot get a second plain “manager” row (a copy of a cycle keeps one); a draft that has two cannot be
-  launched until one is made the second manager.
-- The line about hidden comments appears only when at least 5 reports of the cycle have comments.
-- Signed windows, stricter (before first release; migration 0102 changed): while a service key is registered the holder
-  page has no typed code, and an unsigned or wrongly signed window is shown as not trusted; the browser refuses a signed
-  window that is not the open one the page shows. The pinned fingerprint moved to its own script `service_pin.js`, so
-  `holder_key.js` uses no browser storage (hash list: one new script). `VACUUM` reports are read in English; an
-  unreadable report marks nothing.
-- **AI rewrite for large cycles.** New instruction for the model; an unusable answer (too long, the instruction's
-  markers, thinking aloud) hides that comment. Up to 12 requests at once, 4 retries of a passing fault. The job
-  counts the comments first and stops, destroying nothing, when a cap cannot cover them; default caps are now
-  12,000 calls and 15,000,000 tokens. On real data a failing service rolls the run back. New settings
-  `SURVEYS_OPENROUTER_PROVIDERS` (default `anthropic`) and `SURVEYS_OPENROUTER_REASONING`; requests now ask for
-  zero data retention. `SURVEYS_AI_PROVIDER=openrouter` lets dev mode use the key (web and jobs). The form says
-  when comments go to an outside AI.
-- **A comment as written is never shown.** On real data a comment reaches a report only when the AI rewrite
-  produced it; with AI off the report has no comments. A real cycle with free text or open questions cannot be
-  launched while rewriting is not available for real cycles, and the setup and launch pages say so.
-- **AI rewrite: a comment that cannot be made safe is hidden.** The model answers a fixed marker and the comment is
-  not shown, neither rewritten nor quoted. In cycles with at least 5 reports the reports then say that some comments
-  of the cycle were hidden, without any number.
-- With AI rewrite on, the self review and a single manager's comment are now sent and rewritten like all other
-  comments (before, real data lost them).
-- A deployment can switch off the page «Як захищена анонімність»: branding setting `trust_page=False` makes
-  `/app/trust` answer 404 and removes every link to it. On by default. With it off, the app no longer shows the
-  published counts, the script hashes or how to verify the form.
-- Screens no longer print server commands with the engine's module name (real-cycle abandon note, unlock page):
-  they point to the operator guide and show the cycle or window number.
-- **Scores are no longer changed by hand by default.** Calibration is off unless `SURVEYS_MANUAL_SCORES=1`: no
-  inputs or hints, and the save request is refused. Real mode refuses to start with the variable, and a real cycle
-  never accepts a changed score. A value stored earlier stays in use and is now marked in the team
-  list and the 9-box too. Test and dev only.
-- The AI comment rewrite is told to keep the problem, its scale and the tone, to add nothing and to generalise a topic
-  that points to one person. A manual check list is in `docs/ai-rewrite-check.md`.
-- The screens for choosing colleagues and the launch page advise inviting at least 5 people per anonymous group.
-- Fixes: a declined form marked done no longer keeps the mark; a person added after launch to a cycle without self
-  forms gets no self form; a warning on the report blocks and launch pages when comments are switched off but the form
-  asks for them; the whole-cycle CSV button is hidden while viewing as another person; saving a form template twice by
-  a double click succeeds; the manager preview says «if you are the only assigned manager»; corrected texts on copying
-  a cycle, block order in the CSV, kept browser copies, people who left and adding people after launch.
-- A half-filled 360 form is saved as a draft on the device and is there after a reload or the next day, until it is
-  sent, declined, the deadline passes, the cycle stops being open or the questions change. It is encrypted and never
-  leaves the browser. The copy of a sent answer is now encrypted the same way; a plain copy from an earlier version is
-  converted at the next visit. Staff only: not for outside reviewers, pulse surveys or «view as». No migration. The form
-  script changed: the hash list must be regenerated.
-- **Report links are now off by default.** Passing a published report to another person works only with
-  `SURVEYS_SHARE_LINKS=1` (set it for the web app and the mail sender). Without it earlier links do not open; they are
-  kept and work again if the setting is turned on.
-- The progress page of an open cycle tells HR, in one sentence with no group, person or number, that some groups may not
-  have enough answers for a report. Checked once a day after 09:00 Kyiv by the mail sender job, which must therefore run
-  even with mail off. New migration 0105: apply it before the new app and the sender start.
-- Release 0.1.15: a person may have a **second manager**, set in the draft. Both answer as managers; their scores are
-  signed (named on the report), never hidden by the threshold, and each counts once in the overall average. Which managers
-  open a report is chosen before launch and fixed for every new cycle (default: the manager only): HR can no longer name
-  another one afterwards, and the form, the launch mail and the colleague page say who opens it. The form script changed:
-  the hash list must be regenerated. New migration 0104: apply it before the new app, the relay, the jobs and the mail
-  sender start (apply 0101 and 0103 first).
-- Own groups of people («Групи»): save a named list once and add it to a draft cycle on step 3, with a count of who is
-  selected and who is missing; «all managers» is offered ready-made. The members are copied at that moment and give no
-  rights. New migration 0103: apply it before the new app starts.
-- Reminders can also go to Teams: `SURVEYS_NOTIFY_TEAMS=1` (off by default) adds `"channels": ["mail", "teams"]` to
-  the two reminders handed to your notifier, with the same recipients, text and link. The engine sends nothing to Teams
-  itself and needs no new secret: your notifier or workflow must handle the key (operator guide, «Reminders in Teams»).
-- The questions of a cycle can be saved as a named form template, and a new draft can be started from one («Шаблони
-  форм»). A template holds the questions only. New migration 0097: apply it before the new app starts.
-- Before sending, the answer form marks a comment that is very short, has no example, or describes the person instead
-  of what they did. The check is plain rules in the browser: nothing is sent or stored, and a second press sends the
-  text as it is. The form script changed: the hash list must be regenerated.
-- HR can download one CSV of a whole published cycle (figures only, needs the export access level, audited). New
-  migration 0101: apply it before the new app starts.
-- A summary tab next to the heatmap, made by rules from the heatmap's figures: participation, strong and weak
-  competencies, differences between departments.
-- Calibration hints for HR: each manager's average next to the company average. No score changes by itself. They are
-  off by default, together with calibration (`SURVEYS_MANUAL_SCORES`).
-- The page where peers are proposed shows the person which of their own proposals were rejected, and whether by the
-  manager or by HR (an administrator). No name and no reason. Proposals removed before this version are not listed.
-- When HR opens a form again, its owner sees a notice on the home page and gets one mail. HR's screen looks the same
-  as before, the mail is not audited or counted, and it leaves no row once sent. Not for outside reviewers. New
-  migration 0098: apply it before the new app and the mail sender start.
-- The report access level now also covers downloading and printing, for the reviewed person too: CSV, print view and the
-  print button exist only at «View, share and export». Below it the page hides itself from the browser's print (a
-  deterrent, not a lock). The default level is «View and share», so by default nobody can download a report.
-- The radar of a 360 report names its axes (the competencies when the form has three or more, else the questions) and
-  draws one more line, «Others combined», which is the average column of the table.
-- A 360 report compares the average column with the person's previous published report: question by question (same
-  text) and per competency, only where both show a figure, and only for a reader who may open that earlier report.
-- A 360 report gives development tips for the two lowest topics: two or three actions and a sign that they work. Fixed
-  rules over the figures shown in the report; no AI, no comments. They cannot be edited.
-- The administrator chooses which blocks the report of a cycle shows and in which order (link in step settings of the
-  builder). The score table always stays. New migration 0100: apply it before the new app starts.
-- **Real results can be opened without a server operator** (off by default, not independently reviewed). The unlock
-  service signs each window key with its own signing key; holders save its fingerprint from outside the application and
-  their browser sends nothing without a valid signature. It reshuffles, runs `VACUUM FULL` before serving, alarms the admin
-  on the opening page, and mails the holders and the admin when a window opens. New migration 0102: apply it before the new
-  app, the mail sender and the unlock service start. The holder scripts changed (`holder_key.js`, `unlock.js`).
-  See [docs/operator-guide.md](docs/operator-guide.md#real-windows-without-an-operator).
-- With AI rewriting on, a real run in which a comment could not be rewritten now stops and changes nothing (the comment
-  used to be dropped for good). Open a new window to retry.
-- A reviewer can decline one form («I cannot assess this person») after a confirmation, until the deadline, and take
-  it back while the cycle runs, also after the deadline. It ends the reminders for that form. Nobody else is shown it,
-  progress and thresholds treat it as not filled in, and the mark is erased when the cycle closes. Not for the self
-  review or an outside reviewer. New migration 0094: apply it before the new app starts.
-- Each cycle has its own reminder schedule (step 4 of the builder): days before the deadline, 0 is the deadline day.
-  The default is the old one, two days and one day before. A reminder now names the deadline and links to the reader's
-  own list of forms. New migration 0092: apply it before the new app and the mail sender start.
-- Fixed: the «your report is available» mail is no longer sent about a person who has left, and goes to the person's
-  current address, never to a new owner of an old one.
-- A question can name its competency (step 2 of the builder). The form, the preview and the 360 report group by it; the
-  report and the CSV add one row per competency: the mean of the figures shown in its rows, column by column. Hidden
-  figures never enter it, so it says nothing the rows do not.
-- A question can be required: a score or "cannot rate" for a scored one, words for an open one; a comment box beside a
-  score stays optional. The browser checks it before encryption. The server cannot read an answer and does not check it.
-- The report and the CSV have a column with the self score minus the others' average, only where both are shown (for a
-  competency and the total: only when both come from the same questions).
-- JSON and CSV question files carry `competency` and `required`; older files load as before. New migration 0093: apply it
-  before the new app starts. The form script changed.
-- A draft that is not a real run can be deleted in every run mode, real mode included.
-- The deadline of a launched real cycle can be moved later (not before tomorrow) with the cycle's name typed; audited.
-  New migration 0091: apply it before the new app starts.
-- A browser's kept copy of a sent answer follows a moved deadline: before dropping a copy whose date has passed, the
-  page asks the server for the current date. The form script changed: the hash list must be regenerated.
-- Step 3 of the builder chooses which forms are created: self review, manager, direct reports.
-- A copy «with people» now takes the rows as they are (hand-changed managers and removed rows kept) instead of making
-  them anew from the directory, and names everyone who is left out.
-- Finished 360 reports are encrypted in the database: the report, the calibrated score, its reason and the 9-box
-  potential. The key stays outside the database ([operator guide](docs/operator-guide.md#report-key)). New settings
-  `SURVEYS_REPORT_KEY` (web app) and `SURVEYS_REPORT_PUBLIC_KEY` (jobs). Migration 0095 **deletes all existing test
-  reports** and refuses to run if a real cycle has one. The 9-box audit row no longer holds the old and new value.
-- Every opening of someone else's report is written to the audit journal by the report's reference, never a name
-  (migration 0096). A repeat within 10 minutes counts once.
-- Further unreadable versions of one changed answer count once per permit at most: one permit can no longer stop a cycle
-  or inflate the published numbers (migration 0088). A person with several forms still can stop it ([SECURITY.md](SECURITY.md)
-  item 15).
-- After a second security review. The CSV and the print view of a 360 report carry the comparison with an earlier cycle
-  only if that cycle also allows export. Showing the comparison writes its own row in the view log for the earlier
-  report. The team page logs a renamed person's report, and a view-log row that cannot be written now fails the page.
-  Under «view as» the «cannot assess» confirm address answers 404, and the view log leaves the viewed address out when
-  the report is about that person.
-- The later deadline of a real cycle can be at most 180 days ahead, and the web database role can change it only
-  through that function (migration 0091).
-- Members of own groups who have left the company are removed by the retention purge (class `directory`).
-- The kept copy of a sent answer is removed at the next portal visit once its cycle is no longer open for the person,
-  and follows a moved deadline.
-- A change the relay did not take is shown as not confirmed. Saving a change no longer asks the web server for the keys.
-- The mail sender prints no number that includes a reminder.
-- 360 report: a question shows its short title (or its first words); the full text opens on a click, and the print view
-  has it in full.
-- 360 report: a new column «Team average» compares each average with the other people of the same department in the
-  cycle. No figure with fewer than 3 others, or when the reader could subtract it down to one or two people.
-- 360 report: comments can be listed by competency or by who wrote them. Empty answers and groups with too few answers
-  are no longer shown as blank blocks among the comments or in the CSV; the score table still says which are hidden.
-  An open question with nothing to show keeps one line saying so, the same whether nobody answered or too few did.
-- A cycle can carry an intro text (step 1 of the builder): purpose, instructions, how the feedback is used. The
-  reviewer reads it above the first question, paragraphs kept. It is copied with the cycle and cannot change after
-  launch. New migration 0089: apply it before the new app starts.
-- Step 2 of the builder has a read-only form preview with a role switch (self, manager, peers, direct reports): intro,
-  questions, scale and comment boxes as a reviewer sees them. No script and no send; nothing typed there is stored.
-- New page «Співробітники» for surveys_admin and surveys_hr: the directory copy (name, email, department, manager),
-  the time of its last refresh and the mismatch list. Read only.
-- A person who is no longer in the directory is marked on the progress page, and their published reports are now
-  readable by HR only: the manager loses access also to a report published before they left.
-- The launch page also names, in full, the people with no manager among their reviewers and the people with fewer than
-  5 reviewers besides themselves, with how many are missing. Warnings only; the launch is not blocked.
-- In a launched cycle where an administrator chooses the colleagues, the colleague page now says so to its
-  participants and managers, not only that there is no cycle. A draft is still not named to anybody.
-- A published or cancelled cycle can be archived and restored: it leaves the main list and sits in «Архів»; its reports stay
-  readable and nothing is deleted. The cycle list has a filter by type.
-- The self review and the answer of an only manager say before sending that they are not anonymous; their button reads
-  "Send". The admin's form preview shows the same notes and button text.
-- The add-people page shows, before confirming, how many reviewers the group has, how many answers it will need, and
-  warns when that is more than the group will have.
-- A person who leaves after publication is shown as no longer with the company (report, report list, 9-box). The team
-  page finds reports by person, so a reused address shows nothing of its previous owner.
-- The team column is left out when there is no department or no figure at all. The calibration date is Kyiv time.
-- Texts that said nobody can be added after launch now name the exception (an admin, until the deadline).
-- A guest account or an account of another organisation is told to use the work account or contact HR.
-- The acknowledge button says that acknowledging is not agreeing; the publication list shows the date.
-- The heatmap has a colour legend and the 9-box prints the result thresholds.
-- The calibration table shows HR who last changed a person's calibration and when (kept from this version on).
-- New optional settings `SURVEYS_SUPPORT_CONTACT` and `SURVEYS_SUPPORT_RESPONSE`: a support line in the menu and on
-  error pages.
-- People can be added to a launched 360 cycle, until the deadline, by an admin, with a typed confirmation
-  («Додати людей»). A new person comes with their whole set of reviewers in one step. A person already in the cycle gets
-  one reviewer at a time, and the group they join then needs one more answer to be shown, so adding people cannot open a
-  hidden group. A manager is added only where there is none. New people get the usual invitation mail. The database does
-  the checks and writes one audit row per step; the web role still cannot insert reviewers itself.
-- Reminders (manual and before the deadline) now go only to people who still have an open form, and say how many of their
-  own forms are left. They write no recipient count to the audit journal.
-- New migration 0087: apply it before the new app, the aggregation job and the mail sender start.
-- A sent 360 answer can be seen and changed until the deadline, in the browser it was sent from. The form keeps a copy
-  there unless the person unticks it (for a shared computer), and «Видалити копію з цього пристрою» removes it. Only the
-  last version counts. Nothing in the database or the screens says whose answer changed: a change is one more encrypted
-  record, sent the same way as the first one, and no new permit is issued, so thresholds stay as they are. See the limits
-  in SECURITY.md. Answers sent by 0.1.14 or earlier cannot be changed; guests and pulse waves are unchanged.
-  Migration 0088. The form script changed. Do not go back to an earlier version while a cycle with changed answers is
-  open: it cannot read them.
+**Read before upgrading**
+
+- Migrations 0087 to 0105: apply them before the new web app, relay, jobs and mail sender start.
+- Finished 360 reports are now encrypted in the database (0095). Migration 0095 **deletes every existing test
+  report** and refuses to run when reports of a real cycle exist. New keys are required: `SURVEYS_REPORT_KEY` (web app only) and
+  `SURVEYS_REPORT_PUBLIC_KEY` (unlock worker, unlock service, aggregation).
+- Off by default now: changing a score by hand (`SURVEYS_MANUAL_SCORES`, refused in real mode) and passing a report on by
+  link (`SURVEYS_SHARE_LINKS`; give the mail sender the same value). Values and shares stored earlier are kept.
+- A real cycle can no longer be launched with comments or open questions while outside AI is refused in real mode.
+
+**Comments and AI**
+
+- On real data a comment reaches a report only as rewritten by AI, never as written. If the AI service fails or the limits are
+  too low, nothing is destroyed and the results can be opened again later.
+- The rewrite has two steps and a check in code: the model lists the words that could give the author away, rewrites without
+  them, and the program refuses a text that still has one (one retry, then the comment is hidden). The problem, its scale and
+  the tone must stay. Self comments and managers' comments go the same way. See `docs/ai-rewrite-check.md`.
+- A report says that some comments were hidden only in a cycle where enough reports have comments, without a number.
+- Settings: model, providers, reasoning, zero data retention (on), parallel requests, limits (30,000 calls, 35,000,000
+  tokens). In dev mode an outside service is used only with `SURVEYS_AI_PROVIDER=openrouter`.
+
+**For people who answer**
+
+- A half-filled form is saved on the device, encrypted, and removed after sending. The kept copy of a sent answer is encrypted
+  the same way.
+- A sent answer can be seen and changed until the deadline, in the browser it was sent from (0088).
+- A form can be declined ("I cannot assess this person") until the deadline and taken back while the cycle is open (0094).
+- An intro text, hints about short or personal comments, required questions, a notice and a mail when HR opens a form again.
+- The self review and the managers' answers say before sending that they are not anonymous.
+- A missing required answer is marked at the question; the forms can be opened and answered on a narrow screen.
+- **Pulse: an answer to a wave with the open question is no longer refused.** Since 0.1.6 the browser sent the open question
+  as one more score row, so the job rejected the whole answer while the person read that it was sent. An empty form now asks first.
+
+**For administrators and HR**
+
+- A second manager; both managers' scores are signed, and who opens a report is fixed at launch (0104).
+- Adding a forgotten person after launch, with a higher threshold for the group (0087). Own groups of people (0103).
+- Moving the deadline of a real cycle later, at most 180 days ahead (0091). A reminder schedule per cycle (0092). Reminders go
+  only to people with an open form; they can also go to Teams (`SURVEYS_NOTIFY_TEAMS`, off).
+- One sentence during a cycle that some groups may not get enough answers, at most once a day and never which (0105).
+- A manager or a direct report by the directory can no longer be added as an anonymous colleague when that form is switched off.
+  The number of forms no longer depends on the order in which groups are added.
+- After a launch with key holders the pages say who has to announce the cycle code and whether it is done.
+- HR sees who opened whose report and when. At most one reminder a day per person and cycle.
+- Form templates, competencies, a form preview, a choice of review types, copying a cycle with its people, archive, a list of
+  employees, a CSV of a whole cycle, a summary beside the heatmap.
+- Chosen report blocks and their order; the access level also covers download and print.
+
+**Reports**
+
+- The heatmap shows competencies. A person who gave no score is shown as "no answer", not as a hidden group.
+- Short question titles, average per competency, self against others, team average, comparison with the previous report,
+  development tips by fixed rules, named radar axes, comments by author group.
+
+**Security**
+
+- Two rounds of internal review. Every opening of someone else's report is logged by the report's reference, the comparison
+  and the team page included. One permit can no longer stop a cycle with unreadable versions; a person with several forms
+  still can (`SECURITY.md`, item 15).
+- The draft and the kept copy of an answer have keyed hashes as names in the browser storage. The launch page warns when a key
+  holder is rated in the cycle. The line about hidden comments needs 5 reports with comments.
+- Real results can be opened by a service with signed windows instead of an operator (`SURVEYS_UNLOCK_REAL`, off, not
+  independently reviewed; 0102).
+- A host can switch off the page "How anonymity is protected" (`trust_page=False`); screens no longer print module names.
+- The whole engine has still not been reviewed by an independent expert.
 
 ## v0.1.14
 
