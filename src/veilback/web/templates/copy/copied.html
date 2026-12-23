@@ -4,6 +4,9 @@
 <div class="card"><div class="note ok">Копію створено: це чернетка.</div>
 {% if people or gone %}<p>Людей, яких оцінюють: {{ people }}. Пропущено, бо їх уже немає в довіднику: {{ gone }}.</p>{% endif %}
 {% if peers or skipped_peers %}<p>Перенесено колег: {{ peers }}. Пропущено: {{ skipped_peers }} (немає в довіднику або тепер є керівником чи підлеглим цієї людини).</p>{% endif %}
+{% if left.people %}<div class="note warn" id="left-people">Не перенесено, бо цих людей немає в довіднику: {{ left.people|join(", ") }}.</div>{% endif %}
+{% if left.reviewers %}<div class="note warn" id="left-reviewers">Пропущені рецензенти (немає в довіднику):
+<ul>{% for r in left.reviewers %}<li>{{ r.reviewer }} → {{ r.reviewee }} ({{ {"manager": "Керівник", "report": "Підлеглі", "peer": "Колеги", "self": "Самооцінка"}[r.role] }}){% if r.outside %}, запрошений з-поза компанії: запросіть знову{% endif %}</li>{% endfor %}</ul></div>{% endif %}
 {% if approver_gone %}<div class="note warn">Людини, яка затверджувала колег, уже немає в довіднику, тому колег тепер призначає адміністратор. Змініть це в кроці «Налаштування», якщо треба.</div>{% endif %}
 <a class="btn primary" href="/app/admin/cycles/{{ cycle.id }}">Відкрити чернетку</a></div>
 {% endblock %}

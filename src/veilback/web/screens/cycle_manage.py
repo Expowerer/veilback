@@ -1,6 +1,8 @@
 """«Змінити або скасувати»: delete a draft, rename, move the deadline, cancel (360 cycles and pulse waves), delete a
-series. surveys_admin only, test and dev run modes only, never a real cycle. The SQL (migration 0076) refuses on its own;
-this screen adds the run mode, which the database does not know."""
+series. surveys_admin only. Rename and cancel: test and dev run modes only, never a real cycle. A draft that is not a real
+run can be deleted in every run mode (it has no answers and no keys). A launched real 360 cycle, in real mode, has one
+change: its deadline moves later (migration 0091). The SQL (0076, 0091) refuses on its own; this screen adds the run
+mode, which the database does not know."""
 import uuid
 from datetime import datetime, timezone
 
@@ -24,6 +26,8 @@ REFUSALS = {
     "name": "Назва не збігається. Введіть її точно так, як показано. Нічого не змінено.",
     "bad_name": "Назва обовʼязкова, до 200 символів.",
     "past": "Дедлайн має бути в майбутньому.",
+    "too_early": "Новий дедлайн має бути не раніше завтрашнього дня.",
+    "earlier": "Дедлайн справжнього циклу можна лише відсунути: нова дата має бути пізнішою за теперішню.",
     "already": "Скасування вже замовлено.",
     "opened": "Результати вже відкрито, цикл не скасовується.",
     "opening": "Зараз відкриті вікно відкриття результатів: спершу скасуйте його. Нічого не змінено.",
@@ -63,7 +67,8 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
     def cycle_page(request, conn, cycle_id, status_code=200, error=None):
         cycle = cycle_or_404(conn, cycle_id)
         return page(request, "manage.html", status_code, error, cycle=cycle,
-                    allowed=mode != "real" and not cycle["real_run"], closes_value=closes_input(cycle["closes_at"]),
+                    allowed=changeable(cycle), deletable=deletable(cycle), real_deadline=real_deadline(cycle),
+                    closes_value=closes_input(cycle["closes_at"]),
                     min_close=repo_pulse.earliest_close(today(), mode == "real"))
 
     def series_page(request, conn, series_id, status_code=200, error=None):
@@ -71,12 +76,22 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
                     allowed=mode != "real")
 
     def refuse(code: str) -> int:
-        return {"not_found": 404, "name": 400, "bad_name": 400, "past": 400, "reason": 400}.get(code, 409)
+        return {"not_found": 404, "name": 400, "bad_name": 400, "past": 400, "too_early": 400, "earlier": 400,
+                "reason": 400}.get(code, 409)
 
-    async def act(request: Request, conn, cycle_id, step):
-        """Common part of every cycle action: mode and real-run gate, then `step(cycle, form) -> code or message`."""
+    def changeable(cycle) -> bool:
+        return mode != "real" and not cycle["real_run"]
+
+    def deletable(cycle) -> bool:
+        return cycle["status"] == "draft" and not cycle["real_run"]
+
+    def real_deadline(cycle) -> bool:
+        return mode == "real" and cycle["real_run"] and cycle["kind"] == "360" and cycle["status"] == "launched"
+
+    async def act(request: Request, conn, cycle_id, also=lambda cycle: False):
+        """Common part of every cycle action: the mode and real-run gate (`also` = what else this action may do)."""
         cycle = await run_in_threadpool(cycle_or_404, conn, cycle_id)
-        if mode == "real" or cycle["real_run"]:
+        if not (changeable(cycle) or also(cycle)):
             return await run_in_threadpool(cycle_page, request, conn, cycle_id, 409, tr(REAL_REFUSED))
         return cycle, await request.form()
 
@@ -91,7 +106,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
 
     @app.post(PREFIX + "/{cycle_id}/rename")
     async def rename(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
-        got = await act(request, conn, cycle_id, "rename")
+        got = await act(request, conn, cycle_id)
         if not isinstance(got, tuple):
             return got
         cycle, form = got
@@ -104,7 +119,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
 
     @app.post(PREFIX + "/{cycle_id}/deadline")
     async def deadline(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
-        got = await act(request, conn, cycle_id, "deadline")
+        got = await act(request, conn, cycle_id, real_deadline)
         if not isinstance(got, tuple):
             return got
         cycle, form = got
@@ -116,12 +131,16 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
             closes = parse_closes_at(f"{day.isoformat()}T23:59")
         else:
             closes = parse_closes_at((form.get("closes_at") or "").strip())
-        code = await run_in_threadpool(store.move_deadline, conn, cycle_id, request.session["email"], closes)
+        if cycle["real_run"]:  # typed confirmation; the database checks "only later, not before tomorrow"
+            code = await run_in_threadpool(store.move_real_deadline, conn, cycle_id, request.session["email"], closes,
+                                           (form.get("confirm_name") or "").strip())
+        else:
+            code = await run_in_threadpool(store.move_deadline, conn, cycle_id, request.session["email"], closes)
         return await result(request, conn, cycle_id, code, "deadline")
 
     @app.post(PREFIX + "/{cycle_id}/cancel")
     async def cancel(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
-        got = await act(request, conn, cycle_id, "cancel")
+        got = await act(request, conn, cycle_id)
         if not isinstance(got, tuple):
             return got
         _, form = got
@@ -131,7 +150,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
 
     @app.post(PREFIX + "/{cycle_id}/delete")
     async def delete(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
-        got = await act(request, conn, cycle_id, "delete")
+        got = await act(request, conn, cycle_id, deletable)
         if not isinstance(got, tuple):
             return got
         cycle, form = got

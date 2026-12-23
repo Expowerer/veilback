@@ -1,6 +1,6 @@
 {# step 3, upper part: whom to review. Every form carries what is chosen but not yet added (`sel`). #}
 {% set url = "/app/admin/cycles/" ~ cycle.id ~ "/people#people-flow" %}
-{% macro hidden() %}<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sel" value="{{ flow.sel|join(' ') }}">{% if flow.everyone %}<input type="hidden" name="everyone" value="1">{% endif %}{% endmacro %}
+{% macro hidden(with_types=true) %}{% if with_types and flow.types|length < 3 %}<input type="hidden" name="types_form" value="1">{% for t in flow.types %}<input type="hidden" name="types" value="{{ t }}">{% endfor %}{% endif %}<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="sel" value="{{ flow.sel|join(' ') }}">{% if flow.everyone %}<input type="hidden" name="everyone" value="1">{% endif %}{% endmacro %}
 <h2>{{ "Кого оцінюємо?" if editable else "Кого оцінюють" }}</h2>
 {% if flow.note %}<div class="note {{ flow.note[0] }}" id="people-msg">{{ flow.note[1] }}</div>{% endif %}
 {% if pmsg %}<div class="note {{ pmsg[0] }}">{{ pmsg[1] }}</div>{% endif %}
@@ -63,11 +63,13 @@
 <div class="row mt8"><button class="btn" type="submit" name="op" value="add">Додати позначених до вибору</button><button class="btn" type="submit" name="op" value="del">Прибрати позначених</button></div></form>{% endif %}
 </div></details>
 
-<form method="post" action="{{ url }}" class="selection" id="selection" data-needs-saved>{{ hidden() }}
+<form method="post" action="{{ url }}" class="selection" id="selection" data-needs-saved>{{ hidden(false) }}
 {% set n = flow.to_add|length %}<h3>Буде додано: <span id="to-add">{{ n }}</span> {{ "людина" if n % 10 == 1 and n % 100 != 11 else ("людини" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else "людей") }}</h3>
 {% if flow.already %}<p class="muted small">Ще {{ flow.already }} з вибраних уже є в циклі: їх не буде додано вдруге.</p>{% endif %}
 {% if flow.to_add %}<details><summary>Імена (натисніть на імʼя, щоб прибрати з вибору)</summary><div class="scrollbox who-list">{% for d in flow.to_add %}<button class="btn sm" type="submit" name="unpick" value="{{ d.email }}">{{ d.name }} ×</button> {% endfor %}</div></details>{% endif %}
-<p class="muted small">Для кожної людини створюються самооцінка, форма її керівника й форми її прямих підлеглих. Нікого не буде додано двічі, зміни, зроблені вручну, лишаються.</p>
+<fieldset class="plain"><legend>Які форми створити</legend><input type="hidden" name="types_form" value="1">
+{% for value, label in [("self", "Самооцінка"), ("manager", "Керівник"), ("report", "Підлеглі")] %}<label><input type="checkbox" name="types" value="{{ value }}" {{ "checked" if value in flow.types }}> {{ label }}</label> {% endfor %}</fieldset>
+<p class="muted small">Створюються позначені форми: самооцінка, форма керівника й форми прямих підлеглих. Колег обирають окремо. Нікого не буде додано двічі, зміни, зроблені вручну, лишаються.</p>
 <div class="row"><button class="btn primary" type="submit" name="action" value="commit" {{ "disabled" if not flow.to_add }}>Додати до циклу</button>
 {% if flow.sel %}<button class="btn" type="submit" name="action" value="clear">Очистити вибір</button>{% endif %}</div></form>
 {% endif %}

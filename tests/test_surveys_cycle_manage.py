@@ -421,17 +421,18 @@ def test_two_requests_at_once(conns, dbname):  # noqa: F811
     assert both(lambda i: post(clients[i], cid, "delete", confirm_name=name).status_code) == [303, 404]
 
 
-def test_real_mode_refuses_everything(conns, dbname):  # noqa: F811
+def test_real_mode_refuses_everything_but_a_draft_delete(conns, dbname):  # noqa: F811
     admin, _, agg = conns
     c = client(dbname, mode="real")
     cid, name = cycle(admin)
     launched, launched_name = cycle(admin, "launched")
-    for target, action, data in ((cid, "delete", {"confirm_name": name}), (cid, "rename", {"name": "TEST z"}),
+    for target, action, data in ((cid, "rename", {"name": "TEST z"}),
                                  (launched, "deadline", {"closes_at": "2099-05-06T12:00"}),
                                  (launched, "cancel", {"confirm_name": launched_name, "reason": "r"})):
         r = post(c, target, action, **data)
         assert r.status_code == 409 and 'id="real-path"' in r.text, action
     assert status(admin, cid) == "draft" and status(admin, launched) == "launched"
+    assert post(c, cid, "delete", confirm_name=name).status_code == 303 and status(admin, cid) is None
     with pytest.raises(lifecycle.LifecycleError):
         lifecycle.run_pending(agg, {})
 

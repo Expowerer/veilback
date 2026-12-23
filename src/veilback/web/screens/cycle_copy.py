@@ -89,13 +89,18 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         if done is None:
             raise HTTPException(status_code=404)
         query = "&".join(f"{k}={int(done[k])}" for k in ("people", "gone", "peers", "skipped_peers", "approver_gone"))
+        if people != "none":  # ids only: the names of the people left out are read again by the page, never in a URL
+            query += f"&source={cycle_id}&mode={people}"
         return RedirectResponse(f"/app/admin/cycles/{done['id']}/copied?{query}", status_code=303)
 
     @app.get(PREFIX + "/copied")
     def copied(cycle_id: uuid.UUID, request: Request, people: int = 0, gone: int = 0, peers: int = 0,
-               skipped_peers: int = 0, approver_gone: int = 0, conn=Depends(admin)):
-        return page(request, "copied.html", cycle=cycle_360(conn, cycle_id), people=people, gone=gone, peers=peers,
-                    skipped_peers=skipped_peers, approver_gone=approver_gone)
+               skipped_peers: int = 0, approver_gone: int = 0, source: uuid.UUID | None = None, mode: str = "",
+               conn=Depends(admin)):
+        cycle = cycle_360(conn, cycle_id)
+        left = copies.left_behind(conn, source, mode == "peers") if source else {"people": [], "reviewers": []}
+        return page(request, "copied.html", cycle=cycle, people=people, gone=gone, peers=peers,
+                    skipped_peers=skipped_peers, approver_gone=approver_gone, left=left)
 
     def questions_page(request, conn, cycle, status_code=200, **ctx):
         return page(request, "questions.html", status_code, cycle=cycle,

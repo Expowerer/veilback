@@ -1,7 +1,7 @@
 """SQL of «Копіювати цикл» and «Завантажити питання». Runs as `surveys_web`. A copy is a new DRAFT; only the columns
 named here travel. Nothing about answers, keys, counts, dates, reports, audit or the launch is ever read."""
 from veilback.i18n import tr
-from veilback.web import repo_cycles, repo_nominate
+from veilback.web import repo_cycles
 
 OPEN_NEEDS_TEXT = ("Є відкрите питання, на яке відповідають лише текстом. Спершу увімкніть «Вільний текст (коментарі)» "
                    "у налаштуваннях циклу.")
@@ -29,10 +29,11 @@ _APPROVER_HERE = "EXISTS (SELECT 1 FROM directory d WHERE lower(d.work_email) = 
 
 
 def copy_cycle(conn, source_id, name, people, actor, max_peers, ai_allowed) -> dict | None:
-    """One transaction. None = no such 360 cycle. `people`: 'none' | 'reviewed' (the same reviewed people, their self,
-    manager and direct-report rows made anew from today's directory) | 'peers' (also their approved colleagues).
+    """One transaction. None = no such 360 cycle. `people`: 'none' | 'reviewed' (the same reviewed people with their self,
+    manager and direct-report rows as the source has them) | 'peers' (also their approved colleagues). Whoever is not in
+    the directory is left out and counted (`left_behind` names them).
     An approver who left the directory turns the mode to 'admin', the one mode that lets nobody else decide.
-    Returns {id, people, gone, peers, skipped_peers, approver_gone}."""
+    Returns {id, people, gone, peers, skipped_peers, skipped_reviewers, approver_gone}."""
     with conn.transaction():
         src = conn.execute("SELECT reviewer_mode FROM cycle WHERE id = %s AND kind = '360' FOR SHARE",
                            (source_id,)).fetchone()
@@ -54,49 +55,57 @@ def copy_cycle(conn, source_id, name, people, actor, max_peers, ai_allowed) -> d
         qcols = ", ".join(COPIED["cycle_question"])
         conn.execute(f"INSERT INTO cycle_question (cycle_id, {qcols}) SELECT %s, {qcols} FROM cycle_question "
                      "WHERE cycle_id = %s", (cid, source_id))
-        result = {"id": cid, "people": 0, "gone": 0, "peers": 0, "skipped_peers": 0,
+        result = {"id": cid, "people": 0, "gone": 0, "peers": 0, "skipped_peers": 0, "skipped_reviewers": 0,
                   "approver_gone": src["reviewer_mode"] == "approver" and new["reviewer_mode"] != "approver"}
         if people in ("reviewed", "peers"):
             _copy_people(conn, source_id, cid, people == "peers", actor, max_peers, result)
     return result
 
 
+def _source_rows(conn, source_id, with_peers):
+    """The source's participant rows that a copy takes, each with today's directory address of both people (None =
+    not in the directory). A pick that was never approved does not travel."""
+    return conn.execute(
+        """SELECT lower(p.reviewee) AS reviewee, lower(p.reviewer) AS reviewer, p.role, p.approved,
+                  e.work_email AS reviewee_here, r.work_email AS reviewer_here, n.work_email AS nominator,
+                  EXISTS (SELECT 1 FROM external_reviewer x
+                           WHERE x.cycle_id = p.cycle_id AND x.email = lower(p.reviewer)) AS outside
+             FROM participant p
+             LEFT JOIN directory e ON lower(e.work_email) = lower(p.reviewee)
+             LEFT JOIN directory r ON lower(r.work_email) = lower(p.reviewer)
+             LEFT JOIN directory n ON lower(n.work_email) = lower(p.nominated_by)
+            WHERE p.cycle_id = %s AND (p.role <> 'peer' OR (p.approved AND %s))
+            ORDER BY 1, 3, 2""", (source_id, with_peers)).fetchall()
+
+
+def left_behind(conn, source_id, with_peers) -> dict:
+    """Who a copy of the people leaves out, to be named on the screen: {"people": reviewed people who are gone,
+    "reviewers": rows of a kept person whose reviewer is gone}."""
+    rows = _source_rows(conn, source_id, with_peers)
+    return {"people": [r["reviewee"] for r in rows if r["role"] == "self" and r["reviewee_here"] is None],
+            "reviewers": [r for r in rows if r["reviewee_here"] is not None and r["reviewer_here"] is None]}
+
+
 def _copy_people(conn, source_id, cid, with_peers, actor, max_peers, result):
-    rows = conn.execute(
-        """SELECT DISTINCT lower(p.reviewee) AS email, d.work_email
-             FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
-            WHERE p.cycle_id = %s AND p.role = 'self'""", (source_id,)).fetchall()
-    chosen = [r["email"] for r in rows if r["work_email"] is not None]
-    result["people"], result["gone"] = len(chosen), len(rows) - len(chosen)
-    ins = "INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) {} ON CONFLICT DO NOTHING"
-    params = (cid, chosen)
-    conn.execute(ins.format("SELECT %s::uuid, work_email, work_email, 'self', true FROM directory "
-                            "WHERE lower(work_email) = ANY(%s)"), params)
-    conn.execute(ins.format(
-        "SELECT %s::uuid, d.work_email, d.manager_email, 'manager', true FROM directory d "
-        "JOIN directory m ON m.work_email = d.manager_email AND m.work_email <> d.work_email "
-        "WHERE lower(d.work_email) = ANY(%s)"), params)
-    conn.execute(ins.format(  # about a chosen person: every directory person who reports to them
-        "SELECT %s::uuid, m.work_email, d.work_email, 'report', true FROM directory d "
-        "JOIN directory m ON m.work_email = d.manager_email AND m.work_email <> d.work_email "
-        "WHERE lower(m.work_email) = ANY(%s)"), params)
-    if with_peers:
-        peers = conn.execute(
-            """SELECT lower(p.reviewee) AS reviewee, lower(p.reviewer) AS reviewer, d.work_email AS here,
-                      n.work_email AS nominator
-                 FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewer)
-                 LEFT JOIN directory n ON lower(n.work_email) = lower(p.nominated_by)
-                WHERE p.cycle_id = %s AND p.role = 'peer' AND p.approved ORDER BY 1, 2""", (source_id,)).fetchall()
-        for p in peers:
-            # add_peer keeps the rules of a nomination: a reviewed person, the cap, no manager/report overlap (W4)
-            if p["here"] is not None and repo_nominate.add_peer(
-                    conn, cid, p["reviewee"], p["reviewer"], p["nominator"] or actor, True, max_peers):
-                result["peers"] += 1
-            else:
-                result["skipped_peers"] += 1
+    """The rows as they are in the source: a manager changed by hand stays, a removed row does not come back. Only
+    today's directory limits them."""
+    for r in _source_rows(conn, source_id, with_peers):
+        if r["reviewee_here"] is None:
+            result["gone"] += r["role"] == "self"
+        elif r["reviewer_here"] is None:
+            result["skipped_peers" if r["role"] == "peer" else "skipped_reviewers"] += 1
+        else:
+            conn.execute(
+                "INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, nominated_by) "
+                "VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                (cid, r["reviewee_here"], r["reviewer_here"], r["role"], r["approved"],
+                 (r["nominator"] or actor) if r["role"] == "peer" else None))
+            result["people"] += r["role"] == "self"
+            result["peers"] += r["role"] == "peer"
     conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'participants', %s, %s)",
                  (cid, actor, (f"copied: {result['people']} people, {result['gone']} left, {result['peers']} peers, "
-                               f"{result['skipped_peers']} peers skipped")[:200]))
+                               f"{result['skipped_peers']} peers skipped, "
+                               f"{result['skipped_reviewers']} other reviewers skipped")[:200]))
 
 
 def add_questions(conn, cycle_id, items, check, enable_text=False) -> tuple[str, str | None]:

@@ -45,5 +45,9 @@ def move_deadline(conn, cycle_id, actor, closes_at) -> str:
     return _call(conn, "SELECT move_deadline(%s, %s, %s) AS code", (cycle_id, actor, closes_at))
 
 
+def move_real_deadline(conn, cycle_id, actor, closes_at, typed_name) -> str:
+    return _call(conn, "SELECT move_real_deadline(%s, %s, %s, %s) AS code", (cycle_id, actor, closes_at, typed_name))
+
+
 def request_cancel(conn, cycle_id, actor, typed_name, reason) -> str:
     return _call(conn, "SELECT request_cycle_cancel(%s, %s, %s, %s) AS code", (cycle_id, actor, typed_name, reason))

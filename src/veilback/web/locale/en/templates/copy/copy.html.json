@@ -7,7 +7,7 @@
  "Не копіювати": "Do not copy",
  "Ті самі люди, яких оцінюють": "The same reviewees",
  "Разом з обраними колегами": "Together with the chosen peers",
- "Самооцінка, керівник і підлеглі створюються заново з сьогоднішнього довідника; змінені вручну керівники не переносяться. Колеги переносяться лише затверджені. Людей, яких уже немає в довіднику, буде пропущено.": "Self-review, manager and direct reports are created anew from today’s directory; managers changed by hand are not carried over. Only approved peers are carried over. People who are no longer in the directory will be skipped.",
  "Відповіді, ключі, дати, звіти й журнал дій не копіюються.": "Answers, keys, dates, reports and the activity log are not copied.",
- "Створити копію": "Create copy"
+ "Створити копію": "Create copy",
+ "Люди переносяться так, як у цьому циклі: змінені вручну керівники лишаються, прибрані рядки не повертаються. Колеги переносяться лише затверджені. Кого вже немає в довіднику, буде пропущено й названо.": "People are carried over as they are in this cycle: managers changed by hand are kept, removed rows do not come back. Only approved peers are carried over. Anyone no longer in the directory is skipped and named."
 }

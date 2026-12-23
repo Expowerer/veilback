@@ -114,7 +114,7 @@ These are known and tracked for a later release:
     rows until the cycle closes.
 
 14. **A kept copy of the answer.** So that a staff member can change a sent 360 answer, the browser keeps it, unencrypted,
-    with what is needed to send a new version, until the deadline or close (it is removed at the next visit to the portal
+    with what is needed to send a new version, until the deadline (as it stands then: it can be moved) or close (it is removed at the next signed-in visit to the portal
     after that) or until «remove from this device». The person can choose not to keep it. Whoever can use that browser
     profile can read and change the answer; someone with power over the person can ask to see it; and a changed page
     script served by the server (item 6) could read it later, not only while it is typed.

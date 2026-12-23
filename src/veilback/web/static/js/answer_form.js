@@ -275,6 +275,18 @@ const wipe = (st) => { for (const f of Object.keys(st)) delete st[f]; };
 /** A copy of a sent answer that is past the cycle's deadline is not kept (shell.js does the same on every page). */
 const expired = (st) => !!st.until && Date.parse(st.until) < Date.now();
 
+/** A deadline can move after an answer was sent: the kept copies of this reviewer take the date the page carries now
+ *  (`deadlines` = cycle id -> ISO date), before anything is judged as past it. */
+export function moveDeadlines(storage, rh, deadlines) {
+  const prefix = `sv-ballot:${rh}:`;
+  for (let i = storage.length - 1; i >= 0; i--) {
+    const k = storage.key(i);
+    if (!k.startsWith(prefix)) continue;
+    const st = load(storage, k), until = deadlines[k.slice(prefix.length).split(":")[0]];
+    if (st.answers && until && st.until !== until) storage.setItem(k, JSON.stringify({ ...st, until }));
+  }
+}
+
 /** F6: page load. Drops this reviewer's entries of rows that are done (except a kept copy of the answer, until its
  *  deadline) or whose cycle is not launched (`openRows` / `sentRows` = "cycle:role:reviewee" of the launched rows
  *  that are not done / done). */
@@ -558,6 +570,7 @@ async function init() {
 
   const fragCode = ownLinkCode(d, takeFragmentCode(window.location, window.history)); // first: the code leaves the address bar
   // F6: done rows (but a kept copy) and closed cycles leave nothing behind
+  moveDeadlines(io.storage, cfg.rh, JSON.parse(d.deadlines || "{}"));
   wipeStale(io.storage, cfg.rh, JSON.parse(d.open || "[]"), JSON.parse(d.sent || "[]"));
   if (d.closed === "1") { send.disabled = true; lock(true); return; } // F8: the page already says so
   const stored = load(io.storage, ballotKey(cfg));

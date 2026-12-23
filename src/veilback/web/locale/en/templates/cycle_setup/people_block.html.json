@@ -66,7 +66,11 @@
  "Ще": "Another",
  "з вибраних уже є в циклі: їх не буде додано вдруге.": "of the selected are already in the cycle: they will not be added twice.",
  "Імена (натисніть на імʼя, щоб прибрати з вибору)": "Names (click a name to remove it from the selection)",
- "Для кожної людини створюються самооцінка, форма її керівника й форми її прямих підлеглих. Нікого не буде додано двічі, зміни, зроблені вручну, лишаються.": "For each person a self-review, their manager’s form and their direct reports’ forms are created. Nobody is added twice, and changes made by hand stay.",
  "Додати до циклу": "Add to cycle",
- "Очистити вибір": "Clear selection"
+ "Очистити вибір": "Clear selection",
+ "Які форми створити": "Which forms to create",
+ "Самооцінка": "Self-review",
+ "Керівник": "Manager",
+ "Підлеглі": "Direct reports",
+ "Створюються позначені форми: самооцінка, форма керівника й форми прямих підлеглих. Колег обирають окремо. Нікого не буде додано двічі, зміни, зроблені вручну, лишаються.": "The ticked forms are created: self-review, the manager's form and the forms of direct reports. Peers are chosen separately. Nobody is added twice, changes made by hand stay."
 }
