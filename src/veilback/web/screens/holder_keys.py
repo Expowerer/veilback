@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from veilback.core import holder_pop
 from veilback.i18n import tr
-from veilback.web import holders as holders_repo
+from veilback.web import holders as holders_repo, repo_unlock
 from veilback.web.screens.shell import SHELL_JS, templates  # APP_DIR of the shell = this package's parent
 from veilback.web.screens.unlock import unlock_import_map  # the page imports the vendored HPKE: same map, same CSP hash
 from veilback.web.security import csrf_token
@@ -43,8 +43,10 @@ def register(app, repo, get_conn, signed_in_email, holders=holders_repo, master_
         active = next((k for k in keys if k["verified_at"] and not k["superseded_at"]), None)
         needed = [dict(n, fp=holders.display_fp(n["fingerprint"])) for n in holders.needed_keys(conn, email)]
         pending = next((k for k in keys if not k["verified_at"]), None)
+        service = repo_unlock.service_state(conn) if request.app.state.run_mode == "real" else None  # 0102
         request.state.importmap = importmap  # the CSP middleware allows exactly this import map (answer_form.page_csp)
         return templates.TemplateResponse(request, "holder_key.html", {
+            "service_key_b64": base64.b64encode(bytes(service["public_key"])).decode() if service else "",
             "importmap": importmap, "csrf": csrf_token(request), "email": email, "active": active, "pending": pending, "needed": needed, "key_js_sri": sri,
             "leaks": holders.leak_warnings(conn, email, False),  # K14
             "rotate_due": holders_repo.rotation_due(active["verified_at"], datetime.now(timezone.utc)) if active else None,  # K8/K16

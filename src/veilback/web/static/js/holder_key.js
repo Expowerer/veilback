@@ -1,6 +1,8 @@
 // Key holder page (RULES K2, K3, K6, K8). Browser WebCrypto only, no library, no storage: the X25519 key pair is made here,
 // the private key is sealed under the holder's passphrase (PBKDF2-SHA256 600k + AES-256-GCM) into a downloaded JSON file
 // and is never sent anywhere or kept in localStorage/IndexedDB/cookies. Not security audited.
+// The one thing kept in localStorage is PUBLIC: the unlock service's key fingerprint the holder typed (the "pin", 0102),
+// which the server cannot change without changing this script.
 // File format: {v:1, email, public_key_b64, fingerprint, kdf:"PBKDF2-SHA256", iter:600000, salt_b64,
 // iv_b64, sealed_private_b64}; fingerprint = full SHA-256 hex of the raw public key.
 const PKCS8_X25519_PREFIX = Uint8Array.from([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20]);
@@ -40,6 +42,52 @@ export async function fingerprintHex(publicRaw) {
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", publicRaw)));
 }
 
+// ---- the unlock service's signature over a window key (0102)
+/** Byte-identical to veilback/core/window_sign.py message(). */
+export const windowMessage = (ns, cycleId, windowId, publicKeyB64, expires, version) =>
+  enc.encode([`${labelPrefix(ns, 1)}unlock-window`, cycleId, windowId, publicKeyB64, String(expires), version].join("\n"));
+
+/** A typed or pasted fingerprint: at least 32 hex characters (128 bits), else null. */
+export const cleanPin = (text) => {
+  const p = String(text || "").replace(/\s+/g, "").toLowerCase();
+  return /^[0-9a-f]{32,64}$/.test(p) ? p : null;
+};
+
+export const pinMatches = async (pin, serviceKeyB64) =>
+  Boolean(pin && serviceKeyB64) && (await fingerprintHex(unb64(serviceKeyB64))).startsWith(pin);
+
+export async function verifyWindow(serviceKeyB64, signatureB64, message) {
+  const key = await crypto.subtle.importKey("raw", unb64(serviceKeyB64), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  return crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, unb64(signatureB64), message);
+}
+
+const pinName = (ns, email) => `${labelPrefix(ns, 1)}service-pin/${String(email).toLowerCase()}`;
+export function readPin(ns, email) {
+  try { return cleanPin(localStorage.getItem(pinName(ns, email))); } catch { return null; }
+}
+export const savePin = (ns, email, pin) => localStorage.setItem(pinName(ns, email), pin);
+
+async function wirePin(card) {
+  const { ns, email, serviceKey } = card.dataset;
+  const say = (sel, text, cls) => { const el = card.querySelector(sel); el.textContent = text; el.className = `${sel.slice(1)} note ${cls}`; el.hidden = false; };
+  const show = async () => {
+    const pin = readPin(ns, email);
+    if (!pin) say(".pin-state", EN ? "Not saved in this browser yet: enter it before the results are opened." : "У цьому браузері ще не збережено: введіть до відкриття результатів.", "warn");
+    else if (await pinMatches(pin, serviceKey)) say(".pin-state", EN ? "Saved, and it matches the service key." : "Збережено, і він збігається з ключем службової програми.", "ok");
+    else say(".pin-state", EN ? "THE SERVICE KEY HAS CHANGED: it does not match your saved fingerprint. Send nothing until the person who runs the server has given you the new one outside the application." : "КЛЮЧ СЛУЖБОВОЇ ПРОГРАМИ ЗМІНИВСЯ: він не збігається зі збереженим відбитком. Нічого не надсилайте, доки відповідальний за сервер не передасть вам новий поза застосунком.", "bad");
+  };
+  card.querySelector(".pin-save").addEventListener("click", async () => {
+    const pin = cleanPin(card.querySelector(".pin-input").value);
+    if (!pin) return say(".pin-msg", EN ? "At least 32 characters (8 groups of 4)." : "Щонайменше 32 символи (8 груп по 4).", "warn");
+    if (!(await pinMatches(pin, serviceKey))) return say(".pin-msg", EN ? "Not saved: it does not match the key the server sends. Check the typing; if it still differs, send nothing and report it." : "Не збережено: він не збігається з ключем, який надсилає сервер. Перевірте набране; якщо все одно не збігається, нічого не надсилайте й повідомте.", "bad");
+    try { savePin(ns, email, pin); } catch { return say(".pin-msg", EN ? "This browser does not allow saving." : "Цей браузер не дозволяє зберегти.", "bad"); }
+    card.querySelector(".pin-input").value = "";
+    say(".pin-msg", EN ? "Saved." : "Збережено.", "ok");
+    await show();
+  });
+  await show();
+}
+
 export async function generateHolderKey() {
   const kp = await crypto.subtle.generateKey({ name: "X25519" }, true, ["deriveBits"]);
   const publicRaw = new Uint8Array(await crypto.subtle.exportKey("raw", kp.publicKey));
@@ -63,13 +111,14 @@ async function passphraseKey(passphrase, salt, iter) {
     { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 
-export async function sealKeyFile(email, publicRaw, privateRaw, passphrase) {
+export async function sealKeyFile(email, publicRaw, privateRaw, passphrase, servicePin = null) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await passphraseKey(passphrase, salt, ITER);
   const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, privateRaw));
   return { v: 1, email, public_key_b64: b64(publicRaw), fingerprint: await fingerprintHex(publicRaw), kdf: "PBKDF2-SHA256",
-    iter: ITER, salt_b64: b64(salt), iv_b64: b64(iv), sealed_private_b64: b64(sealed) };
+    iter: ITER, salt_b64: b64(salt), iv_b64: b64(iv), sealed_private_b64: b64(sealed),
+    ...(servicePin ? { service_fingerprint: servicePin } : {}) };
 }
 
 // K3: open the file with the passphrase and check that the private key really belongs to the public key the file names.
@@ -100,7 +149,7 @@ function wire(root) {
     if (pass !== root.querySelector("#pass2").value) return say("#make-msg", (EN ? "The passphrases do not match." : "Фрази не збігаються."), "warn");
     try {
       const { publicRaw, privateRaw } = await generateHolderKey();
-      const file = await sealKeyFile(root.dataset.email, publicRaw, privateRaw, pass);
+      const file = await sealKeyFile(root.dataset.email, publicRaw, privateRaw, pass, readPin(root.dataset.ns, root.dataset.email));
       await post("/app/holder/key", { public_key_b64: file.public_key_b64, fingerprint: file.fingerprint }, csrf);
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: "application/json" }));
@@ -132,4 +181,5 @@ function wire(root) {
 if (typeof document !== "undefined") {
   const root = document.getElementById("holder-key");
   if (root) wire(root);
+  for (const card of document.querySelectorAll(".service-pin")) wirePin(card);
 }

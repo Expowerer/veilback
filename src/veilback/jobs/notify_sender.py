@@ -34,6 +34,11 @@ OWN_FORMS_SQL = ("SELECT count(*) AS total, count(*) FILTER (WHERE approved AND 
 RELEASED_SQL = ("SELECT r.cycle_id, r.released_at, lower(d.work_email) AS email FROM report r "
                 "JOIN directory d ON d.person_key = r.reviewee_person "
                 "WHERE r.released_at IS NOT NULL AND NOT r.reviewee_left")
+# 0102: an open unlock window of a real cycle: its key holders at their address of today, and whoever opened it.
+WINDOWS_SQL = ("SELECT w.id, w.cycle_id, w.opened_by FROM unlock_window w JOIN cycle c ON c.id = w.cycle_id "
+               "WHERE w.status = 'open' AND c.real_run AND w.opened_at > %s")
+HOLDERS_SQL = ("SELECT lower(d.work_email) AS email FROM cycle_holder h JOIN directory d ON d.person_key = h.person_key "
+               "WHERE h.cycle_id = %s")
 # A pulse wave has no participant rows: its frozen audience (0078; audience only, never who took a ballot).
 AUDIENCE_SQL = "SELECT email FROM pulse_mail_recipients(%s)"
 
@@ -113,6 +118,9 @@ def queue_events(conn, now) -> dict[str, int]:
                             "WHERE relation = 'manager' AND created_at > %s", (now - EVENT_WINDOW,)).fetchall():
         out[n.REPORT_SHARED] += _queue(conn, n.REPORT_SHARED, row["cycle_id"], [row["reviewee"]],
                                        n.slot_label(n.today_kyiv(row["created_at"])))
+    for w in conn.execute(WINDOWS_SQL, (now - EVENT_WINDOW,)).fetchall():  # once per window (the slot is its id)
+        people = [r["email"] for r in conn.execute(HOLDERS_SQL, (w["cycle_id"],)).fetchall()]
+        out[n.UNLOCK_WINDOW] += _queue(conn, n.UNLOCK_WINDOW, w["cycle_id"], [*people, w["opened_by"]], str(w["id"]))
     for req in conn.execute("SELECT cycle_id, slot FROM notify_request WHERE processed_at IS NULL").fetchall():
         c = conn.execute("SELECT c.status, c.real_run, a.announced_at FROM cycle c LEFT JOIN cycle_code_announced a "
                          "ON a.cycle_id = c.id WHERE c.id = %s", (req["cycle_id"],)).fetchone()

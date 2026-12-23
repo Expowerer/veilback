@@ -14,7 +14,8 @@ MAX_ATTEMPTS = 5  # X6: one-shot events retry up to 5 times
 LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL = (
     "launched", "deadline_near", "closed", "report_released", "reminder_manual")
 REPORT_SHARED = "report_shared"  # to the reviewee when their manager shares the report (0072)
-KINDS = (LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL, REPORT_SHARED)
+UNLOCK_WINDOW = "unlock_window"  # to the key holders and the admin who opened the window (0102, real cycles)
+KINDS = (LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL, REPORT_SHARED, UNLOCK_WINDOW)
 REMINDER_KINDS = (DEADLINE_NEAR, REMINDER_MANUAL)  # sent at the slot, never retried past it, deleted at close
 ONE_SHOT_SLOT = "once"
 GUEST_INVITE, GUEST_CODE = "guest_invite", "guest_code"  # outside reviewers (0069): queued by the web app
@@ -123,6 +124,10 @@ _TEXTS = {
     REPORT_SHARED: ("Вашим звітом за опитуванням «{cycle}» поділилися",
                     "Ваш керівник відкрив іншій людині доступ до оцінок з вашого звіту за опитуванням «{cycle}». Хто має "
                     "доступ і з якої дати, видно на сторінці звіту, там же доступ можна забрати:\n{link}"),
+    UNLOCK_WINDOW: ("Відкрито вікно результатів опитування «{cycle}»",
+                    "Відкрито вікно відкриття результатів опитування «{cycle}» на 48 годин. Тримачам ключа: підтвердьте "
+                    "свою частину на порталі, сторінка «Відкриття результатів». Якщо ви цього вікна не очікували, "
+                    "нічого не надсилайте й повідомте адміністратора опитувань:\n{link}"),
 }
 
 
@@ -149,6 +154,10 @@ _TEXTS_EN = {
                     "Your manager has given another person access to the scores from your report for the survey “{cycle}”. "
                     "Who has access and from which date is shown on the report page, and you can take the access away "
                     "there:\n{link}"),
+    UNLOCK_WINDOW: ("The results window of the survey “{cycle}” is open",
+                    "A 48-hour window to open the results of the survey “{cycle}” is open. Key holders: confirm your part "
+                    "on the portal, page “Opening results”. If you did not expect this window, send nothing and tell the "
+                    "surveys administrator:\n{link}"),
 }
 _CODE_AT_EN = ("\n\nBefore you answer, open the link with the cycle code that the key holders posted {where}. "
                "The code confirms that the encryption keys have not been replaced. This mail deliberately does not contain "

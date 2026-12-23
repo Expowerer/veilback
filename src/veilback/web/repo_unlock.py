@@ -55,8 +55,23 @@ def expire_due(conn) -> int:
 def last_window(conn, cycle_id):
     return conn.execute(
         """SELECT id, status, opened_by, opened_at, expires_at, result_message, worker_public_key IS NOT NULL AS has_key,
-                  worker_image, worker_fingerprint
+                  worker_image, worker_fingerprint, worker_public_key, worker_signature,
+                  floor(extract(epoch FROM expires_at))::bigint AS expires_epoch,
+                  opened_at < now() - interval '2 minutes' AS waited
              FROM unlock_window WHERE cycle_id = %s ORDER BY opened_at DESC LIMIT 1""", (cycle_id,)).fetchone()
+
+
+def service_state(conn):
+    """0102, real mode: the registered service key and its heartbeat, or None when no service key is registered.
+    `reported` = a service serving real windows has run here; `stale` = not within 5 minutes."""
+    return conn.execute(
+        """SELECT k.public_key, s.last_seen IS NOT NULL AS reported,
+                  coalesce(s.last_seen < now() - interval '5 minutes', true) AS stale
+             FROM unlock_service_key k LEFT JOIN unlock_service_status s ON true""").fetchone()
+
+
+def vacuumed(conn, cycle_id) -> bool:
+    return conn.execute("SELECT 1 FROM cycle_vacuumed WHERE cycle_id = %s", (cycle_id,)).fetchone() is not None
 
 
 def window_holders(conn, cycle_id, window_id):
@@ -110,7 +125,7 @@ def holder_window_data(conn, cycle_id, email):
     slot and K4 wrapped share, and the cycle's published fingerprint. None when no window is waiting for this holder."""
     return conn.execute(
         """SELECT w.id AS window_id, w.worker_public_key, h.idx, s.ciphertext AS wrapped, k.hpke_fingerprint AS cycle_fp,
-                  w.worker_image,
+                  w.worker_image, w.worker_signature, floor(extract(epoch FROM w.expires_at))::bigint AS expires,
                   EXISTS (SELECT 1 FROM unlock_share u WHERE u.window_id = w.id AND u.idx = h.idx) AS confirmed
              FROM unlock_window w
              JOIN cycle_holder h ON h.cycle_id = w.cycle_id AND h.person_key = """ + ME + """

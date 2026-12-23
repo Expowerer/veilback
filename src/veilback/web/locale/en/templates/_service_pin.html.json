@@ -1,0 +1,7 @@
+{
+ "Відбиток ключа службової програми": "Service key fingerprint",
+ "Потрібен, щоб відкривати результати реальних циклів. Введіть відбиток, який вам передав той, хто обслуговує сервер, поза застосунком: особисто, дзвінком або на папері. Застосунок його навмисно не показує. Не беріть його з листа чи сторінки, які міг змінити сервер.": "It is needed to open the results of real cycles. Enter the fingerprint that the person who runs the server gave you outside the application: in person, in a call or on paper. The application deliberately does not show it. Do not take it from a mail or a page that the server could have changed.",
+ "Відбиток службової програми": "Service fingerprint",
+ "ab12 cd34 … (8 груп по 4)": "ab12 cd34 … (8 groups of 4)",
+ "Запам’ятати в цьому браузері": "Save in this browser"
+}
