@@ -33,7 +33,7 @@
 
 <div data-pane="f" data-group="{{ tabs }}" {% if step == "f" %}class="on"{% endif %}><div class="card"><div class="row"><h2 class="m0">Форми</h2></div>
 <div class="note">Одна шкала 1-5 для всіх. Для кожного питання позначте, хто на нього відповідає. Кожна роль повинна мати хоча б одне питання.</div>
-<div class="row"><a class="btn sm" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/preview">Попередній перегляд форми</a> <a class="btn sm" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/questions.json">Експортувати питання</a></div>
+<div class="row"><a class="btn sm" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/preview">Попередній перегляд форми</a> <a class="btn sm" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/questions.json">Експортувати питання</a> <a class="btn sm" data-needs-saved href="/app/admin/templates?cycle={{ cycle.id }}">Зробити шаблоном</a></div>
 <input type="hidden" name="roles_form" value="1">
 <fieldset class="plain" {{ dis }}><div class="tablewrap"><table class="questions"><tr><th>#</th><th>Питання</th><th>Тип</th><th></th></tr>
 {% for r in rows %}{% set i = loop.index0 %}

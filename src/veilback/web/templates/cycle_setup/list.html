@@ -2,7 +2,7 @@
 {% from "_icons.html" import icon %}
 {% block body %}
 <div class="pagehead"><div><h1>{{ "Архів циклів" if archive else "Цикли оцінювання" }}</h1></div>
-<div class="right row">{% if not archive %}<a class="btn primary" href="#new">{{ icon("plus") }} Створити цикл</a>{% endif %}</div></div>
+<div class="right row">{% if not archive %}<a class="btn" href="/app/admin/templates">Шаблони форм</a> <a class="btn primary" href="#new">{{ icon("plus") }} Створити цикл</a>{% endif %}</div></div>
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 {% set view_q = "view=archive&" if archive else "" %}
 <nav class="row wrap" id="type-filter" aria-label="Тип циклу"><a class="chip{{ ' brand' if not type_filter }}" href="/app/admin/cycles{{ '?view=archive' if archive }}">Усі типи</a>

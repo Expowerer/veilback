@@ -45,6 +45,11 @@ cannot be changed after launch.
 
 A cycle with no question cannot be launched.
 
+**Form templates** («Шаблони форм», on the list of cycles). «Зробити шаблоном» [Make a template] on this step
+keeps the saved questions (types, roles, competencies, wordings) under a name. The templates page starts a new draft from
+one, with free text switched on when a question needs it, and deletes a template. A template is a copy: later changes to
+the cycle or to the new draft do not change it. It holds no people and no other settings.
+
 «Попередній перегляд форми» shows the saved draft as each kind of reviewer sees it (self, manager, peers, direct
 reports). Nothing can be sent or stored from the preview.
 

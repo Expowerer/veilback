@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The questions of a cycle can be saved as a named form template, and a new draft can be started from one («Шаблони
+  форм»). A template holds the questions only. New migration 0097: apply it before the new app starts.
+- Before sending, the answer form marks a comment that is very short, has no example, or describes the person instead
+  of what they did. The check is plain rules in the browser: nothing is sent or stored, and a second press sends the
+  text as it is. The form script changed: the hash list must be regenerated.
 - A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back until the
   deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
   filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration
