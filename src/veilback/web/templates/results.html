@@ -23,7 +23,7 @@
 <td>{% if off %}<select disabled title="{{ off }}"><option>{{ p.calibrated or (p.calc.text if p.calc.shown else "-") }}</option></select>
 {% else %}<select name="c:{{ p.reviewee }}" aria-label="Калібрована оцінка"><option value="">{{ "без змін" if p.locked else "без калібрування" }}</option>{% for i in range(10, 51) %}{% set v = "%.1f"|format(i / 10) %}<option value="{{ v }}"{% if v == p.calibrated %} selected{% endif %}>{{ v }}</option>{% endfor %}</select>{% endif %}</td>
 <td>{% if off %}<input type="text" disabled title="{{ off }}" value="{{ p.reason }}" placeholder="-">
-{% else %}<input type="text" name="w:{{ p.reviewee }}" maxlength="200" value="{{ p.reason }}" placeholder="{{ 'обовʼязково для кожної зміни' if p.locked else 'обовʼязково, якщо оцінка змінена' }}" aria-label="Причина зміни">{% endif %}</td></tr>
+{% else %}<input type="text" name="w:{{ p.reviewee }}" maxlength="200" value="{{ p.reason }}" placeholder="{{ 'обовʼязково для кожної зміни' if p.locked else 'обовʼязково, якщо оцінка змінена' }}" aria-label="Причина зміни">{% endif %}{% if p.by and p.at %}<div class="muted small">Змінено: {{ p.by }}, {{ p.at.strftime("%d.%m.%Y") }}</div>{% endif %}</td></tr>
 {% else %}<tr><td colspan="7" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
 <div class="row"><button class="btn primary" type="submit"{% if cal_off %} disabled title="{{ cal_off }}"{% endif %}>{{ "Зберегти перекалібрування" if recalibrating else "Зберегти калібрування" }}</button></div></form>
 <div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle_id }}">Далі: публікація звітів</a></div></div>

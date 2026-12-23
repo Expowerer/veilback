@@ -55,17 +55,17 @@ def save_calibration(conn, cycle_id, actor, items) -> int:
             raise ReasonNeeded()
         changed = corrected = 0
         for reviewee, value, reason in items:
-            diff = (value, reason, cycle_id, reviewee, value, reason)
+            diff = (value, reason, actor, cycle_id, reviewee, value, reason)
             if status == "closed":
                 cur = conn.execute(
-                    "UPDATE report SET calibrated = %s, calibration_reason = %s WHERE cycle_id = %s AND reviewee = %s "
+                    "UPDATE report SET calibrated = %s, calibration_reason = %s, calibrated_by = %s WHERE cycle_id = %s AND reviewee = %s "
                     "AND released_at IS NULL AND (calibrated, calibration_reason) IS DISTINCT FROM (%s::numeric, %s::text)", diff)
                 changed += cur.rowcount
                 if cur.rowcount:
                     continue
             # a released report: the database trigger (0031) archives the old version and sets version/corrected_at
             corrected += conn.execute(
-                "UPDATE report SET calibrated = %s, calibration_reason = %s WHERE cycle_id = %s AND reviewee = %s "
+                "UPDATE report SET calibrated = %s, calibration_reason = %s, calibrated_by = %s WHERE cycle_id = %s AND reviewee = %s "
                 "AND released_at IS NOT NULL AND (calibrated, calibration_reason) IS DISTINCT FROM (%s::numeric, %s::text)",
                 diff).rowcount
         if changed:

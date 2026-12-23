@@ -98,7 +98,8 @@ def shell_context(request):
     scopes = getattr(request.state, "scopes", frozenset())
     return {"csrf": request.scope.get("session", {}).get("csrf", ""),  # the session's own token: forms in any shell page
             "nav_groups": nav_groups(scopes, request.url.path) if email else [], "nav_email": email,
-            "nav_initials": initials(email) if email else "", "shell_js_sri": SHELL_JS_SRI,
+            "nav_initials": initials(email) if email else "",
+            "support": getattr(request.app.state, "support", ("", "")), "shell_js_sri": SHELL_JS_SRI,
             "protocol_namespace": protocol.namespace()}  # handed to the crypto JS as data-ns (veilback/core/protocol.py)
 
 

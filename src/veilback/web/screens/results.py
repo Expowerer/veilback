@@ -52,7 +52,9 @@ def load(conn, cycle_id):
                              (cycle_id,)).fetchall()
     reports = conn.execute(
         """SELECT r.reviewee, COALESCE(d.display_name, r.reviewee) AS name, d.department, r.released_at, r.payload,
-                  r.calibrated, r.calibration_reason, """ + repo_report.ACKNOWLEDGED + """ AS acknowledged_at, r.access_manager, lower(d.manager_email) AS dir_manager,
+                  r.calibrated, r.calibration_reason, r.calibrated_at,
+                  coalesce((SELECT display_name FROM directory WHERE lower(work_email) = lower(r.calibrated_by)),
+                           r.calibrated_by) AS calibrated_by, """ + repo_report.ACKNOWLEDGED + """ AS acknowledged_at, r.access_manager, lower(d.manager_email) AS dir_manager,
                   (SELECT o.manager_email FROM report_access_override o
                     WHERE o.cycle_id = r.cycle_id AND o.reviewee = lower(r.reviewee)) AS override_manager,
                   (SELECT m.display_name FROM directory m WHERE lower(m.work_email) = COALESCE(
@@ -112,7 +114,8 @@ def calibration(reports):
                     "calc_value": _calc_value(_payload(r)),
                     "self": _cell(g.get("self"), "self"), "manager": _cell(g.get("manager"), "manager"),
                     "peer": _cell(g.get("peer"), "peer"), "calc": calc,
-                    "calibrated": fmt1(cal) if cal is not None else None, "reason": r.get("calibration_reason") or ""})
+                    "calibrated": fmt1(cal) if cal is not None else None, "reason": r.get("calibration_reason") or "",
+                    "by": r.get("calibrated_by"), "at": r.get("calibrated_at")})
     return out
 
 

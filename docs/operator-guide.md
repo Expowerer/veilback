@@ -67,6 +67,8 @@ check to their own database URL.
 | `SURVEYS_ALLOW_IMPERSONATION` | off | `1` lets view-as exist (test/dev only) |
 | `SURVEYS_TEST_KEYS` | off | `1` offers [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) on TEST cycles: no anonymity; test/dev only, a real-mode process refuses to start |
 | `SURVEYS_REAL_CYCLES` | off | `1` lets real mode launch real 360 cycles. Gates the launch only. The process refuses to start with it in test or dev mode, without `SURVEYS_MASTER_KEY`, or when the database URL names `surveys_dev` or no database. See [Real cycles](#real-cycles) |
+| `SURVEYS_SUPPORT_CONTACT` | empty | plain text: who to write to about a problem. Shown to everyone in the menu and on error pages; empty shows nothing |
+| `SURVEYS_SUPPORT_RESPONSE` | empty | plain text: the promised response time, shown beside the contact (say there if it is shorter for critical errors during a cycle) |
 | `SURVEYS_ANNOUNCE_PLACE` | empty | plain text: where the key holders post the cycle code, for example the name of an all-staff channel. Set the same value for the web app and the notification sender |
 | `SURVEYS_PULSE_REAL_LAUNCH` | off | retired: `1` in real mode refuses to start ([pulse.md](pulse.md#limited-to-test-and-dev)) |
 | `SURVEYS_SYNC_MAX_AGE_SECONDS` | 86400 | a directory or grants copy older than this (or never synced) refuses every privileged action; must be positive |

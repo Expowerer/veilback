@@ -35,6 +35,8 @@ class Settings:
     test_keys: bool = False  # SURVEYS_TEST_KEYS=1: a TEST cycle may be launched with system-held keys (test/dev mode only)
     real_cycles: bool = False  # SURVEYS_REAL_CYCLES=1: a real 360 cycle may be LAUNCHED (real mode only); later steps follow cycle.real_run
     announce_place: str = ""  # SURVEYS_ANNOUNCE_PLACE: where the holders post the cycle code (plain text shown to staff)
+    support_contact: str = ""  # SURVEYS_SUPPORT_CONTACT: who to write to about a problem (plain text shown to everyone)
+    support_response: str = ""  # SURVEYS_SUPPORT_RESPONSE: the promised reaction time (plain text), shown beside it
     pulse_segments: bool = False  # SURVEYS_PULSE_SEGMENTS=1: a pulse wave launched now also gets results by department (test/dev)
 
 
@@ -70,6 +72,8 @@ ENV_PULSE_REAL_LAUNCH = "SURVEYS_PULSE_REAL_LAUNCH"  # retired: "1" refuses to s
 ENV_TEST_KEYS = "SURVEYS_TEST_KEYS"  # "1" = system-held test keys may be chosen at launch; test / dev run mode only
 ENV_MASTER_KEY = "SURVEYS_MASTER_KEY"
 ENV_ANNOUNCE_PLACE = "SURVEYS_ANNOUNCE_PLACE"
+ENV_SUPPORT_CONTACT = "SURVEYS_SUPPORT_CONTACT"
+ENV_SUPPORT_RESPONSE = "SURVEYS_SUPPORT_RESPONSE"
 ENV_PULSE_SEGMENTS = "SURVEYS_PULSE_SEGMENTS"  # "1" = pulse results by department; test / dev run mode only
 
 
@@ -159,6 +163,8 @@ def load_settings(env=None) -> Settings:
             base_url=need("SURVEYS_BASE_URL").rstrip("/"), test_mode=True, view_as_admins=view_as,
             impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
             announce_place=announce_place, pulse_segments=pulse_segments,
+            support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
+            support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
         )
     tenant = need("SURVEYS_ENTRA_TENANT_ID")
     try:  # a concrete tenant GUID, never common/organizations/consumers
@@ -174,4 +180,6 @@ def load_settings(env=None) -> Settings:
         base_url=need("SURVEYS_BASE_URL").rstrip("/"), dev_test_launch=dev_launch, view_as_admins=view_as,
         impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
         real_cycles=real_cycles, announce_place=announce_place, pulse_segments=pulse_segments,
+        support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
+        support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
     )
