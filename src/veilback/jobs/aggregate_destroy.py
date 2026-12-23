@@ -69,6 +69,13 @@ class SchemaCutoffError(AggregateError):
     """J7: too many rejected submissions. Fixed message, no counts."""
 
 
+AI_REWRITE_MESSAGE = "a comment could not be rewritten: nothing changed, open a new window later"
+
+
+class AiRewriteError(AggregateError):
+    """Real data with AI rewriting on: a comment got no rewrite. It would be dropped for good, so nothing is destroyed."""
+
+
 def real_data_for(conn: psycopg.Connection, cycle_id: str, env: Any) -> bool:
     """P4: True = real data, a comment without a paraphrase is dropped (never quoted). A cycle launched as real
     (`cycle.real_run`) is real data whatever mode the job runs in, and so is a cycle that is not there. False only for test data:
@@ -173,6 +180,8 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             pp = paraphraser if paraphraser is not None else make_paraphraser(None)
             pp.apply_all(list(built.reports.values()))  # F-b: one shuffle across every report of the cycle
             pp.log_summary()  # counts only
+            if pp.drop_on_fallback and pp.fallback > pp.skipped:  # skipped = self / lone manager: never sent, by design
+                raise AiRewriteError(AI_REWRITE_MESSAGE)
             ai_counts = pp.counts()
 
         # J5: reports in, everything sensitive out, counts set.
