@@ -84,7 +84,11 @@ def list_my_cycles(conn, email):
 def list_my_waves(conn, email):
     """Open pulse waves of this person whose ballot was not taken yet: what the home page still asks for."""
     from veilback.web import repo_pulse  # local, like generate_role_keys: keeps this module light to import
-    return [w for w in repo_pulse.my_waves(conn, email) if not w["issued"]]
+    waves = [w for w in repo_pulse.my_waves(conn, email) if not w["issued"]]
+    if not waves:
+        return waves
+    again = {r["cycle_id"] for r in conn.execute("SELECT cycle_id FROM pulse_reopened_waves(%s)", (email,)).fetchall()}
+    return [{**w, "reopened": w["cycle_id"] in again} for w in waves]
 
 
 def list_peer_choices(conn, email):
@@ -108,7 +112,9 @@ def list_my_tasks(conn, email):
         """SELECT c.id AS cycle_id, p.reviewee, p.role, p.done, p.declined,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
                   EXISTS (SELECT 1 FROM issuance i WHERE i.cycle_id = p.cycle_id AND lower(i.reviewer) = lower(p.reviewer)
-                           AND lower(i.reviewee) = lower(p.reviewee) AND i.role = p.role) AS issued
+                           AND lower(i.reviewee) = lower(p.reviewee) AND i.role = p.role) AS issued,
+                  EXISTS (SELECT 1 FROM ballot_reissue b WHERE (b.cycle_id, b.reviewer, b.reviewee, b.role)
+                           = (p.cycle_id, p.reviewer, p.reviewee, p.role)) AS reopened
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
             WHERE c.status = 'launched' AND p.approved AND lower(p.reviewer) = lower(%s)

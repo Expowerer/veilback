@@ -22,7 +22,8 @@ Screen: «Допомога учасникам» [Participant support], `/app/adm
 2. For each of that person's forms you can:
    - mark the form as done, so it no longer shows as open;
    - re-issue a lost ballot. This works once per form, only if a ballot was issued and the form is not done.
-     Each re-issue raises the anonymity threshold of that group by one at aggregation.
+     Each re-issue raises the anonymity threshold of that group by one at aggregation. The person is told by a notice
+     on their home page and, if mail is on, by one mail (not for outside reviewers, so tell them yourself).
 3. The answer is always the same neutral text, «Запит оброблено. Якщо дія була можлива, її виконано й
    записано в журнал.» [Request processed. If the action was possible, it was done and logged.] The screen
    never tells you whether the person had already answered.

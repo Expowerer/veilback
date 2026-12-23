@@ -66,6 +66,9 @@ From [SECURITY.md](../SECURITY.md) (known limitations):
 6. Reminders go only to people with an open form. The application shows nobody who or how many that is, but
    whoever can read the logs of the mail system can see who was reminded, so who had not finished. If reminders also
    go to Teams, the same is true of the sending account's chats and read marks.
+7. A form opened again by HR is announced to its owner alone (home page, one mail). The same mail-system logs show
+   who got that mail, so whose form was opened again. The database keeps the mail request only until it is sent, and
+   never after the cycle stops running.
 
 From the trust page:
 

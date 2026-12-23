@@ -98,6 +98,17 @@ def list_nominations(conn, cycle_id, reviewee_emails):
             ORDER BY p.approved, name""", (cycle_id, [e.lower() for e in reviewee_emails])).fetchall()
 
 
+def list_rejected(conn, cycle_id, reviewee):
+    """The reviewee's own proposals that were removed by somebody else and are not on the list again (0098)."""
+    return conn.execute(
+        """SELECT x.reviewer, x.by_role, COALESCE(d.display_name, x.reviewer) AS name, d.department
+             FROM peer_rejection x LEFT JOIN directory d ON lower(d.work_email) = x.reviewer
+            WHERE x.cycle_id = %s AND x.reviewee = lower(%s)
+              AND NOT EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = x.cycle_id AND p.role = 'peer'
+                               AND lower(p.reviewee) = x.reviewee AND lower(p.reviewer) = x.reviewer)
+            ORDER BY name""", (cycle_id, reviewee)).fetchall()
+
+
 def holds_fixed_role(conn, cycle_id, reviewee, reviewer) -> bool:
     """W4 (anonymity): the colleague already holds a manager or direct-report row for this reviewee in the cycle, so a
     peer row would put one person in two groups and the 'colleagues' group could unmask them."""
@@ -111,7 +122,7 @@ def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_pee
     never a duplicate, never someone who holds a manager/report row for the reviewee (W4). With `mode`, only while the
     cycle still has that reviewer_mode (the caller decided `approved` by it). False = nothing inserted."""
     row = conn.execute(
-        """INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, nominated_by)
+        """WITH added AS (INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, nominated_by)
            SELECT c.id, %(rv)s, %(rr)s, 'peer', %(ap)s, %(by)s FROM cycle c
             WHERE c.id = %(cid)s AND c.status = 'draft'
               AND (%(mode)s::text IS NULL OR c.reviewer_mode = %(mode)s)
@@ -121,7 +132,10 @@ def add_peer(conn, cycle_id, reviewee, reviewer, nominated_by, approved, max_pee
                     AND lower(q.reviewee) = %(rv)s) < %(mx)s
               AND NOT EXISTS (SELECT 1 FROM participant f WHERE f.cycle_id = c.id AND f.role IN ('manager', 'report')
                                AND lower(f.reviewee) = %(rv)s AND lower(f.reviewer) = %(rr)s)
-           ON CONFLICT DO NOTHING RETURNING 1""",
+           ON CONFLICT DO NOTHING RETURNING cycle_id),
+           cleared AS (DELETE FROM peer_rejection x USING added a
+                        WHERE x.cycle_id = a.cycle_id AND x.reviewee = %(rv)s AND x.reviewer = %(rr)s)
+           SELECT 1 FROM added""",
         {"cid": cycle_id, "rv": reviewee.lower(), "rr": reviewer.lower(), "ap": approved,
          "by": nominated_by.lower(), "mx": max_peers, "mode": mode}).fetchone()
     return row is not None
@@ -158,14 +172,27 @@ def remove(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
     """N4/N5: whoever may approve (see `approve`) removes any nomination; the reviewee only their own
     not-yet-approved one, before the launch.
     N6: once launched only a PENDING pick can go. An approved one is never deleted, so the answer cannot
-    depend on whether a ballot exists (that would show who has answered); one statement, no issuance read."""
+    depend on whether a ballot exists (that would show who has answered); one statement, no issuance read.
+    A colleague the reviewee proposed and somebody else removed is noted as rejected (0098), in the same statement."""
     return conn.execute(
-        f"""DELETE FROM participant p
+        f"""WITH gone AS (DELETE FROM participant p
              WHERE p.cycle_id = %(cid)s AND lower(p.reviewee) = %(rv)s AND lower(p.reviewer) = %(rr)s
                AND p.role = 'peer'
                AND EXISTS (SELECT 1 FROM cycle c WHERE c.id = p.cycle_id
                             AND (c.status = 'draft' OR (c.status = 'launched' AND NOT p.approved)))
                AND (({_MAY_DECIDE}) OR (lower(p.reviewee) = %(actor)s AND NOT p.approved
-                    AND EXISTS (SELECT 1 FROM cycle o WHERE o.id = p.cycle_id AND o.status = 'draft'))) RETURNING 1""",
+                    AND EXISTS (SELECT 1 FROM cycle o WHERE o.id = p.cycle_id AND o.status = 'draft')))
+             RETURNING p.cycle_id, lower(p.reviewee) AS rv, lower(p.reviewer) AS rr, lower(p.nominated_by) AS nb),
+           noted AS (INSERT INTO peer_rejection (cycle_id, reviewee, reviewer, by_role)
+             SELECT g.cycle_id, g.rv, g.rr,
+                    CASE WHEN c.reviewer_mode = 'approver'
+                         THEN CASE WHEN lower(c.peer_approver) = %(actor)s THEN 'approver' ELSE 'hr' END
+                         WHEN EXISTS (SELECT 1 FROM directory d WHERE lower(d.work_email) = g.rv
+                                       AND lower(d.manager_email) = %(actor)s) THEN 'manager'
+                         ELSE 'hr' END
+               FROM gone g JOIN cycle c ON c.id = g.cycle_id
+              WHERE g.nb = g.rv AND g.rv <> %(actor)s
+             ON CONFLICT (cycle_id, reviewee, reviewer) DO UPDATE SET by_role = excluded.by_role)
+           SELECT 1 FROM gone""",
         {"cid": cycle_id, "rv": reviewee.lower(), "rr": reviewer.lower(), "actor": actor.lower(),
          "admin": is_admin}).fetchone() is not None

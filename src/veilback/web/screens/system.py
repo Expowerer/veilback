@@ -28,7 +28,7 @@ def outbox_counts(conn) -> dict:
     row = conn.execute(
         """SELECT count(*) FILTER (WHERE status = 'pending') AS pending,
                   count(*) FILTER (WHERE status = 'failed') AS failed
-             FROM notify_outbox WHERE kind NOT IN ('deadline_near', 'reminder_manual')""").fetchone()
+             FROM notify_outbox WHERE kind NOT IN ('deadline_near', 'reminder_manual', 'reopened')""").fetchone()
     return {"pending": int(row["pending"]), "failed": int(row["failed"])}
 
 

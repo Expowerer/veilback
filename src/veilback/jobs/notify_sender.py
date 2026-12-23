@@ -46,7 +46,7 @@ def _queue(conn, kind, cycle_id, recipients, slot) -> int:
             queued += conn.execute(
                 "INSERT INTO notify_outbox (kind, cycle_id, recipient, slot) VALUES (%s, %s, %s, %s) "
                 "ON CONFLICT DO NOTHING", (kind, cycle_id, r, slot)).rowcount
-        if queued and kind not in n.REMINDER_KINDS:  # a reminder's count would say how many have not answered
+        if queued and kind not in n.UNCOUNTED_KINDS:  # a reminder's count would say how many have not answered
             conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'notify', 'surveys-notify', %s)",
                          (cycle_id, f"{kind}: {queued}"))
     return queued
@@ -77,6 +77,18 @@ def _queue_added(conn, now) -> int:
     return queued
 
 
+def _queue_reopened(conn, now) -> int:
+    """One mail per re-issued form (0098). The request is removed as it is queued."""
+    queued = 0
+    for req in conn.execute("SELECT r.id, r.cycle_id, r.recipient, r.created_at, c.status FROM notify_reopened r "
+                            "JOIN cycle c ON c.id = r.cycle_id ORDER BY r.id").fetchall():
+        with conn.transaction():
+            if req["status"] == "launched" and now - req["created_at"] <= EVENT_WINDOW:
+                queued += _queue(conn, n.REOPENED, req["cycle_id"], [req["recipient"]], f"reopened-{req['id']}")
+            conn.execute("DELETE FROM notify_reopened WHERE id = %s", (req["id"],))
+    return queued
+
+
 def queue_events(conn, now) -> dict[str, int]:
     """Derive every due event from the cycle / report state and the manual requests. Returns {kind: rows queued}."""
     out = dict.fromkeys(n.KINDS, 0)
@@ -96,6 +108,7 @@ def queue_events(conn, now) -> dict[str, int]:
         if c["status"] in ("closed", "released") and closes and timedelta(0) <= now - closes <= EVENT_WINDOW:
             out[n.CLOSED] += _queue(conn, n.CLOSED, cid, _all_participants(conn, cid), n.ONE_SHOT_SLOT)
     out[n.LAUNCHED] += _queue_added(conn, now)  # after the launch mails, so nobody gets both
+    out[n.REOPENED] += _queue_reopened(conn, now)
     # X10: HR's «Надіслати повідомлення про завершення» for a hand-closed cycle (or one without closes_at). Same key
     # (kind, cycle, recipient, 'once') as the automatic close mail, so the two can never both send.
     for req in conn.execute("SELECT r.cycle_id, c.status FROM notify_close_request r JOIN cycle c ON c.id = r.cycle_id "
@@ -191,6 +204,12 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
             open_forms = forms["open"] or None
             deadline = None if passed else r["closes_at"]
             link = forms_link(link)
+        if r["kind"] == n.REOPENED:  # read again now: sent again already, or the deadline passed
+            forms = conn.execute(OWN_FORMS_SQL, (r["cycle_id"], r["recipient"])).fetchone()
+            if (forms["total"] and not forms["open"]) or (r["closes_at"] is not None and r["closes_at"] <= now):
+                conn.execute("DELETE FROM notify_outbox WHERE id = %s", (r["id"],))
+                continue
+            link = forms_link(link)
         if r["kind"] in n.GUEST_KINDS:
             link = guest_link(link, r["secret"] if r["kind"] == n.GUEST_INVITE else None)
             subject, text = n.render_guest(r["kind"], r["name"], link, r["secret"])
@@ -225,6 +244,8 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
             conn.execute("UPDATE notify_outbox SET status = 'dropped_dev', secret = NULL WHERE id = %s", (r["id"],))
         if not reminder:
             counts[outcome.status] = counts.get(outcome.status, 0) + 1
+    # a re-issue mail leaves no row once it is sent, dropped or given up: nobody later reads whose form was opened again
+    conn.execute("DELETE FROM notify_outbox WHERE kind = %s AND status <> 'pending'", (n.REOPENED,))
     return counts
 
 
@@ -278,7 +299,7 @@ def main() -> int:
             print(f"notify_sender: mode live refused on database {db_name!r} (only {PROD_DB_NAME!r}); using allowlist")
             cfg["mode"] = "allowlist"
         res = run_pass(conn, datetime.now(timezone.utc), cfg)
-    queued = {k: v for k, v in res["queued"].items() if k not in n.REMINDER_KINDS}  # how many are unfinished: not logged
+    queued = {k: v for k, v in res["queued"].items() if k not in n.UNCOUNTED_KINDS}  # how many are unfinished: not logged
     print(f"notify_sender: mode={cfg['mode']} queued={queued} sent={res['sent']}")
     return 0
 
