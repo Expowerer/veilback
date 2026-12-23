@@ -139,6 +139,8 @@ def rows_of(ctx):
     if not ctx["comments_allowed"]:
         yield [tr("Це версія звіту без коментарів: тільки оцінки.")]
         return
+    if view.get("hidden_some"):
+        yield [tr("У цьому циклі частину коментарів приховано, щоб захистити авторів.")]
     yield [tr("Тема"), tr("Група"), tr("Коментар"), tr("Позначка")]
     for q in view["comments"]:
         if not q["blocks"]:  # an open question: the same line whether nobody answered or too few did

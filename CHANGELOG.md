@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **AI rewrite: a comment that cannot be made safe is hidden.** The model answers a fixed marker and the comment is
+  not shown, neither rewritten nor quoted. In cycles with at least 5 reports the reports then say that some comments
+  of the cycle were hidden, without any number.
+- With AI rewrite on, the self review and a single manager's comment are now sent and rewritten like all other
+  comments (before, real data lost them).
 - A deployment can switch off the page «Як захищена анонімність»: branding setting `trust_page=False` makes
   `/app/trust` answer 404 and removes every link to it. On by default. With it off, the app no longer shows the
   published counts, the script hashes or how to verify the form.

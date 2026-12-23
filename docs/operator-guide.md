@@ -142,7 +142,8 @@ A notifier or workflow that ignores it sends the mail only, so make it handle th
   like a mail system's logs, show who was reminded, so who had not finished. Do not keep saved workflow executions.
 
 A real cycle cannot launch with outside AI on, so its comments are shown word for word. On other real data with
-AI on, a comment that the AI did not reword is dropped.
+AI on, a comment that the AI did not reword is dropped. All comments are sent, the self review and a single
+manager's comment included; a comment the AI marks as impossible to make safe is left out.
 
 ## Real cycles
 
