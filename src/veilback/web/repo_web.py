@@ -117,10 +117,14 @@ def list_my_tasks(conn, email):
 
 
 def generate_role_keys(master_key, bits) -> dict:
-    """B4: one RSA key per role, private half encrypted under the master key. Slow (a minute or more) and without a
-    connection on purpose: the caller must hold no transaction and no lock meanwhile."""
+    """B4: one RSA key per role, private half encrypted under the master key. The four are made at the same time (seconds
+    with OpenSSL, a minute or more without it) and without a connection on purpose: the caller must hold no transaction
+    and no lock meanwhile."""
+    from concurrent.futures import ThreadPoolExecutor
     from veilback.core import role_keys  # local: keeps the web query module light to import
-    return {role: role_keys.generate_role_key(master_key, bits) for role in role_keys.ROLES}
+    with ThreadPoolExecutor(len(role_keys.ROLES)) as pool:
+        keys = pool.map(lambda _: role_keys.generate_role_key(master_key, bits), role_keys.ROLES)
+        return dict(zip(role_keys.ROLES, keys, strict=True))
 
 
 def store_role_keys(conn, cycle_id, keys):

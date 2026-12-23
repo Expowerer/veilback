@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from veilback.core import protocol
+from veilback.core import openssl_prime, protocol
 
 _HASH = hashlib.sha384
 _HLEN = 48
@@ -61,7 +61,19 @@ def _probable_prime(n: int, rounds: int) -> bool:
     return True
 
 
+def _is_safe_prime(p: int, bits: int) -> bool:
+    """p of exactly `bits` bits with the top two set, p and (p - 1) / 2 prime (draft 4.1)."""
+    return (p.bit_length() == bits and p >> (bits - 2) == 0b11 and p % 4 == 3
+            and _probable_prime((p - 1) // 2, 24) and _probable_prime(p, 24))
+
+
 def _safe_prime(bits: int) -> int:
+    """A safe prime from OpenSSL, checked here in full; the pure Python search when OpenSSL gives none or a wrong one."""
+    p = openssl_prime.safe_prime(bits)
+    return p if p is not None and _is_safe_prime(p, bits) else _safe_prime_python(bits)
+
+
+def _safe_prime_python(bits: int) -> int:
     """p = 2q + 1 with p and q prime, p of exactly `bits` bits, top two bits set (draft 4.1 SafePrime).
     Windowed sieve over q and 2q + 1, then Fermat and Miller-Rabin; pure Python."""
     window = 1 << 15
@@ -85,7 +97,7 @@ def _safe_prime(bits: int) -> int:
 
 def generate_keypair(bits: int = 4096) -> PrivateKey:
     """B4/B7: the cycle x role signing key. RSAPBSSA needs n = p*q with p and q safe primes (draft 4.1), so that
-    every metadata-derived exponent has an inverse; e = 65537. Slow in pure Python (minutes at 4096 bits): a
+    every metadata-derived exponent has an inverse; e = 65537. Seconds with OpenSSL, minutes without it: a
     launch/setup step, never a request."""
     if bits % 16:
         raise BallotError("modulus bits must be a multiple of 16")
