@@ -105,5 +105,17 @@
  "Співробітники": "Employees",
  "Ще жодного разу не входив(ла) в сервіс": "Has never signed in to the service",
  "Одна пошта в кількох активних записах: такої людини в списку немає": "One email on several active records: this person is not in the list",
- "Запис без ідентифікатора: такої людини в списку немає": "Record without an id: this person is not in the list"
+ "Запис без ідентифікатора: такої людини в списку немає": "Record without an id: this person is not in the list",
+ "ДОДАТИ": "ADD",
+ "Колега": "Peer",
+ "Підлеглий": "Direct report",
+ "Людей додають лише в запущений цикл, який не скасовують.": "People are added only to a launched cycle that is not being cancelled.",
+ "Дедлайн уже минув: додати нікого не можна.": "The deadline has passed: nobody can be added.",
+ "Додати можна лише людей із довідника (не зовнішніх рецензентів).": "Only people of the directory can be added (not outside reviewers).",
+ "Список заповнено неправильно: перевірте, кого й у якій ролі ви обрали.": "The list is not filled in correctly: check whom you chose and in which role.",
+ "Одна людина не може бути двічі серед тих, хто оцінює цього працівника.": "One person cannot be twice among those who review this employee.",
+ "Нова людина вже є в циклі, або обраної людини серед оцінюваних немає.": "The new person is already in the cycle, or the chosen person is not among those reviewed.",
+ "У цієї людини вже є керівник у циклі: другий сховав би відповіді обох.": "This person already has a manager in the cycle: a second one would hide the answers of both.",
+ "Забагато колег для однієї людини.": "Too many peers for one person.",
+ "Щоб підтвердити, введіть слово {word}.": "To confirm, type the word {word}."
 }

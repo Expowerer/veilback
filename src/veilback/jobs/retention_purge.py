@@ -137,6 +137,9 @@ STEPS: dict[str, list[tuple[str, str, str]]] = {
         ("external_reviewer", _GUEST_GONE, "cycle_id"),
         # needed until the results are opened, so only the age of the aggregation counts
         ("outside_reviewer_count", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
+        ("late_reviewer_count", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
+        ("cycle_reviewee_person", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
+        ("notify_added", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
     ],
 }
 CLASS_ORDER = ["reports", "receipts", "audit", "reissue", "participation", "directory", "pulse_results"]

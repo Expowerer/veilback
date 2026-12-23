@@ -1,9 +1,9 @@
 """Surveys email notifications, the pure part. No I/O, no clock reads: callers pass `now`.
 
-Events are cycle-level and go to every approved participant (launched, deadline near, closed, manual reminder) or to
-the reviewee (report released). Nothing here knows who has answered: the notifier never reads `participant.done`
-(X2), so a mail can never reveal participation. Texts carry no names, counts or answers, only the cycle name and the
-app home link (X4)."""
+Events are cycle-level and go to every approved participant (launched, closed) or to the reviewee (report released).
+The two reminders (deadline near, manual) go only to people who still have an open form, and say how many of their OWN
+forms are left (0087); nothing about anyone else is in a mail or in the audit. Other texts carry no names, counts or
+answers, only the cycle name and the app home link (X4)."""
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -141,7 +141,7 @@ _ANYWHERE_EN = "in a message to all employees"
 
 
 def render(kind: str, cycle_name: str, link: str, real_run: bool = False, announce_place: str = "",
-           lang: str = "uk") -> tuple[str, str]:
+           lang: str = "uk", open_forms: int | None = None) -> tuple[str, str]:
     """(subject, plain text) in `lang` ('en', anything else is Ukrainian). Only the cycle name, the link and, in a real
     cycle's launch mail, the place of the code; whitespace in the name and the place is collapsed, so neither can add a
     line break."""
@@ -149,6 +149,9 @@ def render(kind: str, cycle_name: str, link: str, real_run: bool = False, announ
     subject, body = (_TEXTS_EN if en else _TEXTS)[kind]
     name, place = (" ".join((s or "").split()) for s in (cycle_name, announce_place))
     text = body.format(cycle=name, link=link)
+    if kind in REMINDER_KINDS and open_forms:  # the reader's own forms only
+        text += (f"\n\nYour forms still to fill in: {open_forms}." if en
+                 else f"\n\nНезаповнених форм у вас залишилося: {open_forms}.")
     if kind == LAUNCHED and real_run:
         where = (f"here: {place}" if en else f"тут: {place}") if place else (_ANYWHERE_EN if en else _ANYWHERE)
         text += (_CODE_AT_EN if en else _CODE_AT).format(where=where)

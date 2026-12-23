@@ -31,6 +31,14 @@
 - The calibration table shows HR who last changed a person's calibration and when (kept from this version on).
 - New optional settings `SURVEYS_SUPPORT_CONTACT` and `SURVEYS_SUPPORT_RESPONSE`: a support line in the menu and on
   error pages.
+- People can be added to a launched 360 cycle, until the deadline, by an admin, with a typed confirmation
+  («Додати людей»). A new person comes with their whole set of reviewers in one step. A person already in the cycle gets
+  one reviewer at a time, and the group they join then needs one more answer to be shown, so adding people cannot open a
+  hidden group. A manager is added only where there is none. New people get the usual invitation mail. The database does
+  the checks and writes one audit row per step; the web role still cannot insert reviewers itself.
+- Reminders (manual and before the deadline) now go only to people who still have an open form, and say how many of their
+  own forms are left. They write no recipient count to the audit journal.
+- New migration 0087: apply it before the new app, the aggregation job and the mail sender start.
 
 ## v0.1.14
 
