@@ -48,7 +48,7 @@ explicit value, stop the process from starting. The web log's first line states 
 | Dev fake fill on «Прогрес» | no | no | yes |
 | Demo data (heatmap with no cycle) | no | yes | no |
 | View-as («Переглянути як…» [View as]) | never | with the allowlist + `SURVEYS_ALLOW_IMPERSONATION=1` | same |
-| Outside-AI paraphrase switch in the cycle builder | disabled | enabled | disabled |
+| Outside-AI paraphrase switch in the cycle builder | disabled | enabled | disabled; enabled with `SURVEYS_AI_PROVIDER=fake` or `openrouter` |
 | Default signing key size | 2048 bits | 2048 | 2048 |
 | Start-up checks | - | refuses if anything looks like prod: an env-name variable says prod, `SURVEYS_BASE_URL` is not localhost, `SURVEYS_ENTRA_CLIENT_SECRET` is set, or the database is not `surveys_dev` | refuses unless the database is `surveys_dev` and no env-name variable says prod |
 
@@ -104,8 +104,10 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_AGGREGATE_DATABASE_URL` | reshuffle, unlock worker, aggregation, abandon | required | as `surveys_aggregate` |
 | `SURVEYS_REPORT_PUBLIC_KEY` | unlock worker, unlock service, aggregation | required | the public half of the [report key](#report-key); without it, or when it does not belong to the key the web app last started with, nothing is aggregated or destroyed |
 | `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI |
-| `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 300, 150000 | hard cap per run |
-| `SURVEYS_AI_PROVIDER` | aggregation, unlock service | empty | `fake` (test and dev only) gives sample paraphrases and themes with no outside call, and wins over every key; empty: chosen by the keys above |
+| `SURVEYS_OPENROUTER_PROVIDERS` | same | `anthropic` | comma list of upstream providers, tried in this order; never any other |
+| `SURVEYS_OPENROUTER_REASONING` | same | `off` | `default` for a model that refuses to have reasoning switched off (HTTP 400): the setting is then not sent, and neither is the temperature |
+| `SURVEYS_AI_MAX_CALLS`, `SURVEYS_AI_MAX_TOKENS` | same | 12000, 15000000 | hard cap per run, see [AI rewrite of a large cycle](#ai-rewrite-of-a-large-cycle) |
+| `SURVEYS_AI_PROVIDER` | web, aggregation, unlock service | empty | test and dev only, refused in real mode. `openrouter`: use the OpenRouter key, also in dev mode, where a key is otherwise ignored. `fake`: sample paraphrases and themes with no outside call, wins over every key. Empty: in test mode chosen by the keys above, in dev mode no outside call |
 | `DEPLOYED_IMAGE_SHA` | unlock worker | `unknown` | the version string shown to holders on the unlock card |
 | `SURVEYS_RETENTION_DATABASE_URL` | retention purge | required | as `surveys_retention` |
 | `SURVEYS_RETENTION_*_DAYS` | retention purge | see [Retention purge](#retention-purge) | periods |
@@ -147,6 +149,27 @@ for now it cannot launch with free text or open questions either: nobody would r
 cycle launched before this rule, with free text on, shows no comments, and its form says so. With AI on, all
 comments are sent, the self review and a single
 manager's comment included; a comment the AI marks as impossible to make safe is left out.
+
+## AI rewrite of a large cycle
+
+One request per comment, at most 12 at a time, in one random order. 150 people with 6 reviewers and 10 questions
+are up to 9,000 comments.
+
+- **Before the first request** the job prints an estimate (`comments x about average tokens = total`) and stops,
+  with nothing destroyed, when a cap cannot cover every comment. The message names the needed numbers.
+- **A 429, a 5xx, a timeout or a broken answer** is retried 4 times (after 2, 5, 15 and 40 seconds). If the
+  request still fails, on real data the whole run rolls back and the opening can be repeated (the holders send
+  their shares again); test data keeps the remaining comments as written and the job says how many.
+- **Duration.** 9,000 requests at 12 in parallel take about 20 to 40 minutes at 1.5 to 3 seconds each (an
+  estimate, not a measurement; rate limits make it longer). The unlock window's 48 hours are checked before the
+  run starts, not during it. The private key stays in the worker's memory for the whole run, and the run holds
+  the cycle transition lock: launching, closing or publishing any cycle answers "busy" until it ends. Do not
+  restart the worker meanwhile: the run would roll back.
+- **Routing.** Requests ask for no data collection and zero data retention, with no fallback to a provider you
+  did not list. When OpenRouter has no such endpoint for the model at a listed provider, every request fails
+  and nothing is destroyed. Its public list (`/api/v1/endpoints/zdr`, read 2026-12-23) showed the default model
+  with zero data retention at `amazon-bedrock` and `google-vertex`, not at `anthropic`: try one run on test data
+  first, and set `SURVEYS_OPENROUTER_PROVIDERS` if it fails.
 
 ## Real cycles
 

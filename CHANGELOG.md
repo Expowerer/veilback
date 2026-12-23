@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **AI rewrite for large cycles.** New instruction for the model; an unusable answer (too long, the instruction's
+  markers, thinking aloud) hides that comment. Up to 12 requests at once, 4 retries of a passing fault. The job
+  counts the comments first and stops, destroying nothing, when a cap cannot cover them; default caps are now
+  12,000 calls and 15,000,000 tokens. On real data a failing service rolls the run back. New settings
+  `SURVEYS_OPENROUTER_PROVIDERS` (default `anthropic`) and `SURVEYS_OPENROUTER_REASONING`; requests now ask for
+  zero data retention. `SURVEYS_AI_PROVIDER=openrouter` lets dev mode use the key (web and jobs). The form says
+  when comments go to an outside AI.
 - **A comment as written is never shown.** On real data a comment reaches a report only when the AI rewrite
   produced it; with AI off the report has no comments. A real cycle with free text or open questions cannot be
   launched while rewriting is not available for real cycles, and the setup and launch pages say so.

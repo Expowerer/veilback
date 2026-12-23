@@ -38,6 +38,8 @@ RESULTS = Translated({
     "too many submissions fail the schema: possible form or schema bug, nothing changed":
         "забагато відповідей не читається: можлива помилка форми; нічого не змінено",
     "window expired": "вікно минуло",
+    "the AI service failed: nothing changed, open the reports again later":
+        "сервіс ШІ не відповів; нічого не змінено, відкрийте звіти пізніше ще раз",
 })
 
 # HTTPException details of the /app page routes (400, 409, 422)

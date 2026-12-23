@@ -226,7 +226,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     def ai_allowed() -> bool:
         if bool(test_mode) or bool(getattr(app.state, "pulse_demo", False)):  # both = settings.test_mode
             return True
-        return bool(dev_launch) and ai_themes.fake_selected(os.environ)  # dev: the sample provider only, no outside call
+        return bool(dev_launch) and (ai_themes.fake_selected(os.environ)
+                                     or ai_themes.openrouter_selected(os.environ))
 
     mode = mode_for(test_mode, dev_launch)
 

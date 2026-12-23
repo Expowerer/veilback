@@ -15,7 +15,7 @@ from typing import Any, Sequence
 
 from veilback.core.run_mode import DEV, TEST, require_mode
 
-ENV_AI_PROVIDER = "SURVEYS_AI_PROVIDER"  # "fake" = sample provider (test / dev only, no outside call); empty = by key
+ENV_AI_PROVIDER = "SURVEYS_AI_PROVIDER"  # test / dev only: "fake" = sample answers, "openrouter" = use the key
 FAKE_PROVIDER = "fake"
 
 MIN_COMMENTS = 5  # per question and group, paraphrased comments only
@@ -46,13 +46,18 @@ _FENCE = re.compile(r"\A```(?:json)?\s*(.*?)\s*```\Z", re.DOTALL)
 _SECOND_SENTENCE = re.compile(r"[.!?…]\s+\S")
 
 
+def openrouter_selected(env) -> bool:
+    """True when the deployment switched the configured OpenRouter key on by name (test and dev modes only)."""
+    return (env.get(ENV_AI_PROVIDER) or "").strip().lower() == "openrouter"
+
+
 def fake_selected(env) -> bool:
     """True = the sample provider. Real mode refuses it; an unknown value refuses too (fail closed)."""
     value = (env.get(ENV_AI_PROVIDER) or "").strip().lower()
-    if not value:
+    if not value or value == "openrouter":
         return False
     if value != FAKE_PROVIDER:
-        raise ValueError(f"{ENV_AI_PROVIDER} must be empty or '{FAKE_PROVIDER}'")
+        raise ValueError(f"{ENV_AI_PROVIDER} must be empty, 'openrouter' or '{FAKE_PROVIDER}'")
     require_mode((TEST, DEV), env, what="sample AI provider")
     return True
 

@@ -152,6 +152,8 @@ class Service:
             if not self.conn.broken:
                 unlock_worker.release(self.conn, window_id)
             raise
+        if paraphraser is not None:  # a long AI run must not look like a stuck service
+            paraphraser.progress = lambda: beat(heartbeat_path(self.env))
         self.held[window_id] = {"cycle": cycle_id, "key": private_raw, "paraphraser": paraphraser, "deadline": None}
         self._note(f"window {window_id}", f"key published (cycle {cycle_id})")
 

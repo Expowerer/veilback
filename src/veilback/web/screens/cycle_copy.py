@@ -47,7 +47,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
     def ai_allowed() -> bool:  # the same rule as the setup screen (P3)
         if bool(test_mode) or bool(getattr(app.state, "pulse_demo", False)):
             return True
-        return bool(dev_launch) and ai_themes.fake_selected(os.environ)
+        return bool(dev_launch) and (ai_themes.fake_selected(os.environ)
+                                     or ai_themes.openrouter_selected(os.environ))
 
     once = Once()
 

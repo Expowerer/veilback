@@ -82,3 +82,41 @@ def test_only_a_rewritten_comment_of_real_data_is_stored(admin, as_role, dbname,
     text, comments = stored_comments(admin, cid)
     assert comments == want
     assert (AS_WRITTEN in text) is (want == [AS_WRITTEN])
+
+
+class Down:
+    def complete(self, system, text, max_tokens=None):
+        raise urllib.error.HTTPError("u", 503, "x", {}, None)
+
+
+@needs_db
+@pytest.mark.parametrize("why", ("outage", "cap"))
+def test_on_real_data_a_failed_or_capped_rewrite_destroys_nothing(admin, as_role, dbname, monkeypatch, why):  # noqa: F811
+    monkeypatch.setenv("SURVEYS_EXPECTED_DB", dbname)
+    monkeypatch.setattr(ai_paraphrase, "_sleep", lambda seconds: None)
+    cid, shares = closed_cycle(admin, as_role, real_run=True, ai=True)
+    pp = (ai_paraphrase.Paraphraser(Down(), drop_on_fallback=True) if why == "outage"
+          else ai_paraphrase.Paraphraser(Rewriter(), max_tokens=10, drop_on_fallback=True))
+
+    def left():
+        return [admin.execute(f"SELECT count(*) FROM {t} WHERE cycle_id = %s", (cid,)).fetchone()[0]
+                for t in ("submission", "report")]
+    with as_role("surveys_aggregate") as agg:
+        with pytest.raises(aggregate_destroy.AiError):
+            aggregate_destroy.run(agg, cid, shares, k=3, paraphraser=pp)
+    assert left() == [1, 0]
+    with as_role("surveys_aggregate") as agg:  # the opening is repeated once the service is back
+        aggregate_destroy.run(agg, cid, shares, k=3, paraphraser=ai_paraphrase.Paraphraser(Rewriter()))
+    assert left() == [0, 1] and stored_comments(admin, cid)[1] == ["переписаний зміст"]
+
+
+@needs_db
+def test_on_test_data_an_outage_keeps_going_and_says_so(admin, as_role, dbname, monkeypatch, capsys):  # noqa: F811
+    monkeypatch.setenv("SURVEYS_EXPECTED_DB", dbname)
+    monkeypatch.setenv("SURVEYS_TEST_MODE", "1")
+    monkeypatch.setattr(ai_paraphrase, "_sleep", lambda seconds: None)
+    cid, shares = closed_cycle(admin, as_role, real_run=False, ai=True)
+    with as_role("surveys_aggregate") as agg:
+        aggregate_destroy.run(agg, cid, shares, k=3, paraphraser=ai_paraphrase.Paraphraser(Down()))
+    assert stored_comments(admin, cid)[1] == [AS_WRITTEN]
+    assert "1 comments kept as written" in capsys.readouterr().err

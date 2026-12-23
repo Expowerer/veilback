@@ -127,7 +127,7 @@ the time of the last refresh and the mismatch list. Read only: fix people in the
 | «Блоки звіту» [Report blocks] (own page, link under the access level) | score table (always), radar, comparison with an earlier cycle, development tips, comments; each shown or not (the order does not apply to the CSV; a warning says so when comments are off while the form asks for them), in a chosen order | all, in this order | applies to the page, the print view and the CSV; locked at launch; copied with the cycle |
 | «HR бачить коментарі» [HR sees comments] | on / off | off | |
 | «Вільний текст (коментарі)» [Free text] | on / off | off | off: no comment fields, and an answer that carries comment text is rejected at aggregation. A real cycle cannot launch with it on: comments reach a report only rewritten by AI, which is not available for real cycles |
-| «Зовнішній ШІ для перефразування коментарів» [Outside AI to paraphrase comments] | on / off | off | needs free text; the switch works only in test mode, elsewhere it is disabled with «Недоступно, поки не підтверджено умови обробки даних» [Unavailable until the data processing terms are confirmed] |
+| «Зовнішній ШІ для перефразування коментарів» [Outside AI to paraphrase comments] | on / off | off | needs free text; the switch works in test mode, and in dev mode with `SURVEYS_AI_PROVIDER` set; elsewhere it is disabled with «Недоступно, поки не підтверджено умови обробки даних» [Unavailable until the data processing terms are confirmed] |
 
 All settings, questions and participants are locked at launch, and the database enforces the lock. The form
 shows respondents what the manager and HR will see.
