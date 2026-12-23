@@ -15,7 +15,8 @@ LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL = (
     "launched", "deadline_near", "closed", "report_released", "reminder_manual")
 REPORT_SHARED = "report_shared"  # to the reviewee when their manager shares the report (0072)
 REOPENED = "reopened"  # to the one person whose form HR opened again (0098)
-KINDS = (LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL, REPORT_SHARED, REOPENED)
+UNLOCK_WINDOW = "unlock_window"  # to the key holders and the admin who opened the window (0102, real cycles)
+KINDS = (LAUNCHED, DEADLINE_NEAR, CLOSED, REPORT_RELEASED, REMINDER_MANUAL, REPORT_SHARED, REOPENED, UNLOCK_WINDOW)
 REMINDER_KINDS = (DEADLINE_NEAR, REMINDER_MANUAL)  # sent at the slot, never retried past it, deleted at close
 # neither audited nor logged, so no count of them is readable: who has not answered, whose form was opened again
 UNCOUNTED_KINDS = REMINDER_KINDS + (REOPENED,)
@@ -129,6 +130,10 @@ _TEXTS = {
     REOPENED: ("Форму опитування «{cycle}» відкрито повторно",
                "Вам повторно відкрили одну з ваших форм в опитуванні «{cycle}». Заповніть і надішліть її ще раз до "
                "завершення опитування:\n{link}"),
+    UNLOCK_WINDOW: ("Відкрито вікно результатів опитування «{cycle}»",
+                    "Відкрито вікно відкриття результатів опитування «{cycle}» на 48 годин. Тримачам ключа: підтвердьте "
+                    "свою частину на порталі, сторінка «Відкриття результатів». Якщо ви цього вікна не очікували, "
+                    "нічого не надсилайте й повідомте адміністратора опитувань:\n{link}"),
 }
 
 
@@ -158,6 +163,10 @@ _TEXTS_EN = {
     REOPENED: ("A form of the survey “{cycle}” has been opened again",
                "One of your forms in the survey “{cycle}” has been opened for you again. Fill it in and send it once more "
                "before the survey ends:\n{link}"),
+    UNLOCK_WINDOW: ("The results window of the survey “{cycle}” is open",
+                    "A 48-hour window to open the results of the survey “{cycle}” is open. Key holders: confirm your part "
+                    "on the portal, page “Opening results”. If you did not expect this window, send nothing and tell the "
+                    "surveys administrator:\n{link}"),
 }
 _CODE_AT_EN = ("\n\nBefore you answer, open the link with the cycle code that the key holders posted {where}. "
                "The code confirms that the encryption keys have not been replaced. This mail deliberately does not contain "

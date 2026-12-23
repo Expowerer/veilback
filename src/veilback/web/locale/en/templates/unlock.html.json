@@ -74,5 +74,13 @@
  "Відбиток вікна": "Window fingerprint",
  "Калібрує й публікує HR.": "HR calibrates and publishes.",
  "Тестові ключі вимкнено в налаштуваннях сервера, тому відкрити результати цього циклу зараз не можна.": "Test keys are turned off in the server settings, so the results of this cycle cannot be opened now.",
- "Публікує HR.": "HR publishes."
+ "Публікує HR.": "HR publishes.",
+ "Увага: останній запуск відмовлено, нічого не знищено. Перегляньте результат нижче, перш ніж відкривати нове вікно.": "Warning: the last run was refused, nothing was destroyed. Read the result below before you open a new window.",
+ "Увага: ключ вікна не підписаний службовою програмою. Якщо оператор не запускав відкриття вручну, ключ могли підмінити: скасуйте вікно й повідомте того, хто обслуговує сервер. Тримачам: нічого не надсилайте.": "Warning: the window key is not signed by the service. Unless the operator started a manual run, the key may have been replaced: cancel the window and tell the person who runs the server. Key holders: send nothing.",
+ "Увага: службова програма відкриття результатів не відповідає. Нічого не втрачено. Повідомте того, хто обслуговує сервер.": "Warning: the service that opens the results does not answer. Nothing is lost. Tell the person who runs the server.",
+ "Службова програма ще прибирає старі копії відповідей; ключ вікна з’явиться після цього.": "The service is still removing old copies of the answers; the window key appears after that.",
+ "Ручний спосіб: оператор зупиняє службову програму й запускає команду з посібника оператора, номер вікна": "The manual way: the operator stops the service and runs the command from the operator guide, window number",
+ "Службова програма ще готує відповіді. Зачекайте: тут з’явиться кнопка відкриття вікна.": "The service is still preparing the answers. Wait: the button that opens the window will appear here.",
+ "Вікно підписане службовою програмою. Оберіть файл ключа й введіть парольну фразу: браузер перевірить підпис за збереженим у вас відбитком, розшифрує вашу частину ключа й надішле зашифровану.": "The window is signed by the service. Choose your key file and type the passphrase: the browser checks the signature against the fingerprint you saved, decrypts your part of the key and sends it encrypted.",
+ "Це вікно не підписане службовою програмою. Вводьте відбиток вікна, лише якщо оператор особисто передав його вам поза застосунком. Якщо ні, нічого не надсилайте й повідомте адміністратора.": "This window is not signed by the service. Type the window fingerprint only if the operator personally gave it to you outside the application. If not, send nothing and tell the administrator."
 }

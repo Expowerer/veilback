@@ -57,6 +57,16 @@
   builder). The score table always stays. New migration 0100: apply it before the new app starts.
 - A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back while the cycle
   runs (also after the deadline; declining ends at the deadline). It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
+- **Real results can be opened without a server operator** (off by default, not independently reviewed). The unlock
+  service signs each window key with its own signing key; holders save its fingerprint from outside the application and
+  their browser sends nothing without a valid signature. It reshuffles, runs `VACUUM FULL` before serving, alarms the admin
+  on the opening page, and mails the holders and the admin when a window opens. New migration 0102: apply it before the new
+  app, the mail sender and the unlock service start. The holder scripts changed (`holder_key.js`, `unlock.js`).
+  See [docs/operator-guide.md](docs/operator-guide.md#real-windows-without-an-operator).
+- With AI rewriting on, a real run in which a comment could not be rewritten now stops and changes nothing (the comment
+  used to be dropped for good). Open a new window to retry.
+- A reviewer can decline one form («I cannot assess this person») after a confirmation, and take it back until the
+  deadline. It ends the reminders for that form. Nobody else is shown it, progress and thresholds treat it as not
   filled in, and the mark is erased when the cycle closes. Not for the self review or an outside reviewer. New migration
   0094: apply it before the new app starts.
 - Each cycle has its own reminder schedule (step 4 of the builder): days before the deadline, 0 is the deadline day.
