@@ -63,7 +63,7 @@ def test_an_open_question_needs_k_written_comments_and_never_enters_a_figure():
     view = build_view(payload, [("q1", "A?"), ("q2", "O?")], True, meta={"q2": {"scored": False}})
     assert [r["text"] for r in view["rows"]] == ["A?"] and not view["mixed_roles"]
     blocks = {b["group"]: b for b in view["comments"][0]["blocks"]}
-    assert view["comments"][0]["open"] and blocks["peer"]["hidden"] and not blocks["report"]["hidden"]
+    assert view["comments"][0]["open"] and "peer" not in blocks and blocks["report"]["texts"]  # a hidden group: no block
     assert blocks["manager"]["single"] and "self" not in blocks
     assert build_view(payload, [("q2", "O?")], False, meta={"q2": {"scored": False}})["comments"] == []
 
@@ -183,7 +183,7 @@ def test_the_report_page_and_csv_show_wordings_and_open_answers(monkeypatch):
     monkeypatch.setattr(repo_report, "get_questions", lambda conn, cid: [
         first, *plain[1:], {"question_id": "o1", "text": "Що змінити?", "scored": False}])
     text = client.get(url).text
-    assert "<b>Коротко.</b>" in text and "Як питання бачили інші ролі" in text and "Керівник: Для керівника?" in text
+    assert "<summary>1. Коротко</summary>" in text and "Як питання бачили інші ролі" in text and "Керівник: Для керівника?" in text
     assert "Відкрите питання" in text and "своя-відповідь" in text and "підказка" in text
     exported = client.get(url + "/export.csv").content.decode("utf-8-sig")
     assert "Коротко: " in exported and "своя-відповідь" in exported

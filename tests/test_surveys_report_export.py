@@ -227,3 +227,42 @@ def test_db_the_web_role_may_write_the_export_audit_row_for_a_360_cycle(monkeypa
     ("=1;=2", "'=1;'=2"), ("a-b = c; d", "a-b = c; d"), (None, "")])
 def test_a_formula_after_a_separator_inside_a_text_is_neutralised(text, out):
     assert report_export.safe(text) == out
+
+
+@pytest.mark.skipif(not PG, reason="VEILBACK_TEST_PG_DSN not set")
+def test_db_the_team_rows_are_the_others_of_the_department_of_a_released_cycle(monkeypatch):
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+    from psycopg.rows import dict_row
+
+    from veilback.jobs import apply_migrations
+
+    name = "vb_report_team_" + uuid.uuid4().hex[:8]
+    with psycopg.connect(PG, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{name}"')
+    try:
+        dsn = make_conninfo(PG, dbname=name)
+        monkeypatch.setenv("SURVEYS_OWNER_DATABASE_URL", dsn)
+        monkeypatch.setenv("SURVEYS_EXPECTED_DB", name)
+        monkeypatch.delenv("SURVEYS_OWNER_ROLE", raising=False)
+        monkeypatch.setattr("sys.argv", ["apply_migrations"])
+        assert apply_migrations.main() == 0
+        with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as db:
+            cid = db.execute("INSERT INTO cycle (name, status) VALUES ('TEST t', 'launched') RETURNING id").fetchone()["id"]
+            for who, dep in (("ann", "A"), ("bob", "A"), ("cat", "A"), ("dan", "B"), ("mgr", None)):
+                db.execute("INSERT INTO directory (person_key, work_email, display_name, department) VALUES (%s, %s, %s, %s)",
+                           (who, who + "@x.test", who, dep))
+                if dep:
+                    db.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, %s, %s, now())",
+                               (cid, who + "@x.test", '{"who": "%s"}' % who))
+            db.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+            db.execute("INSERT INTO published_counts (cycle_id, received, destroyed) VALUES (%s, 1, 1)", (cid,))
+            db.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (cid,))  # freezes the departments
+            db.execute("SET ROLE surveys_web")
+            rows = repo_report.team_reports(db, cid, "ANN@x.test", "ann@x.test", False)
+            assert sorted((r["payload"]["who"], r["known"]) for r in rows) == [("bob", False), ("cat", False)]
+            assert [r["known"] for r in repo_report.team_reports(db, cid, "ann@x.test", "mgr@x.test", True)] == [True, True]
+            assert repo_report.team_reports(db, cid, "dan@x.test", "dan@x.test", False) == []
+    finally:
+        with psycopg.connect(PG, autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')

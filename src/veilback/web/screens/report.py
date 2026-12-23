@@ -10,6 +10,7 @@ from urllib.parse import quote
 from fastapi import Depends, Form, HTTPException, Path, Request
 from fastapi.responses import RedirectResponse
 
+from veilback.core.team_average import team_average
 from veilback.i18n import tr
 from veilback.web import repo_share, testkeys
 from veilback.web.screens.receipt import receipt_context
@@ -22,6 +23,7 @@ GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "
 BAND_TITLES = {"agree": "оцінки збігаються", "mixed": "думки різняться", "split": "думки розділились"}
 RADAR_SIZE, RADAR_R = 320, 110
 THEME_LABELS = {"ai": "Теми сформовано ШІ", "sample": "Зразок тем для тесту (не ШІ)"}
+SHORT_LEN = 60
 
 
 ACCESS_LEVELS = {  # cycle.report_access_level (migration 0050, lane S): title + what it does to the report view
@@ -131,10 +133,42 @@ def wording(meta) -> dict:
             "others": [(tr(GROUP_TITLES[role]), meta[key]) for key, role in OTHER_WORDINGS if meta.get(key) and role in roles]}
 
 
-def build_view(payload, questions, include_comments, assigned=None, meta=None):
+def short_title(title, text) -> str:
+    """What a report row shows before the full question is opened: the short title, else the part before a colon,
+    else the first words."""
+    if title:
+        return title
+    head, colon, _ = text.partition(":")
+    if colon and 0 < len(head.strip()) <= SHORT_LEN:
+        return head.strip()
+    if len(text) <= SHORT_LEN:
+        return text
+    cut = text[:SHORT_LEN + 1]
+    cut = cut.rsplit(" ", 1)[0] if " " in cut else cut[:SHORT_LEN]
+    return cut.rstrip(" ,;:.-") + "…"
+
+
+def _average_of(payload, qid):
+    """The published overall average of one question (`qid` None = the total) in one report, or None when hidden."""
+    payload = payload if isinstance(payload, dict) else {}
+    if qid is None:
+        item = payload.get("total")
+    else:
+        item = next((q for q in payload.get("questions", []) if isinstance(q, dict) and q.get("question") == qid), None)
+    cell = _cell(item.get("average") if isinstance(item, dict) else None, "avg")
+    return cell["mean"] if cell["shown"] else None
+
+
+def _team_cell(team, qid):
+    mean = team_average((_average_of(r["payload"], qid), r["known"]) for r in team)
+    return {"shown": False} if mean is None else _cell({"shown": True, "mean": mean}, "avg")
+
+
+def build_view(payload, questions, include_comments, assigned=None, meta=None, team=None):
     """Published payload + the cycle form -> everything the template shows. `questions` = [(id, text)] in
     form order. Comments are included only when `include_comments` (R2/R3); otherwise they never reach the page.
-    `meta` = {id: the question's row} (0075): an open question has no score row and no number, only comments."""
+    `meta` = {id: the question's row} (0075): an open question has no score row and no number, only comments.
+    `team` = the other reports of the department (repo_report.team_reports) or None = no team column."""
     payload = payload if isinstance(payload, dict) else {}
     by_id = {q.get("question"): q for q in payload.get("questions", []) if isinstance(q, dict)}
     rows, comments = [], []
@@ -145,6 +179,9 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None):
         is_open = m.get("scored") is False
         row = {"n": None if is_open else len(rows) + 1, "text": text or qid, **wording(m),
                "cells": _cells(q.get("groups"), assigned), "average": _cell(q.get("average"), "avg")}
+        row["short"] = short_title(row["title"], row["text"])
+        if team is not None:
+            row["team"] = _team_cell(team, qid)
         if is_open:  # no figures: the published cell says only shown (with a count) or hidden
             raw = q.get("groups") if isinstance(q.get("groups"), dict) else {}
             for g, cell in row["cells"].items():
@@ -161,18 +198,19 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None):
             items = [s for s in raw_comments.get(g, []) if isinstance(s, str)]  # published order: shuffled once (A6)
             marks = (q.get("comment_src") or {}).get(g) if isinstance(q.get("comment_src"), dict) else None
             marks = marks if isinstance(marks, list) and len(marks) == len(items) else []  # P3: "ai" | "quote"
-            kinds = [marks[i] if marks and marks[i] in ("ai", "quote", "sample") else None for i in range(len(items))]
+            entries = [{"text": t, "kind": marks[i] if marks and marks[i] in ("ai", "quote", "sample") else None}
+                       for i, t in enumerate(items) if t.strip()]
+            if not entries:  # nothing written, or a hidden group: no block at all (the score table says which is hidden)
+                continue
             cell = row["cells"][g]
-            if items or (not cell["shown"] and g != "self" and not cell.get("none") and cell.get("asked", True)):  # a hidden group says only "hidden" (A1/A6)
-                # A3: a lone assigned manager's comment can exist while the score is blank (cell hidden)
-                single = cell["single"] if cell["shown"] else (g in ("self", "manager") and bool(items))
-                blocks.append({"group": g, "title": tr(GROUP_TITLES[g]), "texts": items, "hidden": not items,
-                               "entries": [{"text": t, "kind": k} for t, k in zip(items, kinds)], "ai": "ai" in kinds, "single": single,
-                               "themes": _themes(q, g) if items else None,
-                               "n": cell.get("n")})
-        if include_comments and (any(b["texts"] for b in blocks) or (is_open and blocks)):
+            # A3: a lone assigned manager's comment can exist while the score is blank (cell hidden)
+            single = cell["single"] if cell["shown"] else g in ("self", "manager")
+            blocks.append({"group": g, "title": tr(GROUP_TITLES[g]), "texts": [e["text"] for e in entries],
+                           "entries": entries, "ai": any(e["kind"] == "ai" for e in entries), "single": single,
+                           "themes": _themes(q, g), "n": cell.get("n")})
+        if blocks:
             comments.append({"n": row["n"], "open": is_open, "blocks": blocks,
-                             **{k: row[k] for k in ("text", "title", "note", "others")}})
+                             **{k: row[k] for k in ("text", "short", "title", "note", "others")}})
     total = payload.get("total") if isinstance(payload.get("total"), dict) else {}
     # a payload has a not-asked cell exactly when the groups' question sets differ (every role has a question)
     mixed_roles = any(c.get("asked") is False for r in rows for c in r["cells"].values())
@@ -180,7 +218,16 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None):
     for g in GROUPS:
         ns = [r["cells"][g]["n"] for r in rows if r["cells"][g]["shown"] and r["cells"][g]["n"] is not None]
         group_n[g] = max(ns) if ns else None
-    return {"group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": {"cells": _cells(total.get("groups"), assigned), "average": _cell(total.get("average"), "avg")},
+    totals = {"cells": _cells(total.get("groups"), assigned), "average": _cell(total.get("average"), "avg")}
+    if team is not None:
+        totals["team"] = _team_cell(team, None)
+    by_author = []  # the same blocks, listed under who wrote them; each question keeps its own shuffled list
+    for g in GROUPS:
+        found = [(q, b) for q in comments for b in q["blocks"] if b["group"] == g]
+        if found:
+            by_author.append({"title": tr(GROUP_TITLES[g]), "items": found})
+    return {"group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": team is not None,
+            "by_author": by_author,
             "radar": radar(rows), "comments": comments, "group_titles": {g: tr(t) for g, t in GROUP_TITLES.items()}}
 
 
@@ -232,11 +279,14 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         return page(request, "report_page.html", report=report, comments_allowed=right["comments"], cal=cal,
                     no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
                     own=own, **receipt_context(request, email),
+                    by_author=request.query_params.get("comments") == "author",
                     share=repo_share.section(conn, email, cycle_id, report["reviewee"]) if own or manager else None,
                     share_message=tr(SHARE_MESSAGES.get(request.query_params.get("share"), "")),
                     view=build_view(report["payload"], questions, right["comments"],
                                     report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
-                                    {q["question_id"]: q for q in form}))
+                                    {q["question_id"]: q for q in form},
+                                    report_repo.team_reports(conn, cycle_id, report["reviewee"], email,
+                                                             HR_SCOPE in scopes)))
 
     @app.post("/app/reports/{cycle_id}/{reviewee}/share")
     def share_report(cycle_id: uuid.UUID, reviewee: str, recipient: str = Form(""),

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- 360 report: a question shows its short title (or its first words); the full text opens on a click, and the print view
+  has it in full.
+- 360 report: a new column «Team average» compares each average with the other people of the same department in the
+  cycle. No figure with fewer than 3 others, or when the reader could subtract it down to one or two people.
+- 360 report: comments can be listed by competency or by who wrote them. Empty answers and groups with too few answers
+  are no longer shown as blank blocks among the comments or in the CSV; the score table still says which are hidden.
+
 ## v0.1.14
 
 - A launch takes seconds instead of minutes. The safe primes of the four signing keys come from the OpenSSL library on the

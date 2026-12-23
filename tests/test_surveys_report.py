@@ -7,6 +7,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
+from veilback.core.team_average import team_average
 from veilback.web import repo_report, repo_share, testkeys
 from veilback.web.screens.report import access, build_view
 from veilback.web.settings import Settings
@@ -67,6 +68,7 @@ class FakeReports:
         self.managers = {"mgr@x.test"}
         self.owner = "ann@x.test"  # the address of the PERSON the report is about today (a rename moves it)
         self.assigned = {"self": 1, "manager": 1, "peer": 5, "report": 0}
+        self.team = []  # the other reports of the department: (payload, known) rows
 
     def install(self, monkeypatch):
         monkeypatch.setattr(testkeys, "is_flagged", lambda conn, cid: self.flagged)
@@ -76,6 +78,7 @@ class FakeReports:
         monkeypatch.setattr(repo_report, "get_questions",
                             lambda conn, cid: [{"question_id": i, "text": t} for i, t in QUESTIONS])
         monkeypatch.setattr(repo_report, "list_visible", lambda conn, email, hr: [])
+        monkeypatch.setattr(repo_report, "team_reports", lambda conn, cid, rev, email, hr: self.team)
         monkeypatch.setattr(repo_report, "assigned_roles", lambda conn, cid, rev: self.assigned)
         monkeypatch.setattr(repo_share, "section", lambda conn, email, cid, rev: None)  # SQL: test_surveys_report_share
         monkeypatch.setattr(repo_share, "shared_with_me", lambda conn, email: [])
@@ -174,8 +177,8 @@ def test_a_question_not_asked_to_a_group_shows_a_dash_and_the_total_is_labelled(
     monkeypatch.setattr(FakeReports, "__init__", _with_payload(_split_payload(), original))
     html = open_report(monkeypatch, "ann@x.test").text
     assert 'id="mixed-roles"' in html and html.count("not-asked") == 2  # the two unasked cells, never "too few"
-    # "report" reads "too few" on q1, q2, q3, Total and in q1's comment block; unasked on q1 removes the cell and the block
-    assert (plain.count("Недостатньо відповідей"), html.count("Недостатньо відповідей")) == (5, 3)
+    # "report" reads "too few" on q1, q2, q3 and Total (a hidden group has no comment block); unasked on q1 removes that cell
+    assert (plain.count("Недостатньо відповідей"), html.count("Недостатньо відповідей")) == (4, 3)
 
 
 def _with_payload(pl, init):  # raters assigned in every group, so a hidden cell reads "too few answers"
@@ -192,3 +195,73 @@ def test_an_unasked_group_gets_no_too_few_answers_comment_block():  # rule: A6
     blocks = build_view(pl, QUESTIONS, include_comments=True)["comments"][0]["blocks"]
     assert [b["group"] for b in blocks] == ["self", "manager"] or [b["group"] for b in blocks] == ["self"]
     assert not {"peer", "report"} & {b["group"] for b in blocks}
+
+
+# --- the report after the HR demo: short titles, the team column, comments by author, no empty blocks ---
+
+def _team(*people):
+    """(average of every question and of the total, the viewer can open that report)."""
+    def one(mean):
+        c = cell(mean) if mean is not None else {"shown": False}
+        return {"questions": [{"question": q, "average": c} for q, _ in QUESTIONS], "total": {"average": c}}
+    return [{"payload": one(mean), "known": known} for mean, known in people]
+
+
+@pytest.mark.parametrize("people,out", [
+    ([(3.0, False), (4.0, False)], None),  # two others
+    ([(3.0, False), (4.0, False), (None, False)], None),  # a hidden average does not count
+    ([(3.0, False), (4.0, False), (5.0, False)], 4.0),
+    ([(3.0, True), (4.0, True), (5.0, True)], 4.0),  # the viewer sees every one of them anyway
+    ([(3.0, True), (4.0, True), (5.0, True), (2.0, False)], None),  # minus the known three = one person's score
+    ([(3.0, True), (4.0, False), (5.0, False)], None),  # two unknown: their mean would follow
+    ([(3.0, True), (4.0, False), (5.0, False), (4.0, False)], 4.0)])
+def test_team_average_is_over_others_and_cannot_be_subtracted_to_one_or_two_people(people, out):
+    assert team_average(people) == out
+
+
+def test_the_team_column_shows_the_others_average_or_says_too_few_people():
+    team = _team((3.0, False), (3.5, False), (4.1, False))
+    view = build_view(payload(), QUESTIONS, True, team=team)
+    assert view["rows"][0]["team"]["text"] == view["total"]["team"]["text"] == "3.5"  # own 4.1 is not in it
+    assert build_view(payload(), QUESTIONS, True, team=team[:2])["rows"][0]["team"] == {"shown": False}
+    assert build_view(payload(), QUESTIONS, True)["team"] is False  # a shared view gets no column
+
+
+def test_the_page_and_the_csv_carry_the_team_column(monkeypatch):
+    def fill(team):
+        init = FakeReports.__init__
+        def build(self, **kw):
+            init(self, **kw)
+            self.team = team
+        monkeypatch.setattr(FakeReports, "__init__", build)
+    fill(_team((3.0, False), (3.5, False), (4.1, False)))
+    html = open_report(monkeypatch, "ann@x.test").text
+    assert "<th>Середнє команди</th>" in html and '<span class="chip s4">3.5</span>' in html
+    fill([])
+    assert "замало людей" in open_report(monkeypatch, "ann@x.test").text
+
+
+def test_a_long_question_is_a_short_title_that_opens_to_the_full_text():
+    long = "Наскільки людина допомагає колегам розібратися у складних задачах і ділиться тим, що знає сама?"
+    rows = build_view(payload(), [("q1", long), ("q2", "Планування: чи вчасно"), ("q3", "Якість")], False,
+                      meta={"q3": {"title": "Ще коротше"}})["rows"]
+    assert rows[0]["short"].endswith("…") and len(rows[0]["short"]) <= 61 and long.startswith(rows[0]["short"][:-1])
+    assert [r["short"] for r in rows[1:]] == ["Планування", "Ще коротше"]
+
+
+def test_the_table_folds_the_full_question_and_the_comments_switch_to_by_author(monkeypatch):
+    client_page = open_report(monkeypatch, "ann@x.test")
+    assert "?comments=author#feedback" in client_page.text and "<h3>Колеги" in client_page.text
+    by = build_view(payload(), QUESTIONS, True)["by_author"]
+    assert [g["title"] for g in by] == ["Самооцінка", "Колеги"]
+    assert [(q["text"], b["texts"]) for q, b in by[1]["items"]] == [("Комунікація", [SECRET])]
+
+
+def test_an_empty_comment_leaves_no_block_and_no_question():
+    pl = payload()
+    pl["questions"][1]["comments"] = {"peer": ["   "]}
+    pl["questions"][0]["comments"] = {"peer": [SECRET, ""]}
+    pl["questions"][0]["comment_src"] = {"peer": ["ai", "quote"]}
+    view = build_view(pl, QUESTIONS, True, {"self": 1, "manager": 1, "peer": 5, "report": 3})
+    assert [(q["text"], [b["group"] for b in q["blocks"]]) for q in view["comments"]] == [("Комунікація", ["peer"])]
+    assert view["comments"][0]["blocks"][0]["entries"] == [{"text": SECRET, "kind": "ai"}]

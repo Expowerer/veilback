@@ -19,6 +19,19 @@ differs, those two win.
 | **Locked settings** | Form, participants and visibility settings are locked at launch, and the database enforces it. Free text and outside AI are off by default and shown in the form when on. |
 | **Published counts** | Issued permissions, received, rejected and destroyed answers are published on the trust page for every cycle. |
 
+## Team average in a report
+
+A 360 report compares each published average with the average of the **other** people of the same department in the
+same cycle. The department is the one frozen at release. People who left later stay in, so the figure never changes
+between two views. There is no figure when fewer than 3 others have a published score, or when the reader can open some
+of those reports and fewer than 3 of the averaged people are left unknown to them. A shared report has no such column.
+
+What it does not prevent:
+
+- People of one team who pool their own scores and team figures can work out a colleague's score.
+- A share that has expired or been withdrawn is not counted as something the reader knows.
+- An executive who also reads the heatmap (which leaves leavers out) can compare the two after someone has left.
+
 ## Honest limits
 
 From [SECURITY.md](../SECURITY.md) (known limitations):
