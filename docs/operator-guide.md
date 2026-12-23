@@ -24,6 +24,11 @@ A deployment supplies its own directory source, grants provider and notifier in 
 `SURVEYS_ADAPTERS_MODULE` (see `veilback.core.ports`). Without it, the jobs that need one stop with
 "no … configured". The same module may supply branding and the protocol namespace.
 
+Branding setting `trust_page` (default `True`): with `False` the page «Як захищена анонімність» (`/app/trust`)
+answers 404 and no screen links to it, so people no longer see in the app what only that page shows (the counts
+of the last closed cycle, the script hashes, how to verify the form, your `branding/trust_extra.html`). The
+screens never print server commands: they say "the command from the operator guide", and the commands are here.
+
 ## Run modes
 
 One variable, `SURVEYS_RUN_MODE` = `real` | `test` | `dev`. Unset means `real`. Every process reads it at

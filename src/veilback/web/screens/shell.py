@@ -64,6 +64,11 @@ GROUPS = (
 )
 
 
+def trust_page_on() -> bool:
+    """`Branding.trust_page`, read where the templates read it (`brand`), so the pages, the menu and the route agree."""
+    return templates.env.globals["brand"].trust_page
+
+
 def nav_groups(scopes, path):
     """Groups visible to a person with these scopes; each item gets `on` when `path` is under one of its prefixes
     (a prefix in EXACT matches only exactly, otherwise it would be current on its sub-pages)."""
@@ -76,6 +81,8 @@ def nav_groups(scopes, path):
         for label, href, prefixes, icon in items:
             if (label, href) in seen or (href == "/app/holder/key" and "surveys_admin" in scopes):
                 continue  # U3: an admin cannot hold a key, the page refuses them
+            if href == "/app/trust" and not trust_page_on():
+                continue
             seen.add((label, href))
             on = any(path == p if p in EXACT else path.startswith(p) for p in prefixes)
             rows.append({"label": i18n.tr(label), "href": href, "icon": icon, "on": on})

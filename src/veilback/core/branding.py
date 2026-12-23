@@ -18,6 +18,7 @@ class Branding:
     extra_css: str = ""  # URL of one extra stylesheet loaded after surveys.css
     template_dir: str = ""  # absolute path; templates here shadow the core ones and fill `branding/*` includes
     static_dir: str = ""  # absolute path; served at /app/static/overlay/
+    trust_page: bool = True  # False: no «Як захищена анонімність» page (404) and no link to it on any screen
 
 
 DEFAULT = Branding()

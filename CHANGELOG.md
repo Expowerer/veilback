@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A deployment can switch off the page «Як захищена анонімність»: branding setting `trust_page=False` makes
+  `/app/trust` answer 404 and removes every link to it. On by default. With it off, the app no longer shows the
+  published counts, the script hashes or how to verify the form.
+- Screens no longer print server commands with the engine's module name (real-cycle abandon note, unlock page):
+  they point to the operator guide and show the cycle or window number.
 - Own groups of people («Групи»): save a named list once and add it to a draft cycle on step 3, with a count of who is
   selected and who is missing; «all managers» is offered ready-made. The members are copied at that moment and give no
   rights. New migration 0103: apply it before the new app starts.

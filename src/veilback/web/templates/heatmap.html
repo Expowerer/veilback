@@ -34,7 +34,7 @@
 {% if summary %}<div class="card" id="summary"><h2>Підсумок циклу для керівництва</h2>
 <p class="muted">Складено за правилами лише з чисел теплової карти, без ШІ, без імен і коментарів. Оцінка компетенції тут є середнім показаних відділів, де кожен відділ рахується один раз; це не середнє по компанії.</p>
 <h3>Участь</h3>
-<p>Відділів на карті: {{ summary.teams }}, опублікованих звітів у них: {{ summary.reports }}. Відділів із замалими даними: {{ summary.hidden_teams }}. Видані та отримані відповіді: <a href="/app/trust">сторінка захисту анонімності</a>.</p>
+<p>Відділів на карті: {{ summary.teams }}, опублікованих звітів у них: {{ summary.reports }}. Відділів із замалими даними: {{ summary.hidden_teams }}.{% if brand.trust_page %} Видані та отримані відповіді: <a href="/app/trust">сторінка захисту анонімності</a>.{% endif %}</p>
 {% if summary.strong %}<h3>Сильні сторони</h3><ol id="strong">{% for x in summary.strong %}<li>{{ x.title }}: {{ "%.1f"|format(x.mean) }}</li>{% endfor %}</ol>
 {% if summary.weak %}<h3>Зони розвитку</h3><ol id="weak">{% for x in summary.weak %}<li>{{ x.title }}: {{ "%.1f"|format(x.mean) }}</li>{% endfor %}</ol>{% endif %}
 {% else %}<p class="muted">замало даних</p>{% endif %}

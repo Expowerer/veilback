@@ -385,7 +385,7 @@ def test_cancel_through_the_routes(conns, dbname):  # noqa: F811
     assert post(c, draft, "cancel", confirm_name=draft_name, reason="why").status_code == 409
     real, real_name = cycle(admin, "closed", real=True)
     page = c.get(f"/app/admin/manage/{real}").text
-    assert "lifecycle --abandon" in page and "Скасувати цикл" not in page
+    assert "команду з посібника оператора" in page and "veilback." not in page and "Скасувати цикл" not in page
     assert post(c, real, "cancel", confirm_name=real_name, reason="why").status_code == 409
     ok = post(c, cid, "cancel", confirm_name=name, reason="why")
     assert ok.status_code == 303

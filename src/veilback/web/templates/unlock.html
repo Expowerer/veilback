@@ -31,7 +31,7 @@
 {% set confirmed = it.holders | selectattr('received_at') | list | length %}
 {% set one_button = it.system_keys and test_keys_on %}
 {% if w and w.status == 'open' %}
-{% if real_mode %}<p class="muted small">Службову програму розблокування запускає оператор: <code>python -m veilback.jobs.unlock_worker --window {{ w.id }}</code>. Вона друкує відбиток ключа вікна лише оператору; той передає його тримачам поза застосунком.{% if not w.has_key %} Програму ще не запущено.{% endif %}</p>
+{% if real_mode %}<p class="muted small">Службову програму розблокування запускає оператор командою з посібника оператора, номер вікна <code>{{ w.id }}</code>. Вона друкує відбиток ключа вікна лише оператору; той передає його тримачам поза застосунком.{% if not w.has_key %} Програму ще не запущено.{% endif %}</p>
 {% elif it.system_keys %}{% if confirmed == it.n %}<div class="note ok opening">Усі частини ключа підтверджено. Результати відкриваються.</div>{% elif not w.has_key %}<p class="muted">Очікуємо на службову програму відкриття результатів.</p>{% endif %}
 {% else %}<p class="muted awaiting-holders">{% if not w.has_key %}Очікуємо на службову програму відкриття результатів.{% else %}Очікуємо на тримачів ключа: кожен підтверджує у своєму браузері на цій сторінці.{% endif %}</p>
 {% if it.fingerprint %}<p class="window-code">Відбиток вікна, передайте його тримачам поза застосунком: <code>{{ it.fingerprint }}</code></p><p class="muted small">Лише на тестовому сервері: тут відбиток показує сам застосунок, а не незалежний оператор.</p>{% endif %}{% endif %}

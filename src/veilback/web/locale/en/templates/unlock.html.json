@@ -38,7 +38,7 @@
  "Версія службової програми розблокування:": "Unlock service version:",
  ". Тримач звіряє її з тим, що оператор називає поза застосунком; ключ відповідей може відновити лише ця програма.": ". The key holder compares it with what the operator states outside the application; only this program can rebuild the answer key.",
  "Результат:": "Result:",
- "Службову програму розблокування запускає оператор:": "The operator starts the unlock service:",
+ "Службову програму розблокування запускає оператор командою з посібника оператора, номер вікна": "The operator starts the unlock service with the command from the operator guide, window number",
  ". Вона друкує відбиток ключа вікна лише оператору; той передає його тримачам поза застосунком.": ". It prints the window key fingerprint only to the operator, who passes it to the key holders outside the application.",
  "Програму ще не запущено.": "The program is not started yet.",
  "Усі частини ключа підтверджено. Результати відкриваються.": "All key shares are confirmed. The results are being opened.",
