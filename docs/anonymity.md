@@ -16,17 +16,103 @@ can switch that page off; then the app shows neither it nor what it would publis
 | **Split key, 2 of 3** | The key that opens answers is split into three parts at launch (Shamir), each encrypted to one key holder. Any two open the results. Holders are never cycle administrators. The launch page warns, without refusing, when a holder is rated in the cycle: two holders together can technically open all answers, also about themselves. |
 | **Role-split database** | The web role knows who got a permission but cannot read answers. The relay role can add answers but cannot read who is who. Only the aggregation role reads answers. See [operator-guide.md](operator-guide.md#database-roles-and-why-they-are-split). |
 | **Aggregation, then destruction** | When two holders confirm, one transaction builds the reports, then deletes every raw answer, spent permission, signing key and key share. |
-| **Minimum group size** | Peers and direct reports are shown only in groups of at least 3. The threshold rises by one for each re-issued permission and for each reviewer added after launch. A hidden group shows no number. The heatmap and the 9-box apply the same floor of 3 to departments and cells. |
-| **Fixed reviewer list** | From the launch on, the list is closed: nobody can approve, move or replace a reviewer, and the database refuses a new row too. One narrow door exists for an admin, until the deadline: a person who was not under review yet can be added with their whole set of reviewers in one step, and a person already under review can get one more reviewer, which raises the threshold of that group by one. So a group of the launch list that was to stay hidden cannot be opened later: it is shown only if the answers of the launch reviewers alone would have been enough. Outside reviewers cannot be added after launch. |
+| **Minimum group size** | Peers and direct reports are shown only in groups of at least 3. The threshold rises by one for each re-issued permission and for each reviewer added after launch. A hidden group shows no number. The heatmap and the 9-box apply the same floor of 3 to departments and cells; in a cycle started with the current rules it is 4, a figure is also hidden when it holds one to three people whose report the reader cannot open, and the 9-box has no tab while nobody can set potential. |
+| **Fixed reviewer list** | A list of reviewers is closed when its forms go out: nobody can approve, move or replace a reviewer then, and the database refuses a new row too. For the self, manager and direct-report forms that is the launch. The list of a person's peers may wait past the launch until it is approved; it then goes out whole, once (see «Peers approved after the launch»). One narrow door exists for an admin, until the deadline: a person who was not under review yet can be added with their whole set of reviewers in one step, and a person already under review can get one more reviewer, which raises the threshold of that group by one. So a group that was to stay hidden cannot be opened later: it is shown only if the answers of the reviewers of the closed list alone would have been enough. Outside reviewers cannot be added after launch. |
 | **Locked settings** | Form, participants and visibility settings are locked at launch, and the database enforces it. Free text and outside AI are off by default and shown in the form when on. |
 | **Published counts** | Issued permissions, received, rejected and destroyed answers are published on the trust page for every cycle, where the deployment has that page on. |
 
+## Peers approved after the launch
+
+The question: if peer forms go out person by person after the launch, can the time or the batch of issue, a letter, a
+counter or a database row link an answer to its author? The reviewers who must not be told apart are the peers of **one**
+person. The answer is no, on one condition, which the database holds: **the peers of one person get their forms together
+or not at all**. A list with one undecided name sends nobody, also not the peers approved before.
+
+| Trace | What it shows | Why it does not name an author |
+|---|---|---|
+| The ballot | cycle, reviewed person, role | No date, batch or list number is in it. The signing key belongs to the cycle and the role and is made at the launch, so a late list has no key of its own. |
+| Database rows of who may answer | when a ballot was taken (`issued_at`, as for every form), when a list was approved | The approval time is one value for the whole group. When each peer opens the form is up to them, as for a list of the launch. |
+| Stored answers | order of writing, in batches of at least 10 ballots of the cycle (the last one may be smaller) | An answer about a person whose list came late can only be in a late batch. That is true for all of the group alike, and the answers do not say whom they are about until the results are opened. |
+| Letters | who was invited and when | The invitation goes to the whole group in one pass and names nobody. It shows who was **asked**; whoever chose and approved the list knows that already. A peer who already had a letter about this cycle that day gets this one the next day; whether anybody answered plays no part. |
+| The range on the progress page | nothing | It is made only from the forms given out at the launch: a late list never moves it (see «Who has answered»). |
+| Report | the group's average from 3 answers | The threshold of a list sent late is the same 3: nobody of the group could answer before, so no earlier smaller group exists to compare with. |
+
+What would link, and is refused: sending the approved half of a list first (the first answer would be the first peer's);
+adding one peer to a list that still waits; opening an approved list again. The last way in, one more reviewer after the
+list is closed, keeps its price of one answer more.
+
+What stays true as for every list: whoever approves a list knows who is on it; a group of three where all three gave
+the same score reveals it; a person with access to the database and two key holders' shares together is outside this
+protection. Late lists leave their peers fewer days, so more of these groups may stay hidden; the page says so.
+
 ## Competency figures and the difference column
 
-A competency row is the mean of the figures the same report already shows in its rows; hidden figures are not part of
+In cycles launched before 0.1.20 (for later ones see the next section) a competency row is the mean of the figures the same report already shows in its rows; hidden figures are not part of
 it, so none can be worked back out of it. The difference column is the shown self score minus the shown average of the
 others, and is blank when either is hidden or, in a competency or total row, when the two come from different
 questions. Neither publishes anything new.
+
+## Topic scores, totals and two decimals
+
+Cycles launched from 0.1.20 on (older ones keep their figures and formula) have weighted scores with two decimals; the
+formula is in [hr-guide.md](hr-guide.md#scores). It was checked for what a reader could work back out of it:
+
+| Question | Result |
+|---|---|
+| Would a hidden group that still counts show? (the total uses everybody, the table hides the group) | **Yes, always.** Manager 4, colleagues 3.67 shown, direct reports 1 and 2 hidden: a score of 3.06 gives 3 × 3.06 − 4 − 3.67 = 1.51, so their mean is 1.5. So a hidden group is in no score, at any number of decimals. |
+| Would a hidden question inside a shown topic? (3 colleagues answered one question, 2 of them the other) | **Yes, always.** 5, 4, 4 is shown as 4.33; the mean of all five answers would be 3.20, and 5 × 3.20 − 13 = 3 = the two hidden answers. With one hidden answer it would be that very answer. So a topic is made only from the question figures the report shows. |
+| Would the exact mean of all shown answers of a topic? | **A little.** It depends on how many people answered each question, which the report does not say. A reader who is also one of the group could then sometimes know that everybody else gave the same score. So a group's topic figure is the mean of its shown question figures; when nobody skipped a question this is the same number, up to the rounding. |
+| Do two decimals say more than one? | Not to a reader outside the group: up to 10 answers, the sum was already known from one decimal when everybody answered. See the limit below. |
+
+What follows: every topic score, total and level is made from figures shown in the same table and from nothing else, so
+it can be checked by hand and adds nothing. Whatever the answers of a hidden group are, the stored report is the same to
+the byte (`tests/test_surveys_scoring.py`). Two managers are one group in the score; both are signed anyway. A group that
+drops out of a topic or of the total is marked hidden or not asked in its own column, as before. The heat map and the
+summary keep one decimal: two would say more about a single person of a small department.
+
+**Exact to the end** (formula 3: cycles launched after the upgrade of 0.1.20 that brought the new rules). The same
+steps are made on exact fractions from the answers and only the shown figure is rounded, half up, two decimals. What
+goes in is unchanged: only the groups the report shows, question by question, so a hidden group or a single answer is
+still in no score. A score is then no longer always what a hand calculation from the rounded table gives (it can differ
+by one hundredth), and with more than 10 answers to a question it could, in rare cases, say a little about how many
+answered. The report keeps the total and the topic scores also as fractions, encrypted like the rest, for team figures;
+no page, file or log shows them. A cycle that only the self review is left of says «not enough data»: no zero, no level.
+
+**Median of the department.** In these cycles a report has no team column; next to the total stands the median of the
+totals of the other people of the department. It needs at least 4 others in these cycles (3 in older ones), and, as in
+«Team average in a report», never one or two of them unknown to the reader.
+
+What it does not prevent:
+
+- A reader who is also one of the anonymous group (HR who answered as a colleague) can see from two decimals how many
+  people answered a question, if somebody skipped it, and so sometimes knows that all the others gave the same score. With
+  one decimal this was possible too, in fewer cases.
+- With an odd number of others (5 and more) the median is the exact total of one of them. It never says whose, but somebody who knows
+  the order of the team may guess. A reader of several reports of one department may learn the totals of the unknown people
+  (three or more) as a list, without names.
+
+## Heat map
+
+A row needs at least 3 people, and a cell 3 figures. For a reader who can open some of the reports (their own, those of
+their direct reports, a shared one) there is one more rule, the one of «Team average in a report»: a row or a cell with
+one or two people unknown to that reader is blank, since the rest could be subtracted. The summary is made from the same
+cells. HR can open every report, so for HR nothing is blank because of it.
+
+## Cycles launched with the new rules: no lists by score, HR staff in no summary
+
+In these cycles the reports about people of HR (the protected people of the cycle) enter no department map, summary,
+9-box, median, team figure or file; the pages say so without a number. There is no list of people ordered or placed by
+score: the heat map has no rows of people, the radar of a role and the calibration table are closed, the 9-box has
+counts and no names, and the potential of a person is not set there (setting it moves a count, which would tell the
+result band of that person). The department map needs 4 people in a department. The HR right alone opens no report, so
+the map treats HR as any reader who knows only their own and received reports. Analytics appear when every report of
+the cycle is open; until then the page says how many reports are not.
+
+HR on the cycle's list never sees scores of a report about a person who holds the HR right today. Participation by name
+is for that list only, after the answers are destroyed.
+
+The file of such a cycle is an anonymous summary: the department map as the screen shows it, with no names, no number of
+reports per department and no figure of one person. An assistant answers only about the person's own report.
 
 ## Cycle CSV, summary and calibration hints
 
@@ -39,14 +125,16 @@ single-manager figures HR already sees in the calibration table; a single manage
 
 A report can show the average column next to that of the same person's previous published report, question by question
 where the text is the same, and only where both show a figure. The earlier report is used only if the reader may open
-it (their own, HR, or its approved manager), so it shows nothing new. A change between two cycles can still mean that
+it (their own, HR, or its approved manager; in cycles launched from 0.1.20 on their own or a chosen recipient, not by
+the HR right), so it shows nothing new. Two cycles whose scores
+were made by different formulas or weights are not compared: the block says so and has no figure. A change between two cycles can still mean that
 the group of people who answered changed, not only that their opinion did.
 The CSV and the print view carry the comparison only if the earlier cycle also allows export. Showing it writes its
 own line in the audit journal for the earlier report (kind "comparison").
 
 ## Team average in a report
 
-A 360 report compares each published average with the average of the **other** people of the same department in the
+In cycles launched before 0.1.20 a 360 report compares each published average with the average of the **other** people of the same department in the
 same cycle. The department is the one frozen at release. People who left later stay in, so the figure never changes
 between two views. There is no figure when fewer than 3 others have a published score, or when the reader can open some
 of those reports and fewer than 3 of the averaged people are left unknown to them. A shared report has no such column.
@@ -60,32 +148,138 @@ What it does not prevent:
 - An executive who also reads the heatmap (which leaves out people who had left by publication, but keeps those who
   leave later) can compare the two when somebody had left by publication.
 
+## Team score and comparison of two cycles
+
+The team report is off unless the installation turns it on (`SURVEYS_TEAM_REPORTS=1`). The team score is the mean of
+the totals of a manager's direct reports, from 3 people up; in cycles launched with the new rules from 4 published
+reports, with their median, made of the exact totals, and the comparison needs 4 people who are in both cycles. The comparison with the
+earlier cycle uses only people who are in the team in both cycles, and only competencies both reports have.
+
+Three people in a mean do not protect anybody here, because the same page shows several means:
+
+- **Somebody leaves or joins.** Totals 3.12, 3.55, 4.08 and 2.27: the earlier team score is 3.26, the comparison over
+  the three who stayed says 3.58. 4 × 3.26 − 3 × 3.58 = 2.30, so the leaver's 2.27 is known to within 0.04.
+- **A known total.** Team score 3.58 of three people, one's own total 3.12 and one more known, 3.55: the third is
+  3 × 3.58 − 3.12 − 3.55 = 4.07 (really 4.08). With only the own total known, the sum of the other two is known.
+- **A missing competency.** If one person was not rated in one competency, the team total and the competency rows of
+  the same page together give that person's total.
+
+So there is one rule on the team report page, and it is stronger than a minimum: **a report the reader cannot open never enters a team figure
+that reader sees.** What the figures are made of is then open to the reader anyway, and nothing hidden can be computed,
+whoever joins, leaves or was left out. The functions (`core/cycle_compare.py`) enforce it themselves: a report that is
+not marked as open to the reader is treated exactly like no report, and a test changes hidden reports at random and
+checks that no figure moves. They also show no difference between cycles counted by different rules (formula, weights).
+
+"Open" is decided for each cycle on its own, by the right to open that report now: checked by HR or published, the reader
+is a manager fixed at that launch, not left, not archived, not the reader's own. A manager who got the team this year does
+not see last year's figures, and last year's manager does not see this year's. People without such a report are named as
+«not included»; the page never says why. Anybody else gets the answer of a cycle that does not exist.
+
+The heat map with people as rows and the radar of a role are for HR only, who may open every report of a published cycle.
+Executives get neither: figures of a role next to those of the departments could be subtracted from each other. A
+relative colour is worked out from the figures the same map shows, so it adds nothing to them.
+
+What it does not prevent:
+
+- A manager who tells the team its score: in a team of three, each member then knows the sum of the other two; told
+  the comparison as well, they can work out the total of the one who left.
+- A figure for somebody who cannot open the reports (a whole department, for example) must not be made with these
+  functions, and 3 people are not enough for it either: any two such figures of one cycle would have to differ by no
+  person or by at least 3 people whose reports that reader cannot open.
+
 ## Warning about too few answers
 
 While a 360 cycle is open, the progress page can tell HR one thing: «У деяких групах відповідей може бути недостатньо
 для звіту» [In some groups there may not be enough answers for a report]. It names no group and no person and shows no
 number. It is worked out once a day, after 09:00 Kyiv, by a scheduled job, never by opening a page. An anonymous group
 is peers or direct reports: a manager and a second manager sign their scores, so theirs are not counted here (only a
-cycle launched before this version can have two people under the plain manager role, and they count as a group). It needs 3 answers, plus one for each re-issued ballot, outside
-reviewer and reviewer added after launch. The sentence appears when at least **two** groups are short. A cycle with fewer
+cycle launched before this version can have two people under the plain manager role, and they count as a group). It is short when fewer than 3 answers have arrived from it; unlike in
+the report, a re-issued ballot, an outside reviewer or a reviewer added after launch raises no number here. The sentence appears when at least **two** groups are short. A cycle with fewer
 than 5 groups that can reach their need gets no warning at all, only a sentence saying why. A form HR marked as done is
 not counted as an answer. A group too small to ever reach 3 is left out: the warning is about answering, not about how
 the cycle was set up.
 
-Why two: with one short group as the trigger, no warning would say that everyone in every group of exactly three had
-answered. Together with the progress ranges (0% / 1-49% / 50-99% / 100%, not started 0 / 1-4 / 5 or more), a missing
-warning now says at most that all groups but one, not known which, have enough answers. At 100% the range itself already
-says that everyone answered.
+Only the forms given out at the launch count, to people of the company who can sign in: a person added later, a list
+approved later and an outside reviewer change nothing. A re-issue is not counted either, since it is carried out only for
+a form that was not sent.
+
+How many short groups it takes: two more than one person can keep short alone, that is the largest number of groups in
+which one person answers, plus two. With fewer, no warning would tell somebody who has not answered yet themselves that
+everybody in every other group of exactly three has. A cycle with too few groups for that rule gets no warning at all.
 
 What it does not prevent:
 
-- A single short group gives no warning.
-- Someone who knows that one group is short (for example, they are in it and have not answered) reads a missing warning
-  as «every other group has enough», which in a group of exactly three means all three answered. A person who arranges
-  groups for this purpose, by setting up the cycle or adding people after launch, can do the same.
+- Fewer short groups than that give no warning, so a missing warning does not mean that every group has enough.
+- Two or more people who tell each other that they have not answered know more short groups than the rule allows for.
 - A change from one day to the next says that some answers arrived in between, not whose.
-- A re-issue counts only if it was carried out, so a warning that appears the next day can suggest that the form had been
-  opened and not sent.
+
+## Who has answered
+
+The promise: while answers are collected nobody, HR and administrators included, learns whether a chosen person has
+answered, not by putting pages together and not by comparing two looks before and after something they do themselves.
+Everything that depends on it, and why it is safe:
+
+| Place | What it depends on | Why it does not tell |
+|---|---|---|
+| Progress page | one of two ranges, «less than half» / «about half or more» of the forms | Counted once a day, never when the page is opened; only the forms given out at the launch to people of the company who can sign in; a form HR marked as done is not counted as sent. No word for «nobody» or «everybody», no number of people who have not started, no state of a person. No range at all with fewer than 10 people or when one person holds more than a quarter of the forms. |
+| Letter to administrators on reminder days | the same stored range | It goes out whether or not anybody is reminded, and says no more than the page. |
+| «Too few answers» sentence | answers per group | See the section above. |
+| «Нагадати» [Remind] | who still has a form | The page says only that the reminder is queued. No count on the page, in the audit journal or in the job's output. |
+| Support page (mark as done, give access again) | whether the form was sent or begun | One fixed text for every outcome, and neither action moves the range or the sentence. The search shows who was asked, not who answered. |
+| Employees page | whether the person has ever signed in | Not said for anybody while any cycle or pulse wave is running, and never again for a person who was once asked to answer. |
+| Outside reviewers in the setup | the consent, which is given when they first come | Not shown; the list says «invited» or «withdrawn». |
+| «Система» [System], mail queue | mails waiting | Reminders, mails about a form opened again and sign-in codes of outside reviewers are left out. |
+| A form its reviewer declined | the reviewer's mark | Shown to nobody else; the refusals of other pages do not change with it. |
+| Adding people, lists of peers, removing a peer, moving the deadline, closing | nothing | None of their checks or messages reads an answer or a permission. Removing an approved peer is refused with one text. |
+| Pulse wave page | permissions taken | Nothing until the wave is closed. |
+| Trust page | counts of a cycle | Only of a cycle that is over; totals. |
+| Audit journal | the request to give access again | In a cycle started with the current rules every request leaves the same line, carried out or not; an older cycle has a line only when it was carried out. No page shows these lines. |
+| Giving access again | whether the form has arrived | A form that arrived is never opened again, and after the deadline nothing is. The person gets the usual notice only when something was issued. The group then needs one answer more. |
+| «Переглянути як» [View as], test and dev only | the pages of another person | Every form is shown as not sent, also when it was. |
+| The fill-in buttons, dev only | who has not answered themselves | They tell how many forms they filled. They do not exist outside dev run mode. |
+
+`tests/test_surveys_no_live_participation.py` plays the attack: HR approves a list of one name, or adds one person, at a
+moment of their choice, and opens every page before and after, for every number of other answers. The pages are the same
+whether that person has answered or not.
+
+**Cycles launched from 0.1.20 on.** The range is counted only twice during collection (halfway, 3 days before the
+deadline) over a base fixed at the first count, with one border of 40%. That count also fixes both days and whether
+there are too few people for any word; a later extension adds no count, and a form HR marked as done leaves the base; the letter to managers about few forms reads the
+same stored word. That letter is judged for the whole cycle and goes to every manager with people in it, because a figure
+of one team would point at persons; somebody who gets another letter of the daily run that day finds it inside that one. A form given out after the first count moves nothing. A form given out before it counts like any other:
+whoever chose to give it out could not look at a range before and after. After the close, and only once the answers are
+destroyed, the HR list of the cycle may read by name whether a person sent all their forms (never how many, about whom or
+when; not for a person who was given one or two forms about other people, not under 10 people; logged). Who is left out
+is decided by the forms given out, and a declined form counts as not sent, so the list never tells that somebody declined. That tells that such a person is
+inside the «n» of the reports they were asked about; this was chosen knowingly. In such cycles the two paragraphs below
+about the exact figure hold, the list by name aside.
+
+**After the close** it stays so: the progress page keeps the range (counted once more, after the end) and no exact figure
+per person. A report says how many people of a group answered; a list of who sent what would say who they are. Nobody
+needs the exact figure to finish a cycle: the results page names the reviewed people without any answer. (Until 0.1.19
+the page showed finished and assigned forms per person after the close.)
+
+What remains, and why it is accepted:
+
+- The answer of a person who was there at the launch can be the one that moves the range, which happens at most once in a
+  cycle and is seen the next morning. To read it as that person's, one would have to know that every other form stood
+  exactly at the border: several people would have to tell. A reader who knows only their own form cannot
+  (the same test checks every case).
+- Whoever sets up a cycle and knows from elsewhere who will not answer (somebody on long leave) has a smaller group to
+  guess in. The rules about 10 people and a quarter of the forms limit this, they do not remove it.
+- A person who never signed in, and whose participation records are already purged, is again shown as such: the old
+  reports, if they are kept longer, then have one candidate less for their «n».
+- The logs of the mail system show who was reminded (see «Honest limits», 6).
+
+## Names of an earlier cycle's peers
+
+A list proposed from the last cycle names the anonymous group of a report that was already read. So:
+
+- peers assigned by an admin are never proposed: the person was never shown them. A copy of such a cycle keeps them for
+  the admin; when the mode of the copy is changed to one where the person sees the list, they are removed;
+- until the person confirms the proposal, or somebody who knew it changes it, its names are shown only to whoever had them in
+  hand then (the person, who entered and who approved the list) and to admins. A new manager or approver reads that
+  there is a list. If they add a name, the old list goes, and a guessed name gets the same refusal as a wrong one.
 
 ## Honest limits
 
@@ -117,8 +311,8 @@ From the trust page:
   hidden by the group threshold, never mixed with anyone. The report names which of them is which, so both sign their
   scores, and the form says so before they answer. A ballot still carries no name or address, only the role
   (`manager` or `manager2`); the second manager's ballot is signed with the manager key under its own metadata, so one
-  cannot be turned into the other. In the overall average each manager answer counts once: two managers weigh more than
-  one. Which managers open a report is fixed at launch and is never widened.
+  cannot be turned into the other. In the overall average of a cycle launched before 0.1.20 each manager
+  answer counts once, so two managers weigh more than one; in later cycles both are one group. Which managers open a report is fixed at launch and is never widened.
 - One comment can identify its author by content, even after a rewrite (in test data also by style).
 - Aggregates can reveal: if everyone in a group of three gave the same score, each of them is known to anyone
   who knows the group.
@@ -127,7 +321,7 @@ From the trust page:
 - The server delivers the form's program, so an operator with full control of what is served could change it. The
   key check catches swapped keys, not a swapped form. The in-browser fingerprint button is not an independent check.
 - Two key holders with database access could in theory collude before the data is destroyed.
-- The coarse participation band moves at its edges: someone watching it can see when one more person changed it.
+- The range of sent forms can move once in a cycle; see «Who has answered» for what that may tell.
 - The name an operator types when abandoning a real cycle is not verified.
 - The last answers are written in a batch that may be smaller than 10. On a crash, answers waiting to be
   written are lost (counted in the published figures).
@@ -159,8 +353,12 @@ Pulse results by department (off by default, test and dev only; [pulse.md](pulse
 In real mode a 360 cycle can be launched only if the operator has set `SURVEYS_REAL_CYCLES=1`, and later steps work
 only on cycles launched that way. In test and dev mode those steps run only on test cycles (names starting with
 `TEST` in test mode, every cycle in dev mode) and never on a real one. Pulse runs only in test and dev mode. The
-outside AI paraphrase switch works only in test mode, or in dev mode with `SURVEYS_AI_PROVIDER` set. View-as exists only in test or dev mode. See
-[test-mode.md](test-mode.md).
+outside AI paraphrase switch works only in test mode, or in dev mode with `SURVEYS_AI_PROVIDER` set. View-as exists only in test or dev mode. It is
+the one exception to the report access rules: an allowlisted admin sees the reports the viewed person may open (the
+view log names the admin). «Діяти як…» [Act as], also only there and never on a database that saw a real cycle, lets
+a listed admin fill in and send forms as another person: whoever does it knows those answers. Such a cycle carries a
+permanent mark. The journal names the admin and the acted person, never the form. The rules of who sees a report hold for
+the acted person; no report or HR score of a real cycle can be reached this way. See [test-mode.md](test-mode.md).
 
 ## A comment as written is never shown
 
@@ -169,6 +367,41 @@ when a comment gets no rewrite, it is left out before the report is stored, and 
 the others. When the AI service fails or the cost cap cannot cover the cycle, nothing is destroyed: the run rolls
 back and can be repeated. Outside AI is refused for real cycles today, so a real cycle with free text or open questions does not
 launch. Only test data can show a comment word for word.
+
+## One summary of the comments per competency
+
+A cycle launched with free text shows no single comment to anybody: not rewritten ones, and not the signed comments of
+managers. (Cycles launched before this rule keep the two sections around this one.) At the opening, for one person and
+one competency, the job counts the different authors among peers and direct reports together who left a text; several
+texts of one author count once, the self review and the managers are not counted and not read. An author counts, and is
+read, only with at least one text of five words or more on that competency. Below three authors there
+is no summary for anybody, HR included. At least four peer and direct report forms together must also have been given
+out about the person (always one more than the authors needed): with three forms a summary would say that all three
+wrote. The number needed is higher when a ballot was issued again or one person was asked
+both as a peer and as a direct report, and follows a higher threshold of the cycle.
+
+From that number on, the outside AI writes one text for the competency. The application refuses it when it repeats a
+sentence or four words in a row of a comment, carries a name from the directory or any capitalised word inside a
+sentence, digits, Latin words, quotation marks, first person, words that say who wrote or how many, or tells something as
+the view of one person. A refused or unusable answer for one text, or no AI at all, leaves no summary; the page then shows
+the same neutral line as for fewer than three authors or forms, so the line says nothing about the number. The originals are
+destroyed with the answers in the same transaction and are never a fallback. The text is stored encrypted inside the
+report, is made once and cannot be edited through the portal. The call and token limits are compared, before the first
+request, with every person and competency of the cycle, whoever wrote; the refusal carries no number, and the job gives
+its progress signal by the clock, not once per summary. The person and the recipients of the report read it; HR
+on the list of the cycle only if that was chosen before the launch, and never for a protected report. It is not in any file or in the answers to a person's assistant. The check is
+mechanical: it misses a paraphrase that keeps an author recognisable, an inflected or translated quotation, and a name
+that is neither in the directory nor capitalised. Three authors is a small number: a reader who wrote one of the texts,
+or learns what two authors wrote, can tell which part of the summary comes from the third. The name check is broad on
+purpose: an ordinary word that begins like a first name of the directory also hides a summary.
+
+When the outside service refuses one text or answers it with nothing, only that summary is hidden. When the service fails
+(no answer after the repeats, an error, or not one request of the run answered) or a call or token limit is used
+up, the opening does not happen: everything is rolled back, in a real and in a test cycle, and the opening page says that
+it may be repeated. Until the repeat the cycle stays closed and the encrypted answers, the wrapped key shares and the
+spent permits stay as they were; the key shares confirmed in that window are deleted, so two holders confirm again in a
+new window. A service that stays down keeps the encrypted answers for as long; the operator can switch the service off, and
+the opening then goes on without summaries.
 
 ## What the AI rewrite does
 

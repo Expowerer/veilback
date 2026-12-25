@@ -88,7 +88,7 @@ def test_the_9box_names_a_person_whose_result_was_changed_by_hand(client, msal, 
              "calibrated": 4.5 if i == 0 else None, "payload": {"total": {"average": avg}}, "department": "QA"}
             for i in range(2)]
     monkeypatch.setattr(repo_heatmap, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "TEST H2"})
-    monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid: ([], rows))
+    monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid, *_: ([], rows))
     monkeypatch.setattr(repo_heatmap, "load_nine", lambda conn, cid: rows)
     monkeypatch.setattr(repo_heatmap, "released_cycles", lambda conn: [])
     monkeypatch.setattr(repo_viewlog, "record", lambda *a: None)

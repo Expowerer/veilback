@@ -8,7 +8,7 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from veilback.web import holders
+from veilback.web import access, holders, cycle_frame
 from veilback.web.web import create_app
 from veilback.jobs import aggregate_destroy as job
 from veilback.jobs import unlock_worker
@@ -57,6 +57,9 @@ def launch_page_status(monkeypatch, settings, name):
     monkeypatch.setattr(holders, "list_cycle_holders", lambda conn, cid: [])
     monkeypatch.setattr(holders, "readiness", lambda conn, cid: {"rows": 1, "thin": [], "pending": []})
     monkeypatch.setattr(holders, "question_count", lambda conn, cid: 1)
+    monkeypatch.setattr(access, "summary", lambda conn, cid: None)  # no database behind this page
+    monkeypatch.setattr(access, "launch_obstacle", lambda conn, cid, actor=None: None)
+    monkeypatch.setattr(cycle_frame, "unshown_questions", lambda conn, cycle: 0)
     cycles, msal = Cycles(name), FakeMsal()
     app = create_app(settings, connect=contextlib.nullcontext, repo=FakeRepo(), msal_app=msal, cycles_repo=cycles)
     client = TestClient(app, base_url="https://surveys.test", follow_redirects=False)

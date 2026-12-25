@@ -8,7 +8,7 @@ import json
 import os
 import re
 import uuid
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
+import contextlib
 import logging
 
 from veilback.core import cycle_kind, db_guard
@@ -26,11 +27,12 @@ from veilback.core.report_crypto import ReportKeyError
 from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
 from veilback import i18n
 from veilback.i18n import tr
-from veilback.web import auth, db, dev_gate, report_seal, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web
-from veilback.web.screens import account, add_people, assistant, answer_form, cycle_export, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, pulse_admin, receipt, reissue, report, report_blocks, report_export, results, signin_ballot, system, team, trust, unlock, view_as
-from veilback.web.screens import cycle_copy, cycle_manage, employees, groups, participant_preview, people, shell
+from veilback.web import auth, cycle_access, db, dev_gate, report_seal, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web, access, repo_act_as
+from veilback.web.screens import account, add_people, assistant, answer_form, cycle_export, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, one_to_one, pulse_admin, receipt, reissue, report, report_blocks, report_check, report_export, results, signin_ballot, system, team, trust, unlock, view_as, report_tips, team_report, act_as
+from veilback.web.screens import trial as trial_screen
+from veilback.web.screens import cycle_admins, cycle_copy, cycle_reports, cycle_manage, employees, groups, participant_preview, people, shell, tip_library, competency_map
 from veilback.web.screens.shell import templates
-from veilback.web.security import csp_middleware, csrf_token, require_csrf
+from veilback.web.security import BAD_TOKEN, csp_middleware, csrf_token, require_csrf
 from veilback.web.settings import (
     LOGIN_COOKIE_MAX_AGE_SECONDS, LOGIN_COOKIE_NAME, SESSION_COOKIE_NAME, SESSION_COOKIE_PATH, SESSION_MAX_AGE_SECONDS, Settings, load_settings,
 )
@@ -54,12 +56,17 @@ BANNER_CSS = (".test-mode-banner{position:sticky;top:0;z-index:9999;background:#
 TEST_CYCLE_PREFIX = "TEST"
 
 
+STALE_PAGE = ("Цю сторінку відкрито до того, як ви почали або зупинили «Діяти як…», або від іншої людини. Нічого не змінено. "
+              "Відкрийте її ще раз.")
+
+
 class RealLaunchRefused(Exception):
     """Test mode launches test cycles only."""
 
 
 ROLE_LABELS = {"surveys_hr": "HR", "surveys_admin": "Адмін циклів", "surveys_exec": "Керівництво",
-               "surveys_key_holder": "Тримач ключа", "surveys_ninebox": "9-box"}
+               "surveys_key_holder": "Тримач ключа", "surveys_ninebox": "9-box",
+               "surveys_scores": "Ваги та рівні оцінок"}
 
 
 def list_test_users(conn):
@@ -68,6 +75,8 @@ def list_test_users(conn):
         "SELECT d.work_email, d.display_name, COALESCE(array_agg(g.scope ORDER BY g.scope) "
         "FILTER (WHERE g.scope IS NOT NULL), '{}') AS scopes FROM directory d "
         "LEFT JOIN directory_grant g ON lower(g.email) = lower(d.work_email) "
+        # a person added by hand cannot sign in before the HR system has them (0151), so not here either
+        "WHERE NOT EXISTS (SELECT 1 FROM manual_person m WHERE m.person_key = d.person_key AND m.joined_at IS NULL) "
         "GROUP BY d.work_email, d.display_name "
         "ORDER BY (count(g.scope) = 0), d.display_name").fetchall()
     return [dict(r, roles=[tr(ROLE_LABELS.get(s, s)) for s in r["scopes"]]) for r in rows]
@@ -166,16 +175,27 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     # and only when impersonation is switched on (real-cycle mode = off: the routes do not exist)
     view_as_admins = (settings.view_as_admins if settings.impersonation and (test_mode or settings.dev_test_launch)
                       else frozenset())
+    # «Діяти як…» (docs/test-mode.md): off = no route, no middleware, and a leftover number in a cookie means nothing
+    if settings.act_as_admins and mode == REAL:
+        raise RunModeError("acting as another person is refused in real mode")
+    acting = act_as.ActAs(settings.act_as_admins, settings.act_as_seconds, repo, connect) if settings.act_as_admins else None
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None,
-                  dependencies=[Depends(guest.gate), Depends(require_csrf), Depends(view_as.refuse_writes)])
+                  dependencies=[Depends(guest.gate), Depends(require_csrf), Depends(view_as.refuse_writes),
+                                *([Depends(acting.gate)] if acting else [])])
+    app.state.act_as = acting
+    if acting:  # added before the session middleware = directly inside it
+        app.add_middleware(act_as.Middleware, mode=acting)
     app.state.view_as_admins = view_as_admins
     # What every screen may read at request time (request.app.state), set before any screen registers:
     app.state.run_mode = mode  # with core/cycle_kind.py: launch_refusal(cycle, run_mode, real_cycles), step_refusal(cycle, run_mode)
+    app.state.connect = connect  # for the frame a template asks for (screens/shell, the access page)
     app.state.real_cycles = settings.real_cycles  # gates LAUNCH only
     app.state.manual_scores = settings.manual_scores  # off: no screen offers a score change and the save route refuses
     app.state.announce_place = settings.announce_place  # where the holders post the cycle code
     app.state.share_links = settings.share_links  # off: no screen offers or opens a report link
     app.state.assistant = settings.assistant  # off: no assistant route, no account section, no cycle switch
+    app.state.team_reports = settings.team_reports  # off: the team report is refused and nothing links to it
+    app.state.trial = settings.trial  # off: no button, the trial's addresses answer 404, no trial is started
     app.state.support = (settings.support_contact, settings.support_response)  # menu and error pages
     app.add_middleware(  # W2
         SessionMiddleware, secret_key=settings.session_secret, session_cookie=SESSION_COOKIE_NAME,
@@ -184,11 +204,18 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     )
     csp_middleware(app)  # W5
 
-    def refusal_page(request, status, detail):
-        """400 / 409 / 422 of a page route: a plain sentence and a way back."""
+    def way_back(request) -> str:
         ref = urlsplit(request.headers.get("referer", ""))
         same = ref.netloc in ("", request.url.netloc) and ref.path.startswith("/app/")
-        back = ref.path + (f"?{ref.query}" if ref.query else "") if same else "/app/"
+        return ref.path + (f"?{ref.query}" if ref.query else "") if same else "/app/"
+
+    def stale_page(request, text):
+        return templates.TemplateResponse(request, "error.html", {
+            "heading": tr("Сторінка застаріла"), "text": text, "back": way_back(request)}, status_code=403)
+
+    def refusal_page(request, status, detail):
+        """400 / 409 / 422 (and any other refusal) of a page route: a plain sentence and a way back."""
+        back = way_back(request)
         return templates.TemplateResponse(request, "error.html", {
             "heading": tr("Дію не виконано"), "text": labels.error_text(status, detail), "back": back}, status_code=status)
 
@@ -216,11 +243,21 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             if exc.status_code == 401:
                 return RedirectResponse("/app/", status_code=303)
             heading, text = (tr(x) for x in PAGE_ERRORS[exc.status_code])
+            if exc.detail == BAD_TOKEN:  # an expired or replaced token (also a page from before «act as» started or stopped)
+                return stale_page(request, tr(STALE_PAGE) if acting else
+                                  tr("Нічого не змінено. Відкрийте сторінку ще раз і повторіть дію."))
             if isinstance(exc, view_as.ViewAsReadOnly):
                 heading, text = tr("Лише для читання"), exc.detail
-            return templates.TemplateResponse(request, "error.html", {"heading": heading, "text": text},
+            elif isinstance(exc, act_as.ActAsRefused):
+                heading, text = tr("Недоступно, поки ви дієте від іншої людини"), exc.detail
+            out = {}
+            if exc.detail == guest.REFUSED:  # a guest session holds this browser: offer to leave it
+                text = tr(
+                    "Цей браузер зараз відкритий за запрошенням зовнішнього рецензента. Щоб увійти як працівник, вийдіть із нього.")
+                out = {"guest_csrf": csrf_token(request)}
+            return templates.TemplateResponse(request, "error.html", {"heading": heading, "text": text, **out},
                                               status_code=exc.status_code)
-        if wants_page(request) and exc.status_code in labels.ERROR_BY_STATUS:
+        if wants_page(request) and exc.status_code >= 400:  # a browser never sees the raw JSON
             return refusal_page(request, exc.status_code, exc.detail)
         return await http_exception_handler(request, exc)
     if test_mode:
@@ -252,6 +289,19 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
                 (b"content-length", str(len(out.body)).encode())]
             return out
 
+    if acting:  # outer than the test banner, like the view-as bar
+        @app.middleware("http")
+        async def act_as_bar(request, call_next):
+            response = await call_next(request)
+            now = act_as.acting(request)
+            if not now or now.get("end") or not response.headers.get("content-type", "").startswith("text/html"):
+                return response
+            body = b"".join([chunk async for chunk in response.body_iterator]).decode("utf-8")
+            out = Response(act_as.inject_bar(body, now), status_code=response.status_code)
+            out.raw_headers = [(k, v) for k, v in response.raw_headers if k.lower() != b"content-length"] + [
+                (b"content-length", str(len(out.body)).encode())]
+            return out
+
     @app.get("/healthz", include_in_schema=False)
     def healthz():  # compose healthcheck: fixed text, no session, no database
         return PlainTextResponse("ok")
@@ -260,12 +310,22 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         with connect() as conn:
             if request.session.get("view_as"):
                 view_as.restrict_to_test_cycles(conn)  # TEST cycles only while viewing as someone
-            yield conn
+            now = act_as.acting(request)
+            if now is None:
+                yield conn
+                return
+            repo_act_as.tag(conn, now["id"])  # the database refuses and marks by it (0216)
+            try:
+                yield conn
+            finally:
+                repo_act_as.untag(conn)
 
     def current_identity(request: Request, conn):
         """The person the pages are rendered for: the signed-in one, or, in a valid view-as session, the viewed one
         (re-checked on every request: feature on, signed-in person on the allowlist, viewed person in the directory).
         None = not signed in."""
+        if (now := act_as.acting(request)) is not None:  # checked for this very request in act_as.ActAs.resolve
+            return now["email"]
         email = request.session.get("email")
         if request.session.get("account"):  # real sign-in: the account id is the identity, the address is looked up
             tenant, _, account = request.session["account"].partition(":")
@@ -291,12 +351,32 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         request.state.view_as = {"name": name, "email": str(target), "csrf": csrf_token(request)}
         return str(target)
 
+    # 0207: a route of another administrator's cycle answers 404. Here, before any screen registers its routes.
+    app.router.dependencies.append(Depends(cycle_access.gate(connect, current_identity, repo)))
+
     def kept_open(request: Request, email: str, cycles) -> None:
         """For shell.js: the person's own open cycles and deadlines, so a kept copy of an answer is dropped as soon as
         its cycle is not open for them. Not while viewing as someone else: the browser is not that person's."""
         if not getattr(request.state, "view_as", None):
             request.state.kept_open = {"rh": answer_form.reviewer_hash(email), "cycles": {
-                str(c["id"]): c["closes_at"].isoformat() if c.get("closes_at") else "" for c in cycles}}
+                str(c["id"]): answer_form.keep_until(c.get("closes_at"), c.get("owner_rules")) for c in cycles}}
+
+    def has_team(conn, email: str) -> bool:
+        ask = getattr(repo, "has_anyone", None)  # a repo without the question shows the menu item
+        return conn is None or ask is None or ask(conn, email)
+
+    def menu_facts(request: Request) -> None:
+        """What the menu needs and the request has not looked up: the shell asks for every page it draws (also a
+        POST page and a refusal raised before the sign-in check), so no page shows another menu."""
+        with contextlib.contextmanager(get_conn)(request) as conn:
+            email = current_identity(request, conn)
+            if email is None:
+                return
+            if not hasattr(request.state, "scopes"):
+                request.state.scopes = repo.get_scopes(conn, email)
+            request.state.has_team = has_team(conn, email)
+
+    app.state.menu_facts = menu_facts
 
     def signed_in_email(request: Request, conn=Depends(get_conn)) -> str:
         """W3: the session email, re-checked against the directory copy on every request."""
@@ -311,6 +391,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
                         request.url.path, lambda cid, who: repo_report.is_reviewee(conn, email, cid, who)):
                     raise HTTPException(status_code=503, detail=msg)
                 request.state.own_report_only = True  # the report screens then use no scope and no one else's row
+        if request.method == "GET":
+            request.state.has_team = has_team(conn, email)  # for the sidebar
         if request.method == "GET":  # every portal page tidies the browser's kept answer copies
             kept_open(request, email, repo.list_my_cycles(conn, email))
         return email
@@ -325,6 +407,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             ctx["error"] = tr(dev_gate.DENIED_MESSAGE)
         if email:
             request.state.scopes = repo.get_scopes(conn, email)
+            request.state.has_team = has_team(conn, email)
             tasks = repo.list_my_tasks(conn, email)
             my_cycles = repo.list_my_cycles(conn, email)
             kept_open(request, email, my_cycles)
@@ -334,14 +417,19 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             codes = (answer_form.cycle_codes(conn, email, ids, lambda *a: repo.list_cycle_keys(*a))
                      if ids else None)  # test mode / dev TEST cycles: link carries #k=
             viewing = getattr(request.state, "view_as", None)  # «view as» shows a declined form like an unanswered one
+            past = {str(c["id"]) for c in my_cycles if answer_form.past_deadline(c)}
             tasks = [{**t, "declined": bool(t.get("declined")) and not viewing,
                       "reopened": bool(t.get("reopened")) and not viewing,  # the person's own notice only
+                      "past": str(t["cycle_id"]) in past,
                       "href": answer_form.form_href(t["cycle_id"], t["role"], t["reviewee"], codes)} for t in tasks]
             ctx["waves"] = [{**w, "reopened": bool(w.get("reopened")) and not viewing,
                              "href": pulse.answer_href(repo_pulse, conn, w["cycle_id"], email,
                                                        test_mode or settings.dev_test_launch)}
                             for w in repo.list_my_waves(conn, email)]
             ctx["peer_choices"] = repo.list_peer_choices(conn, email)
+            opened = getattr(repo, "own_published", None)
+            ctx["my_reports"] = [] if viewing or conn is None or opened is None else [
+                {**r, "href": f"/app/reports/{r['cycle_id']}/{quote(r['reviewee'])}"} for r in opened(conn, email)]
             ctx["open_cycles"] = [c for c in my_cycles if not c.get("test_keys")]
             ctx["system_key_cycles"] = [c["name"] for c in my_cycles if c.get("test_keys")]
             ctx.update(email=email, csrf=csrf_token(request), cycles=my_cycles, tasks=tasks,
@@ -415,6 +503,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
 
     @app.post("/app/logout")
     def logout(request: Request):
+        if acting:
+            acting.end(request, "logout")
         request.session.clear()
         return RedirectResponse("/app/", status_code=303)
 
@@ -455,7 +545,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             raise HTTPException(status_code=403, detail="not allowed")
         # A cycle this process may not run gets no ballot, whoever launched it (e.g. real_run=false in real mode).
         cycle = await run_in_threadpool(cycles_repo.get_cycle, conn, cycle_id)
-        if cycle is None or cycle_kind.step_refusal(cycle, mode):
+        # A trial (0231) is made-up data in every run mode; the gate already answered "not found" to all but its owner.
+        if cycle is None or (not cycle.get("trial_owner") and cycle_kind.step_refusal(cycle, mode)):
             raise HTTPException(status_code=403, detail="not allowed")
         body = body.strip()
         try:
@@ -473,15 +564,23 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         app.mount("/app/static/overlay", StaticFiles(directory=shell.BRAND.static_dir), name="static_overlay")
     app.mount("/app/static", StaticFiles(directory=str(answer_form.STATIC)), name="static")  # one mount, all screens
     cycle_setup.register(app, repo, cycles_repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)
+    trial_screen.register(app, repo, get_conn, signed_in_email, templates, master_key, connect)  # «Спробувати на собі»
     participant_preview.register(app, repo, get_conn, signed_in_email)  # an ordinary participant's screens, made up
+    cycle_reports.register(app, repo, get_conn, signed_in_email)  # the tab «Звіти» of one cycle
     cycle_copy.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # copy a cycle, question files
     people.register(app, repo, get_conn, signed_in_email, cycles_repo)  # step «Учасники»: who is reviewed
     employees.register(app, repo, get_conn, signed_in_email)  # read-only directory: admin and HR
     groups.register(app, repo, get_conn, signed_in_email)  # 0103: own lists of people to copy into a draft
+    tip_library.register(app, repo, get_conn, signed_in_email)  # 0160: recommendation texts HR approves
+    competency_map.register(app, repo, get_conn, signed_in_email)  # 0170: old competency name -> new name, HR only
     add_people.register(app, repo, get_conn, signed_in_email, mode, cycles_repo)  # 0087: people added after launch
     cycle_manage.register(app, repo, get_conn, signed_in_email, mode)  # delete, rename, deadline, cancel
+    access.register(app, repo, get_conn, signed_in_email)  # 0191: who sees the reports, chosen in the draft
     report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
     report_export.register(app, get_conn, signed_in_email)  # CSV + print view of one report (after report.register)
+    report_check.register(app, repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)  # 0120: HR checks a report first
+    one_to_one.register(app, get_conn, signed_in_email)  # 0121: the 1-2-1 after a review
+    report_tips.register(app, get_conn, signed_in_email, report_check.figures_of)  # 0165: the manager edits recommendations
     report_blocks.register(app, repo, repo_report, get_conn, signed_in_email)  # 0100: blocks of the report, per cycle
     trust.register(app, get_conn, signed_in_email)  # anonymity-page
     nominate.register(app, repo, get_conn, signed_in_email)  # N1-N7
@@ -490,11 +589,14 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     account.register(app, repo, get_conn, signed_in_email)  # Меню акаунта
     if view_as_admins:
         view_as.register(app, repo, get_conn, test_mode, settings)  # «Переглянути як…» (dev / test mode only)
+    if acting:
+        act_as.register(app, acting, repo, get_conn, signed_in_email, test_mode, settings)  # «Діяти як…» (dev / test mode only)
     unlock.register(app, repo, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch,
                     test_keys=settings.test_keys, master_key=master_key)  # U1-U9 unlock window (TEST cycles)
     progress.register(app, repo, get_conn, signed_in_email, master_key, settings.dev_test_launch, connect, test_fill=settings.test_fill)  # Q10 fake fill: dev only; mock «Прогрес»
     reissue.register(app, repo, get_conn, signed_in_email)  # L4 mark done + L5 re-issue (surveys_hr)
     team.register(app, get_conn, signed_in_email, test_mode)  # team screen (R2, N4)
+    team_report.register(app, get_conn, signed_in_email)  # INS-9: a manager's team, one cycle and the one before
     cycle_export.register(app, repo, get_conn, signed_in_email)  # one CSV for a whole published cycle
     heatmap.register(app, repo, get_conn, signed_in_email, test_mode)  # M: exec heatmap + 9-box
     if settings.assistant:  # after the report and heat map screens: it answers from their endpoints
@@ -505,6 +607,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         code.register(app, repo, get_conn, signed_in_email, cycles_repo=cycles_repo, base_url=settings.base_url)
     launch.register(app, repo, get_conn, signed_in_email, test_mode, master_key, cycles_repo, dev_launch=settings.dev_test_launch,
                     test_keys=settings.test_keys, connect=connect)  # K4, K7 launch + K9 reminders
+    cycle_admins.register(app, repo, get_conn, signed_in_email)  # who administers a cycle
     receipt.register(app, get_conn, signed_in_email, test_mode, cycles_repo, dev_launch=settings.dev_test_launch)  # T: receipt list
 
     @app.get("/app/screen/{area}")
@@ -544,8 +647,18 @@ def check_report_key(settings, env=None, connect=None) -> None:
         report_seal.register_web_key(conn, env)
 
 
+def check_act_as(settings, connect=None) -> None:
+    """At start: «Діяти як…» never runs on a database that holds, or ever held, a cycle launched as real (0216)."""
+    if not settings.act_as_admins:
+        return
+    with (connect or db.connect)(settings.database_url) as conn:
+        if not repo_act_as.possible(conn):
+            raise RunModeError("SURVEYS_ACT_AS=1 refused: this database holds or held a cycle launched as real")
+
+
 def app_factory() -> FastAPI:
     """`uvicorn veilback.web.web:app_factory --factory`"""
     settings = load_settings()
     check_report_key(settings)
+    check_act_as(settings)
     return create_app(settings, master_key=os.environ.get("SURVEYS_MASTER_KEY") or None)

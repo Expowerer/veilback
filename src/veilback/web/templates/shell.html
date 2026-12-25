@@ -19,7 +19,7 @@
 {% endfor %}</div>
 {% endfor %}
 {% if support and support[0] %}<div class="navgrp small muted" id="support-menu"><h4>Підтримка</h4><p>{{ support[0] }}{% if support[1] %}<br>Строк реакції: {{ support[1] }}{% endif %}</p></div>{% endif %}
-{% if nav_email %}<div class="foot"><form method="post" action="/app/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="nav" type="submit">{{ icon("key") }} Вийти</button></form></div>{% endif %}
+{% if nav_email %}<div class="foot"><form method="post" action="/app/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="nav" type="submit">{{ icon("key") }} Вийти</button></form></div>{% elif guest is defined and guest is sameas true %}<div class="foot"><form method="post" action="/app/guest/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="nav" id="guest-out" type="submit">{{ icon("key") }} Вийти</button></form></div>{% endif %}
 </aside>
 <div class="main">
 <header class="top"><button class="menu-btn" type="button" aria-label="Меню" data-menu="side">☰</button>
@@ -27,6 +27,6 @@
 <button class="btn sm right" type="button" data-lang-set="{{ "uk" if lang() == "en" else "en" }}" aria-label="Мова / Language" title="Мова / Language">{{ "UA" if lang() == "en" else "EN" }}</button>
 <button class="btn sm" type="button" data-theme-toggle aria-label="Тема: світла / темна" title="Тема: світла / темна">◐</button>
 {% if nav_email %}<span class="avatar" title="{{ nav_email }}">{{ nav_initials }}</span>{% endif %}</header>
-<main class="page">{% if sample_page %}{% include "_sample_bar.html" %}{% endif %}{% block body %}{% endblock %}</main>
+<main class="page">{% if sample_page %}{% include "_sample_bar.html" %}{% endif %}{% include "_trial_line.html" %}{% set around = access_frame(request) if access_frame is defined and request is defined and confirmed is defined else none %}{% if around %}{% set frame = around %}{% include "_cycle_head.html" %}<h2 class="page-title">Хто бачить звіти</h2>{% endif %}{% block body %}{% endblock %}</main>
 <footer class="page muted small foot-page">{{ brand.title }}</footer>
 </div></div></body></html>

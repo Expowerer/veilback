@@ -508,7 +508,7 @@ async function editLocked(cfg, items, io) {
   requireCode(cfg, io, k.code);
   const sealed = await sealFor(cfg, io, items);
   if (!sealed) throw new FlowError("no-seal");
-  const before = { sealed: st.sealed, answers: st.answers, unconfirmed: st.unconfirmed };
+  const before = { n: st.n, sealed: st.sealed, answers: st.answers, unconfirmed: st.unconfirmed };
   const save = () => io.storage.setItem(key, JSON.stringify(st));
   Object.assign(st, { n: st.n + 1, sealed, unconfirmed: true });
   delete st.answers;
@@ -517,7 +517,8 @@ async function editLocked(cfg, items, io) {
   try {
     status = await sendVersion(cfg, st, items, k.hpke, io);
   } catch (e) {
-    if (e.code === "not-accepted") { // refused (closed cycle): the earlier version stays the one that counts
+    // refused (closed cycle or deadline): the earlier version stays the one that counts, the number is not used up
+    if (e.code === "not-accepted" || e.code === "past-deadline") {
       Object.assign(st, before);
       save();
       throw new FlowError("change-refused");
@@ -582,6 +583,9 @@ async function submitLocked(cfg, items, io) {
     try {
       await sendVersion(cfg, st, items, k.hpke, io);
     } catch (e) {
+      // the relay says the deadline has passed (never judged by this device's clock): the permit and the salt stay for
+      // an extension, and the refused try does not use up a version number
+      if (e.code === "past-deadline" && st.key) { st.n -= 1; save(); }
       if (e.code === "not-accepted") { wipe(st); st.failed = true; save(); }
       throw e;
     }
@@ -699,6 +703,7 @@ const MESSAGES = EN ? {
   "need-code": "First open the link with the cycle code or paste the code into the field above.",
   "code-conflict": "Two different codes were received for this cycle, so nothing was sent. Tell HR. Only when HR confirms the correct code, press ‘Check the code again’.",
   "network": "No connection to the server. Nothing is lost: press ‘Send’ again, the same answer will be sent.",
+  "past-deadline": "The deadline has passed, the answer was not accepted. If the deadline is extended, open this page again and send it.",
   "server": "The server is temporarily unavailable. Press ‘Send’ again in a minute.",
   "not-allowed": "There is no permission for this review, or the cycle is already closed. Refresh the page or contact HR.",
   "already-issued": "A permit for this review has already been issued. If the answer did not arrive, contact HR.",
@@ -717,6 +722,7 @@ const MESSAGES = EN ? {
   "need-code": "Спершу відкрийте посилання з кодом циклу або вставте код у поле вище.",
   "code-conflict": "Для цього циклу отримано два різні коди, тому нічого не надіслано. Повідомте HR. Лише коли HR підтвердить правильний код, натисніть «Перевірити код заново».",
   "network": "Немає звʼязку із сервером. Нічого не втрачено: натисніть «Надіслати» ще раз, буде надіслано ту саму відповідь.",
+  "past-deadline": "Дедлайн минув, відповідь не прийнято. Якщо дедлайн продовжать, відкрийте цю сторінку знову й надішліть її.",
   "server": "Сервер тимчасово недоступний. Натисніть «Надіслати» ще раз за хвилину.",
   "not-allowed": "Для цього оцінювання немає дозволу, або цикл уже закрито. Оновіть сторінку або зверніться до HR.",
   "already-issued": "Дозвіл для цього оцінювання вже видано. Якщо відповідь не дійшла, зверніться до HR.",
@@ -772,7 +778,7 @@ function fillFields(form, fields) {
   }
 }
 
-function browserIo(cfg) {
+export function browserIo(cfg) {
   const call = async (url, init) => {
     try { return await fetch(url, init); } catch { throw new FlowError("network"); }
   };
@@ -803,7 +809,10 @@ function browserIo(cfg) {
     },
     async postSubmit(body) { // G1: no cookies to the relay
       const r = await call("/b/submit", { method: "POST", credentials: "omit", headers: { "content-type": "application/json" }, body });
-      if (r.status === 400) throw new FlowError("not-accepted");
+      if (r.status === 400) {
+        const refusal = await r.json().catch(() => ({}));
+        throw new FlowError(refusal.status === "past_deadline" ? "past-deadline" : "not-accepted");
+      }
       if (!r.ok) throw new FlowError("server");
       const j = await r.json();
       if (j.status !== "stored" && j.status !== "already_stored") throw new FlowError("server");
@@ -892,6 +901,9 @@ async function init() {
   if (hasCopy(stored) && stored.gen !== cfg.gen) removeCopy(io.storage, cfg); // re-issued: the old copy is not edited
   const copy = d.done === "1" ? keptCopy(io.storage, cfg) : null; // present = the sent answer can be changed here
   if (copy && keep) keep.closest("label").hidden = true; // the choice was made; "remove" undoes it
+  if (copy) document.getElementById("af-fields").hidden = false; // 5.3: the server hides the fields of a sent answer
+  const top = document.getElementById("af-sent-top");
+  if (copy && top) top.hidden = true;
 
   form.addEventListener("change", (ev) => { // the mock's "Оберіть оцінку" line follows the pick
     const stat = ev.target.type === "radio" && ev.target.closest("fieldset.q")?.querySelector(".stat");
@@ -1055,7 +1067,9 @@ async function init() {
         line.textContent = EN ? "Answer this question" : "Дайте відповідь на це питання";
         fs.append(line);
       }
-      sets[missing[0] - 1].querySelector("input, textarea")?.focus();
+      const first = sets[missing[0] - 1]; // 5.5: the question is marked; a focused radio looks like a chosen score
+      first.tabIndex = -1;
+      first.focus();
       return;
     }
     const hinted = earlier === "sent" ? [] : sets.filter(showHints);

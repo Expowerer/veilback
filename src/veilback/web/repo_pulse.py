@@ -207,7 +207,7 @@ def audience_labels(conn, cycle_id) -> list[str]:
 
 
 def draft_wave(conn, series_id, name, closes_on: date, dimension=SEG_DIM, open_question=False, audience="all",
-               picks=()) -> str:
+               picks=(), actor=None) -> str:
     """P6: one open (draft or launched) wave per series. The cycle name is the wave name; a TEST name is what the test
     cycle rule needs in test mode."""
     name = (name or "").strip()
@@ -225,8 +225,9 @@ def draft_wave(conn, series_id, name, closes_on: date, dimension=SEG_DIM, open_q
             raise Refused(tr("У серії вже є відкрита хвиля: закрийте її перед новою."))
         no = conn.execute("SELECT coalesce(max(wave_no), 0) + 1 AS n FROM pulse_wave WHERE series_id = %s",
                           (series_id,)).fetchone()["n"]
-        cid = conn.execute("INSERT INTO cycle (name, kind, closes_at) VALUES (%s, 'pulse', %s) RETURNING id",
-                           (name, closes_at)).fetchone()["id"]
+        cid = conn.execute("INSERT INTO cycle (name, kind, closes_at, created_by) VALUES (%s, 'pulse', %s, "
+                           "(SELECT person_key FROM directory WHERE lower(work_email) = lower(%s))) RETURNING id",
+                           (name, closes_at, actor)).fetchone()["id"]
         conn.execute("INSERT INTO pulse_wave (cycle_id, series_id, wave_no, closes_on, seg_dim, audience_kind) "
                      "VALUES (%s, %s, %s, %s, %s, %s)", (cid, series_id, no, closes_on, dimension, audience))
         for value in picks:

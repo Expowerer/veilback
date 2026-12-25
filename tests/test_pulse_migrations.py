@@ -8,6 +8,7 @@ from contextlib import contextmanager
 import psycopg
 import pytest
 
+from older_cycle import any_creator
 from veilback.core import protocol
 from veilback.jobs import apply_migrations
 
@@ -34,6 +35,7 @@ def admin(dbname):
             with conn.transaction():
                 conn.execute("SELECT set_config('surveys.protocol_namespace', %s, true)", (protocol.namespace(),))
                 conn.execute(f.read_text(encoding="utf-8"))
+        any_creator(conn)
         yield conn
 
 
@@ -51,6 +53,9 @@ def cycle(admin, kind="pulse", status="draft"):
     cid = uuid.uuid4()
     admin.execute("INSERT INTO cycle (id, name, kind) VALUES (%s, 'TEST c', %s)", (cid, kind))
     if status != "draft":
+        if kind == "360" and admin.execute("SELECT 1 FROM information_schema.columns WHERE table_name = 'cycle' "
+                                          "AND column_name = 'access_confirmed_at'").fetchone():
+            admin.execute("UPDATE cycle SET access_confirmed_by = 'x', access_confirmed_at = now() WHERE id = %s", (cid,))
         for s in ("launched", "closed"):
             admin.execute("UPDATE cycle SET status = %s WHERE id = %s", (s, cid))
             if s == status:
@@ -108,7 +113,7 @@ def test_role_pulse_only_on_pulse_cycles_and_360_roles_unchanged(admin):
 def test_roster_has_no_time_or_address_column(admin):
     cols = admin.execute(
         "SELECT table_name, column_name, data_type FROM information_schema.columns "
-        "WHERE table_name IN ('pulse_audience', 'pulse_issuance')").fetchall()
+        "WHERE table_schema = 'public' AND table_name IN ('pulse_audience', 'pulse_issuance')").fetchall()
     assert {c[1] for c in cols} == {"cycle_id", "person_key", "blinded_hash", "seg_label"}  # the hash (0058): issuance only
     assert [c[0] for c in cols if c[1] == "seg_label"] == ["pulse_audience"]  # the department (0066)
     assert [c[0] for c in cols if c[1] == "blinded_hash"] == ["pulse_issuance"]

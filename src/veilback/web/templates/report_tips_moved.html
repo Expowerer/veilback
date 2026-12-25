@@ -1,0 +1,8 @@
+{% extends "shell.html" %}
+{% block title %}Рекомендації · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Зміни не збережено</h1><div class="muted">Поки сторінка була відкрита, рекомендації змінила інша людина. Скопіюйте свій текст, відкрийте звіт і внесіть зміни ще раз.</div></div></div>
+<div class="card" id="typed">{% if summary %}<h3>Загальний опис</h3><p class="prewrap">{{ summary }}</p>{% endif %}
+{% for t in typed %}<h3>{% if t.title %}{{ t.title }}{% else %}Загальна рекомендація{% endif %}</h3><p class="prewrap">{{ t.text }}</p>{% endfor %}
+<a class="btn primary" href="{{ back }}">Відкрити звіт</a></div>
+{% endblock %}

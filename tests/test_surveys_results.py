@@ -103,7 +103,7 @@ def test_access_level_is_a_read_only_card_not_radios(client, msal, repo, monkeyp
 
 def test_nav_entries_are_links():
     items = {i["label"]: i for g in nav_groups({"surveys_admin", "surveys_exec"}, "/app/results") for i in g["items"]}
-    assert items["Результати циклу"]["href"] == "/app/results" and items["Теплова карта й 9-box"]["href"] == "/app/heatmap"
+    assert items["Результати циклу"]["href"] == "/app/results" and items["Теплова карта"]["href"] == "/app/heatmap"
     assert items["Результати циклу"]["on"]
 
 

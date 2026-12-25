@@ -13,12 +13,13 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 from starlette.middleware.sessions import SessionMiddleware
 
+import an_admin
 from test_surveys_real_run import Launch
 from test_surveys_testkeys import ADMIN_URL, MASTER, close as close_raw, conns, db, dbname, draft  # noqa: F401  (fixtures)
 from veilback.core import cycle_kind
 from veilback.jobs import aggregate_destroy, lifecycle, unlock_worker
 from veilback.web import repo_cycles, repo_unlock
-from veilback.web.screens import cycle_setup, pulse, receipt, results, unlock
+from veilback.web.screens import cycle_setup, pulse, receipt, report_check, results, unlock
 from sealed import sealed
 
 ADM, HR = {"x-user": "admin@x.test"}, {"x-user": "hr@x.test"}
@@ -42,6 +43,7 @@ def make_app(web, mode, test_keys=False):
     app.add_middleware(SessionMiddleware, secret_key="s" * 32)
     cycle_setup.register(app, Repo(), repo_cycles, get_conn, me, test, dev_launch=dev)
     unlock.register(app, Repo(), get_conn, me, test, dev_launch=dev, test_keys=test_keys, master_key=MASTER)
+    report_check.register(app, Repo(), get_conn, me, test, dev_launch=dev)
     results.register(app, Repo(), get_conn, me, test, dev_launch=dev)
     receipt.register(app, get_conn, me, test, dev_launch=dev)
     return TestClient(app, follow_redirects=False)
@@ -101,6 +103,7 @@ def test_a_real_cycle_goes_from_close_to_receipts_in_a_real_process(conns):
     admin, web, agg = conns
     x = Launch(admin)
     cid = x.run(web)
+    an_admin.make(admin, "admin@x.test")
     client = make_app(web, "real")
     pages = [client.get(f"/app/admin/cycles/{cid}", headers=ADM).text]
     assert client.post(f"/app/admin/cycles/{cid}/close", headers=ADM).status_code == 303
@@ -120,10 +123,12 @@ def test_a_real_cycle_goes_from_close_to_receipts_in_a_real_process(conns):
 
     who = x.emails[0]
     aggregated(admin, cid, who)
+    admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES ('hr@x.test', 'HR', 'k-hr') "
+                  "ON CONFLICT DO NOTHING")
     page = client.get(f"/app/results?tab=cal&cycle={cid}", headers=HR).text
     assert "Редагування вимкнено" not in page and "<select disabled" not in page
-    form = {"cycle": str(cid), "reviewee": who, "manager": x.emails[1], "all": "1", f"c:{who}": "4.5", f"w:{who}": "причина"}
-    for path, expected in (("calibrate", 403), ("access", 409), ("release", 303)):  # no score by hand; 0104: no other manager
+    form = {"cycle": str(cid), "reviewee": who, "manager": x.emails[1], "all": "1", "confirm": "1", f"c:{who}": "4.5", f"w:{who}": "причина"}
+    for path, expected in (("calibrate", 403), ("access", 409), ("check", 303), ("release", 303)):  # no score by hand; 0104: no other manager
         assert client.post(f"/app/results/{path}", data=form, headers=HR).status_code == expected, path
     assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "released"
     admin.execute("INSERT INTO receipt (cycle_id, receipt_hash) VALUES (%s, %s)", (cid, b"\x02" * 32))

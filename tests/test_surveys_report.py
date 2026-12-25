@@ -390,6 +390,10 @@ def test_the_page_and_the_csv_carry_the_comparison(monkeypatch):
     page = client.get(url)
     assert 'id="trend"' in page.text and "ПОПЕРЕДНІЙ-H1" in page.text and "<td>0.0</td>" in page.text
     assert "ПОПЕРЕДНІЙ-H1" in client.get(url + "/export.csv").content.decode("utf-8-sig")
+    assert 'id="no-previous"' not in page.text
+    fake.earlier = None  # 11.1: nothing to compare with is said, not left out
+    alone = client.get(url).text
+    assert 'id="trend"' not in alone and 'id="no-previous"' in alone
 
 
 def test_tips_go_to_the_two_lowest_shown_topics_and_use_no_hidden_figure():  # rule: A1

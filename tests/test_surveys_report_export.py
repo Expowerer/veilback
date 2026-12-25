@@ -178,7 +178,7 @@ def test_under_view_as_the_audit_row_names_the_real_person_and_the_viewed_one(mo
 
     app = type("App", (), {"routes": [], "get": lambda self, path: (lambda f: self.routes.append(f) or f)})()
     app.routes.append(type("R", (), {"path": report_export.PAGE_PATH, "methods": {"GET"}, "endpoint": staticmethod(
-        lambda **kw: type("P", (), {"body": b"<head></head>", "context": {"own": True, "report": {"audit_ref": REF, "report_access_level": "full"}}})())})())
+        lambda **kw: type("P", (), {"body": b"<head></head>", "context": {"own": True, "report": {"audit_ref": REF, "report_access_level": "full", "released_at": 1}}})())})())
     report_export.register(app, None, None)
     app.routes[-1](cycle_id=uuid.uuid4(), reviewee="ann@x.test", request=Request(), email="ann@x.test", conn=None)
     assert seen == [("adm@x.test", f"report 360 print; report {REF}; view-as ann@x.test")]

@@ -1,0 +1,11 @@
+{
+ "Працівник": "Employee",
+ "Загалом": "Overall",
+ "Команда": "Team",
+ "приховано": "hidden",
+ "Немає опублікованих звітів.": "There are no published reports.",
+ "після калібрування:": "after calibration:",
+ "У звіті цієї людини оцінки за темою не показано": "The report of this person shows no score for the topic",
+ "Колір відносний:": "The colour is relative:",
+ "Кожен колір — приблизно пʼята частина балів саме цієї карти, від найнижчих до найвищих. На іншій карті той самий бал може мати інший колір.": "Each colour is about a fifth of the scores of this very map, from the lowest to the highest. On another map the same score can have another colour."
+}

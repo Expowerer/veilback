@@ -7,7 +7,7 @@ import hashlib
 
 from fastapi import Depends, Request
 
-from veilback.web.screens.answer_form import ROLE_TITLES, cycle_codes, form_href, link_code_cycle_ids, reviewer_hash
+from veilback.web.screens.answer_form import ROLE_TITLES, cycle_codes, form_href, link_code_cycle_ids, past_deadline, reviewer_hash
 from veilback.web.security import csrf_token
 from veilback.web.screens.shell import APP_DIR
 
@@ -18,7 +18,7 @@ BALLOT_JS_SRI = "sha384-" + base64.b64encode(hashlib.sha384(BALLOT_JS.read_bytes
 def list_ballot_rows(conn, email):
     """Own open assignments of launched cycles with `issued` = an issuance row exists (D1: one ballot per row)."""
     return conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done, p.declined,
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done, p.declined, c.closes_at, c.owner_rules,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
                   (i.cycle_id IS NOT NULL) AS issued
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
@@ -44,7 +44,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool, dev_lau
         ids = link_code_cycle_ids([r["cycle_id"] for r in rows if not r["done"]],
                                   {str(r["cycle_id"]): r["cycle_name"] for r in rows}, test_mode, dev_launch)
         codes = cycle_codes(conn, email, ids) if ids else None
-        rows = [{**r, "state": ballot_state(r), "href": form_href(r["cycle_id"], r["role"], r["reviewee"], codes),
+        rows = [{**r, "state": ballot_state(r), "past": past_deadline(r), "href": form_href(r["cycle_id"], r["role"], r["reviewee"], codes),
                  "role_title": ROLE_TITLES.get(r["role"], r["role"])} for r in rows]
         rh = reviewer_hash(email)
         for r in rows:

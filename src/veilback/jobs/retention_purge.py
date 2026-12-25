@@ -13,6 +13,7 @@ older than the longest backup period can no longer bring raw answers back, becau
 Classes (days are counted from the anchor; a row is removed once its anchor is MORE than that many days old):
   reports        released reports with their versions, shown comment texts and manager-access overrides:
                  from the report's release                                       SURVEYS_RETENTION_REPORT_DAYS        1825
+                 A report that was never opened to its person: from the closing of the cycle.
   receipts       the cycle's receipt list: from the cycle's aggregation          SURVEYS_RETENTION_RECEIPT_DAYS         90
   audit          the audit journal and reminder records: from the row's time    SURVEYS_RETENTION_AUDIT_DAYS          365
                  Also the record of changes to cycles, and the cancel requests of cycles already abandoned (an open
@@ -21,16 +22,15 @@ Classes (days are counted from the anchor; a row is removed once its anchor is M
                  Outside reviewers (address, name, their queued mail) go with it; for a cycle never aggregated, that long
                  after the invitation.
   reissue        ballot re-issue records: from the aggregation                   SURVEYS_RETENTION_REISSUE_DAYS        365
-  directory      sign-in markers, the saved language and the memberships of own
-                 groups of people no longer in
+  directory      sign-in markers, the saved language, the memberships of own
+                 groups, the record of having left and the changes made by hand of
+                 people no longer in
                  the directory: from the first run that found them missing (the
                  directory keeps no history, so a first run starts that clock)   SURVEYS_RETENTION_DIRECTORY_DAYS      365
   pulse_results  a pulse wave's result cells: from the wave's aggregation         SURVEYS_RETENTION_PULSE_RESULTS_DAYS  1825
   raw_answers    not a purge: raw answers, spent tokens and key shares must not exist for an aggregated cycle. Any
                  that do are a violation: it is recorded and reported, exit code 3, and the raw rows are NOT deleted.
                  This check runs last. Every other class has already been purged and committed by then.
-
-Not covered: an unreleased report has no release to count from and is left alone.
 
 Each run writes purge records (class, cycle id, rows removed, mode, time) to retention_purge_record. They hold no name,
 email or other person data. The job is idempotent: a second run finds nothing more to remove.
@@ -109,14 +109,24 @@ _GUEST_AGED = ("SELECT 1 FROM external_reviewer e WHERE e.cycle_id = {t}.cycle_i
                "e.invited_at < %(cut)s AND e.cycle_id NOT IN (SELECT cycle_id FROM cycle_aggregation_time)")
 _GUEST_GONE = (f"cycle_id IN ({_AGED_CYCLES}) OR (invited_at < %(cut)s AND cycle_id NOT IN "
                "(SELECT cycle_id FROM cycle_aggregation_time))")
-_REPORT_AGED = "SELECT 1 FROM report r WHERE r.cycle_id = {t}.cycle_id AND lower(r.reviewee) = lower({t}.reviewee) AND r.released_at < %(cut)s"
+# Never opened (0120: nobody could check it, or nobody did): from the closing of the cycle (0186).
+_OLD_REPORT = ("({r}.released_at < %(cut)s OR ({r}.released_at IS NULL AND EXISTS (SELECT 1 FROM cycle_closed_time z "
+               "WHERE z.cycle_id = {r}.cycle_id AND z.closed_at < %(cut)s)))")
+_REPORT_AGED = ("SELECT 1 FROM report r WHERE r.cycle_id = {t}.cycle_id AND lower(r.reviewee) = lower({t}.reviewee) AND " + _OLD_REPORT.format(r="r"))
 STEPS: dict[str, list[tuple[str, str, str]]] = {
     "reports": [
         ("report_access_override", f"EXISTS ({_REPORT_AGED.format(t='report_access_override')})", "cycle_id"),
         ("report_version", f"EXISTS ({_REPORT_AGED.format(t='report_version')})", "cycle_id"),
-        ("report", "released_at < %(cut)s", "cycle_id"),
+        ("report", _OLD_REPORT.format(r="report"), "cycle_id"),
         ("cycle_report_key", "NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = cycle_report_key.cycle_id)",
          "cycle_id"),  # 0095: the cycle's data key goes with its last report
+        # 0121: a report takes its 1-2-1 row (ON DELETE CASCADE), the last one the letters' dates
+        ("one_to_one_notice", "NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = one_to_one_notice.cycle_id)",
+         "cycle_id"),
+        # 0191, 0192: who sees and who is protected live as long as the reports of the cycle
+        *((t, f"{where}cycle_id IN ({_AGED_CYCLES}) AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = {t}.cycle_id)",
+           "cycle_id") for t, where in (("cycle_hr_viewer", ""), ("cycle_protected_person", ""),
+                                        ("report_recipient", "role = 'named' AND "))),
     ],
     "receipts": [("receipt", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],
     "pulse_results": [("pulse_result", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],
@@ -142,7 +152,10 @@ STEPS: dict[str, list[tuple[str, str, str]]] = {
         ("outside_reviewer_count", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
         ("late_reviewer_count", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
         ("manager_recipient_choice", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
-        ("report_recipient", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
+        ("peer_list", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
+        ("held_form", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
+        ("report_recipient", f"role <> 'named' AND cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
+        ("report_recipient_named", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
         ("cycle_reviewee_person", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
         ("notify_added", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
     ],
@@ -188,6 +201,10 @@ def purge_class(conn: psycopg.Connection, cls: str, days: int, *, mode: str, now
                             "g.person_key AND g.first_missing_at < %(cut)s RETURNING NULL::uuid", {"cut": cut}).fetchall()
         removed[None] += len(rows)
         conn.execute("DELETE FROM person_group_gone g WHERE g.first_missing_at < %(cut)s", {"cut": cut})
+        for table in ("manager_correction", "manual_person", "directory_left"):  # the record itself last: it is the clock
+            rows = conn.execute(f"DELETE FROM {table} t WHERE EXISTS (SELECT 1 FROM directory_left g WHERE "
+                                "g.person_key = t.person_key AND g.left_at < %(cut)s) RETURNING NULL::uuid", {"cut": cut}).fetchall()
+            removed[None] += len(rows)
     else:
         for table, where, ret in STEPS[cls]:
             for (cycle_id,) in conn.execute(f"DELETE FROM {table} WHERE {where} RETURNING {ret}", {"cut": cut}):

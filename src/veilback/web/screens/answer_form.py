@@ -11,14 +11,14 @@ import json
 import mimetypes
 import pathlib
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from veilback.web.settings import share_links_on
-from veilback.web import repo_cycles, repo_web
+from veilback.web import comment_summaries, repo_access, repo_cycles, repo_scores, repo_web
 from veilback.i18n import tr
 from veilback.web.labels import Translated
 from veilback.web.testkeys import NO_ANONYMITY
@@ -42,7 +42,7 @@ _handle_secret: bytes = b""  # set by register(); keys the opaque form handles (
 # cycle_question.text / has_comment). Replaced by fakes in the unit tests.
 def list_reviews(conn, email):
     return conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, c.closes_at, p.reviewee, p.role, p.done, p.declined,
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, c.closes_at, c.owner_rules, c.trial_owner IS NOT NULL AS trial, p.reviewee, p.role, p.done, p.declined,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
@@ -67,10 +67,12 @@ def get_review(conn, email, cycle_id, reviewee, role):
                   EXISTS (SELECT 1 FROM issuance i WHERE i.cycle_id = p.cycle_id AND lower(i.reviewer) = lower(p.reviewer)
                            AND lower(i.reviewee) = lower(p.reviewee) AND i.role = p.role) AS issued,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
-                  c.manager_report_view, c.hr_sees_comments, c.free_text, c.status AS cycle_status, c.closes_at, c.test_keys,
-                  c.report_access_level, c.share_announced, c.real_run, c.intro, c.ai_paraphrase,
+                  c.manager_report_view, c.hr_sees_comments, c.free_text, c.status AS cycle_status, c.closes_at, c.test_keys, c.trial_owner IS NOT NULL AS trial,
+                  c.report_access_level, c.share_announced, c.real_run, c.intro, c.ai_paraphrase, c.owner_rules, c.summaries_for_hr,
                   (SELECT count(*) FROM participant m WHERE m.cycle_id = p.cycle_id AND m.reviewee = p.reviewee
                                     AND m.role = 'manager')::integer AS manager_count,  -- 1 = shown alone (A3)
+                  (SELECT count(*) FROM participant m WHERE m.cycle_id = p.cycle_id AND lower(m.reviewee) = lower(p.reviewee)
+                                    AND m.role = p.role AND m.approved)::integer AS group_size, c.self_cannot_rate,
                   EXISTS (SELECT 1 FROM participant m WHERE m.cycle_id = p.cycle_id AND m.reviewee = p.reviewee
                            AND m.role = 'manager2') AS second, c.recipients_fixed,  -- 0104: who signs, who opens
                   EXISTS (SELECT 1 FROM report_recipient x WHERE x.cycle_id = p.cycle_id
@@ -84,6 +86,17 @@ def get_review(conn, email, cycle_id, reviewee, role):
             WHERE c.status IN ('launched', 'closed') AND p.approved AND p.cycle_id = %s
               AND lower(p.reviewer) = lower(%s) AND lower(p.reviewee) = lower(%s) AND p.role = %s""",
         (cycle_id, email, reviewee, role)).fetchone()
+
+
+def launcher(conn, email, cycle_id) -> str | None:
+    """The name of the person who launched the cycle, for somebody who answers in it; None = not a participant, or the
+    person is not in the directory any more."""
+    row = conn.execute(
+        """SELECT d.display_name FROM cycle_audit a JOIN directory d ON lower(d.work_email) = lower(a.actor)
+            WHERE a.cycle_id = %s AND a.action = 'launch' AND EXISTS (SELECT 1 FROM participant p
+                  WHERE p.cycle_id = a.cycle_id AND p.approved AND lower(p.reviewer) = lower(%s))
+            ORDER BY a.id LIMIT 1""", (cycle_id, email)).fetchone()
+    return row["display_name"] if row else None
 
 
 def get_questions(conn, cycle_id, role):
@@ -102,6 +115,24 @@ def get_hpke_key(conn, cycle_id, email):
 
 
 # --- pure helpers
+KEEP_DAYS = 180  # how long a browser that never comes back keeps the encrypted copy of an answer
+
+
+def keep_until(closes_at, owner_rules) -> str:
+    """The date the browser gets for its kept copy and draft (answer_form.js, shell.js). With the new rules the copy stays
+    until the cycle is closed, so that an answer can be changed after an extension: the date is then only the limit for a
+    browser that is never used again, renewed on every visit."""
+    if owner_rules:
+        return (datetime.now(timezone.utc) + timedelta(days=KEEP_DAYS)).isoformat()
+    return closes_at.isoformat() if closes_at else ""
+
+
+def past_deadline(review) -> bool:
+    """The new rules only: the common deadline has passed, nothing is accepted until it is extended."""
+    return bool(review.get("owner_rules") and review["closes_at"] is not None
+                and review["closes_at"] <= datetime.now(timezone.utc))
+
+
 def before_deadline(review) -> bool:
     """Running and the planned close time not passed: until then a form can be declined. Taking it back needs only a
     running cycle."""
@@ -110,25 +141,24 @@ def before_deadline(review) -> bool:
 
 
 def can_decline(review) -> bool:
-    """Not the self review, nothing sent and no permission ever issued (the database checks the same, 0094)."""
+    """Not the self review, nothing sent and no permission ever issued (the database checks the same, 0094). With the new
+    rules a manager does not decline (0196)."""
+    if review.get("owner_rules") and review["role"] in ("manager", "manager2"):
+        return False
     return (review["role"] != "self" and not review["done"] and not review.get("declined") and not review.get("issued")
             and not review.get("issue_gen") and before_deadline(review))
 
 
 LEVEL_TEXTS = {  # cycle.report_access_level: the one sentence a respondent reads before answering
     "view": "Рівень доступу до звіту «Лише перегляд у порталі»: керівник і HR бачитимуть оцінки без коментарів.",
-    "share": ("Рівень доступу до звіту «Перегляд і передавання»: керівник і HR бачитимуть те, що дозволяють "
-              "налаштування цього циклу."),
-    "full": ("Рівень доступу до звіту «Перегляд, передавання й експорт»: керівник і HR бачитимуть те, що дозволяють "
-             "налаштування цього циклу."),
+    "share": "Рівень доступу до звіту: «Перегляд і передавання». Хто його читає, сказано нижче.",
+    "full": "Рівень доступу до звіту: «Перегляд, передавання й експорт». Хто його читає, сказано нижче.",
 }
 
 LEVEL_TEXTS_NO_SHARE = {  # report links off for the whole deployment: the level names promise no passing on
     **LEVEL_TEXTS,
-    "share": ("Рівень доступу до звіту «Перегляд за налаштуваннями»: керівник і HR бачитимуть те, що дозволяють "
-              "налаштування цього циклу."),
-    "full": ("Рівень доступу до звіту «Перегляд і експорт»: керівник і HR бачитимуть те, що дозволяють "
-             "налаштування цього циклу."),
+    "share": "Рівень доступу до звіту: «Перегляд за налаштуваннями». Хто його читає, сказано нижче.",
+    "full": "Рівень доступу до звіту: «Перегляд і експорт». Хто його читає, сказано нижче.",
 }
 
 PASS_ON = {  # cycle.share_announced (migration 0079): what the respondent is told about passing the report on
@@ -137,17 +167,29 @@ PASS_ON = {  # cycle.share_announced (migration 0079): what the respondent is to
 }
 
 
-def level_text(level, share_announced, share_links=False) -> str:
+# said where the sentence of `r4_readers` follows: that one alone names who reads
+VIEW_WITH_READERS = "Рівень доступу до звіту: «Лише перегляд у порталі». Хто його читає, сказано нижче."
+
+
+def level_text(level, share_announced, share_links=False, readers_follow=False) -> str:
     texts = LEVEL_TEXTS if share_links else LEVEL_TEXTS_NO_SHARE
+    if readers_follow:
+        texts = {**texts, "view": VIEW_WITH_READERS}
     text = tr(texts.get(level, texts["view"]))
     if share_links and level in ("share", "full"):
         return f"{text} {tr(PASS_ON[bool(share_announced)])}"
     return text
 
 
+def scoring_rules(conn, cycle_id, owner_rules):
+    """What a reviewer is told about the counting before they answer: only in a cycle under the rules of 0190."""
+    return repo_scores.for_launch(conn, cycle_id) if owner_rules else None
+
+
 def auto_closes(review, mode) -> bool:
-    """Migration 0076: the job closes a test cycle at its planned time; else an admin closes it by hand."""
-    return (mode != "real" and not review["real_run"] and review["closes_at"] is not None
+    """Migration 0076: the job closes a test cycle at its planned time; else an admin closes it by hand. With the new
+    rules (0197) always by hand."""
+    return (mode != "real" and not review["real_run"] and not review.get("owner_rules") and review["closes_at"] is not None
             and review["closes_at"] > datetime.now(timezone.utc))
 
 
@@ -160,6 +202,30 @@ def r4_texts(manager_report_view, hr_sees_comments, level="share") -> dict:
         "manager": tr("повну версію звіту") if manager_report_view == "full" else tr("скорочену версію звіту (підсумок)"),
         "hr": tr("звіти разом із коментарями") if hr_sees_comments else tr("звіти без коментарів"),
     }
+
+
+def r4_undecided() -> dict:
+    """The preview of a draft in which nobody has chosen a reader yet."""
+    return {"readers": tr("Результат побачать: людина, про яку ця форма; хто ще, ще не вирішено;")}
+
+
+def r4_readers(people=None) -> dict:
+    """With the rules of 0190: who will read the result. `people` = repo_access.readers for the person of this form; None
+    (the preview of a draft) = the general sentence."""
+    if people is None:
+        return {"readers": tr("Результат побачать: людина, про яку ця форма, названі для неї отримувачі та HR зі списку циклу (лише загальну оцінку й оцінки компетенцій);")}
+    who = [tr(text) for on, text in ((people["manager"], "прямий керівник"), (people["manager2"], "другий керівник")) if on]
+    if people["named"]:
+        who.append(tr("ще названі люди: {n}", n=people["named"]))
+    got = ", ".join(who) if who else tr("інших немає, керівник його не отримує")
+    hr = tr("HR зі списку бачить лише загальну оцінку й оцінки компетенцій, а звітів про захищених людей не бачить") if people["hr"] else tr("HR оцінок не бачить")
+    return {"readers": tr("Результат побачать: людина, про яку ця форма; отримувачі звіту: {who}; {hr};", who=got, hr=hr)}
+
+
+def r4_for(conn, review, level) -> dict:
+    if review.get("owner_rules"):
+        return r4_readers(repo_access.readers(conn, review["cycle_id"], review["reviewee"]))
+    return r4_texts(review["manager_report_view"], review["hr_sees_comments"], level)
 
 
 def cycle_codes(conn, email, cycle_ids, list_keys=None) -> dict:
@@ -280,14 +346,22 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         reviews = [{**r, "declined": bool(r.get("declined")) and not viewing} for r in list_reviews(conn, email)]
         ids = link_code_cycle_ids([r["cycle_id"] for r in reviews if not r["done"]],
                                   {str(r["cycle_id"]): r["cycle_name"] for r in reviews}, test_mode, dev_launch)
+        ids = list(ids) + [r["cycle_id"] for r in reviews if r.get("trial") and not r["done"] and r["cycle_id"] not in ids]
+        request.state.trial = any(r.get("trial") for r in reviews)
         codes = cycle_codes(conn, email, ids) if ids else None
-        reviews = [{**r, "href": form_href(r["cycle_id"], r["role"], r["reviewee"], codes)} for r in reviews]
+        reviews = [{**r, "past": past_deadline(r), "href": form_href(r["cycle_id"], r["role"], r["reviewee"], codes)}
+                   for r in reviews]
         return render(request, "reviews.html", email=email, reviews=reviews, role_titles=ROLE_TITLES,
                       rhash=reviewer_hash(email))
 
     @app.get(f"{FORM_PREFIX}/submitted")
-    def submitted(request: Request, email: str = Depends(signed_in_email)):
-        return render(request, "submitted.html", email=email)
+    def submitted(request: Request, c: str = "", email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        try:
+            name = launcher(conn, email, uuid.UUID(c)) if c else None
+        except ValueError:
+            name = None
+        request.state.trial = any(r.get("trial") and str(r["cycle_id"]) == c for r in list_reviews(conn, email))  # 0231
+        return render(request, "submitted.html", email=email, launcher=name)
 
     @app.get(FORM_PREFIX + "/{cycle_id}/hpke-key")
     def hpke_key(cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
@@ -309,7 +383,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         """state: 'ask' (confirm), 'declined' (take it back) or 'refused'."""
         response = render(request, "decline.html", email=email, review=review, state=state,
                           title=ROLE_TITLES[review["role"]], action=f"{FORM_PREFIX}/a/{handle}",
-                          open=review["cycle_status"] == "launched")
+                          open=review["cycle_status"] == "launched" and not past_deadline(review))
         response.status_code = status
         return response
 
@@ -342,18 +416,26 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool = False,
         if review.get("declined") and not review["done"] and not viewing:  # no form and no script until taken back
             return decline_page(request, email, handle, review, "declined")
         level = review.get("report_access_level") or "share"
+        request.state.trial = bool(review.get("trial"))
         request.state.af_form = True  # this page carries the import map: its hash goes into the CSP
         rows = list_reviews(conn, email)
         open_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in rows if not r["done"]]
         sent_rows = [f"{r['cycle_id']}:{r['role']}:{r['reviewee']}" for r in rows if r["done"]]  # a kept copy stays
-        deadlines = {str(r["cycle_id"]): r["closes_at"].isoformat() for r in rows if r.get("closes_at")}
-        return render(request, "form.html", email=email, review=review, title=ROLE_TITLES[role], deadlines=deadlines,
-                      closed=review["cycle_status"] != "launched", closes=closes_label(review["closes_at"]),
+        deadlines = {str(r["cycle_id"]): keep_until(r["closes_at"], r.get("owner_rules")) for r in rows if r.get("closes_at")}
+        past = review["cycle_status"] == "launched" and past_deadline(review)
+        questions, summaries = comment_summaries.form_questions(review, role, get_questions(conn, cycle_id, role))
+        return render(request, "form.html", email=email, summaries=summaries, review=review, title=ROLE_TITLES[role], deadlines=deadlines,
+                      closed=review["cycle_status"] != "launched" or past, past=past,
+                      closes=closes_label(review["closes_at"]),
+                      until=keep_until(review["closes_at"], review.get("owner_rules")),
                       decline_href=f"{FORM_PREFIX}/a/{handle}/decline" if can_decline(review) and not viewing else None,
                       auto_close=auto_closes(review, mode), draft=not viewing,  # no draft under "view as"
                       rhash=reviewer_hash(email), open_rows=open_rows, sent_rows=sent_rows,
+                      must_choose=role == "self" and not review.get("self_cannot_rate", True),
                       receipt=step_refusal({"name": review["cycle_name"], "real_run": review["real_run"]}, mode) is None,  # T7
-                      questions=get_questions(conn, cycle_id, role), scale=[tr(x) for x in SCALE], k_min=K_MIN, importmap=importmap,
-                      form_js_sri=form_js_sri, r4=r4_texts(review["manager_report_view"], review["hr_sees_comments"], level),
-                      level_text=level_text(level, review.get("share_announced", True), share_links_on(request)),
+                      questions=questions, scale=[tr(x) for x in SCALE], k_min=K_MIN, importmap=importmap,
+                      form_js_sri=form_js_sri, r4=r4_for(conn, review, level),
+                      level_text=level_text(level, review.get("share_announced", True), share_links_on(request),
+                                            bool(review.get("owner_rules"))),
+                      score_rules=scoring_rules(conn, cycle_id, review.get("owner_rules")),
                       no_anonymity=tr(NO_ANONYMITY) if review.get("test_keys") else None)  # test keys (migration 0057)

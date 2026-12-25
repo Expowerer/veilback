@@ -1,0 +1,12 @@
+{
+ "Роль": "Role",
+ "Показати": "Show",
+ "Радар потрібен щонайменше три теми.": "The radar chart needs at least three topics.",
+ "Тема": "Topic",
+ "замало даних": "too little data",
+ "Радар ролі": "Radar of a role",
+ "Середні бали тем людей однієї ролі поруч із середніми всіх людей циклу. Бачить лише HR. Роль — це ваша група зі сторінки «Групи» або поділ за наявністю прямих підлеглих сьогодні.": "The mean topic scores of the people of one role next to those of everybody in the cycle. Only HR sees this. A role is your own group from the page «Groups», or whether a person has direct reports today.",
+ "Замало людей із цією роллю в циклі: потрібно щонайменше": "Too few people of this role in the cycle, the least number needed:",
+ "Людей із цією роллю:": "People of this role:",
+ "Усі в циклі": "Everybody in the cycle"
+}

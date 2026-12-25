@@ -1,0 +1,9 @@
+{
+ "Рекомендації": "Recommendations",
+ "Для кожної теми з балом 3,0 або нижче тут стоїть чернетка із затвердженої бібліотеки. Змініть її, напишіть свою або очистьте поле. Без позначки «Перевірено» їх ніхто, крім HR, не бачить.": "Every topic with a score of 3.0 or lower has a draft from the approved library here. Change it, write your own or clear the field. Without the mark “Checked” nobody but HR sees them.",
+ "Змініть текст, допишіть свій або очистьте поле.": "Change the text, add your own or clear the field.",
+ "Одна дія в рядку. Порожнє поле у звіті не показується.": "One action per line. An empty field is not shown in the report.",
+ "Загальна рекомендація (необовʼязково)": "General recommendation (optional)",
+ "У бібліотеці немає затвердженого тексту для цієї теми. Напишіть свій або лишіть поле порожнім.": "The library has no approved text for this topic. Write your own or leave the field empty.",
+ "Коментарі до цієї теми": "Comments on this topic"
+}

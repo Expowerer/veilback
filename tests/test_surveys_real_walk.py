@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
+from older_cycle import decided
 from veilback.core import blind_ballot, cycle_kind, protocol, shamir, wiring
 from veilback.core.answer_schema import SALT_BYTES, SCHEMA_VERSION, pad_plaintext
 from veilback.core.hpke import encrypt_answer
@@ -46,7 +47,7 @@ def seed_people(admin):
 
 
 def draft_cycle(admin, name):
-    cid = admin.execute("INSERT INTO cycle (name) VALUES (%s) RETURNING id", (name,)).fetchone()[0]
+    cid = admin.execute("INSERT INTO cycle (name, closes_at, forms_together) VALUES (%s, now() + interval '30 days', false) RETURNING id", (name,)).fetchone()[0]
     admin.execute("INSERT INTO cycle_question (cycle_id, position, question_id) VALUES (%s, 1, 'q1')", (cid,))
     for reviewer, role in ASSIGNED:
         admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) VALUES (%s, %s, %s, %s, true)",
@@ -135,6 +136,7 @@ def test_a_real_cycle_from_holder_keys_to_the_report(conns, dbname, monkeypatch,
     pages["setup_draft"] = boss_admin.get(f"/app/admin/cycles/{cid}").text
     pages["launch_draft"] = boss_admin.get(f"/app/admin/cycles/{cid}/launch").text
     assert f'value="{ADMIN}"' not in pages["launch_draft"] and all(f'value="{h}"' in pages["launch_draft"] for h in HOLDERS)
+    decided(admin, cid)
     r = boss_admin.post(f"/app/admin/cycles/{cid}/launch",
                         data={"csrf": csrf(boss_admin), **{f"holder{i}": h for i, h in enumerate(HOLDERS, 1)}})
     assert r.status_code == 303, r.text
@@ -232,8 +234,9 @@ console.log(JSON.stringify(await u.prepareConfirmation({ file: input.file, passp
     # calibrate, name the manager with access, release; the reviewee reads it
     boss_hr = signed_in(app, HR)
     pages["results_cal"] = boss_hr.get(f"/app/results?tab=cal&cycle={cid}").text
-    form = {"csrf": csrf(boss_hr), "cycle": str(cid), "reviewee": ANN, "manager": BOSS, "all": "1", f"c:{ANN}": "4.5",
+    form = {"csrf": csrf(boss_hr), "cycle": str(cid), "reviewee": ANN, "manager": BOSS, "all": "1", "confirm": "1", f"c:{ANN}": "4.5",
             f"w:{ANN}": "причина"}
+    assert boss_hr.post(f"/app/reports/{cid}/{ANN}/check", data={"csrf": form["csrf"], "action": "mark"}).status_code == 303
     for path, expected in (("calibrate", 403), ("access", 409), ("release", 303)):  # no score by hand; 0104: no other manager
         assert boss_hr.post(f"/app/results/{path}", data=form).status_code == expected, path
     assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "released"

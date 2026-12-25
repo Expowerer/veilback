@@ -1,0 +1,10 @@
+{
+ "У циклу немає дедлайну: задайте дату й час закриття в налаштуваннях циклу.": "The cycle has no deadline: set the closing date and time in the cycle settings.",
+ "Той, хто обслуговує систему, не може бути тримачем ключа чи входити до списку HR: {names}. Оберіть іншу людину.": "A person who runs the system cannot be a key holder or be on the HR list: {names}. Choose another person.",
+ "Дедлайн можна лише відсунути: нова дата має бути пізнішою за теперішню.": "The deadline can only move later: the new date must be after the current one.",
+ "Дедлайн продовжують адміністратор або HR. Нічого не змінено.": "An administrator or HR extends the deadline. Nothing was changed.",
+ "Дедлайн минув: повторний доступ до форми вже не дається.": "The deadline has passed: access to the form is not given again.",
+ "самооцінка": "self review",
+ "підлеглі": "direct reports",
+ "колеги": "colleagues"
+}

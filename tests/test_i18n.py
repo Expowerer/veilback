@@ -1,4 +1,5 @@
 """The language switch: English catalogs are complete, safe to put into a template, and never touch what people typed."""
+import ast
 import json
 import pathlib
 import re
@@ -7,6 +8,7 @@ import pytest
 
 from test_surveys_web_shell import client, msal, repo  # noqa: F401  (fixtures)
 from veilback import i18n
+from veilback.web import repo_viewlog
 from veilback.web.screens import shell
 
 ROOT = pathlib.Path(shell.__file__).resolve().parents[1]
@@ -50,6 +52,19 @@ def test_every_tr_text_has_an_english_text_with_the_same_values():
     for key, text in catalog.items():
         assert text.strip() and not i18n.CYRILLIC.search(text), key
         assert sorted(re.findall(r"\{(\w*)", key)) == sorted(re.findall(r"\{(\w*)", text)), key
+
+
+def test_no_english_text_is_left_over():
+    """A key that is no string of the code any more, or a catalog of a template that is gone."""
+    strings = {n.value for path in ROOT.parent.rglob("*.py") for n in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+               if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+    assert sorted(set(i18n.code_catalog()) - strings) == []
+    folder = ROOT / "locale" / "en" / "templates"
+    assert {p.relative_to(folder).as_posix().removesuffix(".json") for p in folder.rglob("*.json")} <= set(TEMPLATES)
+
+
+def test_the_names_of_the_screens_in_the_view_log_have_an_english_text():
+    assert [t for t in repo_viewlog.SCREENS.values() if i18n.CYRILLIC.search(t) and t not in i18n.code_catalog()] == []
 
 
 def test_the_cookie_switches_the_page_and_an_unknown_value_is_ukrainian(client):

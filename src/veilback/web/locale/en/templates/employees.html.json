@@ -3,7 +3,6 @@
  "Співробітники": "Employees",
  "Остання синхронізація довідника:": "Directory last synced:",
  "Довідник ще не синхронізовано.": "The directory has not been synced yet.",
- "Тут лише перегляд: людей додають, змінюють і звільняють у кадровій системі.": "Read only: people are added, changed and removed in the HR system.",
  "Розбіжності (": "Mismatches (",
  "Імʼя": "Name",
  "Пошта": "Email",
@@ -12,5 +11,19 @@
  "Довідник (": "Directory (",
  "Відділ": "Department",
  "Керівник": "Manager",
- "Людей ще немає.": "No people yet."
+ "Людей ще немає.": "No people yet.",
+ "Локація": "Location",
+ "Стаж": "Length of service",
+ "Людей додають, змінюють і звільняють у кадровій системі.": "People are added, changed and removed in the HR system.",
+ "Тут можна виправити керівника або додати людину вручну: наступні оновлення цього не зітруть, а в кадрову систему воно не потрапить.": "Here you can correct a manager or add a person by hand: later updates will not erase it, and it does not go to the HR system.",
+ "Доступ": "Access",
+ "додано вручну": "added by hand",
+ "додано вручну, є в кадровій системі": "added by hand, now in the HR system",
+ "виправлено вручну": "corrected by hand",
+ "У кадровій системі:": "In the HR system:",
+ ". Обраного керівника вже немає, тому діє керівник із кадрової системи.": ". The chosen manager is no longer here, so the manager from the HR system applies.",
+ "Змінити": "Change",
+ "Колишні співробітники (": "Former employees (",
+ "«У довіднику»: чи входила людина в сервіс, навмисно не сказано. Так буде для всіх, поки триває хоч один цикл, і завжди для тих, кого вже просили відповісти: інакше сторінка назвала б тих, хто не відповів.": "«In the directory»: whether the person has signed in is left out on purpose. It is so for everybody while any cycle is running, and always for people who were already asked to answer: otherwise the page would name those who have not answered.",
+ "Змінити керівника:": "Change the manager:"
 }

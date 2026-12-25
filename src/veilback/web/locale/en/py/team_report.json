@@ -1,0 +1,18 @@
+{
+ "внизу": "bottom",
+ "нижче": "lower",
+ "посередині": "middle",
+ "вище": "upper",
+ "вгорі": "top",
+ "Теплова карта за людьми": "Heat map by people",
+ "Радар ролі": "Radar of a role",
+ "Звіт команди": "Team report",
+ "Звіт команди зʼявляється після публікації звітів вашої команди. Бал команди показуємо, коли є щонайменше {need} опубліковані звіти.": "The team report appears once the reports of your team are published. The team score is shown when there are at least {need} published reports.",
+ "За спільними компетенціями ({n})": "Over the common competencies ({n})",
+ "Керівники: мають прямих підлеглих": "Managers: they have direct reports",
+ "Питання форми щойно змінилися, тому теми не збережено. Перевірте список і збережіть ще раз.": "The questions of the form have just changed, so the topics were not saved. Check the list and save again.",
+ "Працівники без підлеглих": "Employees without direct reports",
+ "Усі в циклі": "Everybody in the cycle",
+ "не оцінювалась": "not rated",
+ "незрозуміло, з чим порівнювати": "not clear what to compare with"
+}

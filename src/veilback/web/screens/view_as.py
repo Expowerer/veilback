@@ -15,7 +15,7 @@ from veilback.web.screens.shell import templates
 from veilback.web.security import SAFE_METHODS
 
 TEST_CYCLE_PREFIX = "TEST"
-EXEMPT_PATHS = ("/app/view-as", "/app/view-as/stop", "/app/logout")  # starting, switching, stopping, signing out
+EXEMPT_PATHS = ("/app/view-as", "/app/view-as/search", "/app/view-as/stop", "/app/logout")  # starting, switching, stopping, signing out
 
 
 class ViewAsReadOnly(StarletteHTTPException):
@@ -95,14 +95,21 @@ def register(app, repo, get_conn, test_mode: bool, settings=None) -> None:
     def css():
         return Response(bar_css(test_mode), media_type="text/css")
 
-    @app.get("/app/view-as")
-    def picker(request: Request, q: str = "", conn=Depends(get_conn)):
+    def show(request, conn, q: str = ""):
         real_admin(request, conn)
         people = []
         if q.strip():
             people = [dict(r, roles=[tr(ROLE_LABELS.get(s, s)) for s in r["scopes"]]) for r in repo.search_directory(conn, q)]
         return templates.TemplateResponse(request, "view_as.html", {
             "q": q, "people": people, "viewing": request.session.get("view_as")})
+
+    @app.get("/app/view-as")
+    def picker(request: Request, conn=Depends(get_conn)):
+        return show(request, conn)
+
+    @app.post("/app/view-as/search")  # a name or an address is never part of an address line
+    def search(request: Request, q: str = Form(""), conn=Depends(get_conn)):
+        return show(request, conn, q)
 
     @app.post("/app/view-as")
     def start(request: Request, email: str = Form(), conn=Depends(get_conn)):
@@ -128,4 +135,5 @@ def register(app, repo, get_conn, test_mode: bool, settings=None) -> None:
 
 
 ROLE_LABELS = {"surveys_hr": "HR", "surveys_admin": "Адмін циклів", "surveys_exec": "Керівництво",
-               "surveys_key_holder": "Тримач ключа", "surveys_ninebox": "9-box"}
+               "surveys_key_holder": "Тримач ключа", "surveys_ninebox": "9-box",
+               "surveys_scores": "Ваги та рівні оцінок"}

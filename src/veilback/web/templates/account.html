@@ -8,6 +8,7 @@
 <div class="it"><b>Тема</b><div class="pills" data-theme-pills><button type="button" data-theme-set="light">Світла</button><button type="button" data-theme-set="dark">Темна</button><button type="button" data-theme-set="auto">Як у системі</button></div><div class="muted small">Вибір зберігається в цьому браузері.</div></div>
 {% if assistant %}{% include "account_assistant.html" %}{% endif %}
 {% if brand.trust_page %}<div class="it"><a href="/app/trust">Як захищена анонімність</a></div>{% endif %}
+{% if act_as_entry %}<div class="it"><a href="/app/act-as">Діяти як…</a> <span class="muted small">лише тест: заповнювати форми й натискати кнопки від імені іншої людини</span></div>{% endif %}
 {% if view_as_entry %}<div class="it"><a href="/app/view-as">Переглянути як…</a> <span class="muted small">лише тест, лише читання</span></div>{% endif %}
 <div class="it"><form method="post" action="/app/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Вийти</button></form></div>
 </div>

@@ -5,7 +5,7 @@ from veilback.core import db_guard
 
 def get_cycle(conn, cycle_id):
     return conn.execute(
-        """SELECT c.id, c.name, c.status, c.kind, c.real_run, c.closes_at, w.series_id,
+        """SELECT c.id, c.name, c.status, c.kind, c.real_run, c.closes_at, c.archived_at, c.owner_rules, w.series_id,
                   r.reason AS cancel_reason, p.abandon_reason,
                   (EXISTS (SELECT 1 FROM report x WHERE x.cycle_id = c.id)
                    OR EXISTS (SELECT 1 FROM pulse_result y WHERE y.cycle_id = c.id)) AS opened
@@ -31,6 +31,11 @@ def _call(conn, sql, params) -> str:
 
 def delete_draft(conn, cycle_id, actor, typed_name) -> str:
     return _call(conn, "SELECT delete_draft_cycle(%s, %s, %s) AS code", (cycle_id, actor, typed_name))
+
+
+def delete_finished(conn, cycle_id, actor, typed_name) -> str:
+    """An archived cycle with everything it holds (0142); its audit rows stay."""
+    return _call(conn, "SELECT delete_finished_cycle(%s, %s, %s) AS code", (cycle_id, actor, typed_name))
 
 
 def delete_series(conn, series_id, actor, typed_name) -> str:

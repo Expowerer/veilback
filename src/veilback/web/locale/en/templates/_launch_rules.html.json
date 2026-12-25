@@ -1,0 +1,6 @@
+{
+ "Цикл без дедлайну не запускається: задайте дату й час закриття в налаштуваннях циклу.": "A cycle without a deadline is not launched: set the closing date and time in the cycle settings.",
+ "Жодна форма про людину (самооцінка, керівник, підлеглі, колеги) не надсилається, доки її список колег не погоджено. Погодження надсилає всі форми разом. Інших людей чужий список не затримує.": "No form about a person (self review, manager, direct reports, colleagues) is sent until their list of colleagues is approved. The approval sends all forms at once. Another person's list holds nobody else up.",
+ "Жоден список колег ще не погоджено: після запуску листів поки ніхто не отримає.": "No list of colleagues is approved yet: nobody gets a letter at the launch.",
+ "У питаннях немає жодного для цих ролей, тому такі форми не надсилаються:": "No question is asked for these roles, so no such forms are sent:"
+}

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 import pytest
 
+from older_cycle import older_rules
 from test_pulse_migrations import ADMIN_URL, admin, as_role, dbname  # noqa: F401  (fresh database per module)
 from test_surveys_answer_form import CYCLE, client, form_url, review, setting  # noqa: F401
 from veilback.jobs import notify_sender
@@ -24,7 +25,8 @@ def launched(admin, closes_in=timedelta(days=5)):  # noqa: F811
     for reviewee, reviewer, role in (("a@x.test", "a@x.test", "self"), ("a@x.test", "b@x.test", "peer"),
                                      ("c@x.test", "b@x.test", "peer")):
         admin.execute(INSERT, (cid, reviewee, reviewer, role))
-    admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
+    with older_rules(admin):  # these rules of declining are the ones of a cycle launched before 0190
+        admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
     return cid
 
 

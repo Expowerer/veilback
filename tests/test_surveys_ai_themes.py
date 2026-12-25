@@ -5,6 +5,7 @@ import random
 
 import pytest
 
+from older_cycle import older_rules
 from veilback.core.run_mode import RunModeError
 from veilback.jobs import ai_paraphrase as ap
 from veilback.jobs import ai_themes as at
@@ -13,6 +14,7 @@ from veilback.web import dev_fake_fill, repo_report
 from veilback.web.screens import answer_form
 from veilback.web.screens.report import build_view
 from veilback.web.screens.report_export import to_csv
+from older_cycle import decided
 from sealed import opened
 
 from test_surveys_report_export import signed_in
@@ -153,7 +155,8 @@ def test_a_cycle_with_the_sample_provider_publishes_themes(conns, dbname, monkey
     for e in [*people, ADMIN, HR]:
         admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
                       (e, e.split("@")[0], "pk-" + e))
-    cid = admin.execute("INSERT INTO cycle (name, free_text, ai_paraphrase) VALUES ('TEST themes', true, true) "
+    cid = admin.execute("INSERT INTO cycle (name, free_text, ai_paraphrase, closes_at, forms_together) "
+                        "VALUES ('TEST themes', true, true, now() + interval '30 days', false) "
                         "RETURNING id").fetchone()[0]
     admin.execute("INSERT INTO cycle_question (cycle_id, position, question_id, has_comment) VALUES (%s, 1, 'q1', true)", (cid,))
     pairs = [(p, "self" if p == ANN else "peer") for p in people]
@@ -161,7 +164,9 @@ def test_a_cycle_with_the_sample_provider_publishes_themes(conns, dbname, monkey
         admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) VALUES (%s, %s, %s, %s, true)",
                       (cid, ANN, reviewer, role))
     client = make_app(web, enabled=True)
-    assert client.post(f"/app/admin/cycles/{cid}/launch", data={"test_keys": "1"}, headers=as_(ADMIN)).status_code == 303
+    decided(admin, cid)
+    with older_rules(admin):  # themes are made of single comments: a cycle from before the summaries
+        assert client.post(f"/app/admin/cycles/{cid}/launch", data={"test_keys": "1"}, headers=as_(ADMIN)).status_code == 303
     monkeypatch.setattr(dev_fake_fill, "COMMENT_CHANCE", 1.0)
     from fastapi.testclient import TestClient
     app, batcher, pool = relay_for(dbname, monkeypatch)

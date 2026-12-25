@@ -1,0 +1,15 @@
+{
+ "У циклі є відповіді, внесені в режимі тестування.": "This cycle has answers entered in testing mode.",
+ "Режим «Діяти як…» завершено: минув його час або зникла умова, за якої він діє. Останню дію не виконано.": "The mode ‘Act as…’ has ended: its time is over or a condition it needs is gone. The last action was not carried out.",
+ "Дії тримача ключа": "The actions of a key holder",
+ "Налаштування, вхід і підключення": "Settings, sign-in and connections",
+ "Права й довідник людей": "Rights and the people directory",
+ "Листи вручну": "Letters by hand",
+ "Ця дія": "This action",
+ "{what}: недоступно в режимі «Діяти як…». Щоб зробити це від себе, зупиніть режим.": "{what}: not available in the mode ‘Act as…’. To do this as yourself, stop the mode.",
+ "<b>{real}</b> діє як <b>{name}</b> ({email}). Усе, що ви тут робите, робиться від імені цієї людини.": "<b>{real}</b> acts as <b>{name}</b> ({email}). Everything you do here is done as this person.",
+ "Зупинити": "Stop",
+ "Недоступно, поки ви дієте від іншої людини": "Not available while you act as another person",
+ "Сторінка застаріла": "The page is out of date",
+ "Цю сторінку відкрито до того, як ви почали або зупинили «Діяти як…», або від іншої людини. Нічого не змінено. Відкрийте її ще раз.": "This page was opened before you started or stopped ‘Act as…’, or as another person. Nothing was changed. Open it again."
+}

@@ -1,0 +1,9 @@
+{# The reminder plan of a cycle (0092, 0140); inside the settings form, `dis` disables it after the launch. #}
+<div class="field" id="reminders"><label for="reminder_days">За скільки днів до дедлайну нагадувати (через кому; 0 означає день дедлайну)</label>
+<input id="reminder_days" type="text" name="reminder_days" value="{{ reminder_value }}" inputmode="numeric" maxlength="40">
+<label class="small"><input type="checkbox" name="reminder_middle" value="1" {{ "checked" if cycle.reminder_middle }}> Нагадати ще посередині циклу</label>
+<label class="small"><input type="checkbox" name="reminder_after" value="1" {{ "checked" if cycle.reminder_after }}> Нагадати наступного робочого дня після дедлайну (якщо дедлайн продовжено, то після попереднього)</label>
+<label class="small"><input type="checkbox" name="reminder_admins" value="1" {{ "checked" if cycle.reminder_admins }}> У ці дні надсилати короткий лист адміністраторам: лише приблизна частка надісланих форм, без імен і точних чисел</label>
+<label class="small"><input type="checkbox" name="low_letter" value="1" {{ "checked" if cycle.low_letter }}> Якщо посередині циклу або за 3 дні до дедлайну надіслано 40% форм або менше, написати керівникам, щоб вони нагадали своїм командам (без імен і чисел)</label>
+<span class="muted small">До 6 чисел від 0 до 30, для нового циклу 3, 0.</span>
+<details class="more muted small"><summary>Докладніше</summary>Лист о 10:00 (Київ) отримують лише ті, в кого лишилися незаповнені форми, не більше одного на день разом за всі цикли. Дата на вихідному переноситься на пʼятницю, а день після дедлайну на понеділок. Якщо дедлайн змінити, нагадування перерахуються. Без дедлайну нагадувань немає.</details></div>

@@ -8,6 +8,7 @@ import pytest
 
 from test_pulse_migrations import ADMIN_URL, admin, cycle, dbname, refused  # noqa: F401  (fixtures and seeds)
 from test_surveys_guards import web_conn
+from older_cycle import decided
 from veilback.web import repo_copy, repo_cycles, repo_guest, repo_nominate, repo_people
 
 pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
@@ -108,6 +109,7 @@ def test_a_draft_still_takes_reviewers_and_a_copy_of_a_launched_cycle_is_a_draft
 @pytest.mark.parametrize("first", ["launch", "add"])
 def test_a_reviewer_added_while_the_launch_runs_is_in_before_it_or_refused(admin, dbname, first):  # noqa: F811
     cid, a, m, c = seed(admin)
+    decided(admin, cid)
     result = []
     with web_conn(dbname) as one, web_conn(dbname) as two:
         def launch():

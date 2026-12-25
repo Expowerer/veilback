@@ -1,0 +1,3 @@
+#!/bin/sh
+# One commit per release on main (RELEASING.md). Never bypass with --no-verify.
+exec python "$(git rev-parse --show-toplevel)/tools/release_history.py" push "$1"

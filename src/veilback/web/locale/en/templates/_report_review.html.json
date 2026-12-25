@@ -1,0 +1,20 @@
+{
+ "Перевірка звіту": "Checking the report",
+ "Перевірено": "Checked",
+ "Керівник уже бачить цей звіт. Працівник отримає його, коли HR відкриє.": "The manager already sees this report. The employee gets it when HR opens it.",
+ "Зняти позначку": "Take the mark back",
+ "Поки звіт не позначено, його бачить лише HR.": "Until the report is marked, only HR sees it.",
+ "Позначку знято.": "The mark is taken back.",
+ "Загальний опис (необовʼязково)": "General description (optional)",
+ "Його прочитають керівник і працівник. Порожній опис у звіті не показується. Не пишіть, хто міг дати ту чи іншу відповідь.": "The manager and the employee will read it. An empty description is not shown in the report. Do not write who might have given an answer.",
+ "Зберегти й позначити перевіреним": "Save and mark as checked",
+ "До списку звітів циклу": "To the list of reports of the cycle",
+ "Керівник змінив рекомендації:": "The manager changed the recommendations:",
+ "Керівник перестане бачити звіт. Опис і рекомендації можна змінити лише без позначки.": "The manager will no longer see the report. The description and the recommendations can be changed only without the mark.",
+ "Зміни збережено.": "The changes are saved.",
+ "Лише зберегти": "Only save",
+ "Не збережено: поки ви писали, опис змінила інша людина з HR.": "Not saved: while you were writing, another person from HR changed the description.",
+ "Ваш текст лишився в полі нижче. Зараз збережено:": "Your text is still in the field below. Saved now:",
+ "опису немає": "no description",
+ ". Зведіть обидва тексти в полі й збережіть ще раз.": ". Merge the two texts in the field and save again."
+}

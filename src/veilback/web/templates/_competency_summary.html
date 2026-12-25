@@ -1,0 +1,3 @@
+{# One competency's summary of the written comments, a row under its scores. No number of authors, no group. #}
+{% set summary = summaries.get(s.name.casefold()) if summaries else none %}
+{% if summary %}<tr class="competency-summary"><td colspan="20">{% if summary.text %}<div><b>Узагальнення коментарів</b> <span class="chip">{{ "зразок (не ШІ)" if summary.src == "sample" else "складено ШІ" }}</span></div><p class="m0">{{ summary.text }}</p>{% else %}<span class="muted small">{{ summary.none }}</span>{% endif %}</td></tr>{% endif %}

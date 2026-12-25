@@ -116,7 +116,7 @@ def test_every_write_is_refused_while_viewing_incl_ballot_issuance(msal):
 
 
 def test_get_handlers_that_write_do_nothing_while_viewing(msal, monkeypatch):
-    """The method-only gate let GET /app/admin/support?q= (audit INSERT as the viewed HR person) and
+    """The method-only gate let the support lookup (audit INSERT as the viewed HR person) and
     GET /app/unlock (expire_due UPDATE/DELETE) write during view-as."""
     from veilback.web import repo_reissue, repo_unlock
     writes = []
@@ -129,14 +129,17 @@ def test_get_handlers_that_write_do_nothing_while_viewing(msal, monkeypatch):
     c = make(msal)
     sign_in(c, msal, ADMIN)
     start(c, "ann@x.test")  # Ann is surveys_hr
-    lookup = c.get("/app/admin/support?q=bob@x.test", headers={"accept": "text/html"})
+    def search():  # the address goes in a form body
+        return c.post("/app/admin/support/search", data={"csrf": csrf_of(c), "q": "bob@x.test"}, headers={"accept": "text/html"})
+
+    lookup = search()
     c.get("/app/unlock", headers={"accept": "text/html"})
     assert lookup.status_code == 403 and "лише для читання" in lookup.text
     assert c.get("/app/admin/support", headers={"accept": "text/html"}).status_code == 200  # the empty page still shows
     assert writes == []
     c.post("/app/view-as/stop", data={"csrf": csrf_of(c)})  # control: the same lookup as the real person is audited
     sign_in(c, msal, "ann@x.test")
-    assert c.get("/app/admin/support?q=bob@x.test", headers={"accept": "text/html"}).status_code == 200
+    assert search().status_code == 200
     assert [w[0] for w in writes] == ["find_rows"]
 
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import secrets
 import statistics
+from fractions import Fraction
 import unicodedata
 from dataclasses import dataclass, field
 from typing import Any, Collection, Iterable, Mapping, Sequence
@@ -40,6 +41,7 @@ class Cell:
     n: int | None = None
     band: str | None = None  # A4: "agree" | "mixed" | "split", only for groups with n >= 5
     asked: bool = True  # False: the question was not put to this group (always hidden)
+    exact: Fraction | None = None  # the unrounded mean of a shown cell (formula 3); never stored or shown as it is
 
 
 HIDDEN = Cell(shown=False)
@@ -61,18 +63,15 @@ class Report:
     total: QuestionResult  # A8: built only from shown cells
 
 
-def _round1(x: float) -> float:
-    return round_half_up(x)
-
-
-def _cell(scores: list[int], is_shown: bool) -> Cell:
+def _cell(scores: list[int], is_shown: bool, places: int = 1) -> Cell:
     if not is_shown or not scores:
         return HIDDEN
     band = None
     if len(scores) >= BAND_MIN_N:
         sd = statistics.stdev(scores)  # unrounded; never leaves this function
         band = "agree" if sd < BAND_MIXED_FROM else ("mixed" if sd < BAND_SPLIT_FROM else "split")
-    return Cell(True, _round1(sum(scores) / len(scores)), len(scores), band)
+    return Cell(True, round_half_up(sum(scores) / len(scores), places), len(scores), band,
+                exact=Fraction(sum(scores), len(scores)))
 
 
 def _is_single(group: str, manager_count: int) -> bool:
@@ -107,6 +106,7 @@ def aggregate_report(
     question_roles: Mapping[str, Collection[str]] | None = None,
     unscored: Collection[str] = (),
     second_manager: bool = False,
+    places: int = 1,
 ) -> Report:
     """Aggregate one reviewee's answers. `questions` gives the form order (A7).
 
@@ -123,6 +123,9 @@ def aggregate_report(
 
     `second_manager` True: the person has a second manager, a group of its own (`manager2`), asked whatever the manager
     is asked and treated as a lone manager is: a labelled single answer, never hidden by the threshold.
+
+    `places` = the decimals of a question's figures (2 for a cycle with score rules, whose averages and total
+    core/scoring.py then makes from the shown figures; the ones made here are the older formula's).
 
     `manager_count` is the number of ASSIGNED managers from the cycle setup (A3), never
     derived from the answers. `rng` needs `.shuffle(list)`; default is
@@ -200,7 +203,7 @@ def aggregate_report(
                 continue
             s = scores.get((qid, g), [])
             shown = _group_shown(g, len(s), k + r.get(g, 0), manager_count)  # A1: k + r
-            cells[g] = _cell(s, shown)
+            cells[g] = _cell(s, shown, places)
             if shown:
                 raw_group[g].append(sum(s) / len(s))
                 if g != "self":  # A2: the overall excludes self
@@ -215,12 +218,12 @@ def aggregate_report(
         if pooled:
             raw_avg.append(sum(pooled) / len(pooled))
         others = any(g != "self" for g in asked[qid])  # a self-only question has no average to hide
-        avg = Cell(True, _round1(sum(pooled) / len(pooled))) if pooled else (HIDDEN if others else NOT_ASKED)  # A4: mean only
+        avg = Cell(True, round_half_up(sum(pooled) / len(pooled))) if pooled else (HIDDEN if others else NOT_ASKED)  # A4: mean only
         results.append(QuestionResult(qid, cells, avg, shown_comments))
 
     total_cells: dict[str, Cell] = {}
     for g in groups_here:
         means = raw_group[g]
-        total_cells[g] = Cell(True, _round1(sum(means) / len(means))) if means else HIDDEN
-    total_avg = Cell(True, _round1(sum(raw_avg) / len(raw_avg))) if raw_avg else HIDDEN
+        total_cells[g] = Cell(True, round_half_up(sum(means) / len(means))) if means else HIDDEN
+    total_avg = Cell(True, round_half_up(sum(raw_avg) / len(raw_avg))) if raw_avg else HIDDEN
     return Report(tuple(results), QuestionResult(TOTAL_ID, total_cells, total_avg))

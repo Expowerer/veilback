@@ -1,0 +1,9 @@
+{
+ "Додати людину вручну": "Add a person by hand",
+ "Для людини, якої ще немає в кадровій системі. Її можна додати в цикл, але увійти й заповнювати форми вона зможе лише тоді, коли в кадровій системі зʼявиться запис із цією самою поштою: тоді обидва записи обʼєднаються. Листа ми не надсилаємо.": "For a person who is not in the HR system yet. They can be added to a cycle, but can sign in and fill in forms only when the HR system has a record with the same address: the two records are then joined. We send no mail.",
+ "Робоча пошта": "Work email",
+ "Імʼя (необовʼязково)": "Name (optional)",
+ "Керівник": "Manager",
+ "без керівника": "no manager",
+ "Додати": "Add"
+}

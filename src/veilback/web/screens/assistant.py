@@ -69,9 +69,13 @@ def cell(c) -> dict:
         out = {"status": "shown", "value": c["text"]}
         if c.get("band"):
             out["band"] = c["band"]
+        if c.get("level"):
+            out["level"] = c["level"]
         return out
     if c.get("asked") is False:
         return {"status": "not_asked", "text": "—"}
+    if c.get("short"):
+        return {"status": "not_enough", "text": tr("Недостатньо даних")}
     if c.get("none"):
         return {"status": "none", "text": tr("немає")}
     if c.get("silent"):
@@ -110,8 +114,12 @@ def report_data(ctx) -> dict:
                         for s in view["sections"] if s["rows"]],
            "total": figures(view["total"], view),
            "after_calibration": cal["text"] if cal else None}
-    if ctx.get("no_anonymity"):
-        out["warning"] = ctx["no_anonymity"]
+    if view.get("scoring"):
+        out["weights"] = dict(view["scoring"]["weights"])
+    if view.get("median"):
+        out["department_median"] = view["median"]
+    if notes := [n for n in (ctx.get("no_anonymity"), ctx.get("acted_note")) if n]:
+        out["warning"] = " ".join(notes)
     return out
 
 
@@ -138,6 +146,9 @@ def summary_data(ctx) -> dict:
     return {"departments_shown": digest["teams"], "departments_hidden": digest["hidden_teams"],
             "reports": digest["reports"],
             **{key: [{"title": x["title"], "mean": x["mean"]} for x in digest[key]] for key in ("strong", "weak")},
+            # nothing to rank (all shown figures equal): the page has one plain list, so has this answer
+            **({"competencies": [{"title": x["title"], "mean": x["mean"]} for x in digest["plain"]]}
+               if digest["plain"] else {}),
             "gaps": [gap(x) for x in digest["gaps"]]}
 
 
@@ -162,7 +173,8 @@ class Limiter:
 
 def account_context(request: Request, conn, email) -> dict:
     """The account page's section; None = no section (setting off, or viewing as someone else)."""
-    if not getattr(request.app.state, "assistant", False) or request.session.get("view_as"):
+    if not getattr(request.app.state, "assistant", False) or request.session.get("view_as") \
+            or getattr(request.state, "act_as", None):
         return {"assistant": None}
     return {"assistant": {"connections": repo_assistant.list_active(conn, email), "max": repo_assistant.MAX_ACTIVE,
                           "days": DEFAULT_DAYS, "max_days": repo_assistant.MAX_DAYS}}
@@ -251,9 +263,12 @@ def register(app, settings, repo, get_conn, signed_in_email, connect):
 
         def visible(is_hr):
             open_ids = repo_assistant.open_cycle_ids(conn)
-            return [r for r in repo_report.list_visible(conn, email, is_hr) if r["cycle_id"] in open_ids]
+            return [r for r in repo_report.list_visible(conn, email, is_hr)
+                    if r["cycle_id"] in open_ids and r["released_at"] is not None]  # 0120: not before the person has it
 
         def one_report(cycle, person):
+            if not repo_report.is_opened(conn, cycle["id"], person):  # 0120: the screen may already show it to a manager or HR
+                raise NotAvailable
             try:
                 page = report_page(cycle_id=cycle["id"], reviewee=person, email=email, conn=conn, request=screen(
                     request, email, repo.get_scopes(conn, email), own_only, f"/app/reports/{cycle['id']}/x"))
@@ -268,8 +283,9 @@ def register(app, settings, repo, get_conn, signed_in_email, connect):
                 rows = [listed(r, False) for r in visible(False)
                         if repo_report.is_reviewee(conn, email, r["cycle_id"], r["reviewee"])]
             else:  # stale rights: a session lists only the own report then
-                rows = [] if own_only else [listed(r, True) for r in visible(False)
-                                            if repo_report.is_manager_of(conn, email, r["cycle_id"], r["reviewee"])]
+                new = repo_assistant.new_rules_ids(conn)  # 0190: nothing about other people
+                rows = [] if own_only else [listed(r, True) for r in visible(False) if r["cycle_id"] not in new
+                                            and repo_report.is_manager_of(conn, email, r["cycle_id"], r["reviewee"])]
             return {"notice": scores, "reports": rows}
         if tool == "my_report":
             cycle = cycle_of()
@@ -278,24 +294,32 @@ def register(app, settings, repo, get_conn, signed_in_email, connect):
             if not mine:
                 raise NotAvailable
             return one_report(cycle, mine[0]["reviewee"])
+
+        def others_cycle():
+            """A tool about other people: not available in a cycle of the new rules, whatever the right."""
+            found = cycle_of()
+            if found["id"] in repo_assistant.new_rules_ids(conn):
+                raise NotAvailable
+            return found
+
         if tool == "team_report":
-            cycle = cycle_of()
+            cycle = others_cycle()
             # the manager's right first: a stranger and a person who does not exist cost the same one query
             if own_only or not repo_report.is_manager_of(conn, email, cycle["id"], args["person"]):
                 raise NotAvailable
             return one_report(cycle, args["person"])
         if tool == "report":
-            cycle = cycle_of()
+            cycle = others_cycle()
             if HR_SCOPE not in scopes:
                 raise NotAvailable
             return one_report(cycle, args["person"])
         if tool == "cycle_reports":
-            cycle = cycle_of()
+            cycle = others_cycle()
             if HR_SCOPE not in scopes:
                 raise NotAvailable
             return {"notice": about(cycle["name"], cycle["published"]),
                     "reports": [listed(r, True) for r in visible(True) if r["cycle_id"] == cycle["id"]]}
-        cycle = cycle_of()  # heatmap, cycle_summary
+        cycle = others_cycle()  # heatmap, cycle_summary
         if not scopes & HEAT_SCOPES:
             raise NotAvailable
         ctx = heatmap_page(tab="sum" if tool == "cycle_summary" else "hm", cycle=cycle["id"], email=email, conn=conn,

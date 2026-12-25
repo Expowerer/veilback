@@ -6,6 +6,7 @@ import uuid
 
 import pytest
 
+from older_cycle import older_rules
 from sealed import opened
 from test_pulse_migrations import ADMIN_URL, admin, as_role, dbname  # noqa: F401  (fresh database per module)
 from test_surveys_edit_answer import REVIEWEE, Ballot, _keys, check
@@ -35,7 +36,8 @@ def closed_cycle(admin, as_role, *, real_run, ai):
     admin.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
                   (cid, pub, public_key_fingerprint(secret)))
     admin.execute("INSERT INTO published_counts (cycle_id) VALUES (%s) ON CONFLICT DO NOTHING", (cid,))
-    admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
+    with older_rules(admin):  # single comments exist only in a cycle from before the summaries
+        admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
     if real_run:  # the launch checks are not the subject here
         admin.execute("SET session_replication_role = replica")
         admin.execute("UPDATE cycle SET real_run = true WHERE id = %s", (cid,))

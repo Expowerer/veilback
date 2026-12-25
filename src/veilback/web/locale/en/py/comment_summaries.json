@@ -1,0 +1,11 @@
+{
+ "Узагальнення коментарів немає.": "There is no summary of the comments.",
+ "Це відкрите питання не збиратиме відповідей: вільний текст вимкнено.": "This open question will collect no answers: free text is off.",
+ "колеги": "colleagues",
+ "підлеглі": "direct reports",
+ "узагальнення ШІ вимкнено, тому тексти не збираються": "AI summaries are off, so texts are not collected",
+ "тексти пишуть лише колеги й підлеглі": "only peers and direct reports write texts",
+ "немає компетенції, у якій для тієї самої ролі є питання з оцінкою": "it has no competency with a scored question for the same role",
+ "Це відкрите питання побачать не всі, кого позначено: лише {who}.": "Not everybody ticked will see this open question: only {who}.",
+ "Це відкрите питання не потрапить у жодну форму: {why}.": "This open question will not be in any form: {why}."
+}

@@ -15,7 +15,9 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 from starlette.middleware.sessions import SessionMiddleware
 
+import an_admin
 import test_surveys_testkeys_walk as walk
+from older_cycle import decided
 from test_surveys_testkeys import ADMIN_URL, MASTER, db, seats
 from veilback.core import hpke, protocol, shamir
 from veilback.jobs import apply_migrations, unlock_service, unlock_worker
@@ -164,7 +166,8 @@ def assert_opened(admin, client, cid):
     page = client.get("/app/unlock", headers=walk.as_(walk.ADMIN)).text
     assert "Результати відкрито" in page and f"/app/results?tab=cal&amp;cycle={cid}" in page
     assert "http-equiv" not in page
-    assert 'href="/app/unlock"' in client.get(f"/app/admin/progress/{cid}", headers=walk.as_(walk.ADMIN)).text
+    progress = client.get(f"/app/admin/progress/{cid}", headers=walk.as_(walk.ADMIN)).text  # opened: the next action moved on
+    assert 'data-code="open_results"' not in progress and f"/app/admin/cycles/{cid}/reports" in progress
 
 
 @db
@@ -172,6 +175,7 @@ def test_system_keys_one_press_opens_the_results_with_the_service_running(dev, m
     admin, web = dev
     client = make_app(web)
     cid = walk.seed_cycle(admin, "walk")
+    decided(admin, cid)
     assert client.post(f"/app/admin/cycles/{cid}/launch", data={"test_keys": "1"},
                        headers=walk.as_(walk.ADMIN)).status_code == 303
     with running(heartbeat=str(tmp_path / "beat")):
@@ -192,6 +196,7 @@ def test_without_a_service_the_press_says_so_and_pressing_again_continues(dev, m
     admin, web = dev
     client = make_app(web, wait_seconds=0.0)
     cid = walk.seed_cycle(admin, "walk")
+    decided(admin, cid)
     client.post(f"/app/admin/cycles/{cid}/launch", data={"test_keys": "1"}, headers=walk.as_(walk.ADMIN))
     r = client.post(f"/app/unlock/{cid}/test-keys", headers=walk.as_(walk.ADMIN))  # still launched
     assert r.status_code == 409 and unlock_screen.NOT_CLOSED in r.text
@@ -229,6 +234,7 @@ def test_two_human_holders_on_the_dev_flag(dev, monkeypatch, tmp_path):
         pub = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
         people.append((email, private, pub, i))
     rows = [{"email": e, "public_key": pub, "fingerprint": __import__("hashlib").sha256(pub).hexdigest()} for e, _, pub, _ in people]
+    decided(admin, cid)
     holders.launch(web, cid, walk.ADMIN, rows, MASTER, 1024, holders.build_keys(cid, rows))
     with running(heartbeat=str(tmp_path / "beat"), third_wait=0.0):
         answered_and_closed(admin, web, client, monkeypatch, cid)
@@ -298,8 +304,9 @@ def test_a_pulse_wave_opens_with_one_press(dev, tmp_path):
     client = make_app(web)
     for e in [walk.ADMIN, *(f"w{i}@x.test" for i in range(12))]:
         admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES (%s, %s, %s)", (e, e, "pk-" + e))
+    an_admin.make(admin, walk.ADMIN)
     sid = repo_pulse.create_series(web, "S", "enps", walk.ADMIN)
-    cid = str(repo_pulse.draft_wave(web, sid, "wave", date(2099, 1, 5)))
+    cid = str(repo_pulse.draft_wave(web, sid, "wave", date(2099, 1, 5), actor=walk.ADMIN))
     testkeys.launch_wave(web, cid, walk.ADMIN, MASTER, 1024, repo_pulse.launch_wave)
     admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
     admin.execute("INSERT INTO cycle_flushed (cycle_id) VALUES (%s)", (cid,))
@@ -316,6 +323,7 @@ def test_real_mode_keeps_the_operator_step_and_the_service_leaves_a_real_cycle_a
     admin.execute("SET session_replication_role = replica")  # a closed real cycle without walking the real launch checks
     cid = admin.execute("INSERT INTO cycle (name, real_run, status) VALUES ('real', true, 'closed') RETURNING id").fetchone()[0]
     admin.execute("SET session_replication_role = DEFAULT")
+    an_admin.make(admin, walk.ADMIN)
     admin.execute("INSERT INTO cycle_flushed (cycle_id) VALUES (%s)", (cid,))
 
     class Repo:

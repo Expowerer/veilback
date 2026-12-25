@@ -1,0 +1,17 @@
+{
+ "Цикл запуститься з такими вагами оцінок:": "The cycle will start with these score weights:",
+ "Цикл запущено з такими вагами оцінок:": "The cycle was launched with these score weights:",
+ "керівник": "manager",
+ ", колеги": ", peers",
+ ", підлеглі": ", direct reports",
+ ". Рівень «середній» від": ". Level «medium» from",
+ ", «високий» від": ", «high» from",
+ "Після запуску вони не змінюються. Змінити можна на сторінці": "They do not change after the launch. To change them, open",
+ "«Система»": "«System»",
+ "Як рахуються оцінки": "How the scores are counted",
+ "У кожній темі рахується середня оцінка кожної групи: керівника, колег, підлеглих. Бал теми складають із цих середніх з вагами: керівник": "In each topic the average mark of each group is taken: manager, peers, direct reports. The topic score is made of these averages with the weights: manager",
+ ". Що більша вага, то більше важить група.": ". The higher the weight, the more the group counts.",
+ "Загальний бал — середнє балів тем. Самооцінка в бал не входить. Група, якої у звіті не видно або яку не питали, не враховується.": "The total is the average of the topic scores. The self assessment is not part of the score. A group that is not shown in the report, or was not asked, is left out.",
+ "Рівень «середній» — від": "Level «medium» from",
+ ", «високий» — від": ", «high» from"
+}

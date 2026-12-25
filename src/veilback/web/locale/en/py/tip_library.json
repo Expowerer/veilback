@@ -1,0 +1,17 @@
+{
+ "Бібліотека рекомендацій": "Recommendation library",
+ "Не використовується": "Not in use",
+ "Будь-хто": "Anyone",
+ "Співробітник": "Employee",
+ "Створено": "Created",
+ "Змінено": "Changed",
+ "Затвердження знято": "Approval taken back",
+ "Прибрано з ужитку": "Taken out of use",
+ "Повернено": "Brought back",
+ "Вкажіть компетенцію, до {n} символів.": "Enter the competency, up to {n} characters.",
+ "Бал: від 1.0 до 3.0, один знак після крапки, «від» не більше за «до».": "Score: from 1.0 to 3.0, one digit after the point, “from” not higher than “to”.",
+ "Текст українською обовʼязковий; у кожному тексті до {n} рядків, у рядку до {m} символів.": "The Ukrainian text is required; up to {n} lines in each text, up to {m} characters in a line.",
+ "Виберіть значення зі списку.": "Choose a value from the list.",
+ "Такий текст для тих самих умов уже є.": "The same text for the same conditions is already there.",
+ "Поки сторінка була відкрита, цей текст змінили. Перегляньте його ще раз.": "This text was changed while the page was open. Look at it again."
+}

@@ -27,12 +27,13 @@ from veilback.web import report_seal  # noqa: E402
 from veilback.web.repo_guest import outside_counts  # noqa: E402
 from veilback.web.repo_late import late_counts  # noqa: E402
 from veilback.web.repo_reissue import reissue_counts  # noqa: E402
-from veilback.core import db_guard, protocol  # noqa: E402
+from veilback.core import comment_summary, db_guard, protocol, scoring  # noqa: E402
 from veilback.core.run_mode import run_mode  # noqa: E402
 from veilback.core.hpke import HpkeError, decrypt_answer  # noqa: E402
 from veilback.core.report_crypto import ReportKeyError  # noqa: E402
 from veilback.core.report_build import ConflictingAnswers, build_reports, without_surplus  # noqa: E402
 from veilback.core.shamir import Share, public_key_fingerprint, reconstruct_secret  # noqa: E402
+from veilback.jobs import ai_summary  # noqa: E402
 from veilback.jobs.ai_paraphrase import (CALLS_PER_COMMENT, DEFAULT_MAX_CALLS, DEFAULT_MAX_TOKENS,  # noqa: E402
                                         MIN_REPORTS_FOR_HIDDEN_NOTE, Paraphraser, comment_texts, estimate_tokens,
                                         make_paraphraser)
@@ -72,7 +73,9 @@ class SchemaCutoffError(AggregateError):
 
 
 AI_FAILED_MESSAGE = "the AI service failed: nothing changed, open the reports again later"
+AI_LIMIT_MESSAGE = "AI limit too low for the summaries: nothing changed, open the reports again after it is raised"
 EXIT_AI = 5
+NOMINAL_COMMENT_CHARS = 300  # the length assumed for a comment when the token cap is checked before the first call
 
 
 class AiError(AggregateError):
@@ -91,6 +94,32 @@ def check_ai_caps(pp: Paraphraser, payloads: list) -> None:
     if calls > pp.max_calls or needed > pp.max_tokens:
         raise AiError(f"AI limit too low, nothing changed: needs {ENV_AI_MAX_CALLS}={calls} and "
                       f"{ENV_AI_MAX_TOKENS}={needed} or more")
+
+
+def check_summary_caps(pp: Paraphraser, assigned: dict, questions: dict) -> None:
+    """Before the first call, as `check_ai_caps`, but against every person and competency of the cycle with a nominal
+    comment per peer and direct report form, whoever wrote: a refusal that followed the real texts, or a figure in it,
+    would tell for how many competencies enough people wrote."""
+    given: dict[str, int] = {}
+    for (who, role), n in assigned.items():
+        given[who] = given.get(who, 0) + (n if role in comment_summary.SOURCE_ROLES else 0)
+    competencies = len(set(questions.values()))
+    calls = ai_summary.CALLS_PER_SUMMARY * competencies * len(given)
+    needed = sum(competencies * ai_summary.estimate_tokens(["x" * NOMINAL_COMMENT_CHARS] * n) for n in given.values())
+    if calls > pp.max_calls or needed > pp.max_tokens:
+        raise AiError(AI_LIMIT_MESSAGE)
+
+
+def summary_rules(conn: psycopg.Connection, cycle_id: str, form: Sequence, free_text: bool) -> dict[str, Any]:
+    """What `build_reports` needs in a cycle with comment summaries ({} = any other cycle). `form` = the rows of
+    cycle_question: (question_id, roles, scored, competency)."""
+    if not free_text or not comment_summary.on(
+            {"owner_rules": conn.execute("SELECT owner_rules FROM cycle WHERE id = %s", (cycle_id,)).fetchone()[0],
+             "free_text": free_text}):
+        return {}
+    return {"summary_questions": comment_summary.collected((q, name, scored) for q, _, scored, name in form),
+            "summary_extra": dict(conn.execute("SELECT reviewee, people FROM summary_double_roles(%s)",
+                                               (cycle_id,)).fetchall())}
 
 
 def real_data_for(conn: psycopg.Connection, cycle_id: str, env: Any) -> bool:
@@ -156,16 +185,20 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
             raise AggregateError("key shares do not belong to this cycle")
 
         form = conn.execute(
-            "SELECT question_id, roles, scored FROM cycle_question WHERE cycle_id = %s ORDER BY position",
+            "SELECT question_id, roles, scored, competency FROM cycle_question WHERE cycle_id = %s ORDER BY position",
             (cycle_id,)).fetchall()
-        question_roles = {q: tuple(roles) for q, roles, _ in form}
-        unscored = {q for q, _, scored in form if not scored}
+        question_roles = {q: tuple(roles) for q, roles, _, _ in form}
+        unscored = {q for q, _, scored, _ in form if not scored}
         questions = list(question_roles)  # form order
         if not questions:
             raise AggregateError("cycle has no form questions")
         assigned = {(r, ro): n for r, ro, n in conn.execute(
             "SELECT reviewee, role, assigned FROM assigned_role_count WHERE cycle_id = %s", (cycle_id,))}
         free_text = bool(conn.execute("SELECT free_text FROM cycle WHERE id = %s", (cycle_id,)).fetchone()[0])
+        try:  # 0130: the formula, weights and levels the cycle stored at launch; none = an older cycle
+            rules = scoring.rules_of(conn.execute("SELECT score_rules FROM cycle WHERE id = %s", (cycle_id,)).fetchone()[0])
+        except (ValueError, TypeError, KeyError):
+            raise AggregateError("the cycle's score rules are not known to this version") from None
         manager_counts = dict(conn.execute(
             "SELECT reviewee, manager_count FROM assigned_manager_count WHERE cycle_id = %s", (cycle_id,)).fetchall())
 
@@ -186,10 +219,12 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         # F4: k + r + outside reviewers of the reviewee (0080). No fallback: an error here ends the run.
         outside = outside_counts(conn, cycle_id)
         late = late_counts(conn, cycle_id)  # 0087: reviewers added after launch raise their group's threshold
+        summaries = summary_rules(conn, cycle_id, form, free_text)
         try:  # J6 (after decryption, bound assigned + r) and J8 ties raise ConflictingAnswers; nothing written yet
             built = build_reports(rows(), cycle_id=cycle_id, questions=questions, manager_counts=manager_counts,
                                   assigned=assigned, k=k, rng=rng, reissues=reissues, outside=outside,
-                                  free_text=free_text, question_roles=question_roles, unscored=unscored, late=late)  # J4
+                                  free_text=free_text, question_roles=question_roles, unscored=unscored, late=late,
+                                  rules=rules, competencies={q: name for q, _, _, name in form}, **summaries)  # J4
         except ConflictingAnswers:
             raise ConflictError(CONFLICT_MESSAGE) from None
         del secret
@@ -211,7 +246,19 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         real_run, ai_on = conn.execute("SELECT real_run, ai_paraphrase FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
         real = bool(real_run) or (paraphraser.drop_on_fallback if paraphraser is not None
                                   else real_data_for(conn, cycle_id, os.environ))
-        if ai_on:
+        if summaries:  # no single comment in any report: one summary per competency, or none (never a fallback)
+            if ai_on:
+                pp = paraphraser if paraphraser is not None else make_paraphraser(None, real_data=real)
+                if pp.client is not None:
+                    check_summary_caps(pp, assigned, summaries["summary_questions"])
+                names = ai_summary.name_words(n for (n,) in conn.execute("SELECT summary_person_names()").fetchall())
+                ai_summary.apply_all(pp, built.reports, built.summary_texts, names)
+                # an outage or a used-up limit, not one refused text: roll everything back so the opening can be repeated,
+                # in a test cycle too. A summary cannot be made later: the originals go with this transaction
+                if pp.stopped in ("error", "cap"):
+                    raise AiError(AI_LIMIT_MESSAGE if pp.stopped == "cap" else AI_FAILED_MESSAGE)
+            remove_comments(built.reports.values())
+        elif ai_on:
             pp = paraphraser if paraphraser is not None else make_paraphraser(None, real_data=real)
             if real:  # whatever the caller built: never a quote, never themes
                 pp.drop_on_fallback, pp.themes = True, False

@@ -26,7 +26,7 @@ def _level(mean: float) -> tuple[list[str], str]:
             tr("Нова складніша ситуація пройшла без допомоги, а колега, якому допомагали, застосовує пораду."))
 
 
-def tips(topics: Sequence[tuple[str, float | None, float | None]]) -> list[dict]:
+def tips(topics: Sequence[tuple[str, float | None, float | None]], places: int = 1) -> list[dict]:
     """`topics` = [(name, the others' figure or None when hidden, self minus others or None)] in form order. Tips for
     the two lowest shown figures (form order breaks a tie). Fewer than two shown figures: nothing to rank, no tips."""
     shown = [t for t in topics if t[1] is not None]
@@ -39,5 +39,5 @@ def tips(topics: Sequence[tuple[str, float | None, float | None]]) -> list[dict]
             actions.append(tr("Самооцінка вища за оцінку інших: спитати двох людей, якої саме поведінки їм бракує."))
         elif gap is not None and gap <= -GAP:
             actions.append(tr("Інші оцінюють вище, ніж самооцінка: записати, що вже виходить, і обговорити це з керівником."))
-        out.append({"name": name, "mean": f"{mean:.1f}", "actions": actions, "sign": sign})
+        out.append({"name": name, "mean": f"{mean:.{places}f}", "actions": actions, "sign": sign})
     return out

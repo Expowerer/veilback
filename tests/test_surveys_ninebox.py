@@ -39,7 +39,7 @@ def no_switcher(monkeypatch, request):
 @pytest.fixture
 def real_cycle(monkeypatch):
     monkeypatch.setattr(repo_heatmap, "latest_cycle", lambda conn, cycle=None: {"id": CYC, "name": "TEST H2"})
-    monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid: (Q, ROWS))
+    monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid, *_: (Q, ROWS))
     monkeypatch.setattr(repo_heatmap, "load_nine", lambda conn, cid: ROWS)
 
 

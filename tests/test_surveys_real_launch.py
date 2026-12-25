@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 from starlette.middleware.sessions import SessionMiddleware
 
+from older_cycle import decided
 from test_surveys_real_run import holder, person
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname  # noqa: F401  (fixtures)
 from veilback.core import cycle_kind
@@ -26,7 +27,8 @@ from veilback.web.screens import launch as launch_screen
 def test_every_code_of_the_database_check_has_its_own_text():
     sql = (apply_migrations.MIGRATIONS / "0059_real_run.sql").read_text(encoding="utf-8")
     check = sql.split("CREATE FUNCTION real_run_launch_check()")[1].split("END $$")[0]
-    assert set(re.findall(r"THEN '(\w+)'", check)) == set(holders.LAUNCH_CHECK)
+    added = (apply_migrations.MIGRATIONS / "0199_launch_check.sql").read_text(encoding="utf-8")  # one more reason
+    assert set(re.findall(r"THEN '(\w+)'", check)) | set(re.findall(r"THEN ''(\w+)''", added)) == set(holders.LAUNCH_CHECK)
     assert len(set(holders.LAUNCH_CHECK.values())) == len(holders.LAUNCH_CHECK)
 
 
@@ -77,11 +79,12 @@ class Draft:
         for e, k in zip(self.emails, self.keys):
             person(admin, e, k)
             self.key(e)
-        self.cid = admin.execute("INSERT INTO cycle (name) VALUES (%s) RETURNING id", (name,)).fetchone()[0]
+        self.cid = admin.execute("INSERT INTO cycle (name, closes_at) VALUES (%s, now() + interval '30 days') RETURNING id", (name,)).fetchone()[0]
         admin.execute("INSERT INTO cycle_question (cycle_id, position, question_id) VALUES (%s, 1, 'q1')", (self.cid,))
         admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) VALUES (%s, %s, %s, 'self', true)",
                       (self.cid, self.emails[0], self.emails[0]))
         self.url = f"/app/admin/cycles/{self.cid}/launch"
+        decided(admin, self.cid)
 
     def key(self, email, pub=None, **cols):
         pub = pub or uuid.uuid4().bytes * 2
@@ -191,7 +194,7 @@ REFUSED_BEFORE = {  # change -> (text, is the third person still offered)
     "one key for two people": (same_key, holders.SAME_KEY, True),
     "one person twice": (lambda x: x.emails.__setitem__(2, x.emails[1]), "Потрібно три різні тримачі ключа.", True),
     "two holders": (lambda x: x.emails.__setitem__(2, ""), "Потрібно три різні тримачі ключа.", True),
-    "no participant": (no_participant, holders.LAUNCH_CHECK["participants"], True),
+    "no participant": (no_participant, holders.NO_FORMS, True),
     "no question": (no_question, holders.NO_QUESTIONS, True),
     "outside AI": (outside_ai, holders.LAUNCH_CHECK["outside_ai"], True),
     "free text": (lambda x: x.sql("UPDATE cycle SET free_text = true WHERE id = %s", x.cid), holders.REAL_NO_TEXT, True),
@@ -244,7 +247,7 @@ CHANGED_MEANWHILE = {
     "no right": (lose_scope, holders.LAUNCH_CHECK["holder_scope"]),
     "admin": (become_admin, holders.LAUNCH_CHECK["holder_admin"]),
     "key revoked": (revoke_key, holders.LAUNCH_CHECK["holder_key"]),
-    "no participant": (no_participant, holders.LAUNCH_CHECK["participants"]),
+    "no participant": (no_participant, holders.NO_FORMS),
     "no question": (no_question, holders.LAUNCH_CHECK["questions"]),
     "outside AI": (outside_ai, holders.LAUNCH_CHECK["outside_ai"]),
     "approver left": (approver_gone, holders.APPROVER_GONE),
@@ -296,7 +299,7 @@ class TwoProcesses(set):  # each web process knows only its own launches, so nei
 def test_two_launches_at_once_make_one_launch_and_do_not_block_a_close(conns, connect, monkeypatch, test_keys):  # noqa: F811
     admin, web, _ = conns
     x = Draft(admin, "TEST x" if test_keys else "Q3")
-    other = admin.execute("INSERT INTO cycle (name) VALUES ('TEST o') RETURNING id").fetchone()[0]
+    other = admin.execute("INSERT INTO cycle (name, closes_at) VALUES ('TEST o', now() + interval '30 days') RETURNING id").fetchone()[0]
     admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (other,))
     c, data = client_for(connect, not test_keys, test_keys), {"test_keys": "1"} if test_keys else x.picks()
     monkeypatch.setattr(launch_jobs, "_running", TwoProcesses())

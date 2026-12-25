@@ -12,6 +12,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
+from older_cycle import decided, older_rules, one_step
 from veilback.jobs import apply_migrations
 from veilback.web import repo_assistant, repo_cycles, repo_viewlog
 from veilback.web.screens import assistant
@@ -54,9 +55,20 @@ def payload(seed):
         "total": {"groups": groups, "average": cell(3.6, 5)}, "ai": {"hidden_some": True}}
 
 
+@pytest.fixture(params=[False, True], ids=["older", "new"])
+def rules(request, env):
+    """A test of rights, privacy, figures or letters runs for a cycle of before 0190 and for a new one."""
+    env.new_rules = request.param
+    return request.param
+
+
+both_rules = pytest.mark.usefixtures("rules")
+
+
 class Env:
     def __init__(self, db, dsn):
         self.db, self.dsn = db, dsn
+        self.new_rules = False  # what `cycle` launches by; the `rules` fixture runs a test under both
         for who, (manager, _, scope) in PEOPLE.items():
             db.execute("INSERT INTO directory (work_email, display_name, manager_email, department, person_key) "
                        "VALUES (%s, %s, %s, %s, %s)", (mail(who), who.title(), manager and mail(manager),
@@ -70,8 +82,9 @@ class Env:
         conn.execute("SET ROLE surveys_web")
         return conn
 
-    def cycle(self, stage="released", level="full", switch=True, view="full", hr=True):
-        """stage: draft | launched | closed (reports written, not published) | published | released"""
+    def cycle(self, stage="released", level="full", switch=True, view="full", hr=True, steps=False, new_rules=None):
+        """stage: draft | launched | closed (reports written, not published) | published | released. `steps` = launched from
+        0120 on: HR checks a report first; else a cycle of an earlier version."""
         cid = self.db.execute(
             "INSERT INTO cycle (name, status, report_access_level, assistant_access, manager_report_view, hr_sees_comments, free_text)"
             " VALUES (%s, 'draft', %s, %s, %s, %s, true) RETURNING id",
@@ -86,7 +99,18 @@ class Env:
             for reviewer, role in ((who, "self"), (PEOPLE[who][0], "manager")):
                 self.db.execute("INSERT INTO participant (cycle_id, reviewer, reviewee, role, approved) "
                                 "VALUES (%s, %s, %s, %s, true)", (cid, mail(reviewer), mail(who), role))
-        self.db.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cid,))
+        new_rules = self.new_rules if new_rules is None else new_rules
+        if new_rules and self.new_rules:  # HR reads scores only from the cycle's own list (0191)
+            self.db.execute("INSERT INTO cycle_hr_viewer (cycle_id, person_key) VALUES (%s, 'k-hr')", (cid,))
+        if new_rules:
+            decided(self.db, cid)  # as the launch page requires: each one's manager receives the report
+        with contextlib.nullcontext() if new_rules else older_rules(self.db):
+            self.db.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cid,))
+        # a test with the `older` fixture around a new-rules run would silently test the old rules
+        assert not new_rules or self.db.execute("SELECT owner_rules FROM cycle WHERE id = %s", (cid,)).fetchone()["owner_rules"],\
+            "asked for new rules inside `older_rules`"
+        if not steps:
+            one_step(self.db, cid)
         if stage == "launched":
             return cid
         self.db.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
@@ -97,6 +121,8 @@ class Env:
                 "VALUES (%s, %s, %s, %s, %s, %s)",
                 (cid, email, sealed(self.db, cid, email, payload(seed)), sealed(self.db, cid, email, 3.9, "calibrated"),
                  sealed(self.db, cid, email, "zzREASON", "calibration_reason"), PEOPLE[who][1]))
+        if steps and stage in ("published", "released"):
+            self.db.execute("UPDATE report SET checked_at = now(), checked_by = %s WHERE cycle_id = %s", (mail("hr"), cid))
         if stage in ("published", "released"):
             self.db.execute("UPDATE report SET released_at = now() WHERE cycle_id = %s", (cid,))
         if stage == "released":
@@ -218,7 +244,7 @@ ALLOWED_KEYS = {"notice", "cycle", "cycle_id", "name", "person", "published", "u
                 "title", "n", "anonymous", "sections", "competency", "competency_figures", "questions", "question",
                 "average", "difference", "team_average", "status", "value", "band", "text", "total", "after_calibration",
                 "self", "manager", "peer", "report", "reports", "columns", "departments", "department", "hidden",
-                "values", "departments_shown", "departments_hidden", "strong", "weak", "gaps",
+                "values", "departments_shown", "departments_hidden", "strong", "weak", "competencies", "gaps",
                 "mean", "gap", "lowest", "highest", "warning"}
 
 
@@ -233,6 +259,7 @@ def clean(data, text):
     assert keys_of(data) <= ALLOWED_KEYS, keys_of(data) - ALLOWED_KEYS
 
 
+@both_rules
 @pytest.mark.parametrize("stage", ["draft", "launched", "closed", "published", "released"])
 def test_for_every_viewer_and_stage_a_tool_gives_what_the_screen_gives_and_no_more(env, stage):
     cid = env.cycle(stage)
@@ -241,11 +268,12 @@ def test_for_every_viewer_and_stage_a_tool_gives_what_the_screen_gives_and_no_mo
         browser, secret = session(app, who), env.connect_assistant(who)
         for person in ("ann", "cat"):
             page = browser.get(f"/app/reports/{cid}/{mail(person)}")
-            tools = [("report", {"cycle": str(cid), "person": mail(person)}, who == "hr")]
+            others = not env.new_rules  # in a new cycle an assistant answers only about the person's own report
+            tools = [("report", {"cycle": str(cid), "person": mail(person)}, others and who == "hr")]
             if who == person:
                 tools.append(("my_report", {"cycle": str(cid)}, True))
             if (who, person) == ("mgr", "ann"):
-                tools.append(("team_report", {"cycle": str(cid), "person": mail(person)}, True))
+                tools.append(("team_report", {"cycle": str(cid), "person": mail(person)}, others))
             for tool, args, has_tool in tools:
                 data, text = call(app, secret, tool, **args)
                 clean(data, text)
@@ -257,7 +285,7 @@ def test_for_every_viewer_and_stage_a_tool_gives_what_the_screen_gives_and_no_mo
                 assert data["person"] == {"name": person.title(), "person": mail(person)}
                 assert data["after_calibration"] == "3.9" and data["cycle"]["cycle_id"] == str(cid)
                 assert data["published"] in data["notice"]
-        shows = stage == "released" and who in ("hr", "exec")
+        shows = stage == "released" and who in ("hr", "exec") and not env.new_rules  # nothing about others there
         for tool in ("heatmap", "cycle_summary"):
             data, text = call(app, secret, tool, cycle=str(cid))
             clean(data, text)
@@ -277,9 +305,11 @@ def test_for_every_viewer_and_stage_a_tool_gives_what_the_screen_gives_and_no_mo
                    (seen["reports"], seen["teams"], seen["hidden_teams"])
             for key in ("strong", "weak"):
                 assert digest[key] == [{"title": x["title"], "mean": x["mean"]} for x in seen[key]]
+            assert digest.get("competencies", []) == [{"title": x["title"], "mean": x["mean"]} for x in seen["plain"]]
             assert [(x["title"], x["gap"]) for x in digest["gaps"]] == [(x["title"], x["gap"]) for x in seen["gaps"]]
 
 
+@both_rules
 def test_the_lists_hold_only_what_the_report_list_holds(env):
     cid = env.cycle("released")
     off = env.cycle("released", switch=False)
@@ -287,6 +317,8 @@ def test_the_lists_hold_only_what_the_report_list_holds(env):
     app = app_of(env)
     want = {"ann": (["ann"], [], None), "mgr": ([], ["ann", "bob"], None), "hr": ([], [], list(REVIEWED)),
             "eve": ([], [], None), "exec": ([], [], None)}
+    if env.new_rules:  # an assistant answers only about the person's own report
+        want = {who: (own, [], None) for who, (own, _, _) in want.items()}
     for who, (own, team, every) in want.items():
         secret = env.connect_assistant(who)
         data, text = call(app, secret, "my_reports")
@@ -306,6 +338,7 @@ def test_the_lists_hold_only_what_the_report_list_holds(env):
             assert call(app, hr, tool, cycle=str(closed), **args)[0] is None
 
 
+@both_rules
 @pytest.mark.parametrize("level,switch", [("view", True), ("share", True), ("full", False)])
 def test_a_cycle_below_full_or_switched_off_gives_nothing_to_anybody(env, level, switch):
     cid = env.cycle("released", level=level, switch=switch)
@@ -319,18 +352,21 @@ def test_a_cycle_below_full_or_switched_off_gives_nothing_to_anybody(env, level,
             assert call(app, secret, listing)[0]["reports"] == []
 
 
+@both_rules
 def test_a_person_who_left_is_read_only_by_hr_and_their_own_connection_dies(env):
     cid = env.cycle("released")
     app = app_of(env)
     ann, mgr, hr = (env.connect_assistant(w) for w in ("ann", "mgr", "hr"))
     args = {"cycle": str(cid), "person": mail("ann")}
-    assert call(app, mgr, "team_report", **args)[0]
+    others = not env.new_rules  # in a new cycle an assistant answers about nobody else, HR included
+    assert bool(call(app, mgr, "team_report", **args)[0]) is others
     env.db.execute("DELETE FROM directory_grant WHERE person_key = 'k-ann'")
     env.db.execute("DELETE FROM directory WHERE person_key = 'k-ann'")
     assert rpc(app, ann, "ping").status_code == 401
     assert call(app, mgr, "team_report", **args)[0] is None
-    assert [r["person"] for r in call(app, mgr, "team_reports")[0]["reports"]] == [mail("bob")]
-    assert call(app, hr, "report", **args)[0]["left_company"] is True
+    assert [r["person"] for r in call(app, mgr, "team_reports")[0]["reports"]] == ([mail("bob")] if others else [])
+    left = call(app, hr, "report", **args)[0]
+    assert left["left_company"] is True if others else left is None
 
 
 def test_no_such_person_and_not_yours_are_the_same_answer_and_cost(env, monkeypatch):
@@ -372,16 +408,19 @@ def test_revoked_expired_wrong_and_cookie_only_are_refused_alike(env, caplog):
     assert secret not in caplog.text and "3.9" not in caplog.text
 
 
+@both_rules
 def test_rights_are_read_on_every_call(env):
     cid = env.cycle("released")
     app = app_of(env)
     secret = env.connect_assistant("hr")
-    assert call(app, secret, "report", cycle=str(cid), person=mail("ann"))[0]
+    assert bool(call(app, secret, "report", cycle=str(cid), person=mail("ann"))[0]) is not env.new_rules
+    assert bool(call(app, secret, "heatmap", cycle=str(cid))[0]) is not env.new_rules  # no tool about others there
     env.db.execute("DELETE FROM directory_grant WHERE person_key = 'k-hr'")
     assert call(app, secret, "report", cycle=str(cid), person=mail("ann"))[0] is None
     assert call(app, secret, "heatmap", cycle=str(cid))[0] is None
 
 
+@both_rules
 def test_stale_rights_leave_only_what_a_session_keeps(env):
     cid = env.cycle("released")
     msal = FakeMsal()
@@ -393,13 +432,15 @@ def test_stale_rights_leave_only_what_a_session_keeps(env):
     args = {"cycle": str(cid), "person": mail("ann")}
     for tool, a in (("report", args), ("cycle_reports", {"cycle": str(cid)}), ("heatmap", {"cycle": str(cid)})):
         assert call(app, hr, tool, **a)[0] is None
-    # a manager holds no scope: a session keeps the report page, and so does the assistant
-    assert call(app, mgr, "team_report", **args)[0]
+    # a manager holds no scope: a session keeps the report page, and so does the assistant (of an older cycle)
+    others = not env.new_rules
+    assert bool(call(app, mgr, "team_report", **args)[0]) is others
     env.db.execute("INSERT INTO directory_grant (email, scope, person_key) VALUES (%s, 'surveys_hr', 'k-mgr')", (mail("mgr"),))
     assert call(app, mgr, "team_report", **args)[0] is None
     assert call(app, mgr, "team_reports")[0]["reports"] == []
     env.db.execute("UPDATE sync_status SET last_success_at = now()")
-    assert call(app, hr, "report", **args)[0]
+    assert bool(call(app, hr, "report", **args)[0]) is others
+    assert bool(call(app, hr, "heatmap", cycle=str(cid))[0]) is others
 
 
 def test_a_connection_made_by_an_account_follows_it_like_a_session(env):
@@ -412,12 +453,16 @@ def test_a_connection_made_by_an_account_follows_it_like_a_session(env):
     assert rpc(app, secret, "ping").status_code == 401
 
 
+@both_rules
 def test_every_opening_of_another_persons_report_is_logged_first_and_no_row_means_no_data(env):
     cid = env.cycle("released")
     app = app_of(env)
     hr, ann = env.connect_assistant("hr"), env.connect_assistant("ann")
     call(app, ann, "my_report", cycle=str(cid))
     assert env.views() == []  # one's own report is not logged, as on the screen
+    if env.new_rules:  # nobody else's report is answered at all, so there is no opening to log
+        assert call(app, hr, "report", cycle=str(cid), person=mail("ann"))[0] is None and env.views() == []
+        return
     assert call(app, hr, "report", cycle=str(cid), person=mail("ann"))[0]
     [(actor, detail)] = env.views()  # no «comparison» row: the earlier cycle is not read
     assert actor == mail("hr") and detail.startswith("report 360 assistant; report ")

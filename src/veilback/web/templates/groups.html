@@ -3,7 +3,7 @@
 {% block css %}<link rel="stylesheet" href="/app/static/css/cycle_setup.css">{% endblock %}
 {% block body %}
 <div class="pagehead"><div><h1>Групи</h1>
-<div class="muted">Готовий список людей, щоб не позначати їх щоразу. Групу додають у чернетку циклу на кроці «Учасники»: склад копіюється в ту мить, пізніші зміни групи циклів не змінюють. Групи не дають жодних прав.</div></div></div>
+<div class="muted">Готовий список людей, щоб не позначати їх щоразу. Групу додають у чернетку циклу на вкладці «Люди»: склад копіюється в ту мить, пізніші зміни групи циклів не змінюють. Групи не дають жодних прав.</div></div></div>
 {% if error %}<div class="note warn" id="group-error">{{ error }}</div>{% endif %}
 {% if saved %}<div class="note ok">Групу збережено.</div>{% endif %}
 <div class="card" id="group-list"><h2>Збережені групи ({{ groups|length }})</h2>

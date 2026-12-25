@@ -13,7 +13,7 @@ from veilback.core import question_file
 from veilback.i18n import tr
 from veilback.jobs import ai_themes
 from veilback.web.once import Once
-from veilback.web import repo_copy
+from veilback.web import cycle_access, repo_copy
 from veilback.web.screens.cycle_setup import MAX_NAME, MAX_QUESTIONS, ROLES, SCOPE
 from veilback.web.screens.nominate import MAX_PEERS
 from veilback.web.screens.shell import templates
@@ -55,6 +55,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         if SCOPE not in repo.get_scopes(conn, email):
             raise HTTPException(status_code=403, detail="not allowed")
+        request.state.reader = email
         return conn
 
     def cycle_360(conn, cycle_id):
@@ -90,22 +91,29 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         actor = request.session["email"]
         done = await run_in_threadpool(once, (actor, "copy", cycle_id, name, people),
                                        partial(copies.copy_cycle, conn, cycle_id, name, people, actor, MAX_PEERS,
-                                               ai_allowed()))
+                                               ai_allowed(), request.app.state.run_mode == "real"))
         if done is None:
             raise HTTPException(status_code=404)
-        query = "&".join(f"{k}={int(done[k])}" for k in ("people", "gone", "peers", "skipped_peers", "approver_gone"))
+        query = "&".join(f"{k}={int(done[k])}" for k in ("people", "gone", "peers", "skipped_peers", "approver_gone", "proposed"))
         if people != "none":  # ids only: the names of the people left out are read again by the page, never in a URL
             query += f"&source={cycle_id}&mode={people}"
         return RedirectResponse(f"/app/admin/cycles/{done['id']}/copied?{query}", status_code=303)
 
     @app.get(PREFIX + "/copied")
     def copied(cycle_id: uuid.UUID, request: Request, people: int = 0, gone: int = 0, peers: int = 0,
-               skipped_peers: int = 0, approver_gone: int = 0, source: uuid.UUID | None = None, mode: str = "",
-               conn=Depends(admin)):
+               skipped_peers: int = 0, approver_gone: int = 0, proposed: int = 0, source: uuid.UUID | None = None,
+               mode: str = "", conn=Depends(admin)):
         cycle = cycle_360(conn, cycle_id)
-        left = copies.left_behind(conn, source, mode == "peers") if source else {"people": [], "reviewers": []}
+        left, managers = {"people": [], "reviewers": []}, []
+        if source:  # it names people of the source: only for somebody who administers that cycle too
+            actor = request.session["email"]
+            if source not in cycle_access.administered(conn, actor):
+                raise HTTPException(status_code=404)
+            left = copies.left_behind(conn, source, mode == "peers")
+            managers = copies.not_carried(conn, source, cycle_id, actor)
         return page(request, "copied.html", cycle=cycle, people=people, gone=gone, peers=peers,
-                    skipped_peers=skipped_peers, approver_gone=approver_gone, left=left)
+                    skipped_peers=skipped_peers, approver_gone=approver_gone, proposed=proposed, left=left,
+                    managers=managers)
 
     def questions_page(request, conn, cycle, status_code=200, **ctx):
         return page(request, "questions.html", status_code, cycle=cycle,
@@ -160,7 +168,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
 
     def from_page(request, conn, cycle, source_id, status_code=200, **ctx):
         """«Додати з попереднього циклу»: the other 360 cycles that have questions, and the chosen one's list."""
-        sources = [c for c in cycles.list_cycles(conn) if c["id"] != cycle["id"] and c["question_count"]]
+        sources = [c for c in cycle_access.only(conn, cycle_access.reader(request), repo.get_scopes(conn, cycle_access.reader(request)),
+                                                     cycles.list_cycles(conn))
+                   if c["id"] != cycle["id"] and c["question_count"]]
         source = next((c for c in sources if str(c["id"]) == source_id), None)
         return page(request, "from.html", status_code, cycle=cycle, sources=sources, source=source,
                     questions=cycles.list_questions(conn, source["id"]) if source else [],
@@ -239,7 +249,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         if not error:
             actor = request.session["email"]
             result, value = await run_in_threadpool(once, (actor, "template", template_id, name), partial(
-                copies.create_from_template, conn, template_id, name, coverage_refusal))
+                copies.create_from_template, conn, template_id, name, coverage_refusal, actor=actor))
             if result == "gone":
                 raise HTTPException(status_code=404)
             if result == "ok":

@@ -1,0 +1,12 @@
+{
+ "Діяти як… ·": "Act as… ·",
+ "Діяти як…": "Act as…",
+ "Лише для тестування. Ви станете вибраною людиною: її форми, звіти й кнопки працюють по-справжньому, і все, що ви зробите, записується від її імені. На кожній сторінці буде червона смуга з кнопкою «Зупинити».": "For testing only. You become the chosen person: their forms, reports and buttons really work, and everything you do is recorded under their name. Every page shows a red bar with the button ‘Stop’.",
+ "Не працюють дії тримача ключа, зміна прав і довідника людей, підключення асистента та листи вручну. Початок, кінець і кожна дія записуються в журнал із вашим імʼям. Режим вимикається сам через": "These do not work: the actions of a key holder, changes of rights and of the people directory, assistant connections and letters by hand. The start, the end and every action are written to the log with your name. The mode switches itself off after",
+ "год.": "h.",
+ "Імʼя або email": "Name or email",
+ "Знайти": "Find",
+ "Діяти як": "Act as",
+ "Нікого не знайдено.": "Nobody was found.",
+ "Показано не всіх. Знайдіть людину за імʼям або email.": "Not everybody is shown. Find the person by name or email."
+}

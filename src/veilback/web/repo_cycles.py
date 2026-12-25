@@ -1,6 +1,6 @@
 """SQL of the cycle-setup screen (RULES C1-C3). Runs as `surveys_web`. Every write is guarded by the cycle's
 status: only a draft changes (C1), and the database refuses question changes on any other status too."""
-from veilback.core import competency, db_guard
+from veilback.core import competency, db_guard, notify
 from veilback.core.blind_ballot import key_role
 from veilback.web import repo_nominate
 from veilback.web.repo_guest import list_guests as list_external  # noqa: F401  (setup page)
@@ -12,7 +12,7 @@ def list_cycles(conn):
                   c.reviewer_mode, c.peers_open, c.archived_at,
                   EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = c.id) AS cancelling,
                   (SELECT count(*) FROM cycle_question q WHERE q.cycle_id = c.id)::integer AS question_count
-             FROM cycle c WHERE c.kind = '360' ORDER BY c.name, c.id"""  # pulse waves live on the pulse pages only
+             FROM cycle c WHERE c.kind = '360' AND c.trial_owner IS NULL ORDER BY c.name, c.id"""  # pulse waves live on the pulse pages only
     ).fetchall()
 
 
@@ -21,16 +21,29 @@ def set_archived(conn, cycle_id, actor, on: bool) -> bool:
     return conn.execute("SELECT set_cycle_archived(%s, %s, %s) AS ok", (cycle_id, actor, on)).fetchone()["ok"]
 
 
-def create_draft(conn, name) -> str:
-    """A new draft with the column defaults (R2: summary, R3: HR without comments)."""
-    return conn.execute("INSERT INTO cycle (name) VALUES (%s) RETURNING id", (name,)).fetchone()["id"]
+def reports_to_open(conn, cycle_id) -> int:
+    return conn.execute("SELECT count(*)::integer AS n FROM report r JOIN cycle c ON c.id = r.cycle_id WHERE r.cycle_id = %s "
+                        "AND r.released_at IS NULL AND c.archived_at IS NULL", (cycle_id,)).fetchone()["n"]
+
+
+def create_draft(conn, name, actor=None) -> str:
+    """A new draft with the column defaults (R2: summary, R3: HR without comments), the reminder plan of new cycles
+    (0140), the report at the level «view» (no file) and without the block of tips. `actor` = its creator, the first
+    administrator (0207)."""
+    cols = ", ".join(notify.NEW_PLAN)
+    return conn.execute(f"INSERT INTO cycle (name, reminder_days, {cols}, report_access_level, report_blocks, created_by) "
+                        "VALUES (%s, %s::smallint[], %s, %s, %s, 'view', '{scores,radar,trend,comments}', "
+                        "(SELECT person_key FROM directory WHERE lower(work_email) = lower(%s))) RETURNING id",
+                        (name, list(notify.NEW_DAYS), *notify.NEW_PLAN.values(), actor)).fetchone()["id"]
 
 
 def get_cycle(conn, cycle_id):
     return conn.execute(
         "SELECT id, name, status, kind, real_run, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at, "
         "reviewer_mode, report_access_level, test_keys, cycle_type, peer_approver, peers_open, intro, share_announced, archived_at, "
-        "reminder_days, report_blocks, assistant_access, EXISTS (SELECT 1 FROM cycle_question q WHERE q.cycle_id = cycle.id "
+        "reminder_days, reminder_middle, reminder_after, reminder_admins, self_cannot_rate, report_blocks, assistant_access, summaries_for_hr, "
+        "owner_rules, forms_together, low_letter, extended_from, access_confirmed_by, access_confirmed_at, trial_owner, "
+        "EXISTS (SELECT 1 FROM cycle_question q WHERE q.cycle_id = cycle.id "
         "AND (q.has_comment OR NOT q.scored)) AS asks_text, "
         "EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = cycle.id) AS cancelling FROM cycle WHERE id = %s",
         (cycle_id,)
@@ -63,13 +76,14 @@ def _audit(conn, cycle_id, actor, detail):
 AUTO_TYPES = ("self", "manager", "report")  # what step 3 creates by itself; colleagues are chosen, never generated
 
 
-def generate_participants(conn, cycle_id, actor, chosen=None, types=AUTO_TYPES) -> dict | None:
+def generate_participants(conn, cycle_id, actor, chosen=None, types=AUTO_TYPES, real=False,
+                          propose=True) -> dict | None:
     """C6/C7: add the people under review to a DRAFT cycle: everyone of the directory (`chosen=None`) or only the
     addresses in `chosen`. For each person added: `self`, `manager` (reviewer = the person's manager) and the
     direct-report rows about them; `report` rows mirror `manager` rows when the manager is under review too. Rows are
     only added where the reviewee or the reviewer is NEW in this call, so a second run never adds anyone twice and
-    never undoes a manual change (manager changed or removed, a reviewer row removed). Peers are not touched
-    (nomination). `types` = which of AUTO_TYPES to create. A `self` row is also what puts a person on the list of the
+    never undoes a manual change (manager changed or removed, a reviewer row removed). Peers are not
+    chosen here; each person added gets the peers of their last cycle (`real` = of their last real one) as a proposal (0150). `types` = which of AUTO_TYPES to create. A `self` row is also what puts a person on the list of the
     reviewed, so without "self" it is written not approved: nobody gets that form. W4: a pair where one is already an approved peer of the other gets no manager/report rows (counted in
     `skipped`). None = no such cycle or not a draft; else the counts of rows added."""
     with conn.transaction():
@@ -127,7 +141,10 @@ def generate_participants(conn, cycle_id, actor, chosen=None, types=AUTO_TYPES) 
             "AND m.work_email <> d.work_email WHERE d.work_email = ANY(%(new)s) AND NOT EXISTS (SELECT 1 FROM "
             "participant p WHERE p.cycle_id = %(cid)s AND p.reviewee = d.work_email AND p.role = 'manager')",
             p).fetchone()["n"]
-    return {"self": n_self, "manager": n_mgr, "report": n_rep, **({"skipped": skipped} if skipped else {})}
+        # peers of their last cycle, to confirm; a copy proposes after its own rows
+        proposed = repo_nominate.prefill(conn, cycle_id, new, actor, real) if propose else 0
+    return {"self": n_self, "manager": n_mgr, "report": n_rep, **({"skipped": skipped} if skipped else {}),
+            **({"proposed": proposed} if proposed else {})}
 
 
 def list_people(conn, cycle_id):
@@ -163,6 +180,19 @@ def directory_options(conn):
     return conn.execute("SELECT work_email, display_name FROM directory ORDER BY display_name, work_email").fetchall()
 
 
+def _as_stored(conn, cycle_id, reviewee) -> str | None:
+    """The person under review as their rows spell the address: the screens send it in lower case."""
+    row = conn.execute("SELECT reviewee FROM participant WHERE cycle_id = %s AND lower(reviewee) = lower(%s) AND role = 'self'",
+                       (cycle_id, reviewee)).fetchone()
+    return row["reviewee"] if row else None
+
+
+def _directory_address(conn, email) -> str | None:
+    row = conn.execute("SELECT work_email FROM directory WHERE lower(work_email) = lower(%s) ORDER BY work_email LIMIT 1",
+                       (email,)).fetchone()
+    return row["work_email"] if row else None
+
+
 def set_manager(conn, cycle_id, reviewee, manager, actor) -> str:
     """C8: the manager of one person for this cycle only (the directory is untouched). `manager` '' = none. Replaces the
     `manager` row and the mirrored `report` row. Returns 'ok', 'not_draft', 'no_person' (reviewee has no `self` row)
@@ -171,15 +201,21 @@ def set_manager(conn, cycle_id, reviewee, manager, actor) -> str:
     with conn.transaction():
         if not _is_draft(conn, cycle_id):
             return "not_draft"
-        if conn.execute("SELECT 1 FROM participant WHERE cycle_id = %s AND reviewee = %s AND role = 'self'",
-                        (cycle_id, reviewee)).fetchone() is None:
+        stored = _as_stored(conn, cycle_id, reviewee)
+        if stored is None:
             return "no_person"
-        if manager and (manager == reviewee or conn.execute(
-                "SELECT 1 FROM directory WHERE work_email = %s", (manager,)).fetchone() is None):
-            return "bad_manager"
+        reviewee = stored
+        if manager:
+            found = _directory_address(conn, manager)
+            if found is None or found.lower() == reviewee.lower():
+                return "bad_manager"
+            manager = found
+            if names_self(conn, actor, reviewee, manager):
+                return "self_manager"
         if manager and conn.execute(
                 "SELECT 1 FROM participant WHERE cycle_id = %s AND ((role = 'peer' AND approved) OR role = 'manager2') AND "
-                "((reviewee = %s AND reviewer = %s) OR (reviewee = %s AND reviewer = %s))",
+                "((lower(reviewee) = lower(%s) AND lower(reviewer) = lower(%s)) OR "
+                "(lower(reviewee) = lower(%s) AND lower(reviewer) = lower(%s)))",
                 (cycle_id, reviewee, manager, manager, reviewee)).fetchone() is not None:
             return "peer_conflict"
         for old in conn.execute("DELETE FROM participant WHERE cycle_id = %s AND reviewee = %s AND role = 'manager' "
@@ -190,15 +226,22 @@ def set_manager(conn, cycle_id, reviewee, manager, actor) -> str:
             conn.execute("DELETE FROM participant WHERE cycle_id = %s AND reviewee = %s AND role = 'manager2'",
                          (cycle_id, reviewee))
         if manager:
-            conn.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) "
-                         "VALUES (%s, %s, %s, 'manager', true) ON CONFLICT DO NOTHING", (cycle_id, reviewee, manager))
+            conn.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, set_by) "
+                         "VALUES (%s, %s, %s, 'manager', true, %s) ON CONFLICT DO NOTHING",
+                         (cycle_id, reviewee, manager, actor))
             # the mirrored report row only when the manager is under review too (a cycle may review chosen people)
             conn.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) "
                          "SELECT %s::uuid, %s::text, %s::text, 'report', true WHERE EXISTS (SELECT 1 FROM participant s "
-                         "WHERE s.cycle_id = %s AND s.role = 'self' AND s.reviewee = %s) ON CONFLICT DO NOTHING",
+                         "WHERE s.cycle_id = %s AND s.role = 'self' AND lower(s.reviewee) = lower(%s)) "
+                         "ON CONFLICT DO NOTHING",
                          (cycle_id, manager, reviewee, cycle_id, manager))
         _audit(conn, cycle_id, actor, "manager changed" if manager else "manager removed")
     return "ok"
+
+
+def names_self(conn, actor, reviewee, manager) -> bool:
+    """0217: nobody writes themself in as the manager of a person whose directory manager they are not."""
+    return conn.execute("SELECT names_self_as_manager(%s, %s, %s) AS yes", (actor, reviewee, manager)).fetchone()["yes"]
 
 
 def set_second_manager(conn, cycle_id, reviewee, second, actor) -> str:
@@ -209,26 +252,31 @@ def set_second_manager(conn, cycle_id, reviewee, second, actor) -> str:
     with conn.transaction():
         if not _is_draft(conn, cycle_id):
             return "not_draft"
-        if conn.execute("SELECT 1 FROM participant WHERE cycle_id = %s AND reviewee = %s AND role = 'self'",
-                        (cycle_id, reviewee)).fetchone() is None:
+        stored = _as_stored(conn, cycle_id, reviewee)
+        if stored is None:
             return "no_person"
+        reviewee = stored
         if second:
-            if second == reviewee or conn.execute("SELECT 1 FROM directory WHERE work_email = %s",
-                                                  (second,)).fetchone() is None:
+            found = _directory_address(conn, second)
+            if found is None or found.lower() == reviewee.lower():
                 return "bad_manager"
+            second = found
+            if names_self(conn, actor, reviewee, second):
+                return "self_manager"
             if conn.execute("SELECT 1 FROM participant WHERE cycle_id = %s AND reviewee = %s AND role = 'manager'",
                             (cycle_id, reviewee)).fetchone() is None:
                 return "no_manager"
             if conn.execute(
-                    "SELECT 1 FROM participant WHERE cycle_id = %s AND ((reviewee = %s AND reviewer = %s AND role <> 'manager2') "
-                    "OR (role = 'peer' AND reviewee = %s AND reviewer = %s))",
+                    "SELECT 1 FROM participant WHERE cycle_id = %s AND ((lower(reviewee) = lower(%s) AND "
+                    "lower(reviewer) = lower(%s) AND role <> 'manager2') "
+                    "OR (role = 'peer' AND lower(reviewee) = lower(%s) AND lower(reviewer) = lower(%s)))",
                     (cycle_id, reviewee, second, second, reviewee)).fetchone() is not None:
                 return "second_conflict"
         old = conn.execute("DELETE FROM participant WHERE cycle_id = %s AND reviewee = %s AND role = 'manager2' "
                            "RETURNING reviewer", (cycle_id, reviewee)).fetchone()
         if second:
-            conn.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) "
-                         "VALUES (%s, %s, %s, 'manager2', true)", (cycle_id, reviewee, second))
+            conn.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, set_by) "
+                         "VALUES (%s, %s, %s, 'manager2', true, %s)", (cycle_id, reviewee, second, actor))
         if (old["reviewer"] if old else "") != second:  # another person: the tick was not given to them
             conn.execute("UPDATE manager_recipient_choice SET open_second = false WHERE cycle_id = %s AND reviewee = lower(%s)",
                          (cycle_id, reviewee))
@@ -241,9 +289,10 @@ def set_recipients(conn, cycle_id, reviewee, first: bool, second: bool, actor) -
     with conn.transaction():
         if not _is_draft(conn, cycle_id):
             return "not_draft"
-        if conn.execute("SELECT 1 FROM participant WHERE cycle_id = %s AND reviewee = %s AND role = 'self'",
-                        (cycle_id, reviewee)).fetchone() is None:
+        stored = _as_stored(conn, cycle_id, reviewee)
+        if stored is None:
             return "no_person"
+        reviewee = stored
         conn.execute(
             "INSERT INTO manager_recipient_choice (cycle_id, reviewee, open_first, open_second) VALUES (%s, lower(%s), %s, %s) "
             "ON CONFLICT (cycle_id, reviewee) DO UPDATE SET open_first = EXCLUDED.open_first, open_second = EXCLUDED.open_second",
@@ -258,6 +307,33 @@ def guest_options(conn, cycle_id):
         "SELECT lower(d.work_email) AS work_email, d.display_name FROM directory d WHERE NOT EXISTS "
         "(SELECT 1 FROM participant s WHERE s.cycle_id = %s AND s.role = 'self' AND lower(s.reviewee) = lower(d.work_email)) "
         "ORDER BY d.display_name, d.work_email", (cycle_id,)).fetchall()
+
+
+def add_direct_report(conn, cycle_id, reviewee, reviewer, actor) -> str:
+    """Draft only: a directory person as a direct report of one person of the cycle (under review or not). Refused for a
+    pair that already has any row (W4: one person, one group). The codes of `add_extra_reviewer`."""
+    with conn.transaction():
+        if not _is_draft(conn, cycle_id):
+            return "not_draft"
+        stored = _as_stored(conn, cycle_id, reviewee)
+        if stored is None:
+            return "no_person"
+        person = conn.execute("SELECT work_email FROM directory WHERE lower(work_email) = %s", (reviewer,)).fetchone()
+        if person is None or reviewer == stored.lower():
+            return "bad_reviewer"
+        if not conn.execute(
+                "INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) SELECT %(c)s, %(rv)s, %(rr)s, "
+                "'report', true WHERE NOT EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = %(c)s "
+                "AND lower(p.reviewee) = lower(%(rv)s) AND lower(p.reviewer) = lower(%(rr)s))",
+                {"c": cycle_id, "rv": stored, "rr": person["work_email"]}).rowcount:
+            return "refused"
+        _audit(conn, cycle_id, actor, "direct report added")
+    return "ok"
+
+
+def set_forms_together(conn, cycle_id, on: bool) -> None:
+    """Draft only (the database refuses the change later too)."""
+    conn.execute("UPDATE cycle SET forms_together = %s WHERE id = %s AND kind = '360' AND status = 'draft'", (on, cycle_id))
 
 
 def add_extra_reviewer(conn, cycle_id, reviewee, reviewer, actor, max_peers) -> str:
@@ -295,13 +371,14 @@ def get_questions(conn, cycle_id, role=None):
 def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, closes_at, questions,
                ai_paraphrase=False, free_text=False, reviewer_mode="employee",
                report_access_level="share", cycle_type=None, peer_approver=None, question_roles=None,
-               extras=None, intro=None, reminder_days=None) -> bool:
+               extras=None, intro=None, reminder_days=None, reminder_plan=None) -> bool:
     """Replace name, settings, the closing time (None = not set) and the whole ordered question list of a DRAFT
     cycle in one transaction.
     `questions` = [(text, has_comment), ...] in display order; `question_roles` = the role list of each, in the same
     order (None = every role answers every question). `extras` = a dict per question, same order, with any of
     title, note, text_self, text_manager, text_report, scored (0075), competency, required (0093). `intro` =
-    the text before the first question (0089; None = keep it). `reminder_days` = the reminder schedule (0092; None = keep it). False = no such cycle or
+    the text before the first question (0089; None = keep it). `reminder_days` = the reminder schedule (0092; None = keep it), `reminder_plan`
+    = {column: on} of the three switches beside it (0140; None = keep them). False = no such cycle or
     not a draft."""
     if any(not text.strip() for text, _ in questions):
         raise ValueError("a question needs text")
@@ -318,6 +395,11 @@ def save_draft(conn, cycle_id, name, manager_report_view, hr_sees_comments, clos
              report_access_level, cycle_type, peer_approver, reviewer_mode, intro,
              None if reminder_days is None else list(reminder_days), cycle_id),
         )
+        if reminder_plan is not None:
+            conn.execute("UPDATE cycle SET reminder_middle = %s, reminder_after = %s, reminder_admins = %s WHERE id = %s",
+                         (*(reminder_plan[k] for k in ("reminder_middle", "reminder_after", "reminder_admins")), cycle_id))
+            if "low_letter" in reminder_plan:  # 0190: the letter to managers when few forms are filled in
+                conn.execute("UPDATE cycle SET low_letter = %s WHERE id = %s", (reminder_plan["low_letter"], cycle_id))
         conn.execute("DELETE FROM cycle_question WHERE cycle_id = %s", (cycle_id,))
         for pos, (text, has_comment) in enumerate(questions, start=1):
             conn.execute(

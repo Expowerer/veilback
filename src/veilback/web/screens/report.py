@@ -10,13 +10,15 @@ from urllib.parse import quote
 from fastapi import Depends, Form, HTTPException, Path, Request
 from fastapi.responses import RedirectResponse
 
-from veilback.core import competency, trend
+from veilback.core import comment_summary, competency, cycle_compare, scoring, trend
 from veilback.core.report_blocks import chosen
+from veilback.core.report_check import fingerprint
 from veilback.core.tips import tips
-from veilback.core.team_average import team_average
+from veilback.core.team_average import MIN_OTHERS, team_average, team_median
 from veilback.i18n import tr
 from veilback.web.settings import share_links_on
-from veilback.web import repo_report, repo_share, repo_viewlog, testkeys
+from veilback.web import comment_summaries, cycle_access, repo_act_as, repo_heatmap, repo_report, repo_share, repo_viewlog, testkeys, repo_competency_map
+from veilback.web.screens import one_to_one, report_tips
 from veilback.web.screens.receipt import receipt_context
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -28,6 +30,8 @@ MANAGERS = ("manager", "manager2")  # each a labelled single answer when one per
 GROUP_TITLES = {"self": "Самооцінка", "manager": "Керівник", "manager2": "Другий керівник", "peer": "Колеги",
                 "report": "Підлеглі"}
 BAND_TITLES = {"agree": "оцінки збігаються", "mixed": "думки різняться", "split": "думки розділились"}
+LEVEL_TITLES = {"low": "низький", "medium": "середній", "high": "високий"}
+LEVEL_CLASSES = {"low": "s1", "medium": "s3", "high": "s5"}  # always beside the word, never the colour alone
 RADAR_SIZE, RADAR_R = 320, 110
 RADAR_PAD, LABEL_LEN = 130, 22  # room beside the chart for the axis names; longer ones are cut
 THEME_LABELS = {"ai": "Теми сформовано ШІ", "sample": "Зразок тем для тесту (не ШІ)"}
@@ -86,18 +90,33 @@ def access(is_own, is_manager, scopes, view, hr_sees_comments, level="share"):
     return {"comments": any(comments)} if comments else None
 
 
-def _cell(raw, group):
-    """One published cell -> display values. A hidden or malformed cell carries no number at all (A1)."""
+def _cell(raw, group, rules=None):
+    """One published cell -> display values. A hidden or malformed cell carries no number at all (A1). `rules` (a cycle
+    with score rules): the cell is a topic score or a total and gets its level, a word and a colour."""
     raw = raw if isinstance(raw, dict) else {}
     mean = raw.get("mean")
     if raw.get("shown") is not True or isinstance(mean, bool) or not isinstance(mean, (int, float)):
+        if raw.get("short") is True:  # formula 3: an average with nothing to count
+            return {"shown": False, "short": True}
+        if raw.get("none") is True:  # only groups with weight 0 were asked: no score, and nothing is hidden
+            return {"shown": False, "none": True}
         return {"shown": False, "asked": False} if raw.get("asked") is False else {"shown": False}
     n = raw.get("n")
     band = raw.get("band")
-    return {"shown": True, "mean": mean, "text": f"{mean:.1f}", "cls": f"s{min(5, max(1, round(mean)))}",
+    two = raw.get("places") == scoring.PLACES
+    key = scoring.level(mean, rules) if rules else None
+    return {"shown": True, "mean": mean, "text": f"{mean:.2f}" if two else f"{mean:.1f}",
+            "cls": LEVEL_CLASSES[key] if key else "" if two else f"s{min(5, max(1, round(mean)))}",
+            **({"level": tr(LEVEL_TITLES[key])} if key else {}),
             "n": n if isinstance(n, int) and not isinstance(n, bool) else None,
             "single": group == "self" or (group in MANAGERS and n == 1),  # A3: a labelled single answer
             "band": tr(BAND_TITLES[band]) if band in BAND_TITLES else None}
+
+
+def total_cell(payload):
+    """The total of one report as every screen shows it (report, results table, team page, 9-box, exports): the figure
+    stored when the results were opened, never worked out again."""
+    return _cell(scoring.total_average(payload), "avg", scoring.of_report(payload))
 
 
 def calibrated_view(value, reason=None):
@@ -108,10 +127,10 @@ def calibrated_view(value, reason=None):
     return {"text": f"{v:.1f}", "cls": f"s{min(5, max(1, round(v)))}", "reason": reason or None}
 
 
-def _cells(raw_groups, assigned=None, groups=GROUPS):
+def _cells(raw_groups, assigned=None, groups=GROUPS, rules=None):
     """`assigned` = {role: assigned raters} or None (unknown). A hidden group with 0 ASSIGNED raters is `none` («немає»)."""
     raw_groups = raw_groups if isinstance(raw_groups, dict) else {}
-    out = {g: _cell(raw_groups.get(g), g) for g in groups}
+    out = {g: _cell(raw_groups.get(g), g, rules) for g in groups}
     for g, cell in out.items():
         if assigned is not None and g != "self" and not cell["shown"] and assigned.get(g, 0) == 0:
             cell["none"] = True
@@ -120,6 +139,12 @@ def _cells(raw_groups, assigned=None, groups=GROUPS):
                 g == "self" or (g in MANAGERS and assigned.get(g) == 1)):
             cell["silent"] = True
     return out
+
+
+def _hidden_by_rule(cell) -> bool:
+    """True when the page writes «приховано» for this cell (report_page.html `score`)."""
+    return not (cell["shown"] or cell.get("asked") is False
+                or any(cell.get(flag) for flag in ("short", "none", "silent")))
 
 
 def radar(rows, sections=(), titles=None):
@@ -131,9 +156,18 @@ def radar(rows, sections=(), titles=None):
     by_competency = len(named) >= 3
     axes = ([(s["name"], s["name"], s["head"]) for s in named] if by_competency
             else [(f"{r['n']}. {r['short']}", r["short"], r) for r in rows])
-    n = len(axes)
-    if n < 3:
+    if len(axes) < 3:
         return None
+    lines = [(g, (titles or {}).get(g) or tr(GROUP_TITLES[g]), [_mean(figures["cells"][g]) for _, _, figures in axes])
+             for g in axes[0][2]["cells"]]
+    lines.append(("avg", tr("Інші разом"), [_mean(figures["average"]) for _, _, figures in axes]))
+    return draw_radar([(full, name) for full, name, _ in axes], lines, by_competency)
+
+
+def draw_radar(axes, lines, by_competency=True):
+    """The chart itself. `axes` = [(full name, name)], three or more; `lines` = [(class ser-<key>, title, a figure per axis
+    or None)]. Axes are numbered unless they are competencies."""
+    n = len(axes)
     c = RADAR_SIZE / 2
 
     def point(i, value):
@@ -143,17 +177,14 @@ def radar(rows, sections=(), titles=None):
     rings = [" ".join(f"{x},{y}" for x, y in (point(i, v) for i in range(n))) for v in (1, 2, 3, 4, 5)]
     spokes = [point(i, 5) for i in range(n)]
     labels = []
-    for i, (full, name, _) in enumerate(axes):
+    for i, (full, name) in enumerate(axes):
         x, y = point(i, 5.6)
         side = "mid" if abs(x - c) < 8 else "start" if x > c else "end"
         cut = name if len(name) <= LABEL_LEN else name[:LABEL_LEN - 1].rstrip() + "…"
         labels.append({"text": cut if by_competency else f"{i + 1}. {cut}", "full": full, "x": x, "y": y, "side": side})
     series = []
-    lines = [(g, (titles or {}).get(g) or tr(GROUP_TITLES[g]), [figures["cells"][g] for _, _, figures in axes])
-             for g in axes[0][2]["cells"]]
-    lines.append(("avg", tr("Інші разом"), [figures["average"] for _, _, figures in axes]))
-    for key, title, cells in lines:
-        pts = [point(i, cell["mean"]) for i, cell in enumerate(cells) if cell["shown"]]
+    for key, title, values in lines:
+        pts = [point(i, v) for i, v in enumerate(values) if v is not None]
         if pts:
             series.append({"group": key, "title": title, "closed": len(pts) == n, "points": pts,
                            "path": " ".join(f"{x},{y}" for x, y in pts)})
@@ -201,10 +232,10 @@ def _average_of(payload, qid):
     """The published overall average of one question (`qid` None = the total) in one report, or None when hidden."""
     payload = payload if isinstance(payload, dict) else {}
     if qid is None:
-        item = payload.get("total")
+        cell = total_cell(payload)
     else:
         item = next((q for q in payload.get("questions", []) if isinstance(q, dict) and q.get("question") == qid), None)
-    cell = _cell(item.get("average") if isinstance(item, dict) else None, "avg")
+        cell = _cell(item.get("average") if isinstance(item, dict) else None, "avg")
     return cell["mean"] if cell["shown"] else None
 
 
@@ -218,8 +249,8 @@ def _shown(cell):
     return _cell(cell, "avg") if cell["shown"] else cell
 
 
-def _diff(value):
-    return None if value is None else competency.difference_text(value)
+def _diff(value, places=1):
+    return None if value is None else competency.difference_text(value, places)
 
 
 def _competency_head(rows, team: bool):
@@ -233,45 +264,123 @@ def _competency_head(rows, team: bool):
     return head
 
 
+def _level_on_groups(rules):
+    """Group figures carry the level word too from formula 3 on; older reports keep their look."""
+    return rules if rules is not None and rules.formula == scoring.EXACT else None
+
+
+def _topic_head(topic, rows, assigned, groups, rules):
+    """The stored figures of one topic (core/scoring.py) of a cycle with score rules."""
+    cells = _cells(topic.get("groups"), assigned, groups, _level_on_groups(rules))
+    average = _cell(topic.get("average"), "avg", rules)
+    pairs = [(r["cells"]["self"], r["average"]) for r in rows]
+    return {"cells": cells, "average": average,
+            "diff": _diff(competency.difference(cells["self"], average, pairs), scoring.PLACES)}
+
+
+def score_note(rules):
+    """What the report says about how its scores were made."""
+    return {"weights": [(tr(GROUP_TITLES[g]), getattr(rules, g)) for g in scoring.COUNTED],
+            "medium": f"{rules.medium:.2f}", "high": f"{rules.high:.2f}"}
+
+
 def _mean(cell):
     return cell["mean"] if cell["shown"] else None
 
 
-def _pair(pair):
+def _pair(pair, places=1):
     """A matched pair of published figures as the two numbers and the change, or «no data»."""
     if pair is None:
         return {"known": False}
     now, before = pair
-    return {"known": True, "now": f"{now:.1f}", "before": f"{before:.1f}", "diff": _diff(trend.change(pair))}
+    return {"known": True, "now": f"{now:.{places}f}", "before": f"{before:.{places}f}", "diff": _diff(trend.change(pair), places)}
 
 
-def comparison(sections, previous):
+STATES = {cycle_compare.NEW: "у попередньому циклі не було", cycle_compare.NOT_RATED: "не оцінювалась",
+          cycle_compare.UNCLEAR: "незрозуміло, з чим порівнювати"}
+
+
+def _topic_pair(row):
+    """One competency of a comparison (core/cycle_compare.py): the two scores, or why there is no difference."""
+    out = _pair((row["now"], row["before"]) if row["state"] == cycle_compare.BOTH else None, scoring.PLACES)
+    if row["state"] in STATES:
+        out["state"] = tr(STATES[row["state"]])
+    return {**out, **({"was": row["was"]} if row["was"] else {})}
+
+
+def _topics_compared(sections, topics_before, links, rules, old, exact_now):
+    """Cycles with score rules: {"heads": {competency: pair}, "gone": competencies only the earlier report has, "total":
+    over the common competencies or None}. A renamed competency is found through the links HR keeps (0170)."""
+    named = [(s["name"], exact_now.get(s["name"].casefold(), _mean(s["head"]["average"])))
+             for s in sections if s["name"]]
+    got = cycle_compare.compare_person(named, topics_before, links, rules_now=rules.key, rules_before=old.key)
+    heads, gone = {}, []
+    for row in got["rows"]:
+        if row["name"] in {name for name, _ in named} and row["name"] not in heads:
+            heads[row["name"]] = _topic_pair(row)
+        else:
+            gone.append({"name": row["name"], **_topic_pair(row)})
+    total = got["total"]
+    return {"heads": heads, "gone": gone,
+            "total": total and {"topics": total["topics"], **_pair((total["now"], total["before"]), scoring.PLACES)}}
+
+
+def _exact_topics(payload) -> dict:
+    """{competency casefolded: the stored fraction of its topic score} (formula 3); {} before."""
+    topics = payload.get("topics") if isinstance(payload, dict) else None
+    return {t["name"].casefold(): scoring.exact_value(t["average"]) for t in topics or []
+            if "exact" in t.get("average", {})}
+
+
+def comparison(sections, previous, rules=None, exact_now=None):
     """The «compared with an earlier cycle» block: the average column of both reports, question by question (same
     text), and per competency over the questions both show. `previous` = {cycle_name, released_at, payload,
-    questions=[rows of get_questions]} or None."""
+    questions=[rows of get_questions]} or None. Scores made by another formula or with other weights are not compared:
+    the block then says so and has no figure. With score rules a topic's pair is the two topic scores the reports show,
+    matched through `previous["links"]` (renamed competencies), and there is a total over the common competencies."""
     if not previous:
         return None
+    base = {"cycle_name": previous["cycle_name"], "released_at": previous["released_at"], "differs": False,
+            "gone": [], "total": None}
+    old = scoring.of_report(previous["payload"])
+    if (rules is None) != (old is None) or rules and rules.key != old.key:
+        return {**base, "differs": True, "sections": []}
+    places = scoring.PLACES if rules else 1
+    topics = rules and _topics_compared(sections, [
+        (name, scoring.exact_value(cell)) for _, name, cell in
+        scoring.topics(previous["payload"], [q for q in previous["questions"] if q.get("scored") is not False]) if name],
+        previous.get("links") or {}, rules, old, exact_now or {})
     before = [(q["text"], _average_of(previous["payload"], q["question_id"])) for q in previous["questions"]
               if q.get("scored") is not False]
+    asked_before = {trend._key(text) for text, _ in before}
     rows = [r for s in sections for r in s["rows"]]
     pairs = iter(trend.match([(r["text"], _mean(r["average"])) for r in rows], before))
     out = []
     for s in sections:
         got = [next(pairs) for _ in s["rows"]]
         if got:
-            out.append({"name": s["name"], "head": _pair(trend.pair_mean(got)) if s["name"] else None,
-                        "rows": [{"n": r["n"], "label": r["short"], **_pair(p)} for r, p in zip(s["rows"], got)]})
-    return {"cycle_name": previous["cycle_name"], "released_at": previous["released_at"], "sections": out}
+            head = topics["heads"][s["name"]] if topics and s["name"] else _pair(trend.pair_mean(got), places)
+            compared = head["known"] or not (topics and s["name"])  # 11.2: no change under a topic without one
+            lines = []
+            for r, p in zip(s["rows"], got):
+                line = _pair(p if compared else None, places)
+                if trend._key(r["text"]) not in asked_before:
+                    line["state"] = tr("нове питання")
+                elif not compared:
+                    line["state"] = tr("не порівнюється")
+                lines.append({"n": r["n"], "label": r["short"], **line})
+            out.append({"name": s["name"], "head": head if s["name"] else None, "rows": lines})
+    return {**base, "sections": out, **({"gone": topics["gone"], "total": topics["total"]} if topics else {})}
 
 
-def development_tips(sections):
+def development_tips(sections, places=1):
     """core/tips.py over the table's figures: per competency when the form names two or more, else per question."""
     named = [s for s in sections if s["name"]]
     topics = ([(s["name"], s["head"]) for s in named] if len(named) >= 2
               else [(r["short"], r) for s in sections for r in s["rows"]])
     return tips([(name, _mean(f["average"]),
                   None if f["diff"] is None else trend.change((f["cells"]["self"]["mean"], f["average"]["mean"])))
-                 for name, f in topics])
+                 for name, f in topics], places)
 
 
 def build_view(payload, questions, include_comments, assigned=None, meta=None, team=None, previous=None, names=None):
@@ -281,6 +390,8 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
     `team` = the other reports of the department (repo_report.team_reports) or None = no team column."""
     payload = payload if isinstance(payload, dict) else {}
     groups = groups_of(payload)
+    rules = scoring.of_report(payload)  # None = a cycle launched before 0130: the older formula and its figures
+    places = scoring.PLACES if rules else 1
     titles = {g: tr(GROUP_TITLES[g]) for g in groups}
     if "manager2" in groups:  # two managers sign their scores: the name stands with the role
         titles.update({g: f"{titles[g]}: {name}" for g, name in (names or {}).items() if g in MANAGERS and name})
@@ -295,11 +406,11 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
         m = meta.get(qid, {})
         is_open = m.get("scored") is False
         row = {"n": None if is_open else len(rows) + 1, "text": text or qid, **wording(m),
-               "cells": _cells(q.get("groups"), assigned, groups), "average": _cell(q.get("average"), "avg")}
+               "cells": _cells(q.get("groups"), assigned, groups, None if is_open else _level_on_groups(rules)), "average": _cell(q.get("average"), "avg", None if item["competency"] else rules)}  # no competency: its own topic
         row["short"] = short_title(row["title"], row["text"])
         row["competency"] = item["competency"]
-        row["diff"] = _diff(competency.difference(row["cells"]["self"], row["average"]))
-        if team is not None:
+        row["diff"] = _diff(competency.difference(row["cells"]["self"], row["average"]), places)
+        if team is not None and not rules:
             row["team"] = _team_cell(team, qid)
         if is_open:  # no figures: the published cell says only shown (with a count) or hidden
             raw = q.get("groups") if isinstance(q.get("groups"), dict) else {}
@@ -337,12 +448,27 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
     for g in groups:
         ns = [r["cells"][g]["n"] for r in rows if r["cells"][g]["shown"] and r["cells"][g]["n"] is not None]
         group_n[g] = max(ns) if ns else None
-    totals = {"cells": _cells(total.get("groups"), assigned, groups), "average": _cell(total.get("average"), "avg")}
-    if team is not None:
+    totals = {"cells": _cells(total.get("groups"), assigned, groups, _level_on_groups(rules)),
+              "average": total_cell(payload)}
+    median = None
+    if rules and team is not None:  # the totals only: no figure per question or topic of the team
+        need = cycle_compare.NEW_MIN_PEOPLE if any(r.get("new") for r in team) else MIN_OTHERS  # new rules: 4
+        value = team_median(((None if _average_of(r["payload"], None) is None
+                              else scoring.exact_value(scoring.total_average(r["payload"])), r["known"]) for r in team), need)
+        median = None if value is None else f"{value:.2f}"
+    median_few = bool(rules) and team is not None and median is None
+    if team is not None and not rules:
         totals["team"] = _team_cell(team, None)
     totals["diff"] = _diff(competency.difference(totals["cells"]["self"], totals["average"],
-                                                 [(r["cells"]["self"], r["average"]) for r in rows]))
-    sections = [{"name": name, "rows": block, "head": _competency_head(block, team is not None) if name else None}
+                                                 [(r["cells"]["self"], r["average"]) for r in rows]), places)
+    stored = {t["name"].casefold(): t for t in payload.get("topics", [])} if rules else {}
+
+    def head(name, block):
+        if rules:
+            return _topic_head(stored.get(name.casefold(), {}), block, assigned, groups, rules)
+        return _competency_head(block, team is not None)
+
+    sections = [{"name": name, "rows": block, "head": head(name, block) if name else None}
                 for name, block in competency.arrange(rows)]
     grouped = any(i["competency"] for i in form)
     by_author = []  # the same blocks, listed under who wrote them; each question keeps its own shuffled list
@@ -351,11 +477,16 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
         if found:
             by_author.append({"title": titles[g], "items": found})
     # no column when there is no figure at all (no department = no team, so no figure either)
-    any_team = team is not None and any(r["team"]["shown"] for r in [*rows, totals])
+    any_team = team is not None and not rules and any(r["team"]["shown"] for r in [*rows, totals])
     ai = payload.get("ai") if isinstance(payload.get("ai"), dict) else {}
-    return {"hidden_some": bool(include_comments) and ai.get("hidden_some") is True,  # cycle-wide yes/no, no number
-            "sections": sections, "grouped": grouped, "trend": comparison(sections, previous),
-            "tips": development_tips(sections),
+    return {**({"exact_rules": True} if _level_on_groups(rules) is not None else {}),  # no key in older cycles
+            "hidden_some": bool(include_comments) and ai.get("hidden_some") is True,  # cycle-wide yes/no, no number
+            **({"any_hidden": True} if any(_hidden_by_rule(c)
+                                          for row in [*rows, totals, *(s["head"] for s in sections if s["name"])]
+                                          for c in (row["average"], *(row["cells"][g] for g in groups))) else {}),
+            "sections": sections, "grouped": grouped,
+            "trend": comparison(sections, previous, rules, _exact_topics(payload)),
+            "tips": development_tips(sections, places), **({"scoring": score_note(rules), "median": median, "median_few": median_few} if rules else {}),
             "has_diff": any(r["diff"] is not None for r in rows), "group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": any_team,
             "by_author": by_author, "no_answers": [q for q in comments if not q["blocks"]],
             "radar": radar(rows, sections, titles), "comments": comments, "group_titles": titles}
@@ -368,8 +499,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
             return None
         return report_repo.manager_names(conn, cycle_id, report["reviewee"])
 
-    def page(request, name, **ctx):
-        return templates.TemplateResponse(request, name, {"csrf": csrf_token(request), **ctx})
+    def page(request, name, status_code=200, **ctx):
+        return templates.TemplateResponse(request, name, {"csrf": csrf_token(request), **ctx}, status_code=status_code)
 
     @app.get("/app/reports")
     def report_list(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
@@ -380,6 +511,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
             reports = [r for r in reports if report_repo.is_reviewee(conn, email, r["cycle_id"], r["reviewee"])]
         scopes = set() if own_only else repo.get_scopes(conn, email)
         removed = [r for r in repo_report.removed_reports(conn) if not r["archived_at"]] if scopes & {HR_SCOPE, "surveys_admin"} else []
+        removed = cycle_access.only(conn, email, scopes, removed, cycle_access.HR_TOO)
         return page(request, "report_list.html", reports=reports, removed=removed, can_archive="surveys_admin" in scopes,
                     shared=[] if own_only or not share_links_on(request) else repo_share.shared_with_me(conn, email))
 
@@ -395,12 +527,28 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
     @app.get("/app/reports/{cycle_id}/{reviewee}")
     def report_page(cycle_id: uuid.UUID, reviewee: str, request: Request,
                     email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        return show(request, conn, email, cycle_id, reviewee)
+
+    def show(request, conn, email, cycle_id, reviewee, typed=None, status_code=200, typed_tips=None):
+        """The page. `typed` = HR's description that was not saved, because somebody else changed the stored one;
+        `typed_tips` = the recommendations of the same form: ({key: text}, the version its page showed)."""
         report = report_repo.get_report(conn, cycle_id, reviewee)
         # the right is decided from the person's relation to the reviewee first, so a stranger gets the same 403
         # whether or not a report exists
         scopes = set() if getattr(request.state, "own_report_only", False) else repo.get_scopes(conn, email)
         manager = report_repo.is_manager_of(conn, email, cycle_id, reviewee)
         own = report_repo.is_reviewee(conn, email, cycle_id, reviewee)
+        is_hr = HR_SCOPE in scopes
+        # the rules of 0190: the HR right is no relation to a report. A person on the HR list of the cycle has a page of
+        # their own with the totals; everybody else with the right is answered like a stranger
+        owner = conn is not None and report_repo.has_owner_rules(conn, cycle_id)
+        if owner:
+            if is_hr and not (own or manager):
+                if seen := report_repo.hr_scores_report(conn, cycle_id, reviewee, email):
+                    return hr_scores(request, conn, email, cycle_id, seen, status_code)
+            scopes, is_hr = set(scopes) - {HR_SCOPE}, False
+        if report is None and conn is not None and (manager or is_hr):  # 0120: finished, the person has not got it yet
+            report = report_repo.get_unopened(conn, cycle_id, reviewee, email, manager, is_hr)
         if report is None:
             if access(own, manager, scopes, "summary", False) is None:
                 raise HTTPException(status_code=403, detail="not allowed")
@@ -414,7 +562,17 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         form = report_repo.get_questions(conn, cycle_id)
         questions = [(q["question_id"], q["text"]) for q in form]
         blocks = chosen(report.get("report_blocks"))
+        if owner and not report["free_text"]:  # no text was asked for: no block of comments and no word about it
+            blocks = [b for b in blocks if b != "comments"]
         comments = right["comments"] and "comments" in blocks
+        summaries, rules_of_cycle = {}, comment_summaries.settings(conn, cycle_id)
+        if rules_of_cycle and comment_summary.on(rules_of_cycle):  # no single comment, one summary per competency
+            in_a_file = (getattr(request.state, "for_export", False)
+                         or getattr(request.state, "view_via", None) == repo_viewlog.ASSISTANT)
+            if "comments" in blocks and not in_a_file:
+                summaries = comment_summaries.for_report(conn, rules_of_cycle, report, form, own=own, recipient=manager,
+                                                         is_hr=is_hr)
+            comments, blocks = False, [b for b in blocks if b != "comments"]
         previous = ("trend" in blocks and not getattr(request.state, "no_comparison", False)
                     and report_repo.earlier_report(conn, cycle_id, report["reviewee"], email, HR_SCOPE in scopes)) or None
         # the CSV and the printed page carry figures of the earlier cycle only if that cycle allows export too
@@ -422,7 +580,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         if previous and not may_export and getattr(request.state, "for_export", False):
             previous = None
         if previous:
-            previous = {**previous, "questions": report_repo.get_questions(conn, previous["cycle_id"])}
+            previous = {**previous, "questions": report_repo.get_questions(conn, previous["cycle_id"]),
+                        "links": repo_competency_map.links(conn) if conn else {}}
         # V7: the calibrated value is shown to every viewer; the reason only to HR (R3), never to the person or manager
         cal = calibrated_view(report.get("calibrated"), report.get("calibration_reason") if HR_SCOPE in scopes and not own else None)
         view = build_view(report["payload"], questions, comments,
@@ -430,16 +589,46 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                           {q["question_id"]: q for q in form},
                           report_repo.team_reports(conn, cycle_id, report["reviewee"], email, HR_SCOPE in scopes),
                           previous, names=_manager_names(conn, cycle_id, report))
-        if view["trend"]:  # 0096: the earlier report is opened too
+        if view.get("exact_rules") and view.get("median") is None and conn is not None:  # it waits for every report
+            waiting = repo_heatmap.not_opened(conn, cycle_id)
+            view["median_waits"] = waiting[0]["missing"] if waiting else None
+        if view["trend"] and not view["trend"]["differs"]:  # 0096: the earlier report is opened too
             repo_viewlog.record(conn, request, email, previous["cycle_id"], [previous["reviewee"]], repo_viewlog.COMPARISON)
-        return page(request, "report_page.html", report=report, comments_allowed=comments, blocks=blocks, cal=cal,
+        return page(request, "report_page.html", status_code, typed=typed, summary_seen=fingerprint(report.get("summary")),
+                    report=report, opened=report["released_at"] is not None,
+                    check=is_hr and not own and report["released_at"] is None, check_note=request.query_params.get("check"),
+                    meeting=one_to_one.report_panel(conn, email, report, is_hr and not own), comments_allowed=comments, blocks=blocks, cal=cal,
+                    summaries=summaries,
+                    no_previous=("trend" in blocks and not previous and not getattr(request.state, "no_comparison", False)
+                                 and not getattr(request.state, "for_export", False)),
                     trend_printable=may_export,
+                    recs=report_tips.panel(conn, email, report, view, is_hr and not own, typed_tips), tips_saved=request.query_params.get("tips") == "saved",
                     no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
+                    acted_note=repo_act_as.note(conn, cycle_id),  # 0216
                     own=own, **receipt_context(request, email),
                     by_author=request.query_params.get("comments") == "author",
                     share=repo_share.section(conn, email, cycle_id, report["reviewee"])
-                    if share_links_on(request) and (own or manager) else None,
+                    if share_links_on(request) and (own or manager) and not owner else None,
                     share_message=tr(SHARE_MESSAGES.get(request.query_params.get("share"), "")), view=view)
+
+    def hr_scores(request, conn, email, cycle_id, report, status_code):
+        """What a person on the HR list sees: the total, each competency and the level word. Nothing else is put into the
+        page's context. Never a file: the export and the assistant are refused here."""
+        if getattr(request.state, "for_export", False) or getattr(request.state, "view_via", None):
+            raise HTTPException(status_code=403, detail="not allowed")
+        repo_viewlog.record(conn, request, email, cycle_id, [report["reviewee"]], repo_viewlog.PAGE)
+        form = report_repo.get_questions(conn, cycle_id)
+        view = build_view(report["payload"], [(q["question_id"], q["text"]) for q in form], False, None,
+                          {q["question_id"]: q for q in form})
+        summaries, rules = {}, comment_summaries.settings(conn, cycle_id)
+        # the summaries of the comments, only when the cycle said before its launch that HR reads them
+        if rules and comment_summary.on(rules) and report["free_text"] and "comments" in chosen(report.get("report_blocks")):
+            summaries = comment_summaries.for_report(conn, rules, report, form, own=False, recipient=False, is_hr=True)
+        return page(request, "hr_scores.html", status_code, person=report["reviewee_name"], cycle_name=report["cycle_name"],
+                    total=view["total"]["average"], acted_note=repo_act_as.note(conn, cycle_id), summaries=summaries,
+                    topics=[(s["name"], s["head"]["average"]) for s in view["sections"] if s["name"]])
+
+    app.state.report_page = show  # the check of a report (screens/report_check.py) answers with the same page
 
     @app.post("/app/reports/{cycle_id}/{reviewee}/share")
     def share_report(cycle_id: uuid.UUID, reviewee: str, request: Request, recipient: str = Form(""),
@@ -467,7 +656,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         if not share_links_on(request):  # before any lookup: the same page for every id, naming nobody
             return templates.TemplateResponse(request, "error.html", {
                 "heading": tr(SHARE_OFF[0]), "text": tr(SHARE_OFF[1]), "back": "/app/"}, status_code=403)
-        real = request.session.get("email") if request.session.get("view_as") else None
+        actor, suffix = repo_viewlog.actor_of(request, email)
+        real = actor if suffix else None  # view-as, act-as: the row names who really looked
         live = repo_share.open_shared(conn, real or email, share_id, email if real else None)
         report = report_repo.get_report(conn, live["cycle_id"], live["reviewee"]) if live else None
         if report is None:
@@ -478,7 +668,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         view = build_view(report["payload"], [(q["question_id"], q["text"]) for q in form], False,
                           report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
                           {q["question_id"]: q for q in form})
-        return page(request, "report_page.html", report={k: v for k, v in report.items() if k != "payload"},
+        return page(request, "report_page.html", report={k: v for k, v in report.items() if k not in ("payload", "summary")},
+                    opened=True,
                     comments_allowed=False, blocks=chosen(report.get("report_blocks")), cal=calibrated_view(report.get("calibrated")), view=view, own=False,
                     no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,
-                    shared_until=live["expires_at"])
+                    acted_note=repo_act_as.note(conn, cycle_id), shared_until=live["expires_at"])

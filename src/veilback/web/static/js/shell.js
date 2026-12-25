@@ -326,7 +326,11 @@
   all("[data-tabs]").forEach(function (bar) {
     var group = bar.getAttribute("data-tabs"), key = "sv-tab:" + location.pathname + ":" + group;
     function show(id) {
-      all("[data-tab]", bar).forEach(function (x) { x.classList.toggle("on", x.getAttribute("data-tab") === id); });
+      all("[data-tab]", bar).forEach(function (x) {
+        var on = x.getAttribute("data-tab") === id;
+        x.classList.toggle("on", on);
+        if (on) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current");
+      });
       all('[data-pane][data-group="' + group + '"]').forEach(function (p) { p.classList.toggle("on", p.getAttribute("data-pane") === id); });
       all("input[data-at]").forEach(function (i) { i.value = id; });
       try { sessionStorage.setItem(key, id); } catch (e) { /* private mode: the step is just not remembered */ }

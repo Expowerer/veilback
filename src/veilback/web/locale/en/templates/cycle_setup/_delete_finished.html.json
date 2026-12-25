@@ -1,0 +1,16 @@
+{
+ "Видалити цикл": "Delete the cycle",
+ "Видалити назавжди можна лише цикл з архіву. Спершу архівуйте його в": "Only a cycle in the archive can be deleted for good. Archive it first in the",
+ "списку циклів": "list of cycles",
+ "Видалити цикл назавжди": "Delete the cycle for good",
+ "Незворотно: відновити цикл із порталу буде неможливо. Буде знищено:": "This cannot be undone: the portal cannot bring the cycle back. It destroys:",
+ "усі звіти циклу, опубліковані й попередні версії, оцінки, коментарі та позиції 9-box: люди більше не відкриють своїх звітів;": "all reports of the cycle, published and earlier versions, scores, comments and 9-box positions: people can no longer open their reports;",
+ "список учасників і хто кого оцінював, запрошення людей ззовні;": "the list of participants and who reviewed whom, invitations of people from outside;",
+ "посилання на самарі 1-2-1 і підтвердження зустрічей;": "the links to the 1-2-1 summaries and the confirmed meetings;",
+ "питання, налаштування та дедлайн циклу;": "the questions, settings and deadline of the cycle;",
+ "квитанції учасників, загальні лічильники та все, що лишилося від відповідей і ключів циклу;": "the receipts of the participants, the overall counts and whatever is left of the answers and keys of the cycle;",
+ "порівняння з цим циклом у звітах інших циклів і доступи, надані до його звітів.": "the comparison with this cycle in reports of other cycles, and the access given to its reports.",
+ "Залишиться: журнал дій цього циклу із записом, хто й коли його видалив. Резервні копії зникають за своїм строком зберігання. Якщо звіти ще потрібні, спершу збережіть їх.": "What stays: the journal of actions of this cycle, with a record of who deleted it and when. Backups go when their own retention period ends. If the reports are still needed, save them first.",
+ "Введіть назву, щоб підтвердити:": "Type the name to confirm:",
+ "Видалити назавжди": "Delete for good"
+}

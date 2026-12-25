@@ -50,18 +50,23 @@ def form(c, **over):
             "q": "p@x", **over}
 
 
+def search(client, q, cycle=CID):
+    """The address goes in the body of a POST, never in the address line."""
+    return client.post("/app/admin/support/search", data={"csrf": form(client)["csrf"], "cycle": str(cycle), "q": q})
+
+
 def test_L5_only_surveys_hr_opens_the_screen(client):  # rule: L5, L4
     sign_in(client, "ann@x.test")  # surveys_admin, not surveys_hr
     assert client.get("/app/admin/support").status_code == 403
     sign_in(client, "bob@x.test")  # surveys_hr
-    html = client.get("/app/admin/support", params={"cycle": str(CID), "q": "p@x.test"}).text
+    html = search(client, "p@x.test").text
     assert "Дати повторний доступ до форми" in html and "Позначити виконаним" in html and "Pat P" in html
     assert "Виконано" not in html and "Не почав" not in html  # F-a: no state column while launched
 
 
 def test_L4_lookup_is_exact_full_email_and_audited_with_the_actor(client):  # rule: L4
     sign_in(client, "bob@x.test")
-    assert "Pat P" not in client.get("/app/admin/support", params={"cycle": str(CID), "q": "p@x"}).text  # no prefix
+    assert "Pat P" not in search(client, "p@x").text  # no prefix
     client.get("/app/admin/support", params={"cycle": str(CID)})  # empty query: nothing looked up
     assert client.calls == [("lookup", "p@x", "bob@x.test")]
 

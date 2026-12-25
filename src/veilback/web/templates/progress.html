@@ -3,35 +3,37 @@
 {% block title %}Прогрес · {{ brand.title }}{% endblock %}
 {% block css %}<link rel="stylesheet" href="/app/static/css/progress.css">{% if starting %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block body %}
+{% include "_cycle_orphans.html" %}
 {% if not cycle %}
 <div class="pagehead"><div><div class="crumb">{% if cycles_link %}<a href="/app/admin/cycles">Цикли</a>{% else %}Цикли{% endif %} ›</div><h1>Прогрес{% if starting %}: {{ starting.name }}{% endif %}</h1></div></div>
 <div class="card">{% if starting %}<p id="launching"><b>Запуск триває.</b> Сторінка оновиться сама й покаже прогрес, коли цикл буде запущено.</p>{% else %}<p class="muted">Жоден цикл ще не запущено, тож прогресу немає.</p>{% endif %}</div>
 {% else %}
-<div class="pagehead"><div><div class="crumb">{% if cycles_link %}<a href="/app/admin/cycles">Цикли</a>{% else %}Цикли{% endif %} ›</div>
-<h1>Прогрес: {{ cycle.name }}</h1> <span class="chip {{ status[0] }}">{{ status[1] }}</span>{% if deadline %}<div class="muted">{{ deadline }}</div>{% endif %}</div>
-<div class="right row">{% if cycle.status == "launched" %}<form method="post" action="/app/admin/progress/{{ cycle.id }}/remind"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit" title="Ставить у чергу на 10:00 (Київ) найближчого робочого дня нагадування тим, у кого лишилися незаповнені форми, не частіше ніж раз на добу. Лист піде, лише якщо надсилання листів увімкнено">{{ icon("people") }} Нагадати</button></form>{% else %}<button class="btn" type="button" disabled title="Нагадувати можна лише в запущеному циклі">{{ icon("people") }} Нагадати</button>{% endif %}</div></div>
-{% if cycle.status == "launched" and cycles_link %}<div class="row next-step"><a class="btn" id="to-close" href="/app/admin/cycles/{{ cycle.id }}#close">Далі: закрити цикл</a><span class="muted small">Коли всі, хто хотів, відповіли.</span></div>{% elif cycle.status == "closed" %}<div class="row next-step"><a class="btn primary" href="/app/unlock">Далі: відкрити результати</a></div>{% elif cycle.status == "released" %}<div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle.id }}">Далі: опубліковані звіти</a></div>{% endif %}
+{% if frame %}{% include "_cycle_head.html" %}{% endif %}
+<div class="row mb12"><h2 class="m0">Хід збору</h2>{% if deadline %}<span class="muted small">{{ deadline }}</span>{% endif %}<div class="right row">{% if cycle.status == "launched" and not deadline_past %}<form method="post" action="/app/admin/progress/{{ cycle.id }}/remind"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit" title="Ставить у чергу на 10:00 (Київ) найближчого робочого дня нагадування тим, у кого лишилися незаповнені форми, не частіше ніж раз на добу. Лист піде, лише якщо надсилання листів увімкнено">{{ icon("people") }} Нагадати</button></form>{% elif cycle.status != "launched" %}<button class="btn" type="button" disabled title="Нагадувати можна лише в запущеному циклі">{{ icon("people") }} Нагадати</button>{% endif %}</div></div>
+{% if cycle.cancelling and cycle.status in ("launched", "closed") %}<div class="note warn" id="cancelling">Скасування циклу вже замовлено: відповіді буде знищено непрочитаними.</div>{% elif cycle.status == "released" and cycle.archived_at %}<div class="note" id="in-archive">Цикл в архіві: його звіти закрито для всіх, доки адміністратор не поверне цикл.{% if cycles_link %} <a href="/app/admin/cycles?view=archive">Відкрити архів</a>{% endif %}</div>{% endif %}
 {% if request.query_params.get("reminded") == "queued" %}<div class="note ok" id="reminded">Нагадування поставлено в чергу: о 10:00 (Київ) найближчого робочого дня воно піде тим, у кого лишилися незаповнені форми. Кому саме і скільком, не показується.</div>{% elif request.query_params.get("reminded") == "already" %}<div class="note ok" id="reminded">Сьогодні нагадування вже поставлено в чергу: повторно його надсилати не можна, лише раз на добу.</div>{% endif %}
-{% if warning == "short" %}<div class="note warn" id="few-answers">У деяких групах відповідей може бути недостатньо для звіту. Подумайте про продовження дедлайну. Перевіряється раз на добу, о 09:00 (Київ).</div>{% elif warning == "small" %}<div class="note" id="few-answers">Попередження про брак відповідей для цього циклу не показується: анонімних груп менше пʼяти, і воно могло б видати окремі відповіді.</div>{% endif %}
+{% if warning == "short" %}<div class="note warn" id="few-answers">У деяких групах відповідей може бути недостатньо для звіту. Подумайте про продовження дедлайну. Перевіряється раз на добу, о 09:00 (Київ).</div>{% elif warning == "small" %}<div class="note" id="few-answers">Попередження про брак відповідей для цього циклу не показується: анонімних груп замало, і воно могло б видати окремі відповіді.</div>{% endif %}
+{% if acted_note %}<div class="note bad" id="acted-note">{{ acted_note }}</div>{% endif %}
 {% include "cycle_setup/_code_announce.html" %}
+{% include "_lists_wait.html" %}
 {% include "progress_fill.html" %}
 {% if cycles|length > 1 %}<div class="row wrap">{% for c in cycles %}<a class="chip{{ ' brand' if c.id == cycle.id else '' }}" href="/app/admin/progress/{{ c.id }}">{{ c.name }} · {{ c.status_label }}</a>{% endfor %}</div>{% endif %}
+{% if cycle.status == "launched" and cycles_link and not cycle.cancelling %}{% include "cycle_setup/_close_form.html" %}{% endif %}
 {% if cycle.status == "abandoned" %}<div class="note warn">Цикл скасовано: відповіді знищено нечитаними, звітів не буде.</div>{% endif %}
-<div class="banner">{{ icon("lock") }}<div><b>{{ "Відповіді не можна переглянути під час циклу." if cycle.status == "launched" else "Окремі відповіді переглянути не можна." }}</b> Тут лише факт участі та кількість розпочатих форм. Жодна відповідь не привʼязана до людини ні для HR, ні для адміністратора.</div></div>
+<div class="banner">{{ icon("lock") }}<div><b>{{ "Відповіді не можна переглянути під час циклу." if cycle.status == "launched" else "Окремі відповіді переглянути не можна." }}</b> Хто з людей відповів, а хто ні, тут не показано ні під час циклу, ні після нього. Жодна відповідь не привʼязана до людини ні для HR, ні для адміністратора.</div></div>
 <div class="grid4">
-<div class="tile"><span class="ico">{{ icon("chart") }}</span><b>{{ overall_label }}</b><span>Загальна участь</span></div>
+<div class="tile" id="fill-range"><span class="ico">{{ icon("chart") }}</span><b>{{ "Згодом" if fill == "none" and cycle.status in ("closed", "released") else overall_label }}</b><span>Надіслані форми</span></div>
 <div class="tile"><span class="ico">{{ icon("people") }}</span><b>{{ count }}</b><span>Учасників</span></div>
-{% if exact %}<div class="tile"><span class="ico">{{ icon("form") }}</span><b>{{ issued }}</b><span>Розпочато форм</span></div>{% endif %}
-<div class="tile"><span class="ico">{{ icon("list") }}</span><b>{{ not_started }}</b><span>Не почали</span></div>
 </div>
+<p class="muted small" id="fill-note">{% if fill == "none" and cycle.status in ("closed", "released") %}Підсумкову частку порахує наступний щоденний запуск. Оновіть сторінку пізніше.{% elif cycle.owner_rules %}{% if fill == "few" %}Відповідати мають менше десяти людей, або в однієї людини понад чверть форм: навіть приблизна частка могла б видати чиюсь відповідь.{% elif fill == "none" %}Частку рахують тричі: посередині циклу, за 3 дні до дедлайну (о 09:00, Київ) і після закриття. Досі не рахували.{% else %}Пораховано {{ counted_on|ua_date }}. Частку рахують лише посередині циклу, за 3 дні до дедлайну і після закриття, за формами, виданими до першого підрахунку.{% endif %}{% elif fill == "few" %}У циклі менше десяти людей, або в однієї людини понад чверть усіх форм: навіть приблизна частка могла б видати чиюсь відповідь.{% elif fill == "none" %}Частку рахують раз на добу, о 09:00 (Київ), уперше наступного ранку після запуску.{% else %}Пораховано {{ counted_on|ua_date }}. Частку рахують раз на добу, о 09:00 (Київ), і лише за формами, виданими під час запуску: люди, яких додали пізніше, і рецензенти з-поза компанії на неї не впливають.{% endif %}</p>
+{% if cycle.owner_rules and fill != "few" %}<p class="muted small" id="low-letter-rule">Якщо на такий день посеред збору надіслано 40% форм або менше, лист отримує кожен керівник, чиї люди є в циклі. Рахують для всього циклу разом: цифра однієї команди вказувала б на людей.</p>{% endif %}
+{% if by_name %}<p class="small" id="by-name"><a href="/app/admin/progress/{{ cycle.id }}/participation">Участь поіменно</a>: хто надіслав усі свої форми. Кожне відкриття записується.</p>{% endif %}
 <div class="card mt16"><div class="tablewrap"><table>
-<tr><th>Працівник</th><th>Команда</th>{% if exact %}<th>Участь</th><th>Розпочали заповнення</th><th>Статус</th>{% endif %}</tr>
+<tr><th>Працівник</th><th>Команда</th></tr>
 {% for p in people %}
-<tr><td><div class="row"><span class="avatar">{{ p.initials }}</span><b>{{ p.name }}</b>{% if p.left %} <span class="chip bad" title="Ймовірно, звільнився">Немає в довіднику</span>{% endif %}</div></td><td>{{ p.team }}</td>
-{% if exact %}<td><div class="row"><div class="bar{{ ' ok' if p.full else '' }}"><i class="{{ p.wcls }}"></i></div>{{ p.label }}</div></td>
-<td>{{ p.issued }}/{{ p.assigned }}</td><td><span class="chip {{ p.chip }}">{{ p.status }}</span></td>{% endif %}</tr>
-{% else %}<tr><td colspan="{{ 5 if exact else 2 }}" class="muted">У циклі ще немає затверджених учасників.</td></tr>{% endfor %}
+<tr><td><div class="row"><span class="avatar">{{ p.initials }}</span><b>{{ p.name }}</b>{% if p.left %} <span class="chip bad" title="Ймовірно, звільнився">Немає в довіднику</span>{% endif %}</div></td><td>{{ p.team }}</td></tr>
+{% else %}<tr><td colspan="2" class="muted">У циклі ще немає затверджених учасників.</td></tr>{% endfor %}
 </table></div>
-<p class="muted small mt8">Показано {{ people|length }} з {{ count }}.{% if exact %} Колонка «Розпочали заповнення» = розпочатих із тих форм, які людина має заповнити; це не кількість відповідей.{% else %} Поки цикл запущений, показано лише загальний діапазон: статус кожної людини зʼявиться після закриття.{% endif %}</p></div>
+<p class="muted small mt8">Показано {{ people|length }} з {{ count }}. Тут усі, кого просили відповісти.</p></div>
 {% endif %}
 {% endblock %}

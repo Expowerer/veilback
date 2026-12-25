@@ -1,0 +1,55 @@
+{% extends "shell.html" %}
+{% block title %}Спробувати на собі · {{ brand.title }}{% endblock %}
+{% block head %}{% if cycle and (launching or (stage == "open" and (waiting == "open" or not reshuffled))) %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock %}
+{% block body %}
+{% macro act(step, label, primary=true) %}<form method="post" action="/app/admin/trial/{{ cycle.id }}/{{ step }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn{{ ' primary' if primary }}" type="submit" id="trial-{{ step }}">{{ label }}</button></form>{% endmacro %}
+<div class="pagehead"><div><h1>Спробувати на собі</h1></div>
+<div class="right row"><a class="btn" href="/app/admin/cycles">← До списку циклів</a></div></div>
+{% if refused %}<div class="note warn" role="alert">{{ refused }}</div>{% endif %}
+{% if failed %}<div class="note warn" role="alert">{{ failed }}</div>{% endif %}
+{% if not cycle %}
+<div class="card">
+<p>Пробний цикл, у якому оцінюють лише вас. Керівника й колег вигадано: їх немає в довіднику, листи не надсилаються, у статистику нічого не потрапляє. Ви пройдете всі кроки від списку колег до власного звіту. Через {{ days }} днів пробний цикл видаляється з усім вмістом.</p>
+<form method="post" action="/app/admin/trial">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="trial-draft">Питання</label>
+<select id="trial-draft" name="draft"><option value="">Короткий зразок</option>{% for d in drafts %}<option value="{{ d.id }}">З чернетки: {{ d.name }}</option>{% endfor %}</select></div>
+<button class="btn primary" type="submit" id="trial-start">Почати пробний цикл</button>
+</form></div>
+{% elif not switched_on %}
+<div class="note" id="trial-off">Пробні цикли вимкнено в налаштуваннях. Ваш пробний цикл можна лише видалити.</div>
+<div class="card"><h2>Видалити пробний цикл</h2><p>Зникне все: відповіді, звіт і самі кроки.</p>{{ act("remove", "Видалити", false) }}</div>
+{% else %}
+<div class="note" id="trial-about">Це не справжнє оцінювання: ключі тримає система, тож анонімності тут немає. Вашу власну самооцінку сервер може прочитати, тож відповідайте вигаданими оцінками. Пробний цикл бачите лише ви; через {{ days }} днів він видаляється.</div>
+<div class="card" id="trial-step">
+{% if launching %}<h2>Запуск триває</h2><p>Створюються ключі, це може тривати хвилину або більше. Сторінка оновиться сама.</p>
+{% elif stage in ("peers", "launch") %}
+<h2>1. Список колег</h2>
+<p>Керівник: <b>Пробний керівник</b> (вигаданий). Оберіть щонайменше {{ min_peers }} вигаданих колег.</p>
+<form method="post" action="/app/admin/trial/{{ cycle.id }}/peers"><input type="hidden" name="csrf" value="{{ csrf }}">
+<fieldset class="field"><legend>Колеги</legend>{% for address, name in made_up %}<label class="row"><input type="checkbox" name="peer" value="{{ address }}"{% if (people|selectattr("reviewer", "equalto", address)|list) or (not people and loop.index <= min_peers) %} checked{% endif %}> {{ name }}</label>{% endfor %}</fieldset>
+<button class="btn{{ ' primary' if stage == 'peers' }}" type="submit" id="trial-peers">{{ "Зберегти список" if stage == "launch" else "Затвердити список" }}</button></form>
+{% if stage == "launch" %}<h2>2. Запуск</h2><p>Список затверджено. Після запуску відкриється ваша форма самооцінки.</p>{{ act("launch", "Запустити пробний цикл") }}{% endif %}
+{% elif stage == "answer" %}
+<h2>3. Відповіді</h2>
+<p>{% if own_done %}Вашу самооцінку надіслано.{% else %}Заповніть свою самооцінку на звичайній сторінці форми.{% endif %} <a class="btn{{ ' primary' if not own_done }}" id="trial-form" href="/app/reviews">{{ "Мої оцінювання" if own_done else "Заповнити самооцінку" }}</a></p>
+{% if others_open %}<p>Форми вигаданих людей система заповнює випадковими оцінками.</p>{{ act("fill", "Заповнити за вигаданих людей", own_done) }}
+{% else %}<p>Форми вигаданих людей заповнено.</p>{% endif %}
+{% if not others_open %}<h2>4. Закриття</h2>{% if not own_done %}<p>Самооцінку ще не надіслано: після закриття її вже не можна буде надіслати.</p>{% endif %}{{ act("close", "Закрити пробний цикл", own_done) }}{% endif %}
+{% elif stage == "open" %}
+<h2>5. Відкриття результатів</h2>
+<p>У справжньому циклі два з трьох тримачів ключа підтверджують відкриття. Тут ключі тримає система.</p>
+{% if waiting == "open" or not reshuffled %}<p class="muted">Служба відкриття працює, сторінка оновиться сама. Якщо довго нічого не змінюється, службу не запущено.</p>{% endif %}
+{{ act("open", "Відкрити тестовими ключами") }}
+{% elif stage == "check" %}
+<h2>6. Перевірка звіту</h2><p>У справжньому циклі HR читає звіт перед тим, як його побачить людина. Тут це робить система.</p>{{ act("check", "Позначити звіт перевіреним") }}
+{% elif stage == "publish" %}
+<h2>6. Перевірка звіту</h2><p>Звіт перевірено.</p>{{ act("publish", "Відкрити звіт") }}
+{% else %}
+<h2>7. Ваш звіт</h2><p>Прочитайте звіт, підтвердьте ознайомлення й подивіться, як домовляються про зустріч 1-2-1.</p>
+<a class="btn primary" id="trial-report" href="/app/reports/{{ cycle.id }}/{{ reviewee }}">Відкрити звіт і 1-2-1</a>
+{% endif %}
+</div>
+<div class="card"><h2>Видалити пробний цикл</h2><p>Зникне все: відповіді, звіт і самі кроки. Потім можна почати знову.</p>{{ act("remove", "Видалити", false) }}</div>
+{% endif %}
+{% endblock %}

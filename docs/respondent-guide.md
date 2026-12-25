@@ -13,9 +13,11 @@ HR.
 
 ## 2. Choose colleagues (if your cycle asks you to)
 
-On «Обрати колег для оцінки» [Choose peers to review], pick 3 to 6 people you worked with over the last 6
-months. Your manager approves, removes or adds names. All of this happens before the cycle is launched: from
-the launch on, the list is fixed. The one exception: until the deadline an administrator can add a forgotten person,
+On «Обрати колег для оцінки» [Choose peers to review], pick at least 3 people you worked with over the last 6
+months. If you were reviewed before, the list already holds the peers of that cycle: remove those who no longer fit, add new ones and
+press «Підтвердити список» [Confirm the list]. Your manager approves, removes or adds names. If the cycle starts before your
+list is approved, you can still finish it until the deadline; your peers then get their forms all at once. An approved list is fixed
+once its forms went out. The one exception: until the deadline an administrator can add a forgotten person,
 and the group they join then needs one answer more. In some cycles the administrator picks colleagues
 instead, and this page tells you so. A colleague you proposed who was turned down is listed under
 «Відхилені пропозиції» [Rejected proposals], with "by the manager" or "by HR"; no reason is recorded.
@@ -42,11 +44,12 @@ people, of your direct reports.
    («Потрібен код циклу…»). Open the link, or paste the code from that post and press «Перевірити» [Check]. You
    need it once per cycle. Test cycles fill it in for you.
 3. For each question pick 1 to 5, from «Зовсім не погоджуюсь» [Strongly disagree] to «Повністю погоджуюсь»
-   [Strongly agree], or «Не можу оцінити» [Cannot rate].
+   [Strongly agree], or «Не можу оцінити» [Cannot rate] (a self review started from version 0.1.20 on has no such option).
 4. If the cycle allows comments, some questions have an optional box for an example.
    A question marked «обовʼязкове» [required] needs a score, «Не можу оцінити» [cannot rate], or, when it has no
    scale, your text. The form names the ones still unanswered and sends nothing until they are filled.
-5. The page shows what your manager and HR will see. Read it before you answer.
+5. The page shows what your manager and HR will see. Read it before you answer. In cycles launched from 0.1.20 on, the
+   folded block «Як рахуються оцінки» [How the scores are counted] in the form gives the weights and the levels.
 6. Press «Надіслати анонімно» [Send anonymously]. If a comment is very short, gives no example or describes the person
    instead of what they did, a hint appears under it first: change the text, or press the button again to send it as it
    is. The check runs in your browser; nothing is sent or stored by it.
@@ -71,7 +74,7 @@ answer, cannot be changed.
 **If you cannot assess a person** (for example you hardly worked together), open the form and press «Не можу оцінити
 цю людину» [I cannot assess this person] under it, then confirm. You are not asked why, nothing goes into the report,
 and reminders about this form stop. While the cycle runs no page shows this to HR, an administrator or the person; after
-it closes HR sees the form like any other that was not filled in. Until the cycle closes you can take it back: «Форми»
+it closes no page shows HR who filled in which form. Until the cycle closes you can take it back: «Форми»
 [Forms] → «Передумали?» [Changed your mind?] → «Повернути форму» [Take the form back]. It is not offered for your self
 review, and not after you have sent an answer (or started sending one).
 
@@ -103,9 +106,12 @@ my answer]. It works only in the same browser you answered from.
 
 ## 7. Your report
 
-When HR publishes your report, it appears under «Мій звіт» [My report].
+HR reads your report first, then your manager; when HR opens it to you, you get a mail and it appears under «Мій звіт» [My report].
+In cycles launched from 0.1.20 on the check before that is technical and your recipients get the report when you do.
 
-- Press «Ознайомився» [I have read it] when you have read it. Your manager and HR see only that you did, and
+- Your manager holds a 1-2-1 with you about the results. When it has taken place, press «Підтверджую: 1-2-1 відбувся» [I
+  confirm: the 1-2-1 took place] on the report page.
+- Where the cycle asks for it, press «Ознайомився» [I have read it] when you have read it. Your manager and HR see only that you did, and
   the date.
 - If HR changes a published score, you see «оновлено» [updated] with the date.
 
@@ -135,7 +141,7 @@ When HR publishes your report, it appears under «Мій звіт» [My report].
   long.
 - Whoever fully controls the server could change the program the portal sends to your browser.
 - Two key holders together could open the answers before they are deleted.
-- The progress figure is coarse, but someone watching it can see the moment it moves to the next step.
+- HR sees one wide range of the forms sent, counted once a day; it can move once in a cycle.
 - The way this works has not yet been checked by an independent expert.
 
 More detail: «Як захищена анонімність» [How anonymity is protected] in the menu, and [anonymity.md](anonymity.md).

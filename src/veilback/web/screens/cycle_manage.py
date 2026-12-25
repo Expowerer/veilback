@@ -1,7 +1,8 @@
 """«Змінити або скасувати»: delete a draft, rename, move the deadline, cancel (360 cycles and pulse waves), delete a
-series. surveys_admin only. Rename and cancel: test and dev run modes only, never a real cycle. A draft that is not a real
+series, delete a finished cycle from the archive (0142). surveys_admin only. Rename and cancel: test and dev run modes only, never a real cycle. A draft that is not a real
 run can be deleted in every run mode (it has no answers and no keys). A launched real 360 cycle, in real mode, has one
-change: its deadline moves later (migration 0091). The SQL (0076, 0091) refuses on its own; this screen adds the run
+change: its deadline moves later (migration 0091). An archived cycle can be deleted in every run mode, a real one in real
+mode only. The SQL (0076, 0091) refuses on its own; this screen adds the run
 mode, which the database does not know."""
 import uuid
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ from fastapi.responses import RedirectResponse
 
 from veilback.core import cycle_kind, notify
 from veilback.i18n import tr
-from veilback.web import repo_manage, repo_pulse
+from veilback.web import cycle_access, cycle_frame, repo_act_as, repo_manage, repo_pulse
 from veilback.web.screens.cycle_setup import closes_input, parse_closes_at
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -23,15 +24,19 @@ REFUSALS = {
     "not_found": "Цього вже немає: можливо, його щойно видалили.",
     "real": REAL_REFUSED,
     "status": "Стан уже змінився, і ця дія тепер неможлива. Нічого не змінено.",
+    "not_finished": "Видалити можна лише завершений цикл: опублікований або скасований. Нічого не змінено.",
+    "not_archived": "Спершу перенесіть цикл в архів. Нічого не змінено.",
     "name": "Назва не збігається. Введіть її точно так, як показано. Нічого не змінено.",
     "bad_name": "Назва обовʼязкова, до 200 символів.",
     "past": "Дедлайн має бути в майбутньому.",
     "too_early": "Новий дедлайн має бути не раніше завтрашнього дня.",
     "earlier": "Дедлайн справжнього циклу можна лише відсунути: нова дата має бути пізнішою за теперішню.",
+    "earlier_test": "Дедлайн можна лише відсунути: нова дата має бути пізнішою за теперішню.",
+    "denied": "Дедлайн продовжують адміністратор або HR. Нічого не змінено.",
     "too_far": "Новий дедлайн має бути не пізніше ніж за 180 днів від сьогодні.",
     "already": "Скасування вже замовлено.",
     "opened": "Результати вже відкрито, цикл не скасовується.",
-    "opening": "Зараз відкриті вікно відкриття результатів: спершу скасуйте його. Нічого не змінено.",
+    "opening": "Зараз відкрите вікно відкриття результатів: спершу скасуйте його. Нічого не змінено.",
     "reason": "Вкажіть причину (до 500 символів).",
 }
 DONE = {"renamed": "Назву змінено.", "deadline": "Дедлайн змінено: учасники бачать нову дату.",
@@ -46,6 +51,22 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         if "surveys_admin" not in repo.get_scopes(conn, email):
             raise HTTPException(status_code=403, detail="not allowed")
         return conn
+
+    def mover(request: Request, cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """An administrator of this cycle; or HR, who on this screen only extends the deadline of a running cycle with
+        the new rules (also an HR person who administers other cycles)."""
+        scopes = repo.get_scopes(conn, email)
+        if "surveys_admin" not in scopes or ("surveys_hr" in scopes
+                                             and not cycle_access.administers(conn, email, cycle_id)):  # 0207
+            cycle = store.get_cycle(conn, cycle_id) if "surveys_hr" in scopes else None
+            if not (cycle and extends(cycle)):
+                raise HTTPException(status_code=403, detail="not allowed")
+            request.state.deadline_only = True
+        return conn
+
+    def extends(cycle) -> bool:
+        """The deadline of this cycle is extended by an administrator or HR (0197)."""
+        return cycle["kind"] == "360" and cycle["status"] == "launched" and bool(cycle.get("owner_rules"))
 
     def cycle_or_404(conn, cycle_id):
         cycle = store.get_cycle(conn, cycle_id)
@@ -67,8 +88,11 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
 
     def cycle_page(request, conn, cycle_id, status_code=200, error=None):
         cycle = cycle_or_404(conn, cycle_id)
-        return page(request, "manage.html", status_code, error, cycle=cycle,
-                    allowed=changeable(cycle), deletable=deletable(cycle), real_deadline=real_deadline(cycle),
+        return page(request, "manage.html", status_code, error, cycle=cycle, extends=extends(cycle),
+                    frame=None if cycle.get("kind") == "pulse" else cycle_frame.build(request, conn, cycle, "rules"),
+                    deadline_only=getattr(request.state, "deadline_only", False),
+                    acted_note=repo_act_as.note(conn, cycle_id),
+                    allowed=changeable(cycle), deletable=deletable(cycle), real_deadline=real_deadline(cycle), erase=erase_state(cycle),
                     closes_value=closes_input(cycle["closes_at"]),
                     min_close=repo_pulse.earliest_close(today(), mode == "real"))
 
@@ -78,6 +102,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
 
     def refuse(code: str) -> int:
         return {"not_found": 404, "name": 400, "bad_name": 400, "past": 400, "too_early": 400, "earlier": 400, "too_far": 400,
+                "earlier_test": 400, "denied": 403,
                 "reason": 400}.get(code, 409)
 
     def changeable(cycle) -> bool:
@@ -85,6 +110,12 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
 
     def deletable(cycle) -> bool:
         return cycle["status"] == "draft" and not cycle["real_run"]
+
+    def erase_state(cycle) -> str | None:
+        """'ready' = may be deleted here, 'archive' = after it is archived, None = not a finished 360 cycle of this mode."""
+        if cycle["kind"] != "360" or cycle["status"] not in ("released", "abandoned") or (cycle["real_run"] and mode != "real"):
+            return None
+        return "ready" if cycle.get("archived_at") else "archive"
 
     def real_deadline(cycle) -> bool:
         return mode == "real" and cycle["real_run"] and cycle["kind"] == "360" and cycle["status"] == "launched"
@@ -102,7 +133,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         return RedirectResponse(f"{PREFIX}/{cycle_id}?done={done}", status_code=303)
 
     @app.get(PREFIX + "/{cycle_id}")
-    def manage_page(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+    def manage_page(cycle_id: uuid.UUID, request: Request, conn=Depends(mover)):
         return cycle_page(request, conn, cycle_id)
 
     @app.post(PREFIX + "/{cycle_id}/rename")
@@ -119,7 +150,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         return await result(request, conn, cycle_id, code, "renamed")
 
     @app.post(PREFIX + "/{cycle_id}/deadline")
-    async def deadline(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+    async def deadline(cycle_id: uuid.UUID, request: Request, conn=Depends(mover)):
         got = await act(request, conn, cycle_id, real_deadline)
         if not isinstance(got, tuple):
             return got
@@ -137,6 +168,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
                                            (form.get("confirm_name") or "").strip())
         else:
             code = await run_in_threadpool(store.move_deadline, conn, cycle_id, request.session["email"], closes)
+            code = "earlier_test" if code == "earlier" else code
         return await result(request, conn, cycle_id, code, "deadline")
 
     @app.post(PREFIX + "/{cycle_id}/cancel")
@@ -162,6 +194,18 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
             return await result(request, conn, cycle_id, code, "")
         back = f"/app/pulse/series/{cycle['series_id']}" if cycle["kind"] == "pulse" else "/app/admin/cycles"
         return RedirectResponse(back, status_code=303)
+
+    @app.post(PREFIX + "/{cycle_id}/delete-finished")
+    async def delete_finished(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        got = await act(request, conn, cycle_id, lambda cycle: erase_state(cycle) is not None)
+        if not isinstance(got, tuple):
+            return got
+        _, form = got
+        code = await run_in_threadpool(store.delete_finished, conn, cycle_id, request.session["email"],
+                                       (form.get("confirm_name") or "").strip())
+        if code != "ok":
+            return await result(request, conn, cycle_id, code, "")
+        return RedirectResponse("/app/admin/cycles?view=archive&deleted=1", status_code=303)
 
     @app.get(PREFIX + "/series/{series_id}")
     def manage_series(series_id: uuid.UUID, request: Request, conn=Depends(admin)):

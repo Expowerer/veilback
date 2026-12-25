@@ -6,6 +6,7 @@ import re
 
 import pytest
 
+from older_cycle import decided
 from test_surveys_fixrun import fresh_sync, person, signed_in, token
 from test_surveys_testkeys import ADMIN_URL, conns, db, dbname  # noqa: F401  (module fixtures)
 from test_surveys_testkeys_walk import ADMIN, ANN, HR, PEERS, seed_cycle
@@ -57,7 +58,7 @@ def test_the_cycle_summary_drops_the_pointer_sentence(monkeypatch, host):
     exec_client, _ = screen_client(monkeypatch, "exec@x.test")
     monkeypatch.setattr(repo_heatmap, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "H2"})
     monkeypatch.setattr(repo_heatmap, "released_cycles", lambda conn: [])
-    monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid: (
+    monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid, *_: (
         [{"question_id": "q1", "text": "q", "competency": "c"}],
         [{"department": "Dev", "payload": payload(4.0)} for _ in range(3)]))
     text = exec_client.get("/app/heatmap?tab=sum").text
@@ -100,6 +101,7 @@ def test_no_page_of_any_role_links_to_it_or_names_the_engine(conns, dbname, host
     admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) VALUES (%s, %s, %s, 'manager', true)",
                   (cid, ANN, boss))
     draft = seed_cycle(admin, "TEST draft")
+    decided(admin, cid)
     boss_admin = signed_in(web, ADMIN)
     launched = boss_admin.post(f"/app/admin/cycles/{cid}/launch", data={"csrf": token(boss_admin), "test_keys": "1"})
     assert launched.status_code == 303, launched.text

@@ -48,6 +48,7 @@ explicit value, stop the process from starting. The web log's first line states 
 | Test-fill buttons (only with `SURVEYS_TEST_FILL=1`) | never | pulse waves with system-held keys | «Прогрес» of a 360 cycle and pulse waves with system-held keys |
 | Demo data (heatmap with no cycle) | no | yes | no |
 | View-as («Переглянути як…» [View as]) | never | with the allowlist + `SURVEYS_ALLOW_IMPERSONATION=1` | same |
+| Act-as («Діяти як…» [Act as]): with writes | never | `SURVEYS_ACT_AS=1` + its own list of admins, and no cycle was ever launched as real in the database | same |
 | Outside-AI paraphrase switch in the cycle builder | disabled | enabled | disabled; enabled with `SURVEYS_AI_PROVIDER=fake` or `openrouter` |
 | Default signing key size | 2048 bits | 2048 | 2048 |
 | Start-up checks | - | refuses if anything looks like prod: an env-name variable says prod, `SURVEYS_BASE_URL` is not localhost, `SURVEYS_ENTRA_CLIENT_SECRET` is set, or the database is not `surveys_dev` | refuses unless the database is `surveys_dev` and no env-name variable says prod |
@@ -70,15 +71,21 @@ check to their own database URL.
 | `SURVEYS_RUN_MODE` | `real` | see [Run modes](#run-modes) |
 | `SURVEYS_VIEW_AS_ADMINS` | empty | comma-separated addresses allowed to use view-as; refused at start unless test/dev mode and `SURVEYS_ALLOW_IMPERSONATION=1` |
 | `SURVEYS_ALLOW_IMPERSONATION` | off | `1` lets view-as exist (test/dev only) |
+| `SURVEYS_ACT_AS` | off | `1` lets the admins of `SURVEYS_ACT_AS_ADMINS` act as another person, with writes ([test-mode.md](test-mode.md#test-as-act-as-another-person)); test and dev mode only. The web app refuses to start with it in real mode and on a database where a cycle was ever launched as real |
+| `SURVEYS_ACT_AS_ADMINS` | empty | comma-separated addresses; each must also hold `surveys_admin`. Refused at start without `SURVEYS_ACT_AS=1` |
+| `SURVEYS_ACT_AS_SECONDS` | 7200 | how long one acting lasts, 60 to 28800 |
 | `SURVEYS_TEST_KEYS` | off | `1` offers [test keys](test-mode.md#test-keys-launch-and-unlock-without-key-holders) on TEST cycles: no anonymity; test/dev only, a real-mode process refuses to start |
+| `SURVEYS_TRIAL` | off | `1` offers cycle administrators «Спробувати на собі», a [trial cycle](test-mode.md#trial-cycle-on-yourself) of made-up data, in any run mode. Needs `SURVEYS_MASTER_KEY` (the process refuses to start without it) and the unlock service. Off: no button, its addresses answer 404, the database starts no trial; an existing trial can still be removed. It switches on no test key and no test or dev mode |
 | `SURVEYS_REAL_CYCLES` | off | `1` lets real mode launch real 360 cycles. Gates the launch only. The process refuses to start with it in test or dev mode, without `SURVEYS_MASTER_KEY`, or when the database URL names `surveys_dev` or no database. See [Real cycles](#real-cycles) |
 | `SURVEYS_MANUAL_SCORES` | off | `1` lets HR change an overall score by hand (calibration), in test and dev mode only; any other value is off. [What it means](#changing-scores-by-hand) |
 | `SURVEYS_TEST_FILL` | off | `1` shows the buttons that fill open forms with test answers ([test-mode.md](test-mode.md#a-full-run)); test and dev mode only. In real mode the web app refuses to start with it. Off: no buttons, their addresses answer 404 |
 | `SURVEYS_SHARE_LINKS` | off | `1` lets a published report be passed to another person by link ([roles.md](roles.md#passing-a-report-to-another-person)). Off: no share section, sharing is refused, earlier links do not open. Set the same value for the web app and the notification sender |
+| `SURVEYS_TEAM_REPORTS` | off | `1` opens the team report of a manager (team score, people and topics, comparison of two cycles). Off: the page is refused and nothing links to it |
 | `SURVEYS_ASSISTANT` | off | `1` lets a person connect their own AI assistant to read, read-only, the scores they see ([assistant.md](assistant.md)). Off: no route answers, no account section, no cycle box. Each cycle must also allow it |
 | `SURVEYS_SUPPORT_CONTACT` | empty | plain text: who to write to about a problem. Shown to everyone in the menu and on error pages; empty shows nothing |
 | `SURVEYS_SUPPORT_RESPONSE` | empty | plain text: the promised response time, shown beside the contact (say there if it is shorter for critical errors during a cycle) |
 | `SURVEYS_ANNOUNCE_PLACE` | empty | plain text: where the key holders post the cycle code, for example the name of an all-staff channel. Set the same value for the web app and the notification sender |
+| `SURVEYS_SYSTEM_PEOPLE` | empty | comma-separated addresses of technical accounts; they are not offered as key holders and are refused at launch |
 | `SURVEYS_PULSE_REAL_LAUNCH` | off | retired: `1` in real mode refuses to start ([pulse.md](pulse.md#limited-to-test-and-dev)) |
 | `SURVEYS_SYNC_MAX_AGE_SECONDS` | 86400 | a directory or grants copy older than this (or never synced) refuses every privileged action; must be positive |
 | `SURVEYS_MASTER_KEY` | unset | encrypts the cycle signing keys and stamps holder keys; unset means ballot issuance, launch and holder-key verification answer 503 |
@@ -337,8 +344,9 @@ One-time set-up:
    `SURVEYS_EXPECTED_DB`, `SURVEYS_REPORT_PUBLIC_KEY` and `DEPLOYED_IMAGE_SHA`. It refuses to start when a setting is
    missing or the key file is not the registered one.
 
-What it does for real cycles: reshuffle after close and the close marker, `VACUUM FULL submission`, then a signed window
-key for each open window. It serves no test cycle, closes and cancels nothing, and abandons nothing: a cycle with two
+What it does for real cycles: reshuffle after close and the close marker, `VACUUM` and `VACUUM FULL` of `submission`, then a
+signed window key for each open window. A transaction open in the same database (a dump, the launch of another cycle)
+delays the key until it ends. It serves no test cycle, closes and cancels nothing, and abandons nothing: a cycle with two
 leak reports or two holders gone is left alone (run the manual worker or `lifecycle --abandon` for it). The opening page
 shows the admin an alarm when a run is refused, a window key is not signed by the service, or the service does not answer.
 The key holders and the admin who opened a window get a mail (the notification sender must run).
@@ -372,7 +380,7 @@ closed.
 
 | Class | Variable | Default days | Counted from |
 |---|---|---|---|
-| released reports (with versions, shown comments, overrides, 9-box potential, the cycle's data key with its last report) | `SURVEYS_RETENTION_REPORT_DAYS` | 1825 | release |
+| released reports (with versions, shown comments, overrides, 9-box potential, the cycle's data key with its last report, the 1-2-1 links and dates, the recommendations) | `SURVEYS_RETENTION_REPORT_DAYS` | 1825 | release; for a report never opened to its person, the closing of the cycle |
 | receipt lists | `SURVEYS_RETENTION_RECEIPT_DAYS` | 90 | aggregation |
 | audit journal, reminder records | `SURVEYS_RETENTION_AUDIT_DAYS` | 365 | row time |
 | participation (assignments, issuance) | `SURVEYS_RETENTION_PARTICIPATION_DAYS` | 365 | aggregation |
@@ -445,6 +453,11 @@ executions for these mails. The link's token is after `#` and never reaches a se
 ## Upgrading
 
 ### To the next version
+
+`0140_reminder_plan.sql`, `0141_self_must_choose.sql`, `0142_delete_finished_cycle.sql` only add and delete nothing. Apply
+them, install the wheel, restart the web app and the notification sender. Existing cycles keep their reminders and their
+forms. Your notifier may get one new `kind`, `reminder_admin` (the administrators' letter), and a reminder's `cycle_name`
+may name several cycles.
 
 `0106_assistant.sql` only adds (a cycle column, off, and a table for personal connections): apply it, install the wheel,
 restart the web app. Nothing changes until `SURVEYS_ASSISTANT=1` is set and a new cycle allows it

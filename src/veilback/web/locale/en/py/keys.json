@@ -27,7 +27,7 @@
  "Адміністратор опитувань не може бути тримачем ключа: {names}.": "A surveys administrator cannot be a key holder: {names}.",
  "Адміністратор опитувань не може бути тримачем ключа.": "A surveys administrator cannot be a key holder.",
  "Ключі тримачів не пройшли перевірку цілісності. Запуск скасовано.": "The key holders’ keys did not pass the integrity check. The launch is cancelled.",
- "У циклі немає учасників: спочатку додайте їх у кроці «Учасники».": "The cycle has no participants: add them first in the “Participants” step.",
+ "У циклі немає учасників: спочатку додайте їх на вкладці «Люди».": "The cycle has no participants: add them first on the “People” tab.",
  "Людини, яка затверджує колег, уже немає в довіднику. Оберіть іншу в налаштуваннях циклу та запустіть ще раз.": "The person who approves peers is no longer in the directory. Choose another one in the cycle settings and launch again.",
  "У циклі є відкрите питання, а вільний текст вимкнено. Увімкніть «Вільний текст (коментарі)» в налаштуваннях циклу або видаліть відкрите питання.": "The cycle has an open question, but free text is turned off. Turn on “Free text (comments)” in the cycle settings or delete the open question.",
  "Службова програма відкриття результатів ще не відповіла. Нічого не втрачено: натисніть «Відкрити результати» ще раз трохи згодом. Якщо це повторюється, повідомте того, хто обслуговує сервер.": "The unlock service has not answered yet. Nothing is lost: press “Open the results” again a little later. If it keeps happening, tell whoever maintains the server.",
@@ -36,6 +36,7 @@
  "Для вас немає відкритого вікна з ключем службової програми розблокування.": "There is no open window with an unlock service key for you.",
  "Для цього циклу вже є відкрите вікно.": "This cycle already has an open window.",
  "Вікно можна відкрити лише для закритого циклу після завершення передачі відповідей і перемішування відповідей (запускає оператор на сервері), який ще не агрегований.": "A window can be opened only for a closed cycle that is not aggregated yet, after the answers have been passed on and shuffled (the operator runs this on the server).",
+ "Вікно вже не скасувати: відкриття результатів завершилося раніше, ніж надійшло скасування.": "The window can no longer be cancelled: the opening of the results finished before the cancellation arrived.",
  "Немає відкритого вікна з опублікованим ключем для вас.": "There is no open window with a published key for you.",
  "Вас не призначено тримачем цього циклу.": "You are not appointed as a key holder of this cycle.",
  "Ви вже підтвердили в цьому вікні; частину ключа замінити не можна.": "You have already confirmed in this window; the key share cannot be replaced.",
@@ -66,5 +67,6 @@
  "до 1 року": "under 1 year",
  "1-3 роки": "1-3 years",
  "3-5 років": "3-5 years",
- "понад 5 років": "over 5 years"
+ "понад 5 років": "over 5 years",
+ "Позначте підтвердження: ключі відкликаються назавжди.": "Tick the confirmation: keys are revoked for good."
 }

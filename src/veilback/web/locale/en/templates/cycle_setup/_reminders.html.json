@@ -1,0 +1,10 @@
+{
+ "За скільки днів до дедлайну нагадувати (через кому; 0 означає день дедлайну)": "Days before the deadline to send reminders (comma-separated; 0 is the day of the deadline)",
+ "Нагадати ще посередині циклу": "Also remind in the middle of the cycle",
+ "У ці дні надсилати короткий лист адміністраторам: лише приблизна частка надісланих форм, без імен і точних чисел": "On these days send the administrators a short letter: only a rough share of the forms sent, no names and no exact numbers",
+ "До 6 чисел від 0 до 30, для нового циклу 3, 0.": "Up to 6 numbers from 0 to 30, for a new cycle 3, 0.",
+ "Докладніше": "More",
+ "Лист о 10:00 (Київ) отримують лише ті, в кого лишилися незаповнені форми, не більше одного на день разом за всі цикли. Дата на вихідному переноситься на пʼятницю, а день після дедлайну на понеділок. Якщо дедлайн змінити, нагадування перерахуються. Без дедлайну нагадувань немає.": "The 10:00 (Kyiv) mail goes only to people who still have unfinished forms, at most one a day for all cycles together. A date on a weekend moves to the Friday, and the day after the deadline to the Monday. If the deadline changes, the reminders are counted again. Without a deadline there are no reminders.",
+ "Нагадати наступного робочого дня після дедлайну (якщо дедлайн продовжено, то після попереднього)": "Remind on the next working day after the deadline (after an extension: after the previous one)",
+ "Якщо посередині циклу або за 3 дні до дедлайну надіслано 40% форм або менше, написати керівникам, щоб вони нагадали своїм командам (без імен і чисел)": "If 40% of the forms or fewer are in halfway through the cycle or 3 days before the deadline, ask the managers to remind their teams (no names and no numbers)"
+}

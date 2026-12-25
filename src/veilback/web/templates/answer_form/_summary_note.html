@@ -1,0 +1,3 @@
+{# Who reads what, before the first question of a form in a cycle with comment summaries. #}
+{% if questions|selectattr("has_comment")|list %}<div class="note" id="af-summaries">Коментарі не бачить ніхто дослівно: ні HR, ні керівник, ні людина, про яку форма. Після закриття циклу зовнішній сервіс ШІ отримує тексти колег і підлеглих та складає одне узагальнення за кожною компетенцією, лише якщо про неї написали щонайменше 3 різні людини. Інакше узагальнення не буде. Тексти знищуються разом із відповідями. Узагальнення прочитають людина, про яку форма, і отримувачі її звіту{% if review.summaries_for_hr %}, а також HR{% endif %}.</div>
+{% else %}<div class="note" id="af-no-comments">У цій формі немає полів для коментарів.</div>{% endif %}

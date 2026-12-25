@@ -1,0 +1,28 @@
+{% extends "shell.html" %}
+{% block title %}Назви компетенцій · {{ brand.title }}{% endblock %}
+{% block css %}<link rel="stylesheet" href="/app/static/css/cycle_setup.css">{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Назви компетенцій</h1>
+<div class="muted">Якщо компетенцію перейменували, вкажіть тут, яка нова назва відповідає старій. Тоді звіт можна порівняти з минулим циклом. Бали, анкети й самі звіти від цього не змінюються.</div></div></div>
+{% if error %}<div class="note warn" id="map-error">{{ error }}</div>{% endif %}
+{% if saved %}<div class="note ok">Список збережено.</div>{% endif %}
+<div class="card" id="map-add"><h2>Додати відповідник</h2>
+{% if choice|length > 1 %}<form method="post" action="/app/admin/competencies"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="old">Стара назва</label><select id="old" name="old" required><option value="">Оберіть</option>{% for k, name in free %}<option value="{{ k }}"{% if k == old %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+<div class="field"><label for="new">Нова назва</label><select id="new" name="new" required><option value="">Оберіть</option>{% for k, name in choice %}<option value="{{ k }}"{% if k == new %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
+<p class="muted small">У списках є назви з анкет усіх циклів, також із чернеток.</p>
+<button class="btn primary" type="submit">Додати</button></form>
+{% else %}<p class="muted">Поки що немає двох різних назв компетенцій в анкетах.</p>{% endif %}</div>
+<div class="card" id="map-list"><h2>Діють зараз ({{ rows|length }})</h2>
+{% if rows %}<div class="tablewrap"><table><tr><th>Стара назва</th><th>Нова назва</th><th>Хто й коли</th><th></th></tr>
+{% for r in rows %}<tr><td>{{ r.old_name }}</td><td>{{ r.new_name }}{% if r.end_name %}<div class="muted small">далі веде до: {{ r.end_name }}</div>{% endif %}
+{% if r.nowhere %}<div class="small"><span class="chip warn">нікуди не веде</span> Цієї назви вже немає в жодній анкеті, тож порівнювати нема з чим.</div>{% endif %}
+{% if r.together %}<div class="small"><span class="chip warn">не порівнюється</span> В одному з циклів є кілька назв, які тепер означають те саме. У ньому цю компетенцію не порівнюють.</div>{% endif %}</td>
+<td class="small">{{ r.created_by }}, {{ r.created_at|ua_date }}</td>
+<td><form method="post" action="/app/admin/competencies/{{ r.id }}/remove"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit" aria-label="Скасувати: {{ r.old_name }}">Скасувати</button></form></td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">Відповідників ще немає: порівнюються лише компетенції з однаковими назвами.</p>{% endif %}</div>
+{% if history %}<div class="card" id="map-history"><h2>Скасовані</h2>
+<div class="tablewrap"><table><tr><th>Стара назва</th><th>Нова назва</th><th>Додано</th><th>Скасовано</th><th></th></tr>
+{% for r in history %}<tr><td>{{ r.old_name }}</td><td>{{ r.new_name }}</td><td class="small">{{ r.created_by }}, {{ r.created_at|ua_date }}</td><td class="small">{{ r.removed_by }}, {{ r.removed_at|ua_date }}</td>
+<td><form method="post" action="/app/admin/competencies/{{ r.id }}/restore"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit" aria-label="Повернути: {{ r.old_name }}">Повернути</button></form></td></tr>{% endfor %}</table></div></div>{% endif %}
+{% endblock %}

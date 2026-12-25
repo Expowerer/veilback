@@ -1,0 +1,19 @@
+<div class="card" id="scores"><h2>Оцінки у звітах</h2>
+<p class="muted">Діє для всіх циклів, які запустять після зміни. Запущені цикли лишаються зі своїми значеннями.</p>
+{% if scores.error %}<div class="note bad" id="scores-error">{{ scores.error }} Нічого не збережено.</div>
+{% elif scores.saved == "saved" %}<div class="note ok" id="scores-saved">Збережено.</div>
+{% elif scores.saved == "same" %}<div class="note" id="scores-same">Змін немає: нічого не збережено.</div>{% endif %}
+{% if not scores.may_change %}<p class="note" id="scores-read-only">Змінити ці значення може адміністратор з окремим правом на ваги та рівні оцінок.</p>{% endif %}
+<form method="post" action="/app/system/scores"><input type="hidden" name="csrf" value="{{ csrf }}">
+<fieldset class="plain" {{ "disabled" if not scores.may_change }}>
+<h3>Ваги груп</h3>
+<p class="muted small">Бал теми — це середнє груп з урахуванням ваг. Самооцінка в бал не входить. Група, якої у звіті не видно або яку не питали, не враховується. Вага 0 означає, що групу видно, але в бал вона не входить.</p>
+{% for name, label in (("manager", "Керівник"), ("peer", "Колеги"), ("report", "Підлеглі")) %}<div class="field"><label for="score-{{ name }}">{{ label }}</label><input id="score-{{ name }}" name="{{ name }}" type="number" min="0" max="10" step="1" required value="{{ scores["values"][name] }}"></div>
+{% endfor %}
+<h3>Рівні</h3>
+<p class="muted small">Усе, що нижче за межу «середній», має рівень «низький».</p>
+<div class="field"><label for="score-medium">«Середній» починається з</label><input id="score-medium" name="medium" type="text" inputmode="decimal" maxlength="4" required value="{{ scores["values"].medium }}"></div>
+<div class="field"><label for="score-high">«Високий» починається з</label><input id="score-high" name="high" type="text" inputmode="decimal" maxlength="4" required value="{{ scores["values"].high }}"></div>
+<button class="btn primary" type="submit">Зберегти</button></fieldset></form>
+{% if scores.by %}<p class="muted small" id="scores-by">Останню зміну зроблено {{ scores.at.strftime("%d.%m.%Y %H:%M") }}: {{ scores.by }}.</p>{% endif %}
+</div>

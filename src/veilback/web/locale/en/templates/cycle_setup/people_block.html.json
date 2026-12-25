@@ -1,7 +1,8 @@
 {
  "Кого оцінюємо?": "Who is reviewed?",
  "Кого оцінюють": "Reviewees",
- "Цикл уже не чернетка: список учасників змінювати не можна.": "The cycle is no longer a draft: the participant list cannot be changed.",
+ "Додати людей": "Add people",
+ "Вибрано:": "Chosen:",
  "Додати всю компанію?": "Add the whole company?",
  "У циклі вже обрано людей:": "People already in the cycle:",
  ". Буде додано ще:": ". To be added:",
@@ -85,5 +86,6 @@
  "з": "of",
  "у цій групі.": "in this group.",
  "Ще не обрані (": "Not selected yet (",
- "Немає в довіднику:": "Not in the directory:"
+ "Немає в довіднику:": "Not in the directory:",
+ "Ці люди деактивовані в довіднику, додати їх не можна:": "These people are deactivated in the directory and cannot be added:"
 }

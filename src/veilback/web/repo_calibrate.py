@@ -3,6 +3,7 @@ cycle row and needs it `closed`; migration 0019 repeats those guards in the data
 name or an answer."""
 from veilback.core import db_guard
 from veilback.web import report_seal
+from veilback.web.repo_report import OPEN_REPORT
 
 
 class NotClosed(Exception):
@@ -14,30 +15,37 @@ class ReasonNeeded(NotClosed):
     A kind of NotClosed, so the screen answers 409 and nothing is saved."""
 
 
+class NotChecked(NotClosed):
+    """HR has not marked the report as checked (0120): it is not opened to the person."""
+
+
 class NotAggregated(Exception):
     """The cycle has no reports or its raw answers are not destroyed yet (V4): nothing was changed."""
 
 
-def _lock_closed(conn, cycle_id, statuses=("closed",)):
-    row = conn.execute("SELECT name, status, real_run FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
-    if row is None or row["status"] not in statuses:
+def lock_closed(conn, cycle_id, statuses=("closed",)):
+    row = conn.execute("SELECT name, status, real_run, archived_at, report_check FROM cycle WHERE id = %s FOR UPDATE",
+                       (cycle_id,)).fetchone()
+    if row is None or row["status"] not in statuses or row["archived_at"]:  # archived: no write on its reports
         raise NotClosed()
     return row
 
 
-def _audit(conn, cycle_id, action, actor, detail):
+def audit(conn, cycle_id, action, actor, detail):
     conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, %s, %s, %s)",
                  (cycle_id, action, actor, detail))
 
 
 def get_cycle(conn, cycle_id):
-    return conn.execute("SELECT id, name, status, kind, real_run FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+    return conn.execute("SELECT id, name, status, kind, owner_rules, real_run, report_check, EXISTS (SELECT 1 FROM cycle_cancel_request q "
+                        "WHERE q.cycle_id = cycle.id) AS cancelling FROM cycle WHERE id = %s AND archived_at IS NULL",
+                        (cycle_id,)).fetchone()
 
 
 def list_state(conn, cycle_id):
     """reviewee -> {calibrated, calibration_reason, released_at, acknowledged_at, payload}."""
-    rows = conn.execute("SELECT reviewee, calibrated, calibration_reason, released_at, acknowledged_at, payload "
-                        "FROM report WHERE cycle_id = %s", (cycle_id,)).fetchall()
+    rows = conn.execute("SELECT r.reviewee, r.calibrated, r.calibration_reason, r.released_at, r.acknowledged_at, r.payload "
+                        "FROM report r WHERE r.cycle_id = %s AND " + OPEN_REPORT, (cycle_id,)).fetchall()
     if not rows:
         return {}
     seal = report_seal.for_cycle(conn, cycle_id)
@@ -52,7 +60,7 @@ def save_calibration(conn, cycle_id, actor, items) -> int:
     Whether a report is released is read again under the cycle lock (a release takes the same lock): an item of a released
     report without a reason refuses the whole save (ReasonNeeded)."""
     with conn.transaction():
-        cycle = _lock_closed(conn, cycle_id, ("closed", "released"))
+        cycle = lock_closed(conn, cycle_id, ("closed", "released"))
         if cycle.get("real_run"):  # the screens refuse it first
             raise NotClosed()
         status = cycle["status"]
@@ -87,18 +95,20 @@ def save_calibration(conn, cycle_id, actor, items) -> int:
             else:
                 corrected += done
         if changed:
-            _audit(conn, cycle_id, "calibrate", actor, f"змінено оцінок: {changed}")
+            audit(conn, cycle_id, "calibrate", actor, f"змінено оцінок: {changed}")
         if corrected:
-            _audit(conn, cycle_id, "correct", actor, f"виправлено випущених звітів (нова версія): {corrected}")
+            audit(conn, cycle_id, "correct", actor, f"виправлено випущених звітів (нова версія): {corrected}")
     return changed + corrected
 
 
 def release(conn, cycle_id, actor, reviewee=None) -> int:
-    """One reviewee, or (None) every report of the cycle, which also moves the cycle to `released` (C3)."""
+    """One reviewee, or (None) every report of the cycle, which also moves the cycle to `released` (C3). In a cycle with the
+    check step (0120) only checked reports open: one that is not is refused (NotChecked), "all" leaves the unchecked ones
+    and moves the cycle only when none is left."""
     with conn.transaction():
         if reviewee is None:  # the cycle status change; a per-reviewee release leaves the status alone
             db_guard.take_transition_lock(conn)
-        _lock_closed(conn, cycle_id)
+        check = lock_closed(conn, cycle_id)["report_check"]
         if reviewee is None and not conn.execute(
                 "SELECT EXISTS (SELECT 1 FROM report WHERE cycle_id = %s) AND EXISTS "
                 "(SELECT 1 FROM published_counts WHERE cycle_id = %s AND destroyed > 0) AS ok",
@@ -106,9 +116,15 @@ def release(conn, cycle_id, actor, reviewee=None) -> int:
             raise NotAggregated()  # the database trigger of 0022 repeats this
         n = conn.execute(
             "UPDATE report SET released_at = now() WHERE cycle_id = %s AND released_at IS NULL "
-            "AND (%s::text IS NULL OR reviewee = %s)", (cycle_id, reviewee, reviewee)).rowcount
-        if reviewee is None:
+            "AND (%s::text IS NULL OR reviewee = %s)" + (" AND checked_at IS NOT NULL" if check else ""),
+            (cycle_id, reviewee, reviewee)).rowcount
+        waiting = check and conn.execute("SELECT 1 FROM report WHERE cycle_id = %s AND released_at IS NULL "
+                                         "AND (%s::text IS NULL OR reviewee = %s) LIMIT 1",
+                                         (cycle_id, reviewee, reviewee)).fetchone() is not None
+        if waiting and reviewee is not None:
+            raise NotChecked()
+        if reviewee is None and not waiting:
             conn.execute("UPDATE cycle SET status = 'released' WHERE id = %s", (cycle_id,))
         if n:
-            _audit(conn, cycle_id, "release", actor, f"випущено звітів: {n}" + (" (весь цикл)" if reviewee is None else ""))
+            audit(conn, cycle_id, "release", actor, f"випущено звітів: {n}" + (" (весь цикл)" if reviewee is None and not waiting else ""))
     return n

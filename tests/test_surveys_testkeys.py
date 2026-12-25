@@ -17,6 +17,9 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 from starlette.middleware.sessions import SessionMiddleware
 
+import an_admin
+from older_cycle import any_creator
+from older_cycle import decided
 from veilback.core import protocol
 from veilback.jobs import apply_migrations, unlock_worker
 from veilback.web import holders, repo_cycles, repo_unlock, testkeys
@@ -88,6 +91,7 @@ def conns(dbname):
             with admin.transaction():
                 admin.execute("SELECT set_config('surveys.protocol_namespace', %s, true)", (protocol.namespace(),))
                 admin.execute(f.read_text(encoding="utf-8"))
+        any_creator(admin)
         with psycopg.connect(dsn, autocommit=True, row_factory=dict_row) as web, psycopg.connect(dsn, autocommit=True) as agg:
             web.execute("SET ROLE surveys_web")
             agg.execute("SET ROLE surveys_aggregate")
@@ -97,6 +101,10 @@ def conns(dbname):
 def draft(admin, name="TEST k2"):
     cid = uuid.uuid4()
     admin.execute("INSERT INTO cycle (id, name) VALUES (%s, %s)", (cid, name))
+    if admin.execute("SELECT 1 FROM information_schema.columns WHERE table_name = 'cycle' "
+                     "AND column_name = 'forms_together'").fetchone():  # not on the old schema of an upgrade test
+        admin.execute("UPDATE cycle SET closes_at = now() + interval '30 days', forms_together = false WHERE id = %s",
+                      (cid,))  # 0.1.20: a 360 launch needs a deadline; these walks have no list to approve
     admin.execute("INSERT INTO cycle_question (cycle_id, position, question_id) VALUES (%s, 1, 'q1')", (cid,))
     return cid
 
@@ -209,10 +217,12 @@ def test_launch_and_unlock_of_a_flagged_cycle_end_to_end_through_the_real_worker
     cid = draft(admin)
     admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) "
                   "VALUES (%s, 'a@x.test', 'a@x.test', 'self', true)", (cid,))  # nobody = no launch
+    an_admin.make(admin, "admin@x.test")
     client = make_app(web)
     page = client.get(f"/app/admin/cycles/{cid}/launch")
     assert page.status_code == 200 and "жодної гарантії анонімності" in page.text
     texts = [page.text]
+    decided(admin, cid)
     r = client.post(f"/app/admin/cycles/{cid}/launch", data={"test_keys": "1"})
     assert r.status_code == 303
     assert admin.execute("SELECT test_keys, status FROM cycle WHERE id = %s", (cid,)).fetchone() == (True, "launched")
@@ -253,6 +263,7 @@ def test_launch_and_unlock_are_refused_without_all_three_admissions(conns, monke
     monkeypatch.setattr(testkeys, "launch", lambda *a, **k: pytest.fail("launched"))
     monkeypatch.setattr(testkeys, "unlock", lambda *a, **k: pytest.fail("unlocked"))
     cid = draft(admin, "Q3 360" if mode == "not_test_name" else "TEST k2")
+    an_admin.make(admin, "admin@x.test")
     client = make_app(web, test_mode=mode != "real", enabled=mode != "setting_off")
     r = client.post(f"/app/admin/cycles/{cid}/launch", data={"test_keys": "1"})
     assert r.status_code in (409, 400) and admin.execute("SELECT status, test_keys FROM cycle WHERE id = %s", (cid,)).fetchone() == ("draft", False)

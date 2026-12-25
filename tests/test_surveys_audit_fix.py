@@ -106,8 +106,10 @@ def test_two_plain_managers_are_named_not_copied_and_replaced_as_one(admin, dbna
         ready = holders.readiness(conn, cid)
         assert len(ready["two_managers"]) == 1 and who["a"] in ready["reviewees"]
         copy = repo_copy.copy_cycle(conn, cid, "TEST one manager", "reviewed", "adm", 6, False)
-        assert copy["skipped_reviewers"] == 1
-        assert rows(admin, copy["id"]) == [("a", "a", "self"), ("a", "c", "manager"), ("c", "a", "report")]
+        # the copy takes the one manager of the directory; the other row has no mark of a change by hand and is named
+        assert rows(admin, copy["id"]) == [("a", "a", "self"), ("a", "m", "manager")]
+        assert [(n["was"], n["now"], n["reason"]) for n in repo_copy.not_carried(conn, cid, copy["id"], "adm")] == [
+            (who["c"], who["m"], "directory")]
         assert repo_cycles.set_manager(conn, cid, who["a"], who["s"], "adm") == "ok"
         assert holders.readiness(conn, cid)["two_managers"] == []
     # both removed managers took their direct-report rows with them

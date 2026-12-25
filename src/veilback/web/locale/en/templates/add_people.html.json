@@ -1,6 +1,5 @@
 {
  "Додати людей ·": "Add people ·",
- "Цикли": "Cycles",
  "Додати людей": "Add people",
  "Додано рядків:": "Rows added:",
  ". Нові люди отримають звичайний лист-запрошення, якщо надсилання листів увімкнено.": ". The new people get the usual invitation email if email sending is turned on.",
@@ -25,8 +24,6 @@
  "Керівник": "Manager",
  "Далі": "Next",
  "Новий працівник у циклі": "A new employee in the cycle",
- "Оберіть людину та всіх, хто її оцінює: самооцінка додається сама (крім циклу без самооцінок). Колег можна обрати не більше ніж": "Choose the person and everyone who reviews them: the self review is added by itself (except in a cycle without self reviews). The most peers you can choose is",
- ". Утримуйте Ctrl, щоб обрати кількох.": ". Hold Ctrl to choose several.",
  "Працівник": "Employee",
  "без керівника": "no manager",
  "Підлеглі": "Direct reports",
@@ -34,5 +31,8 @@
  ": призначено зараз": ": assigned now",
  ", після додавання": ", after adding",
  "; щоб група зʼявилася у звіті, потрібно відповідей:": "; answers needed for the group to appear in the report:",
- "Це більше, ніж людей у групі: її відповіді у звіті не покажуться.": "That is more than the group has people: its answers will not be shown in the report."
+ "Це більше, ніж людей у групі: її відповіді у звіті не покажуться.": "That is more than the group has people: its answers will not be shown in the report.",
+ "Оберіть людину та всіх, хто її оцінює: самооцінка додається сама (крім циклу без самооцінок). Утримуйте Ctrl, щоб обрати кількох.": "Choose the person and everyone who reviews them: the self review is added by itself (except in a cycle without self reviews). Hold Ctrl to choose several.",
+ "Звіт про людину, додану після запуску, отримає лише вона сама: отримувачів звіту вибирають до запуску, тому ні керівник, ні інші названі отримувачі його не відкриють. Люди HR зі списку цього циклу бачать у ньому оцінки, як і в інших звітах (крім звітів людей HR).": "Only the person themself receives the report about somebody added after the launch: who receives a report is chosen before the launch, so neither the manager nor any other named recipient will open it. The HR people on the list of this cycle see its scores, as in other reports (except reports of HR people).",
+ "Керівника, доданого після запуску, просять лише відповісти: звіт про людину він не отримає.": "A manager added after the launch is only asked to answer: they will not receive the report about this person."
 }

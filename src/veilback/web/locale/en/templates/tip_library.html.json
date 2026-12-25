@@ -1,0 +1,17 @@
+{
+ "Бібліотека рекомендацій ·": "Recommendation library ·",
+ "Бібліотека рекомендацій": "Recommendation library",
+ "Тексти для компетенцій із балом 3.0 або нижче. Використовувати можна лише затверджені.": "Texts for competencies with a score of 3.0 or lower. Only approved ones may be used.",
+ "Додати текст": "Add a text",
+ "Компетенції з анкет, для яких немає затвердженого тексту:": "Competencies from the forms that have no approved text:",
+ "Усі в роботі (": "All in use (",
+ "Компетенція": "Competency",
+ "Бал": "Score",
+ "Кого оцінювали": "Who was reviewed",
+ "Хто поставив низький бал": "Who gave a low score",
+ "Текст": "Text",
+ "Стан": "State",
+ "немає тексту англійською": "no English text",
+ "Текстів тут немає.": "No texts here.",
+ "Нові цикли цю бібліотеку не використовують: вона лише для звітів циклів за старими правилами.": "New cycles do not use this library: it serves only the reports of cycles under the old rules."
+}

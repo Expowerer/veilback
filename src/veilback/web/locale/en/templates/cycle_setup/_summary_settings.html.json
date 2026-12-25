@@ -1,0 +1,7 @@
+{
+ "Окремих коментарів, зокрема підписаних коментарів керівників, у звіті не буде. Для узагальнень увімкніть також зовнішній ШІ нижче: без нього у формі немає полів для коментарів.": "The report will have no single comments, signed comments of managers included. For the summaries also switch on the outside AI below: without it the form has no fields for comments.",
+ "Докладніше": "More",
+ "З коментарів колег і підлеглих ШІ складає одне узагальнення за компетенцією, якщо про неї написали щонайменше 3 різні людини. Поле стоїть під кожним питанням зі шкалою, що має компетенцію. Питання без компетенції коментарів не мають, а відкриті питання без компетенції у формі не показуються.": "From the comments of peers and direct reports the AI writes one summary for a competency, if at least 3 different people wrote about it. A field stands under every scale question that has a competency. Questions without a competency take no comments, and open questions without a competency are not shown in the form.",
+ "HR бачить узагальнення коментарів": "HR sees the summaries of the comments",
+ "За замовчуванням вимкнено. Людина, про яку звіт, і отримувачі звіту бачать їх завжди. Після запуску не змінюється.": "Off by default. The person the report is about and the recipients of the report always see them. Fixed at the launch."
+}

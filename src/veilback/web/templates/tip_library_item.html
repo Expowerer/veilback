@@ -1,0 +1,39 @@
+{% extends "shell.html" %}
+{% block title %}Бібліотека рекомендацій · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="crumb"><a href="/app/admin/recommendations">Бібліотека рекомендацій</a></div>
+<div class="pagehead"><div><h1>{% if item %}{{ item.competency }}{% else %}Новий текст{% endif %}</h1></div>
+{% if item %}<div class="right row"><span class="chip{{ ' ok' if item.state == 'approved' else ' warn' if item.state == 'draft' }}" id="state">{{ states[item.state] }}</span></div>{% endif %}</div>
+{% if error %}<div class="note warn" id="library-error">{{ error }}</div>{% elif saved %}<div class="note ok">Збережено.</div>{% endif %}
+{% if theirs %}<div class="card" id="theirs"><h2>Чинний текст</h2><p class="muted">{{ item.competency }} · {{ item.score_from }}–{{ item.score_to }} · {{ roles[item.person_role] }} · {{ groups[item.low_group] }}</p>
+{% for line in (item.text_uk ~ "\n" ~ item.text_en).splitlines() %}<div>{{ line }}</div>{% endfor %}<p class="muted">Нижче залишено те, що ввели ви. Якщо зберегти, воно замінить чинний текст.</p></div>{% endif %}
+{% set locked = item and item.state == "retired" %}
+<form class="card" method="post" action="/app/admin/recommendations{% if item %}/{{ item.id }}{% endif %}" id="text-form"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% if item %}<input type="hidden" name="version" value="{{ item.version }}">{% endif %}
+{% if item and item.state == "approved" %}<p class="muted">Після зміни текст знову стане чернеткою, і його треба буде затвердити ще раз.</p>{% endif %}
+<fieldset class="plain"{{ " disabled" if locked }}>
+<div class="field"><label for="competency">Компетенція (так, як її названо в анкеті)</label><input type="text" id="competency" name="competency" list="competencies" maxlength="100" required value="{{ v.competency }}">
+<datalist id="competencies">{% for c in competencies %}<option value="{{ c }}"></option>{% endfor %}</datalist></div>
+<div class="grid2">
+<div class="field"><label for="score_from">Бал від</label><input type="number" id="score_from" name="score_from" min="1" max="3" step="0.1" required value="{{ v.score_from }}"></div>
+<div class="field"><label for="score_to">Бал до</label><input type="number" id="score_to" name="score_to" min="1" max="3" step="0.1" required value="{{ v.score_to }}"></div>
+<div class="field"><label for="person_role">Кого оцінювали</label><select id="person_role" name="person_role">{% for k, t in roles.items() %}<option value="{{ k }}"{{ " selected" if v.person_role == k }}>{{ t }}</option>{% endfor %}</select></div>
+<div class="field"><label for="low_group">Хто поставив низький бал</label><select id="low_group" name="low_group">{% for k, t in groups.items() %}<option value="{{ k }}"{{ " selected" if v.low_group == k }}>{{ t }}</option>{% endfor %}</select></div>
+</div>
+<p class="muted small">Група, яку приховано у звіті, на вибір тексту не впливає.</p>
+<div class="field"><label for="text_uk">Текст українською</label><textarea id="text_uk" name="text_uk" rows="5" required>{{ v.text_uk }}</textarea></div>
+<div class="field"><label for="text_en">Текст англійською (не обовʼязково)</label><textarea id="text_en" name="text_en" rows="5">{{ v.text_en }}</textarea></div>
+<p class="muted small">Одна дія в рядку. Рядків не більше {{ max_lines }}, у рядку до {{ max_line }} символів.</p>
+{% if not locked %}<button class="btn{{ ' primary' if not item }}" type="submit">Зберегти</button>{% endif %}
+</fieldset></form>
+{% if item %}
+<form class="card" method="post" action="/app/admin/recommendations/{{ item.id }}/step" id="steps"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="version" value="{{ item.version }}">
+<p class="muted">{% if item.state == "draft" %}Затверджується збережений текст. Спершу збережіть зміни.{% elif item.state == "approved" %}Затверджений текст можна пропонувати у звітах.{% else %}Цей текст не пропонується і не змінюється, доки його не повернуть.{% endif %}</p>
+<div class="row">{% if item.state == "draft" %}<button class="btn primary" type="submit" name="step" value="approve">Затвердити</button>{% endif %}
+{% if item.state == "approved" %}<button class="btn" type="submit" name="step" value="take_back">Зняти затвердження</button>{% endif %}
+{% if locked %}<button class="btn" type="submit" name="step" value="restore">Повернути як чернетку</button>{% else %}<button class="btn" type="submit" name="step" value="retire">Прибрати з ужитку</button>{% endif %}</div></form>
+<div class="card" id="history"><h2>Історія</h2><div class="tablewrap"><table><tr><th>Коли</th><th>Хто</th><th>Що</th><th>Версія</th></tr>
+{% for h in history %}<tr><td>{{ h.at.strftime("%d.%m.%Y %H:%M") }} UTC</td><td>{% if h.actor == "starter" %}Початковий набір{% else %}{{ h.actor }}{% endif %}</td><td>{{ h.title }}</td><td>{{ h.version }}</td></tr>{% endfor %}
+</table></div></div>
+{% endif %}
+{% endblock %}

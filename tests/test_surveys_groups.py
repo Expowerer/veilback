@@ -1,6 +1,7 @@
 """Own groups of people (0103). The database test needs VEILBACK_TEST_PG_ADMIN_URL (as in test_surveys_testkeys.py)."""
 import re
 
+import an_admin
 from veilback.core import people
 from test_surveys_form_templates import client
 from test_surveys_testkeys import conns, db, dbname  # noqa: F401  (fixtures)
@@ -26,6 +27,7 @@ def test_a_group_is_copied_into_a_draft_by_person_and_audited_without_names(conn
         email = {"k1": "boss@x.test", "k2": "lead@x.test", "k3": "dev@x.test"}[key]
         admin.execute("INSERT INTO directory (work_email, display_name, manager_email, person_key) "
                       "VALUES (%s, %s, %s, %s)", (email, name, manager, key))
+    an_admin.make(admin)
     c = client(web, {"surveys_admin"})
     csrf = re.search(r'name="csrf" value="([^"]+)"', c.get("/app/admin/groups").text).group(1)
 

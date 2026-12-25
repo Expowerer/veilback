@@ -8,6 +8,7 @@ import json
 import random
 import re
 import time
+from older_cycle import before_owner_rules
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from urllib.parse import quote, urlsplit, urlunsplit
@@ -24,6 +25,7 @@ from veilback.web import dev_fake_fill
 from veilback.web.screens import launch as launch_screen
 from veilback.web.web import create_app
 from test_surveys_holder_code import csrf, node, notify_conn, run_node, signed_in  # noqa: F401
+from older_cycle import decided
 from test_surveys_real_walk import ADMIN, ASSIGNED, HOLDERS, draft_cycle, make_holder, respond, seed_people, token
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname  # noqa: F401  (fixtures)
 from test_surveys_testkeys_walk import relay_for
@@ -124,6 +126,14 @@ def services(world, monkeypatch):
     world.admin.execute("UPDATE unlock_window SET status = 'cancelled' WHERE status = 'open'")
 
 
+@pytest.fixture()
+def other_database_writes():
+    """From the call to the end of the test: an open writing transaction in another database of the same server."""
+    with psycopg.connect(ADMIN_URL) as other:
+        yield lambda: other.execute("SELECT pg_current_xact_id()").fetchone()
+        other.rollback()
+
+
 def real_cycle(world, monkeypatch, *, close=True, comments=False):
     """A launched (and by default closed and flushed) real cycle with every assigned answer in."""
     admin, boss = world.admin, world.boss
@@ -133,6 +143,7 @@ def real_cycle(world, monkeypatch, *, close=True, comments=False):
         monkeypatch.setattr(dev_fake_fill, "make_answers", lambda rng, questions, bias: [
             {**a, "comment": "добре пояснює"} for a in plain(rng, questions, bias)])
     cid = draft_cycle(admin, "Q3 360")
+    decided(admin, cid)
     r = boss.post(f"/app/admin/cycles/{cid}/launch",
                   data={"csrf": csrf(boss), **{f"holder{i}": h for i, h in enumerate(HOLDERS, 1)}})
     assert r.status_code == 303, r.text
@@ -146,6 +157,7 @@ def real_cycle(world, monkeypatch, *, close=True, comments=False):
         with admin.transaction():
             admin.execute("SET LOCAL session_replication_role = replica")
             admin.execute("UPDATE cycle SET free_text = true WHERE id = %s", (cid,))
+        before_owner_rules(admin, cid)  # single comments are rewritten only in a cycle from before the summaries
     holder = world.who[HOLDERS[0]]
     keys = holder.get(f"/app/holder/code/{cid}/keys")
     assert keys.status_code == 200, keys.text
@@ -301,8 +313,10 @@ def test_a_real_window_from_close_to_reports_with_no_operator(world, services, m
 
 @db
 @node
-def test_the_window_waits_until_the_old_row_versions_are_really_gone(world, services, monkeypatch):
+def test_the_window_waits_until_the_old_row_versions_are_really_gone(world, services, monkeypatch, other_database_writes):
+    """A transaction in this database keeps them. One in another database of the server does not hold the opening up."""
     cid = real_cycle(world, monkeypatch)
+    other_database_writes()
     with psycopg.connect(world.dsn) as dump:  # a running dump: its snapshot keeps the pre-reshuffle versions
         dump.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
         dump.execute("SELECT count(*) FROM submission").fetchone()

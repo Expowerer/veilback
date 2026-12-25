@@ -11,5 +11,8 @@
  "Переглянути або змінити відповідь": "See or change the answer",
  "Змінити можна лише в браузері, з якого надіслано.": "It can be changed only in the browser it was sent from.",
  "Ви не оцінюєте": "You declined",
- "Передумали?": "Changed your mind?"
+ "Передумали?": "Changed your mind?",
+ "Дедлайн минув": "The deadline has passed",
+ "Відповіді не приймаються.": "Answers are not accepted.",
+ "Відкрити форму": "Open the form"
 }

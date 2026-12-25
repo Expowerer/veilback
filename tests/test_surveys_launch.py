@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -18,6 +19,7 @@ from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from cryptography.hazmat.primitives import hashes
 from fastapi.testclient import TestClient
 
+from veilback.web import access, cycle_frame
 from test_surveys_web_shell import IdentityFake
 from veilback.web import holders
 from veilback.web.settings import Settings
@@ -160,7 +162,8 @@ class Repo(IdentityFake):
 
 class Cycles:
     def __init__(self):
-        self.cycle = {"id": uuid.uuid4(), "name": "TEST x", "status": "draft", "closes_at": None,
+        self.cycle = {"id": uuid.uuid4(), "name": "TEST x", "status": "draft",
+                      "closes_at": datetime(2099, 1, 1, tzinfo=timezone.utc),  # none is refused at once
                       "kind": "360", "real_run": False, "test_keys": False}
 
     def get_cycle(self, conn, cid):
@@ -176,6 +179,9 @@ def env(monkeypatch, request):
     people = [stamped(f"{c}@x.test") for c in "abc"]
     calls["people"] = people
     monkeypatch.setattr(holders, "list_candidates", lambda conn: people)
+    monkeypatch.setattr(access, "launch_obstacle", lambda conn, cid, actor=None: None)  # test_surveys_access.py holds it
+    monkeypatch.setattr(cycle_frame, "unshown_questions", lambda conn, cycle: 0)
+    monkeypatch.setattr(access, "summary", lambda conn, cid: None)
     monkeypatch.setattr(holders, "launch", lambda *a: calls["launch"].append(a))
     monkeypatch.setattr(holders, "question_count", lambda conn, cid: calls.get("questions", 3))
     monkeypatch.setattr(holders, "readiness", lambda conn, cid: {"rows": 1, "thin": [], "pending": []})
@@ -330,6 +336,14 @@ def test_launch_refuses_a_cycle_without_questions_in_ukrainian(env):  # click-fi
     r = client.post(f"/app/admin/cycles/{cycles.cycle['id']}/launch", data={"csrf": csrf, **PICKS})
     assert r.status_code == 400 and "немає жодного питання" in r.text and not calls["launch"]
     assert all(f'value="{v}" selected' in r.text for v in PICKS.values())  # K3: the chosen holders are kept
+
+
+def test_an_open_question_no_form_would_show_refuses_the_launch(env, monkeypatch):
+    client, cycles, calls, sign_in = env
+    monkeypatch.setattr(cycle_frame, "unshown_questions", lambda conn, cycle: 1)
+    csrf = sign_in("admin@x.test")
+    r = client.post(f"/app/admin/cycles/{cycles.cycle['id']}/launch", data={"csrf": csrf, **PICKS})
+    assert r.status_code == 400 and "не побачить жодна форма" in r.text and not calls["launch"]
 
 
 def test_second_launch_click_goes_to_the_progress_page_not_the_draft_form(env, monkeypatch):  # click-fix 5

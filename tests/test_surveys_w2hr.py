@@ -53,6 +53,20 @@ def test_summary_is_made_of_shown_cells_only():
     assert got["gaps"][0]["high"] == ("Dev", 4.5) and got["gaps"][0]["low"] == ("QA", 3.0)
 
 
+def test_summary_never_lists_equal_shown_figures_as_strength_and_growth_area():  # 11.8
+    def one_team(*means):
+        cells = [{"text": f"{m:.1f}"} for m in means]
+        return summary([{"text": str(i)} for i in range(len(means))],
+                       [{"team": "Dev", "n": 4, "hidden": False, "cells": cells}])
+
+    got = one_team(4.0, 3.6, 3.6, 3.6)
+    assert [x["mean"] for x in got["strong"]] == [4.0] and [x["mean"] for x in got["weak"]] == [3.6, 3.6, 3.6]
+    mixed = one_team(4.5, 4.0, 4.0, 3.0)
+    assert [x["mean"] for x in mixed["strong"]] == [4.5, 4.0] and [x["mean"] for x in mixed["weak"]] == [3.0]
+    flat = one_team(3.6, 3.6)
+    assert (flat["strong"], flat["weak"], len(flat["plain"])) == ([], [], 2)
+
+
 def test_hints_flag_both_extremes_and_drop_small_managers():
     got = calibration_hints([("high", 5.0)] * 3 + [("low", 2.0)] * 3 + [("two", 4.0)] * 2)
     assert got["company"] == 3.6 and got["few"] == 1
@@ -119,7 +133,7 @@ def test_summary_tab_and_hints_card_render(monkeypatch):
     client, _ = signed_in(monkeypatch, "exec@x.test")
     monkeypatch.setattr(repo_heatmap, "latest_cycle", lambda conn, cycle=None: {"id": CID, "name": "H2"})
     monkeypatch.setattr(repo_heatmap, "released_cycles", lambda conn: [])
-    monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid: (
+    monkeypatch.setattr(repo_heatmap, "load", lambda conn, cid, *_: (
         [{"question_id": "q1", "text": "Чіткість", "competency": "Комунікація"}],
         [{"department": "Dev", "payload": payload(4.0)} for _ in range(3)]
         + [{"department": "Solo", "payload": payload(1.0)}]))

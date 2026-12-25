@@ -17,6 +17,7 @@ import uvicorn
 from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
+from older_cycle import decided, older_rules
 from veilback.core import blind_ballot, people
 from veilback.core.answer_schema import SALT_BYTES, SCHEMA_VERSION, pad_plaintext
 from veilback.core.hpke import encrypt_answer
@@ -218,6 +219,11 @@ def answer_own_forms(client, admin, cid, email, relay_url, rng):
 
 @db
 def test_three_people_run_a_whole_cycle_on_dev(clean, dbname, monkeypatch):  # noqa: F811
+    with older_rules(clean[0]):  # no waiting lists: the rules of a cycle launched before 0190
+        walk_three_people(clean, dbname, monkeypatch)
+
+
+def walk_three_people(clean, dbname, monkeypatch):  # noqa: F811
     admin, web, agg = clean
     monkeypatch.setenv("SURVEYS_DEV_TEST_LAUNCH", "1")  # the dev fill asks the process mode
     monkeypatch.setattr(launch_screen, "signer_key_bits", lambda mode, env=None: 1024)  # 2048-bit safe primes take minutes
@@ -257,7 +263,10 @@ def test_three_people_run_a_whole_cycle_on_dev(clean, dbname, monkeypatch):  # n
     assert "буде приховано: призначено 1, потрібно щонайменше 3" in shown  # O has one direct report
     assert url in y.get(f"/app/admin/cycles/{cid}/launch").text
 
-    assert post(y, f"/app/admin/cycles/{cid}/launch", test_keys="1").status_code == 303
+    admin.execute("UPDATE cycle SET closes_at = now() + interval '30 days' WHERE id = %s", (cid,))  # required to launch
+    decided(admin, cid)
+    with older_rules(admin):  # the reports are read the way a cycle launched before 0190 has it
+        assert post(y, f"/app/admin/cycles/{cid}/launch", test_keys="1").status_code == 303
     assert post(y, url, action="named", person=C[20]).status_code == 409
     assert post(y, url, action="remove_person", reviewee=O, confirm="1").status_code == 409
     assert post(y, url, action="remove_reviewer", reviewee=O, reviewer=C[10], role="peer", confirm="1").status_code == 409
@@ -298,7 +307,10 @@ def test_three_people_run_a_whole_cycle_on_dev(clean, dbname, monkeypatch):  # n
     monkeypatch.setenv("SURVEYS_TEST_MODE", "1")
     assert unlock_worker.poll_once(agg, wid, priv) == "done"
     assert admin.execute("SELECT received, rejected FROM published_counts WHERE cycle_id = %s", (cid,)).fetchone() == (total, 0)
-    assert post(y, "/app/results/release", cycle=cid, all="1").status_code == 303
+    for email in (O, N):  # 0120: HR reads each report first
+        assert y.get(f"/app/reports/{cid}/{email}").status_code == 200
+        assert post(y, f"/app/reports/{cid}/{email}/check", action="mark").status_code == 303
+    assert post(y, "/app/results/release", cycle=cid, all="1", confirm="1").status_code == 303
 
     for client, email in ((o, O), (n, N)):
         page = client.get(f"/app/reports/{cid}/{email}")

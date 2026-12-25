@@ -15,6 +15,8 @@ from test_surveys_web_shell import SETTINGS, FakeRepo, msal, sign_in  # noqa: F4
 class FakeConn:
     def execute(self, sql, *a):
         row = ({"total": 5, "active": 2, "finished": 2, "draft": 1} if "FROM cycle" in sql
+               else {"weight_manager": 1, "weight_peer": 1, "weight_report": 1, "level_medium": 3.01, "level_high": 4,
+                     "set_by": None, "set_at": None} if "FROM score_rule" in sql
                else {"pending": 3, "failed": 0} if "notify_outbox" in sql else {"?column?": 1})
         return type("R", (), {"fetchone": lambda self: row})()
 

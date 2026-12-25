@@ -63,7 +63,74 @@ people and figures. Read-only; nothing about anyone is read. It works in every m
 
 **View-as.** In test or dev mode, an operator can let named admins use «Переглянути як…» [View as] instead
 of signing in as each person. It needs `SURVEYS_VIEW_AS_ADMINS` and `SURVEYS_ALLOW_IMPERSONATION=1`. The
-viewer sees the app as that person, read-only. Start and stop are audited.
+viewer sees the app as that person, read-only. Start and stop are audited. To fill in and press as that person, use
+[«Діяти як…»](#test-as-act-as-another-person).
+
+## Test as… (act as another person)
+
+«Діяти як…» lets one named admin walk a whole test cycle alone: they become another person for a while, fill in and send
+that person's forms, choose peers, read a report, press the admin buttons. Unlike «Переглянути як…» it writes.
+
+### Design
+
+1. **Off unless asked for, never beside real data.** Its own setting (`SURVEYS_ACT_AS=1`), its own list of admins
+   (`SURVEYS_ACT_AS_ADMINS`), only in test and dev mode. The database remembers for good that a cycle was once launched as
+   real (`real_cycle_seen`, also after the cycle is deleted); with that mark the web app refuses to start with the setting
+   and the database starts no acting and ends any that runs.
+2. **The server holds the acting, the cookie only its number.** A row of `act_as_session` says who acts as whom and until
+   when. Every request asks the database again: not stopped, not expired, the admin still holds `surveys_admin`, both
+   people are still in the directory, no real cycle. The app also asks its own list. One admin has one acting at a time.
+3. **The admin's session is set aside, not changed.** For one request the app sees a separate session of the acted person
+   with its own CSRF token; afterwards the admin's own session is put back. So nothing of the acted person stays in it, and
+   a page left open from before the start, before the stop or from another person cannot send anything.
+4. **A closed list of actions.** Every state-changing address is named as allowed or refused; an address in neither list
+   is refused (and a test fails). The database refuses again the tables of key holders, sign-in, rights, who sees the
+   reports, the assistant and hand-sent mail.
+5. **The journal names the admin.** Start, stop and every state-changing request give one line: the real admin and the acted
+   person. A request line never says which address or form it was, and its time is cut to the hour. Business rows name the
+   acted person as usual. An answer permit taken while acting marks the cycle for good.
+
+### Switching it on
+
+| Setting | Default | Effect |
+|---|---|---|
+| `SURVEYS_ACT_AS` | off | `1` lets the mode exist. In real mode the app refuses to start with it |
+| `SURVEYS_ACT_AS_ADMINS` | empty | comma-separated addresses; each must also hold `surveys_admin`. Needs `SURVEYS_ACT_AS=1` |
+| `SURVEYS_ACT_AS_SECONDS` | 7200 | how long one acting lasts, 60 to 28800 |
+
+The admin opens «Акаунт» → «Діяти як…», finds a person and presses the button. A red bar on every page says who acts as
+whom and has the button «Зупинити». When the time is over or the admin loses the right, the request that finds it out is not
+carried out and the admin is back as themselves.
+
+### What is not possible while acting
+
+- anything of a key holder: the key pages, confirming a share, posting the cycle code. Opening a cycle whose keys the
+  **system** holds is an admin step and works;
+- changing rights or the directory: naming another manager for a report, correcting a manager, adding or removing a person;
+- the step «Хто бачить звіти»: the list of HR, the recipients, the protected people (the database refuses it too);
+- the assistant connections, the person's saved language, signing in, the pages of outside reviewers and inviting one;
+- letters by hand: a reminder, the «cycle is closed» letter;
+- **any letter that follows from a step taken while acting.** The database notes the step (migration 0218) and the sender
+  queues none of its letters for that cycle from then on: after a launch the invitations, the letter to the approver of
+  «Хто бачить звіти» and the ones about lists of colleagues; after a close the «closed» letter; after HR's check or an
+  opening of reports the report and 1-2-1 letters; after a share the letter about it. What a request would queue itself
+  (people added, a form issued again) is dropped. The daily run, which nobody started by acting, goes on as usual:
+  the reminders before and after the deadline, the reminder to administrators, the low-participation letter and the
+  late 1-2-1 reminder. To try a letter of a step, take that step signed in as yourself, in a cycle where it was not
+  taken while acting;
+- acting as a third person or «Переглянути як…» without stopping first.
+
+The acted person is not marked as signed in.
+
+### What stays
+
+- A cycle with an answer sent while acting shows for good «У циклі є відповіді, внесені в режимі тестування», on the cycle
+  page, the results, every report, its printed page and the CSV files.
+- Drafts and copies of sent answers stay in the admin's browser under the name of the person they belong to, as when two
+  people share one browser: acting as A, then B, then A again finds A's drafts, and B's or the admin's pages never show
+  them. An unfinished pulse answer is the exception: opening a pulse form as somebody else in the same tab drops it.
+- The view log of reports names the admin, not the acted person. Who may read a report is judged for the acted person:
+  acting as somebody on the HR list or a recipient shows what they see, and a protected report stays closed to them.
 
 ## Test keys (launch and unlock without key holders)
 
@@ -100,3 +167,43 @@ fixed once the cycle leaves draft, and the launch and unlock are recorded in the
 
 **Keep the setting and the master key until the results are open.** A flagged cycle has no human holders: with the
 setting off the unlock button is gone, and with another master key the shares cannot be decrypted.
+
+## Trial cycle on yourself
+
+«Спробувати на собі» [Try it on yourself] in the list of cycles lets one cycle administrator go through a whole 360
+cycle alone, on made-up data, on any installation, the real one included. It is not test mode and has nothing to do
+with [test keys](#test-keys-launch-and-unlock-without-key-holders) as a setting.
+
+### Switching it on
+
+`SURVEYS_TRIAL=1` on the web app, **off by default**. It needs `SURVEYS_MASTER_KEY` (the process refuses to start
+without it) and a running [unlock service](operator-guide.md#unlock-service). It does not depend on
+`SURVEYS_TEST_KEYS`, `SURVEYS_TEST_FILL` or the run mode, and switches none of them on.
+
+With the setting off:
+
+- the list of cycles has no button;
+- `/app/admin/trial` and everything under it answers 404;
+- the database starts no trial (it takes a trial row only when the web app says so for that one transaction);
+- an existing trial can still be removed: its owner finds the removal, and nothing else, at `/app/admin/trial`. It is
+  also removed after 14 days. Its own form and report stay with its owner until then.
+
+### What a trial is
+
+- The administrator who starts it is the only person under review and the only real person in it. «Пробний керівник»
+  [Trial manager] and «Пробна колега 1...5» are made up: addresses in the reserved domain `trial.invalid`, never in
+  the directory, employees, groups, pickers, letters, summaries or statistics. The database refuses a made-up person
+  in any other cycle and a second real person in a trial.
+- The questions are the scored questions of a chosen draft, without comment boxes, or a short sample.
+- Steps, all on one page: list of colleagues (three at least), launch, own form in the usual form page, the forms of
+  the made-up people filled with random scores, closing, opening, check, publication, own report, acknowledgement and
+  the 1-2-1 block of the report, where the meeting is confirmed as in a real cycle. Nobody is asked to hold it.
+- The keys are the trial's own throw-away keys, derived from the master key and the cycle id, used for made-up
+  answers only. **There is no anonymity**: the server can read everything, the administrator's own answers too, and
+  the page says so. The check of the report, which in a real cycle another person of HR does, is one button here.
+- Every page of it carries «Пробний цикл: решту ролей заповнює система».
+- It is seen by its owner only: everybody else gets "not found", other administrators and HR too. No letter is queued
+  for it. It never becomes a real cycle, does not count as a launched one, and is never "the last cycle" for
+  proposals of peers or for a comparison.
+- One per person at a time. «Видалити» [Remove] erases it with everything in it; after 14 days it is erased anyway.
+  The audit entries of the trial go with it.

@@ -146,6 +146,10 @@ def vacuum_answers(conn, cycle_id: str) -> bool | None:
     transaction, a running dump for one, made it keep old row versions. None (no marker either) when the server's report
     could not be read, so it is unknown whether old versions stayed. Outside a transaction (autocommit).
 
+    A plain VACUUM goes first. VACUUM FULL also keeps what its OWN snapshot could still see, and that snapshot is held back by
+    a writing transaction in any database of the server; a plain VACUUM looks at the transactions of this database only.
+    What it has removed VACUUM FULL no longer finds, and VACUUM FULL's own report still decides.
+
     The count of kept versions is only in PostgreSQL's VERBOSE message, so the messages are switched to English first
     (a superuser, or the SET right migration 0102 grants where it can). Without that English line the answer is None."""
     notes: list[str] = []
@@ -165,6 +169,7 @@ def vacuum_answers(conn, cycle_id: str) -> bool | None:
             conn.execute("SET lc_messages = 'C'")
         except errors.InsufficientPrivilege:
             pass  # the server's own language stays: a report that is not English reads as unknown
+        conn.execute("VACUUM submission")
         conn.execute("VACUUM (FULL, VERBOSE) submission")
     finally:
         conn.remove_notice_handler(note)
@@ -216,6 +221,12 @@ class Service:
             self._run_real_steps()
         else:
             self._run_test_steps()
+        try:  # trials older than 14 days go (0232); the web app does the same when it is asked for one
+            with self.conn.transaction():
+                db_guard.take_transition_lock(self.conn)
+                self.conn.execute("SELECT purge_trial_cycles()")
+        except Exception as exc:
+            self._failed("old trials", exc)
         self._serve()
 
     def _run_real_steps(self) -> None:
@@ -265,7 +276,7 @@ class Service:
 
     def _to_reshuffle(self) -> list[str]:
         return [str(r[0]) for r in self.conn.execute(
-            "SELECT c.id FROM cycle c WHERE c.status = 'closed' AND c.real_run = %s "
+            "SELECT c.id FROM cycle c WHERE c.status = 'closed' AND (c.real_run = %s OR c.trial_owner IS NOT NULL) "
             "AND EXISTS (SELECT 1 FROM cycle_flushed f WHERE f.cycle_id = c.id) "
             "AND NOT EXISTS (SELECT 1 FROM cycle_reshuffled s WHERE s.cycle_id = c.id) " + (OPENABLE if self.real else "") +
             "AND NOT EXISTS (SELECT 1 FROM published_counts p WHERE p.cycle_id = c.id AND p.destroyed > 0)",
@@ -281,8 +292,8 @@ class Service:
     def _open_windows(self) -> list[tuple[str, str]]:
         return [(str(w), str(c)) for w, c in self.conn.execute(
             "SELECT w.id, w.cycle_id FROM unlock_window w JOIN cycle c ON c.id = w.cycle_id "
-            "WHERE w.status = 'open' AND w.expires_at > now() AND c.real_run = %s "
-            + (OPENABLE + "AND EXISTS (SELECT 1 FROM cycle_vacuumed v WHERE v.cycle_id = c.id) " if self.real else "") +
+            "WHERE w.status = 'open' AND w.expires_at > now() AND (c.trial_owner IS NOT NULL OR (c.real_run = %s "
+            + (OPENABLE + "AND EXISTS (SELECT 1 FROM cycle_vacuumed v WHERE v.cycle_id = c.id) " if self.real else "") + ")) "
             "ORDER BY w.opened_at", (self.real,)).fetchall()]
 
     def _signer(self, cycle_id: str, window_id: str, public_key: bytes, expires: int) -> bytes:

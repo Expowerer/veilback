@@ -5,6 +5,8 @@ import base64
 import binascii
 import hashlib
 import hmac
+import os
+import re
 
 import psycopg
 
@@ -30,6 +32,7 @@ LAUNCH_CHECK = {
     "outside_ai": "У циклі ввімкнено обробку коментарів зовнішнім ШІ: для реального циклу її треба вимкнути в налаштуваннях циклу.",
     "questions": NO_QUESTIONS,
     "participants": "У циклі немає жодного затвердженого учасника: додайте учасників у налаштуваннях циклу.",
+    "deadline": "У циклу немає дедлайну: задайте дату й час закриття в налаштуваннях циклу.",
     "holder_count": "Потрібно три різні тримачі ключа.",
     "holder_directory": "Одного з тримачів уже немає в довіднику. Оберіть іншу людину.",
     "holder_distinct": "Три частини ключа мають тримати три різні людини з трьома різними ключами.",
@@ -93,6 +96,23 @@ def admission_refusal(cycle, mode, real_cycles) -> str | None:
     return cycle_kind.step_refusal(cycle, mode)
 
 
+ENV_SYSTEM_PEOPLE = "SURVEYS_SYSTEM_PEOPLE"  # addresses of the people who run the installation, comma or space separated
+SYSTEM_PERSON = ("Той, хто обслуговує систему, не може бути тримачем ключа чи входити до списку HR: {names}. "
+                 "Оберіть іншу людину.")
+NO_DEADLINE = LAUNCH_CHECK["deadline"]
+
+
+def system_people(env=None) -> frozenset:
+    """Lower-cased addresses from SURVEYS_SYSTEM_PEOPLE. They are refused as key holders, and the list of HR people who
+    see scores refuses them too."""
+    env = os.environ if env is None else env
+    return frozenset(x.lower() for x in re.split(r"[,;\s]+", env.get(ENV_SYSTEM_PEOPLE) or "") if x)
+
+
+def is_system_person(email) -> bool:
+    return str(email or "").lower() in system_people()
+
+
 def check_launch(cycle, test_mode, holder_emails, active, admins=frozenset(), allow_two=False, *, mode=None,
                  real_cycles=False) -> list[dict]:
     """K1/K3/K7 + hard rule: the launch runs only for a TEST cycle in test mode (409 «Лише для тестових циклів»),
@@ -118,6 +138,8 @@ def check_launch(cycle, test_mode, holder_emails, active, admins=frozenset(), al
     bad = [e for e in emails if e in admins]
     if bad:
         raise Refused(tr("Адміністратор опитувань не може бути тримачем ключа: {names}.", names=", ".join(bad)), 400)
+    if bad := [e for e in emails if e in system_people()]:
+        raise Refused(tr(SYSTEM_PERSON, names=", ".join(bad)), 400)
     if any(e not in active for e in emails):  # no usable key, no holder right, or no longer in the directory
         raise Refused(NOT_A_HOLDER, 400)
     return [active[e] for e in emails]
@@ -303,14 +325,16 @@ def list_cycle_holders(conn, cycle_id):
             WHERE h.cycle_id = %s ORDER BY h.idx""", (cycle_id,)).fetchall()
 
 
-NO_PARTICIPANTS = "У циклі немає учасників: спочатку додайте їх у кроці «Учасники»."
+NO_PARTICIPANTS = "У циклі немає учасників: спочатку додайте їх на вкладці «Люди»."
 TWO_MANAGERS = ("У когось із оцінюваних два рядки «Керівник»: лишіть одного, а другого зробіть другим керівником "
-                "(крок «Учасники»).")
+                "(вкладка «Люди»).")
 # a key holder who is rated in the cycle: a warning, never a refusal
 RATED_HOLDER = ("Обраного тримача ключа оцінюють у цьому циклі: він бере участь у відкритті відповідей, також про себе. "
                 "Краще обрати людину, яку не оцінюють.")
 RATED_HOLDERS = ("Двох тримачів ключа оцінюють у цьому циклі: два тримачі разом технічно можуть відкрити всі відповіді, "
                  "також про себе. Краще обрати людей, яких не оцінюють.")
+NO_FORMS = ("Когось із оцінюваних немає кому оцінити: ні самооцінки, ні керівника, ні підлеглих, ні погоджених колег. "
+            "Додайте хоча б одну форму або приберіть людину (вкладка «Люди»).")
 MIN_PEERS_WARN = 3
 MIN_REVIEWERS_WARN = 5  # everyone who answers about a person, self not counted
 LISTED = 20  # names shown in a launch warning
@@ -319,10 +343,17 @@ LISTED = 20  # names shown in a launch warning
 def readiness(conn, cycle_id) -> dict:
     """What is unfinished before a 360 launch: {"rows": all participant rows, "thin": names of reviewed people with
     under 3 approved peers, "two_managers": names with two plain manager rows (refuses the launch), "reviewees": the
-    addresses of everyone rated, "pending": names of reviewed people with a proposal not yet approved, "no_manager": names of
+    addresses of everyone rated, "together": every form about a person waits for the approval of their list,
+    "none_approved": then no list is approved yet (nobody gets a letter at the launch), "no_forms": names of reviewed people nobody would fill in a form about (refuses the launch), "pending": names of reviewed people with a proposal not yet approved, "no_manager": names of
     reviewed people with no manager among the reviewers, "few": [(name, how many reviewers are missing)] of reviewed
-    people with under 5 approved reviewers besides themselves}. Names only."""
+    people with under 5 approved reviewers besides themselves, "by_hand": reviewers added by hand who cannot sign in, "free_hr": somebody of HR is not reviewed here, "rated_hr": the
+    reviewed people of HR}. Names only."""
     rows = conn.execute("SELECT count(*) AS n FROM participant WHERE cycle_id = %s", (cycle_id,)).fetchone()["n"]
+    cycle = conn.execute("SELECT forms_together AS together, reviewer_mode, peers_open, closes_at FROM cycle "
+                         "WHERE id = %s", (cycle_id,)).fetchone()
+    together = bool(cycle and cycle["together"])
+    approved = {r["reviewee"] for r in conn.execute(
+        "SELECT reviewee FROM peer_list WHERE cycle_id = %s AND approved_by IS NOT NULL", (cycle_id,)).fetchall()}
     people = conn.execute(
         """SELECT COALESCE(d.display_name, p.reviewee) AS name,
                   count(*) FILTER (WHERE p.role = 'peer' AND p.approved)::integer AS peers,
@@ -331,16 +362,46 @@ def readiness(conn, cycle_id) -> dict:
                   count(*) FILTER (WHERE p.role = 'manager' AND p.approved)::integer AS managers,
                   count(DISTINCT lower(p.reviewer)) FILTER (WHERE p.role = 'manager')::integer AS manager_rows,
                   lower(p.reviewee) AS address,
+                  count(*) FILTER (WHERE p.role = 'peer')::integer AS listed,
+                  count(*) FILTER (WHERE p.role <> 'self')::integer AS asked,
+                  count(*) FILTER (WHERE p.role <> 'peer' AND p.approved)::integer AS forms,
                   count(*) FILTER (WHERE p.role <> 'self' AND p.approved)::integer AS reviewers
              FROM participant p LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
             WHERE p.cycle_id = %s GROUP BY lower(p.reviewee), COALESCE(d.display_name, p.reviewee) ORDER BY 1""",
         (cycle_id,)).fetchall()
-    return {"rows": rows, "reviewees": {r["address"] for r in people},
-            "two_managers": [r["name"] for r in people if r["manager_rows"] > 1], "thin": [r["name"] for r in people if r["reviewed"] and r["peers"] < MIN_PEERS_WARN],
+    from veilback.web import repo_people
+    hr = conn.execute(  # nobody checks the report about themselves (0120)
+        """SELECT d.display_name AS name, EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = %s AND p.role = 'self'
+                                                     AND lower(p.reviewee) = lower(d.work_email)) AS rated
+             FROM directory d WHERE EXISTS (SELECT 1 FROM directory_grant g WHERE g.person_key = d.person_key AND g.scope = 'surveys_hr')
+            ORDER BY 1""", (cycle_id,)).fetchall()
+    # where all forms go together a waiting list counts by its names (it goes out whole or not at all)
+    peers, reviewers = ("listed", "asked") if together else ("peers", "reviewers")
+    ready = {r["address"] for r in people if r["address"] in approved or (r["peers"] and not r["pending"])}
+    return {"rows": rows, "free_hr": any(not h["rated"] for h in hr), "rated_hr": [h["name"] for h in hr if h["rated"]], "by_hand": repo_people.by_hand(conn, cycle_id), "reviewees": {r["address"] for r in people},
+            "together": together,
+            "none_approved": together and not any(r["address"] in ready for r in people if r["reviewed"]),
+            "two_managers": [r["name"] for r in people if r["manager_rows"] > 1], "thin": [r["name"] for r in people if r["reviewed"] and r[peers] < MIN_PEERS_WARN],
             "pending": [r["name"] for r in people if r["pending"]],
+            "waiting": [r["name"] for r in people if r["reviewed"] and not r["listed"] and r["address"] not in approved],
+            # one undecided proposal holds the person's whole list of peers (0150), so none of them counts then. Where all
+            # forms go together, nobody at all on the list and no other form = nobody could ever answer about them
+            "no_forms": [r["name"] for r in people if r["reviewed"] and not (
+                r["forms"] or (r["listed"] if together else r["peers"] and not r["pending"]))],
             "no_manager": [r["name"] for r in people if r["reviewed"] and not r["managers"]],
-            "few": [(r["name"], MIN_REVIEWERS_WARN - r["reviewers"]) for r in people
-                    if r["reviewed"] and r["reviewers"] < MIN_REVIEWERS_WARN]}
+            "few": [(r["name"], MIN_REVIEWERS_WARN - r[reviewers]) for r in people
+                    if r["reviewed"] and r[reviewers] < MIN_REVIEWERS_WARN],
+            "types_off": types_off(conn, cycle_id), "no_deadline": bool(cycle) and cycle["closes_at"] is None}
+
+
+def types_off(conn, cycle_id) -> list[str]:
+    """PRT-4: the form types no question is asked for, so no such form goes out (0195). Empty while there are no
+    questions at all."""
+    names = {"self": "самооцінка", "manager": "керівник", "report": "підлеглі", "peer": "колеги"}
+    asked = conn.execute("SELECT DISTINCT unnest(roles) AS role FROM cycle_question WHERE cycle_id = %s",
+                         (cycle_id,)).fetchall()
+    asked = {r["role"] for r in asked}
+    return [tr(label) for role, label in names.items() if asked and role not in asked]
 
 
 def question_count(conn, cycle_id) -> int:
@@ -357,6 +418,8 @@ def check_real_cycle(conn, cycle) -> None:
     if not conn.execute("SELECT EXISTS (SELECT 1 FROM participant WHERE cycle_id = %s AND approved) AS yes",
                         (cycle["id"],)).fetchone()["yes"]:
         raise Refused(LAUNCH_CHECK["participants"], 400)
+    if cycle.get("closes_at") is None:  # before the slow key generation; 0199 checks it again
+        raise Refused(NO_DEADLINE, 400)
 
 
 def audit(conn, cycle_id, action, actor, detail=None):
@@ -365,7 +428,7 @@ def audit(conn, cycle_id, action, actor, detail=None):
 
 
 def _launch_row(conn, cycle_id, lock=""):
-    return conn.execute("SELECT status, name, kind, real_run, test_keys FROM cycle WHERE id = %s" + lock, (cycle_id,)).fetchone()
+    return conn.execute("SELECT status, name, kind, real_run, test_keys, trial_owner FROM cycle WHERE id = %s" + lock, (cycle_id,)).fetchone()
 
 
 REAL_NO_TEXT = ("Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише "
@@ -389,6 +452,8 @@ def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, test_keys
     seen = _launch_row(conn, cycle_id)
     if seen is None or seen["status"] != "draft":
         raise Refused(NOT_DRAFT)
+    if conn.execute("SELECT 1 FROM cycle WHERE id = %s AND kind = '360' AND closes_at IS NULL", (cycle_id,)).fetchone():
+        raise Refused(NO_DEADLINE, 400)  # before the slow keys: every 360 draft launches with the new rules (0190)
     signing_keys = repo_web.generate_role_keys(master_key, bits)
     try:
         _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, seen, test_keys, real_run)
@@ -412,6 +477,10 @@ def _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, se
             raise Refused(NOT_DRAFT)
         if row != seen:  # what the admission read (name, kind, flags) changed while the keys were made
             raise Refused(CHANGED)
+        if row["kind"] == "360" and row["trial_owner"] is None:  # a trial has no access page (0231); the decisions about access as they are now, under the lock: they may have been changed
+            from veilback.web import access  # access reads this module
+            if refusal := access.launch_refusal(conn, cycle_id, actor):
+                raise Refused(refusal)
         # both launch ways: the approver named at save may have left the directory since
         if conn.execute("SELECT 1 FROM cycle c WHERE c.id = %s AND c.reviewer_mode = 'approver' AND NOT EXISTS "
                         "(SELECT 1 FROM directory d WHERE lower(d.work_email) = lower(c.peer_approver))",
@@ -429,6 +498,16 @@ def _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, se
         conn.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
                      (cycle_id, keys.hpke_public_key, keys.hpke_fingerprint))
         conn.execute("UPDATE cycle SET status = 'launched', launched_at = now(), real_run = %s WHERE id = %s", (real_run, cycle_id))
+        if conn.execute("SELECT 1 FROM cycle WHERE id = %s AND owner_rules AND closes_at IS NULL", (cycle_id,)).fetchone():
+            raise Refused(NO_DEADLINE, 400)  # the new rules (0190) have one deadline for everybody
+        if conn.execute("SELECT 1 FROM participant s WHERE s.cycle_id = %(c)s AND s.role = 'self' AND NOT EXISTS (SELECT 1 "
+                        "FROM participant p WHERE p.cycle_id = s.cycle_id AND lower(p.reviewee) = lower(s.reviewee) "
+                        "AND p.approved) AND NOT EXISTS (SELECT 1 FROM held_form h WHERE h.cycle_id = s.cycle_id "
+                        "AND h.reviewee = lower(s.reviewee)) AND NOT EXISTS (SELECT 1 FROM participant p JOIN cycle c "
+                        "ON c.id = p.cycle_id WHERE p.cycle_id = s.cycle_id AND lower(p.reviewee) = lower(s.reviewee) "
+                        "AND p.role = 'peer' AND c.owner_rules AND c.forms_together)",
+                        {"c": cycle_id}).fetchone():  # as it is after the lists were held (0150, 0195)
+            raise Refused(NO_FORMS)
         for idx, h in enumerate(holder_rows, 1):
             conn.execute("INSERT INTO cycle_holder (cycle_id, idx, email, public_key, fingerprint) "
                          "VALUES (%s, %s, %s, %s, %s)", (cycle_id, idx, h["email"], h["public_key"], h["fingerprint"]))

@@ -1,46 +1,30 @@
 {% extends "cycle_setup/base.html" %}
 
 {% block body %}{% set dis = "" if editable else "disabled" %}
-<div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> ›</div>
-<h1>{{ cycle.name }}</h1> <span class="chip {{ cycle_chip(cycle)[0] }}">{{ cycle_chip(cycle)[1] }}</span>{% if cycle.archived_at %} <span class="chip" id="archived">В архіві</span>{% endif %}
-<div class="muted">{% if editable %}Конструктор у 4 кроки. Після запуску налаштування заблоковано.{% endif %}</div></div><div class="right row"><a class="btn" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/copy">Копіювати цикл</a> <a class="btn" data-needs-saved href="/app/admin/manage/{{ cycle.id }}">Змінити або скасувати</a></div></div>
+{% set shown = step if step in ("f", "p", "s") else ("s" if step == "t" or editable else "p") %}
+{% set tabs_group = tabs %}{% set local_tabs = {"people": "p", "questions": "f", "rules": "s"} %}{% set guard = editable %}
+{% include "_cycle_head.html" %}
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
+{% if acted_note %}<div class="note bad" id="acted-note">{{ acted_note }}</div>{% endif %}
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
-{% if not editable %}<div class="note warn">Цикл уже не чернетка: змінювати його не можна.</div>{% endif %}
+{% if not editable %}<div class="note warn" id="locked">Цикл уже не чернетка: налаштування, питання й список учасників змінювати не можна.</div>{% endif %}
 {% if editable %}<div class="note warn" id="unsaved-warn" role="alert" hidden>Є незбережені зміни в налаштуваннях циклу, тому дію не виконано. <button class="btn sm" type="submit" form="setup-form" name="action" value="save">Зберегти</button> Після збереження повторіть дію.</div>{% endif %}
 {% if added %}<div class="note ok">Додано питань: {{ added }}.</div>{% endif %}
 <form id="setup-form" method="post" action="/app/admin/cycles/{{ cycle.id }}" novalidate{% if editable %} data-setup-form{% if unsaved %} data-unsaved{% endif %}{% endif %}>
 <input type="hidden" name="csrf" value="{{ csrf }}">
-<input type="hidden" name="at" value="{{ step or 't' }}" data-at>
+<input type="hidden" name="at" value="{{ shown }}" data-at>
 {% if editable %}<button type="submit" name="action" value="save" hidden tabindex="-1" aria-hidden="true"></button>{% endif %}
-<div class="steps" data-tabs="{{ tabs }}">
-<button type="button" {% if step in (none, "t") %}class="on"{% endif %} data-tab="t">1 · Тип</button>
-<button type="button" {% if step == "f" %}class="on"{% endif %} data-tab="f">2 · Форми</button>
-<button type="button" {% if step == "p" %}class="on"{% endif %} data-tab="p">3 · Учасники</button>
-<button type="button" {% if step == "s" %}class="on"{% endif %} data-tab="s">4 · Налаштування</button></div>
-
-<div data-pane="t" data-group="{{ tabs }}" {% if step in (none, "t") %}class="on"{% endif %}><div class="card"><h2>Тип циклу</h2>
-<fieldset class="plain" {{ dis }}><div class="field"><label for="name">Назва циклу</label>
-<input id="name" type="text" name="name" maxlength="200" value="{{ cycle.name }}" required></div>
-<div class="field"><label for="cycle_type">Тип циклу (необовʼязково)</label>
-<select id="cycle_type" name="cycle_type">
-<option value="">— не вказано —</option>
-{% for value, label in cycle_types.items() %}<option value="{{ value }}" {{ "selected" if cycle.cycle_type == value }}>{{ label }}</option>{% endfor %}</select></div>
-<div class="field"><label for="intro">Вступний текст перед питаннями (необовʼязково)</label>
-<textarea id="intro" name="intro" rows="8" maxlength="4000">{{ cycle.intro or "" }}</textarea>
-<span class="muted small">Мета опитування, інструкція та як використають відгуки. Рецензент бачить текст над першим питанням; абзаци зберігаються. Після запуску не змінюється.</span></div></fieldset></div>
-{% if editable %}<button class="btn primary" type="submit" name="action" value="next:f">Далі: форми</button>{% else %}<button class="btn primary" type="button" data-go="f">Далі: форми</button>{% endif %}</div>
-
-<div data-pane="f" data-group="{{ tabs }}" {% if step == "f" %}class="on"{% endif %}><div class="card"><div class="row"><h2 class="m0">Форми</h2></div>
+<div data-pane="f" data-group="{{ tabs }}" {% if shown == "f" %}class="on"{% endif %}><div class="card"><div class="row"><h2 class="m0">Форми</h2></div>
 <div class="note">Одна шкала 1-5 для всіх. Для кожного питання позначте, хто на нього відповідає. Кожна роль повинна мати хоча б одне питання.</div>
 <div class="row"><a class="btn sm" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/preview">Попередній перегляд форми</a> <a class="btn sm" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/questions.json">Експортувати питання</a> <a class="btn sm" data-needs-saved href="/app/admin/templates?cycle={{ cycle.id }}">Зробити шаблоном</a></div>
 <input type="hidden" name="roles_form" value="1">
 <fieldset class="plain" {{ dis }}><div class="tablewrap"><table class="questions"><tr><th>#</th><th>Питання</th><th>Тип</th><th></th></tr>
 {% for r in rows %}{% set i = loop.index0 %}
-<tr{% if row_errors.get(i) %} class="q-bad"{% endif %}><td>{{ loop.index }}</td>
+<tr{% if row_errors.get(i) %} class="q-bad"{% endif %}><td class="q-no">{{ loop.index }}</td>
 <td><input type="text" name="q_text" maxlength="500" value="{{ r.text }}" aria-label="Текст питання {{ loop.index }}"{% if row_errors.get(i) %} aria-invalid="true"{% endif %}{% if focus == i %} autofocus{% endif %}>
 {% for message in row_errors.get(i, []) %}<div class="note bad q-error" role="alert">{{ message }}</div>{% endfor %}
 {% if i in dups %}<div class="note warn q-dup">Такий самий текст уже є в питанні {{ dups[i] }}.</div>{% endif %}
+{% if i in dropped|default({}) %}<div class="note warn q-dropped">{{ dropped[i] }}</div>{% endif %}
 {% if confirm == i %}<div class="note warn q-confirm">Видалити це питання разом із текстом?
 <button class="btn sm" type="submit" name="action" value="confirm_remove:{{ i }}" autofocus>Так, видалити</button>
 <button class="btn sm" type="submit" name="action" value="keep">Залишити</button></div>{% endif %}
@@ -66,80 +50,129 @@
 {% include "cycle_setup/_ai_questions.html" %}
 {% if not cycle.free_text %}<div class="note warn" id="open-needs-text" data-text-prompt {{ "hidden" if not needs_text }}>Є питання з коментарем або відкриті питання, а «Вільний текст (коментарі)» вимкнено. Без нього чернетку не зберегти. Увімкнути?
 <button class="btn sm" type="submit" name="action" value="free_text_on">Увімкнути вільний текст</button></div>{% endif %}{% endif %}</div>
-<div class="row"><button class="btn" type="button" data-go="t">Назад</button>{% if editable %}<button class="btn primary" type="submit" name="action" value="next:p">Далі: учасники</button>{% else %}<button class="btn primary" type="button" data-go="p">Далі: учасники</button>{% endif %}</div></div>
+{% if editable %}<div class="row"><button class="btn{{ "" if frame.next is defined and frame.next.href and not frame.next.plain else " primary" }}" type="submit" name="action" value="save">Зберегти</button></div>{% endif %}</div>
 
-<div data-pane="s" data-group="{{ tabs }}" {% if step == "s" %}class="on"{% endif %}><div class="card"><h2>Налаштування</h2>
+<div data-pane="s" data-group="{{ tabs }}" {% if shown == "s" %}class="on"{% endif %}>
+{% if editable and frame.missing is defined %}<div class="note{{ " warn" if frame.missing else " ok" }}" id="decisions">{% if frame.missing %}<b>Щоб запустити, ще потрібні рішення: {{ frame.missing|length }}.</b>
+<ul>{% for m in frame.missing %}<li><a data-needs-saved href="{{ m.href }}">{{ m.title }}</a></li>{% endfor %}</ul>{% else %}Усі потрібні рішення прийнято.{% endif %}</div>{% endif %}
+<div class="card"><h2>Цикл</h2>
+<fieldset class="plain" {{ dis }}><div class="field"><label for="name">Назва циклу</label>
+<input id="name" type="text" name="name" maxlength="200" value="{{ cycle.name }}" required>
+<span class="muted small">Учасники бачать її в листах і у формах.</span></div>
+<div class="field"><label for="cycle_type">Тип циклу (необовʼязково)</label>
+<select id="cycle_type" name="cycle_type">
+<option value="">— не вказано —</option>
+{% for value, label in cycle_types.items() %}<option value="{{ value }}" {{ "selected" if cycle.cycle_type == value }}>{{ label }}</option>{% endfor %}</select>
+<span class="muted small">Лише для списку циклів: підпис і фільтр.</span></div>
+<div class="field"><label for="intro">Вступний текст перед питаннями (необовʼязково)</label>
+<textarea id="intro" name="intro" rows="8" maxlength="4000">{{ cycle.intro or "" }}</textarea>
+<span class="muted small">Рецензент бачить цей текст над першим питанням.</span>
+<details class="more muted small"><summary>Докладніше</summary>Напишіть мету опитування, інструкцію та як використають відгуки. Абзаци зберігаються. Після запуску не змінюється.</details></div></fieldset>
+<p class="row"><a class="btn sm" id="to-admins" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/administrators">Адміністратори циклу</a><span class="muted small">Хто бачить цей цикл і керує ним.</span></p></div>
+<div class="card" id="rules-time"><h2>Строки й листи</h2>
 <fieldset class="plain" {{ dis }}>
-<div class="field"><label for="closes_at">Дедлайн (за Києвом, необовʼязково)</label>
+<div class="field"><label for="closes_at">Дедлайн (за Києвом)</label>
 <input id="closes_at" type="datetime-local" name="closes_at" value="{{ closes_value }}">
-<span class="muted small">Респонденти бачать його у формі відповіді. {% if request.app.state.run_mode != 'real' and not cycle.real_run %}Невдовзі після дедлайну приймання відповідей закриється саме; без дедлайну цикл закриває лише адміністратор.{% else %}Лише підказка: цикл закриває адміністратор.{% endif %}</span></div>
-<div class="field"><label for="reminder_days">За скільки днів до дедлайну нагадувати (через кому; 0 означає день дедлайну)</label>
-<input id="reminder_days" type="text" name="reminder_days" value="{{ reminder_value }}" inputmode="numeric" maxlength="40">
-<span class="muted small">До 6 чисел від 0 до 30, типово 2, 1. Лист о 10:00 (Київ) отримують лише ті, в кого лишилися незаповнені форми; дата на вихідному переноситься на пʼятницю. Без дедлайну нагадувань немає.</span></div>
-<div class="field"><label for="view">Що керівник бачить у звіті підлеглого</label>
-<select id="view" name="manager_report_view">
-<option value="summary" {{ "selected" if cycle.manager_report_view == "summary" }}>Стислий звіт (за замовчуванням)</option>
-<option value="full" {{ "selected" if cycle.manager_report_view == "full" }}>Повний звіт</option></select></div>
+{% if cycle.status != "released" %}<span class="muted small">Респонденти бачать його у формі відповіді. {% if cycle.status == "draft" or cycle.owner_rules %}Без дедлайну цикл не запускається. Після дедлайну відповіді не приймаються, доки його не продовжать. Цикл закриває адміністратор.{% elif request.app.state.run_mode != 'real' and not cycle.real_run %}Невдовзі після дедлайну приймання відповідей закриється саме.{% else %}Лише підказка: цикл закриває адміністратор.{% endif %}</span>{% endif %}</div>
+{% include "cycle_setup/_reminders.html" %}</fieldset></div>
+<div class="card" id="rules-peers"><h2>Колеги</h2>
+<fieldset class="plain" {{ dis }}>
 <div class="field"><label for="reviewer_mode">Як обираються колеги для оцінки</label>
 <select id="reviewer_mode" name="reviewer_mode">
 <option value="employee" {{ "selected" if cycle.reviewer_mode not in ("manager", "approver", "admin") }}>Працівник пропонує, керівник затверджує (за замовчуванням)</option>
 <option value="manager" {{ "selected" if cycle.reviewer_mode == "manager" }}>Колег обирає керівник</option>
 <option value="approver" {{ "selected" if cycle.reviewer_mode == "approver" }}>Працівник пропонує, затверджує призначена людина</option>
 <option value="admin" {{ "selected" if cycle.reviewer_mode == "admin" }}>Колег призначає адміністратор</option></select>
-<span class="muted small">Після запуску не змінюється. Коли колег обирає керівник, працівники себе не пропонують. У режимі адміністратора пропозиції працівників і затвердження керівником вимкнено. У всіх режимах можна додати до 6 колег; групи, менші за поріг анонімності, у звіті приховані.</span></div>
+<span class="muted small">Після запуску не змінюється. Кількість колег не обмежена.</span>
+<details class="more muted small"><summary>Докладніше</summary>Коли колег обирає керівник, працівники себе не пропонують. У режимі адміністратора пропозиції працівників і затвердження керівником вимкнено. Групи, менші за поріг анонімності, у звіті приховані.</details></div>
 <div class="field"><label for="peer_approver">Хто затверджує колег (лише коли затверджує призначена людина)</label>
 <select id="peer_approver" name="peer_approver">
 <option value="">— не обрано —</option>
 {% for a in approvers %}<option value="{{ a.work_email|lower }}" {{ "selected" if a.work_email|lower == cycle.peer_approver }}>{{ a.display_name }}</option>{% endfor %}</select>
 <span class="muted small">Людина з довідника. Власний список колег вона не затверджує: це робить адміністратор.</span></div>
+<input type="hidden" name="together_form" value="1"><label class="switch"><div><b>Усі форми про людину разом</b><div class="muted small">За замовчуванням увімкнено: жодна форма про людину не надсилається, доки її список колег не погоджено.</div></div>
+<input type="checkbox" name="forms_together" value="1" {{ "checked" if cycle.forms_together is not defined or cycle.forms_together }}></label>
+<details class="more after-switch muted small"><summary>Докладніше</summary>Вимкнено: самооцінка, форми керівника й підлеглих надсилаються із запуском, а чекають лише колеги.</details></fieldset></div>
+{% set new_rules = editable or cycle.owner_rules %}
+{% if access_page and new_rules %}<div class="card" id="rules-access"><h2>Хто бачить звіти</h2>
+<p id="access-row">Стан: {% if access_state == "chosen" %}<span class="chip ok">вибрано</span>{% elif access_state == "waits" %}<span class="chip warn">чекає на затвердження</span>{% else %}<span class="chip warn">не вибрано</span>{% endif %}</p>
+<p class="muted small">Хто отримує звіт кожної людини, хто з HR бачить оцінки та хто захищений.</p>
+<a class="btn sm" id="to-access" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/access">{{ "Вибрати, хто бачить звіти" if editable else "Переглянути, хто бачить звіти" }}</a></div>{% endif %}
+<div class="card" id="rules-reports"><h2>Звіти</h2>
+<fieldset class="plain" {{ dis }}>
+{% if not new_rules %}<div class="field"><label for="view">Що керівник бачить у звіті підлеглого</label>
+<select id="view" name="manager_report_view">
+<option value="summary" {{ "selected" if cycle.manager_report_view == "summary" }}>Стислий звіт (за замовчуванням)</option>
+<option value="full" {{ "selected" if cycle.manager_report_view == "full" }}>Повний звіт</option></select>
+<span class="muted small">Обсяг звіту, який бачить керівник.</span></div>{% endif %}
+{% set may_share = request.app.state.share_links and not new_rules %}
 <div class="field"><label for="report_access_level">Рівень доступу до звіту</label>
 <select id="report_access_level" name="report_access_level">
 <option value="view" {{ "selected" if cycle.report_access_level == "view" }}>Лише перегляд у порталі</option>
-<option value="share" {{ "selected" if cycle.report_access_level in (None, "share") }}>{% if request.app.state.share_links %}Перегляд і передавання (за замовчуванням){% else %}Перегляд за налаштуваннями (за замовчуванням){% endif %}</option>
-<option value="full" {{ "selected" if cycle.report_access_level == "full" }}>{% if request.app.state.share_links %}Перегляд, передавання й експорт{% else %}Перегляд і експорт{% endif %}</option></select>
-<span class="muted small">Лише звужує те, що вже дозволяють налаштування звіту вище. Після запуску не змінюється. {% if request.app.state.share_links %}Завантажити й надрукувати звіт, зокрема самому працівникові, можна лише на рівні «Перегляд, передавання й експорт».{% else %}Завантажити й надрукувати звіт, зокрема самому працівникові, можна лише на рівні «Перегляд і експорт».{% endif %}</span></div>
+<option value="share" {{ "selected" if cycle.report_access_level in (None, "share") }}>{% if may_share %}Перегляд і передавання (за замовчуванням){% else %}Перегляд за налаштуваннями (за замовчуванням){% endif %}</option>
+<option value="full" {{ "selected" if cycle.report_access_level == "full" }}>{% if may_share %}Перегляд, передавання й експорт{% else %}Перегляд і експорт{% endif %}</option></select>
+<span class="muted small">{% if new_rules %}Чи можна завантажити й надрукувати звіт.{% else %}Лише звужує те, що вже дозволяють налаштування звіту вище.{% endif %} Після запуску не змінюється.</span>
+<details class="more muted small"><summary>Докладніше</summary>{% if may_share %}Завантажити й надрукувати звіт, зокрема самому працівникові, можна лише на рівні «Перегляд, передавання й експорт».{% else %}Завантажити й надрукувати звіт, зокрема самому працівникові, можна лише на рівні «Перегляд і експорт».{% endif %}</details></div>
 {% if request.app.state.assistant is defined and request.app.state.assistant %}<div class="field"><label><input type="checkbox" name="assistant_access" value="1" {{ "checked" if cycle.assistant_access }}> Дозволити особистим асистентам читати оцінки цього циклу</label>
 <span class="muted small">Лише оцінки, без коментарів, і лише те, що людина сама бачить. Діє тільки на найвищому рівні доступу до звіту. Після запуску не змінюється.</span></div>{% endif %}
-<p class="small">Блоки звіту та їхній порядок: <a href="/app/admin/cycles/{{ cycle.id }}/report-blocks">налаштувати</a> (спершу збережіть чернетку).</p>
-<label class="switch"><div><b>HR бачить коментарі</b><div class="muted small">За замовчуванням вимкнено: HR бачить звіти без коментарів.</div></div>
-<input type="checkbox" name="hr_sees_comments" value="1" {{ "checked" if cycle.hr_sees_comments }}></label>
-<label class="switch"><div><b>Вільний текст (коментарі)</b><div class="muted small">За замовчуванням вимкнено. Увімкнено: у формі є поля коментарів до питань типу «Оцінка 1–5 з коментарем» і «Відкрите питання». Окремий коментар може видати автора за змістом чи стилем, а коментар єдиного призначеного керівника й самооцінки показується окремо. Вимкнено: полів немає, а відповідь із текстом коментаря не приймається.</div></div>
+<p class="small">Блоки звіту, їхній порядок і підтвердження ознайомлення: <a href="/app/admin/cycles/{{ cycle.id }}/report-blocks">{{ "налаштувати" if editable else "переглянути" }}</a>{% if editable %} (спершу збережіть чернетку){% endif %}.</p></fieldset></div>
+<div class="card" id="rules-comments"><h2>Коментарі</h2>
+<fieldset class="plain" {{ dis }}>
+{% if not (editable or cycle.owner_rules) %}<label class="switch"><div><b>HR бачить коментарі</b><div class="muted small">За замовчуванням вимкнено: HR бачить звіти без коментарів.</div></div>
+<input type="checkbox" name="hr_sees_comments" value="1" {{ "checked" if cycle.hr_sees_comments }}></label>{% endif %}
+<label class="switch"><div><b>Вільний текст (коментарі)</b><div class="muted small">За замовчуванням вимкнено. Увімкнено: у формі є поля коментарів до питань типу «Оцінка 1–5 з коментарем» і «Відкрите питання».</div></div>
 <input type="checkbox" name="free_text" value="1" {{ "checked" if cycle.free_text }}></label>
+<details class="more after-switch muted small"><summary>Докладніше</summary>Окремий коментар може видати автора за змістом чи стилем, а коментар єдиного призначеного керівника й самооцінки показується окремо. Вимкнено: полів немає, а відповідь із текстом коментаря не приймається.</details>
+{% include "cycle_setup/_summary_settings.html" %}
 {% if real_mode %}<div class="note warn" id="real-no-text">Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише переписаним ШІ, а для справжніх циклів переписування недоступне.</div>{% endif %}
-<label class="switch"><div><b>Зовнішній ШІ для перефразування коментарів</b><div class="muted small">За замовчуванням вимкнено; потребує вільного тексту. Увімкнено: тексти коментарів надсилаються зовнішньому сервісу ШІ, який переписує їх нейтрально й без імен; зберігається лише переписаний текст. Якщо ШІ недоступний, у тестових даних лишаються перемішані цитати, а на справжніх даних відкриття зупиняється: нічого не знищується, і його можна повторити. У тестових циклах, якщо в групі щонайменше 5 переписаних коментарів до питання, ШІ також складає з них короткі теми.{% if not ai_allowed %} <b>Недоступно, поки не підтверджено умови обробки даних.</b>{% endif %}</div></div>
+<label class="switch"><div><b>Зовнішній ШІ для перефразування коментарів</b><div class="muted small">За замовчуванням вимкнено; потребує вільного тексту. Увімкнено: тексти коментарів надсилаються зовнішньому сервісу ШІ.{% if not ai_allowed %} <b>Недоступно, поки не підтверджено умови обробки даних.</b>{% endif %}</div></div>
 <input type="checkbox" name="ai_paraphrase" value="1" {{ "checked" if cycle.ai_paraphrase }} {{ "disabled" if not ai_allowed }}></label>
-</fieldset>
-<div class="note warn">Після запуску налаштування й форми <b>заблоковано</b>: змінити їх неможливо. Це частина гарантії анонімності. Налаштування видимості звіту респонденти бачать у формі перед відповіддю.</div></div>
-<div class="row"><button class="btn" type="button" data-go="p">Назад</button>
-{% if editable %}<button class="btn primary" type="submit" name="action" value="save">Зберегти</button>{% endif %}
-{% if editable and cycle.reviewer_mode != "admin" %}<a class="btn" id="to-peer-choice" data-needs-saved href="/app/nominate?cycle={{ cycle.id }}">{% if cycle.peers_open %}Вибір колег (відкрито){% else %}Далі: відкрити вибір колег{% endif %}</a>{% endif %}
-<a class="btn" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/launch">{{ "Запустити цикл" if editable else ("Запуск (ключі тримає система, тест)" if cycle.test_keys else "Запуск і тримачі ключа") }}</a>
-<span class="muted small">{% if not cycle.real_run and request.app.state.run_mode != 'real' %}{% if dev_launch %}На dev відповіді тестові{% else %}Лише тестові цикли (TEST…){% endif %}. {% endif %}{% if cycle.test_keys %}Ключі тримає система (тест){% elif editable and test_keys_on %}На наступному кроці: запуск із тестовими ключами (без тримачів) або вибір тримачів ключа{% else %}Тримачі ключа обираються на наступному кроці{% endif %}</span></div></div>
+<details class="more after-switch muted small"><summary>Докладніше</summary>ШІ переписує коментарі нейтрально й без імен; зберігається лише переписаний текст. Якщо ШІ недоступний, у тестових даних лишаються перемішані цитати, а на справжніх даних відкриття зупиняється: нічого не знищується, і його можна повторити. У тестових циклах, якщо в групі щонайменше 5 переписаних коментарів до питання, ШІ також складає з них короткі теми.</details>
+</fieldset></div>
+{% if editable %}<div class="note warn">Після запуску налаштування й форми <b>заблоковано</b>: змінити їх неможливо. Це частина гарантії анонімності. Налаштування видимості звіту респонденти бачать у формі перед відповіддю.</div>{% endif %}
+<div class="row">
+{% if editable %}<button class="btn{{ "" if frame.next is defined and frame.next.href and not frame.next.plain else " primary" }}" type="submit" name="action" value="save">Зберегти</button>{% endif %}
+{% if editable and cycle.reviewer_mode != "admin" %}<a class="btn" id="to-peer-choice" data-needs-saved href="/app/nominate?cycle={{ cycle.id }}">{% if cycle.peers_open %}Вибір колег (відкрито){% else %}Відкрити вибір колег{% endif %}</a>{% endif %}
+{% if editable and not cycle.cancelling and not (frame.next.code == "launch" or frame.next.launch) %}<a class="btn" data-needs-saved href="/app/admin/cycles/{{ cycle.id }}/launch">Запустити цикл</a>{% endif %}
+{% if not editable and not cycle.cancelling and not cycle.test_keys %}<a class="btn" href="/app/admin/cycles/{{ cycle.id }}/launch">Тримачі ключа</a>{% endif %}
+{% if editable %}<span class="muted small">{% if not cycle.real_run and request.app.state.run_mode != 'real' %}{% if dev_launch %}На dev відповіді тестові{% else %}Лише тестові цикли (TEST…){% endif %}. {% endif %}{% if cycle.test_keys %}Ключі тримає система (тест){% elif test_keys_on %}На наступному кроці: запуск із тестовими ключами (без тримачів) або вибір тримачів ключа{% else %}Тримачі ключа обираються на наступному кроці{% endif %}</span>{% endif %}</div></div>
 {% if cycle.test_keys %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 </form>
-{% if cycle.cancelling and cycle.status in ("launched", "closed") %}<div class="note warn" id="cancelling">Скасування циклу вже замовлено: відповіді буде знищено непрочитаними.</div>
-{% elif cycle.status == "launched" %}<div class="card" id="add-after-launch"><div class="row"><a class="btn" href="/app/admin/cycles/{{ cycle.id }}/add-people">Додати людей</a><span class="muted small">Забутий рецензент або новий працівник: до дедлайну, без відкриття прихованих груп.</span></div></div><form id="close" method="post" action="/app/admin/cycles/{{ cycle.id }}/close" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="row"><label class="small"><input type="checkbox" required> Закрити назавжди: відкрити знову не можна</label><button class="btn" type="submit">Закрити цикл</button><span class="muted small">{% if not cycle.real_run and request.app.state.run_mode != 'real' %}{% if dev_launch %}На dev відповіді тестові{% else %}Лише тестові цикли (TEST…){% endif %}. {% endif %}Після закриття відповіді більше не приймаються, далі {{ "адміністратор відкриває результати однією кнопкою" if cycle.test_keys else "тримачі ключа відкривають результати" }}</span></div></form>{% endif %}
-{% if cycle.status in ("closed", "released", "abandoned") %}<div class="note" id="no-reopen">Відкрити приймання відповідей знову неможливо: ключі підпису знищено під час закриття. <a href="/app/admin/cycles/{{ cycle.id }}/copy">Копіювати цикл</a></div>{% endif %}
-{% if closed %}<div class="note ok">Цикл закрито. Далі: <a href="/app/unlock">«Відкриття результатів»</a>.</div>{% endif %}
-{% with can_archive = true %}{% include "_removed_reports.html" %}{% endwith %}
-{% if cycle.status in ("closed", "released") and not removed %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/notify-closed" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="row"><button class="btn" type="submit">Надіслати повідомлення про завершення</button><span class="muted small">один лист усім учасникам циклу; повторно не надсилається</span></div></form>
-{% if closenotice == "queued" %}<div class="note ok" id="closenotice">Повідомлення про завершення поставлено в чергу: його буде надіслано всім учасникам циклу.</div>{% elif closenotice == "already" %}<div class="note ok" id="closenotice">Повідомлення про завершення для цього циклу вже в черзі або надіслане: повторно його не надсилають.</div>{% endif %}{% endif %}
-
 {# step 3 sits after the main form: it has its own forms (HTML has no nested forms); panes switch document-wide #}
-<div data-pane="p" data-group="{{ tabs }}" {% if step == "p" %}class="on"{% endif %}><div class="card" id="people-flow">
+<div data-pane="p" data-group="{{ tabs }}" {% if shown == "p" %}class="on"{% endif %}>
+{% if cycle.status == "launched" and not cycle.cancelling and not deadline_past %}<div class="card" id="add-after-launch"><div class="row"><a class="btn" href="/app/admin/cycles/{{ cycle.id }}/add-people">Додати людей</a><span class="muted small">Забутий рецензент або новий працівник: до дедлайну, без відкриття прихованих груп.{% if cycle.owner_rules %} Звіт про доданого отримує лише він сам.{% endif %}</span></div></div>{% endif %}
+<div class="card" id="people-flow">
 {% include "cycle_setup/people_block.html" %}
 {% include "cycle_setup/people.html" %}
-{% if editable and people %}<details class="sec mt16"><summary>Додати рецензента</summary><div class="body">
-<p class="muted small">Крок «Кого оцінюємо?» визначає, про кого будуть звіти. Рецензент лише відповідає про когось (як колега) і власного звіту не отримує.</p>
+{% if editable and people %}<details class="sec mt16" id="add-more"><summary>Додати до наявних <span class="muted small">рецензент, підлеглий, людина з-поза компанії</span></summary><div class="body">
+<h3>Додати рецензента</h3>
+<p class="muted small">Список «Додати людей» визначає, про кого будуть звіти. Рецензент лише відповідає про когось (як колега) і власного звіту не отримує.</p>
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/guest" class="row" data-needs-saved>
 <input type="hidden" name="csrf" value="{{ csrf }}">
 <label class="small" for="extra-reviewee">Кого оцінюватимуть</label><select id="extra-reviewee" name="reviewee">{% for p in people %}<option value="{{ p.work_email }}">{{ p.display_name }}</option>{% endfor %}</select>
 <label class="small" for="extra-reviewer">Додатковий рецензент</label><select id="extra-reviewer" name="reviewer">{% for g in guests %}<option value="{{ g.work_email }}">{{ g.display_name }}</option>{% endfor %}</select>
 <button class="btn sm" type="submit" {{ "disabled" if not guests }}>Додати рецензента</button>
-<span class="muted small">{% if guests %}Лише людина з довідника, якої немає в згенерованому списку; людину з-поза компанії запросіть нижче.{% else %}Усі з довідника вже в циклі, тому додаткового рецензента обрати ні з кого. Колегу з учасників циклу додайте на екрані <a data-needs-saved href="/app/nominate?cycle={{ cycle.id }}">«Обрати колег для оцінки»</a>.{% endif %}</span></form></div></details>{% endif %}
-{% include "cycle_setup/_guests.html" %}
-<div class="note">{% if cycle.reviewer_mode == "admin" %}Колег призначає адміністратор на екрані «Обрати колег для оцінки»; пропозиції працівників і затвердження керівником вимкнено.{% elif cycle.reviewer_mode == "manager" %}Колег обирає керівник (екран «Обрати колег для оцінки»); працівники себе не пропонують.{% elif cycle.reviewer_mode == "approver" %}Працівник пропонує колег, затверджує призначена людина (екран «Обрати колег для оцінки»).{% else %}Працівник пропонує колег, керівник затверджує (екран «Обрати колег для оцінки»).{% endif %} Режим обирається в кроці «Налаштування» і після запуску не змінюється.</div>
+<span class="muted small">{% if guests %}Лише людина з довідника, якої немає в згенерованому списку; людину з-поза компанії запросіть нижче.{% else %}Усі з довідника вже в циклі, тому додаткового рецензента обрати ні з кого. Колегу з учасників циклу додайте на екрані <a data-needs-saved href="/app/nominate?cycle={{ cycle.id }}">«Обрати колег для оцінки»</a>.{% endif %}</span></form>
+{% set guest_part = "form" %}{% include "cycle_setup/_guests.html" %}
+<h3 class="mt12">Додати підлеглого</h3>
+<p class="muted small">Людина з довідника відповідатиме про обрану людину як її підлеглий.</p>
+<form method="post" action="/app/admin/cycles/{{ cycle.id }}/guest" class="row" data-needs-saved>
+<input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="role" value="report">
+<label class="small" for="report-reviewee">Керівник, якого оцінюють</label><select id="report-reviewee" name="reviewee">{% for p in people %}<option value="{{ p.work_email }}">{{ p.display_name }}</option>{% endfor %}</select>
+<label class="small" for="report-reviewer">Підлеглий</label><input id="report-reviewer" type="email" name="reviewer" maxlength="200" placeholder="повна email-адреса" required>
+<button class="btn sm" type="submit">Додати підлеглого</button></form>
+</div></details>{% endif %}
+{% set guest_part = "list" %}{% include "cycle_setup/_guests.html" %}
+<div class="note">{% if cycle.reviewer_mode == "admin" %}Колег призначає адміністратор на екрані «Обрати колег для оцінки»; пропозиції працівників і затвердження керівником вимкнено.{% elif cycle.reviewer_mode == "manager" %}Колег обирає керівник (екран «Обрати колег для оцінки»); працівники себе не пропонують.{% elif cycle.reviewer_mode == "approver" %}Працівник пропонує колег, затверджує призначена людина (екран «Обрати колег для оцінки»).{% else %}Працівник пропонує колег, керівник затверджує (екран «Обрати колег для оцінки»).{% endif %} Режим обирається на вкладці «Правила» і після запуску не змінюється.</div>
 {% if kept_peers %}<div class="note warn">Уже є затверджені колеги. Зміна режиму їх не скидає: перегляньте списки на екрані «Обрати колег для оцінки».</div>{% endif %}
 </div>
-<div class="row"><button class="btn" type="button" data-go="f">Назад</button>{% if editable %}<button class="btn primary" type="submit" form="setup-form" name="action" value="next:s" data-keep="s">Далі: налаштування</button>{% else %}<button class="btn primary" type="button" data-go="s">Далі: налаштування</button>{% endif %}</div></div>
+</div>
+{# closing and what follows it: under the pane, on every tab #}
+{% if cycle.cancelling and cycle.status in ("launched", "closed") %}<div class="note warn" id="cancelling">Скасування циклу вже замовлено: відповіді буде знищено непрочитаними.</div>
+{% elif cycle.status == "launched" %}{% include "cycle_setup/_close_form.html" %}{% endif %}
+{% if cycle.status in ("closed", "released", "abandoned") %}<div class="note" id="no-reopen">Відкрити приймання відповідей знову неможливо: ключі підпису знищено під час закриття. <a href="/app/admin/cycles/{{ cycle.id }}/copy">Копіювати цикл</a></div>{% endif %}
+{% if closed and not cycle.cancelling %}<div class="note ok">Цикл закрито.</div>{% endif %}
+{% with can_archive = true %}{% include "_removed_reports.html" %}{% endwith %}
+{% if cycle.status in ("closed", "released") and not removed and not cycle.cancelling %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/notify-closed" class="card"><input type="hidden" name="csrf" value="{{ csrf }}"><div class="row"><button class="btn" type="submit">Надіслати повідомлення про завершення</button><span class="muted small">один лист усім учасникам циклу; повторно не надсилається</span></div></form>
+{% if closenotice == "queued" %}<div class="note ok" id="closenotice">Повідомлення про завершення поставлено в чергу: його буде надіслано всім учасникам циклу.</div>{% elif closenotice == "already" %}<div class="note ok" id="closenotice">Повідомлення про завершення для цього циклу вже в черзі або надіслане: повторно його не надсилають.</div>{% endif %}{% endif %}
 {% endblock %}

@@ -1,0 +1,13 @@
+{% extends "shell.html" %}
+{% block title %}Участь · {{ brand.title }}{% endblock %}
+{% block css %}<link rel="stylesheet" href="/app/static/css/progress.css">{% endblock %}
+{% block body %}
+{% if frame %}{% include "_cycle_head.html" %}{% endif %}
+<h2 class="page-title">Участь</h2>
+<p class="muted">Лише те, чи надіслала людина всі форми, які їй видали. Без чисел, дат і без того, про кого ці форми. Це відкриття записано в журналі.</p>
+<div class="card mt16" id="participation"><div class="tablewrap"><table>
+<tr><th>Працівник</th><th>Участь</th></tr>
+{% for p in people %}<tr><td><b>{{ p.name }}</b></td><td>{{ p.state }}</td></tr>
+{% else %}<tr><td colspan="2" class="muted">Людей менше десяти, тому список не показується.</td></tr>{% endfor %}
+</table></div></div>
+{% endblock %}

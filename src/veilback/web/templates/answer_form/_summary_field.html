@@ -1,0 +1,4 @@
+{# A text field of a cycle with comment summaries, under one question of a peer's or direct report's form. #}
+<div class="field mt8"><label for="c-{{ q.question_id }}">{% if scored %}Коментар (необовʼязково){% elif q.required %}Ваша відповідь (обовʼязково){% else %}Ваша відповідь (необовʼязково){% endif %}</label>
+  <textarea id="c-{{ q.question_id }}" name="c-{{ q.question_id }}" maxlength="4000" placeholder="Напишіть своїми словами"></textarea>
+  <div class="small muted">Дослівно цей текст не прочитає ніхто. Він увійде в одне узагальнення за компетенцією. Пишіть без імен, назв і дат.</div></div>

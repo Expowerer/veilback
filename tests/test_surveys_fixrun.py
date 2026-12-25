@@ -7,6 +7,7 @@ from datetime import date
 import pytest
 from fastapi.testclient import TestClient
 
+from older_cycle import older_rules
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname  # noqa: F401  (module fixtures)
 from test_surveys_testkeys_walk import ADMIN, as_, make_app
 from test_surveys_web_shell import STATE, FakeMsal
@@ -128,8 +129,10 @@ def test_launch_refuses_nobody_and_warns_about_unfinished_lists(conns):  # noqa:
                  rows=[("thin@x.test", "thin@x.test", "self"), ("thin@x.test", "w@x.test", "peer", False)])
     ready = holders.readiness(web, thin)
     assert ready == {"rows": 2, "thin": ["Тетяна Тонка"], "pending": ["Тетяна Тонка"],
-                     "no_manager": ["Тетяна Тонка"], "few": [("Тетяна Тонка", 5)],  # self only, the peer not approved
-                     "two_managers": [], "reviewees": {"thin@x.test"}}
+                     "no_manager": ["Тетяна Тонка"], "few": [("Тетяна Тонка", 4)],  # 0.1.20, lists go out together: the listed name counts before approval
+                     "two_managers": [], "reviewees": {"thin@x.test"}, "no_forms": [], "waiting": [],
+                     "by_hand": [], "rated_hr": [], "free_hr": ready["free_hr"],
+                     "together": True, "none_approved": True, "types_off": [], "no_deadline": True}
     page = client.get(f"/app/admin/cycles/{thin}/launch", headers=as_(ADMIN)).text
     assert 'id="unfinished"' in page and "Тетяна Тонка" in page and 'id="test-keys-card"' in page
 
@@ -338,22 +341,23 @@ def test_an_admin_without_a_manager_approves_her_own_list_on_the_page(conns):  #
 # --- 9: words
 @db
 def test_the_pages_speak_ukrainian_and_name_people(conns):  # noqa: F811
-    admin, web, _ = conns
-    fresh_sync(admin)
-    me, ann = "words@x.test", "words-ann@x.test"
-    person(admin, me, scopes=("surveys_admin", "surveys_hr"))
-    person(admin, ann, "Ганна Слово")
-    cid = cycle(admin, "TEST words " + uuid.uuid4().hex, status="launched", rows=[(ann, me, "peer"), (ann, ann, "self")])
-    client = signed_in(web, me)
-    page = client.get(f"/app/admin/cycles/{cid}/launch").text
-    assert ">Активний</span>" in page and ">launched<" not in page
-    assert "Відповіді колег і підлеглих показують лише групою." in client.get("/app/").text
+    with older_rules(conns[0]):  # what a cycle launched before 0190 does
+        admin, web, _ = conns
+        fresh_sync(admin)
+        me, ann = "words@x.test", "words-ann@x.test"
+        person(admin, me, scopes=("surveys_admin", "surveys_hr"))
+        person(admin, ann, "Ганна Слово")
+        cid = cycle(admin, "TEST words " + uuid.uuid4().hex, status="launched", rows=[(ann, me, "peer"), (ann, ann, "self")])
+        client = signed_in(web, me)
+        page = client.get(f"/app/admin/cycles/{cid}/launch").text
+        assert ">Активний</span>" in page and ">launched<" not in page
+        assert "Відповіді колег і підлеглих показують лише групою." in client.get("/app/").text
 
-    admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
-    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s)", (cid, ann, sealed(admin, cid, ann, {})))
-    r = client.post("/app/results/calibrate",
-                    data={"csrf": token(client), "cycle": str(cid), f"c:{ann}": "9", f"w:{ann}": "x"})
-    assert r.status_code == 400 and "Ганна Слово: оцінка має бути" in r.text and f"{ann}: оцінка" not in r.text
+        admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+        admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s)", (cid, ann, sealed(admin, cid, ann, {})))
+        r = client.post("/app/results/calibrate",
+                        data={"csrf": token(client), "cycle": str(cid), f"c:{ann}": "9", f"w:{ann}": "x"})
+        assert r.status_code == 400 and "Ганна Слово: оцінка має бути" in r.text and f"{ann}: оцінка" not in r.text
 
 
 @db

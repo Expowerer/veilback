@@ -363,7 +363,7 @@ def test_the_switcher_and_the_heading_say_which_cycle_is_a_draft(env, monkeypatc
     sign_in("bob@x.test")
     page = client.get("/app/nominate").text
     assert "Old cycle · Активний" in page and "New cycle · Вибір колег" in page
-    assert "Цикл ще не запущено" in page and "до запуску" in page
+    assert "Цикл ще не запущено" in page
 
 
 def test_a_draft_is_closed_to_people_until_an_admin_opens_peer_choice(env, monkeypatch):
@@ -437,3 +437,10 @@ def test_sql_after_the_launch_nobody_adds_or_approves_and_a_mode_change_closes_t
         for mode, is_open in (("employee", True), ("admin", False), ("employee", False)):
             assert repo_cycles.save_draft(web, other, "TEST mode", "summary", False, None, [("Q", False)], reviewer_mode=mode)
             assert repo_nominate.pick_cycle(web, other)["peers_open"] is is_open
+
+
+def test_a_peer_added_by_somebody_who_does_not_lead_the_person_is_labelled_as_added_by_the_administrator():
+    row = {"reviewee": "a@x.test", "approved": True, "nominated_by": "boss@x.test"}
+    led = {("a@x.test", "boss@x.test")}
+    assert nominate.status_of(row, "employee", led)[1] == "Додано керівником"
+    assert nominate.status_of({**row, "nominated_by": "adm@x.test"}, "employee", led)[1] == "Додано адміністратором"

@@ -31,8 +31,10 @@
  "Чернетку з питаннями та учасниками буде видалено назавжди.": "The draft with its questions and participants will be deleted forever.",
  "Результати вже відкрито, тому дедлайн змінити й цикл скасувати не можна.": "The results are already open, so the deadline cannot be changed and the cycle cannot be cancelled.",
  "Справжній цикл і реальний режим": "Real cycle and real mode",
- "Перейменування та скасування з порталу для справжнього циклу і в реальному режимі недоступні. Видалити можна лише чернетку, а в запущеному справжньому циклі можна відсунути дедлайн.": "Renaming and cancelling from the portal are not available for a real cycle or in real mode. Only a draft can be deleted, and a launched real cycle can have its deadline moved later.",
  "Дату можна лише відсунути, не раніше завтрашнього дня. Повернути попередню не вийде. Учасники бачать нову дату на порталі, нагадування рахуються від неї, надіслані відповіді лишаються.": "The date can only move later, and not before tomorrow. The previous date cannot be restored. Participants see the new date on the portal, reminders are counted from it, sent answers are kept.",
  "Приймання відповідей саме не закривається: цикл закриває адміністратор.": "Answers do not close by themselves: an administrator closes the cycle.",
- "Відсунути дедлайн": "Move the deadline later"
+ "Відсунути дедлайн": "Move the deadline later",
+ "Перейменування та скасування з порталу для справжнього циклу і в реальному режимі недоступні. Видалити можна чернетку або завершений цикл з архіву, а в запущеному справжньому циклі можна відсунути дедлайн.": "For a real cycle, and in real mode, renaming and cancelling are not available from the portal. A draft or a finished cycle in the archive can be deleted, and in a launched real cycle the deadline can be moved later.",
+ "Дедлайн спільний для всіх: його можна лише відсунути. Після нього відповіді не приймаються, а цикл закриває адміністратор.": "The deadline is the same for everybody: it can only move later. After it no answers are accepted, and an administrator closes the cycle.",
+ "Адміністратори циклу": "Cycle administrators"
 }

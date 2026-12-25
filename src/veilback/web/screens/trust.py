@@ -33,7 +33,7 @@ def latest_counts(conn):
     return conn.execute(
         """SELECT c.name AS cycle_name, p.issued, p.received, p.rejected, p.destroyed, p.abandon_reason
              FROM cycle c JOIN published_counts p ON p.cycle_id = c.id
-            WHERE c.status IN ('closed', 'released', 'abandoned')
+            WHERE c.status IN ('closed', 'released', 'abandoned') AND c.trial_owner IS NULL
             ORDER BY c.launched_at DESC NULLS LAST, c.id LIMIT 1""").fetchone()
 
 

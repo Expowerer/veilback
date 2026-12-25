@@ -38,5 +38,6 @@
  "Перевірити файл": "Check the file",
  "Витік або втрата файлу": "Leaked or lost file",
  "Повідомте про витік: усі ваші ключі буде відкликано, зареєструйте новий. Відкриті цикли, зафіксовані на цей ключ, буде позначено для HR та інших тримачів; два звіти про витік у одному циклі залишають його без відкриття результатів, відповіді знищують нечитаними.": "Report a leak: all your keys will be revoked, register a new one. Open cycles fixed to that key will be flagged for HR and the other key holders; two leak reports in one cycle leave it without opening the results, and the answers are destroyed unread.",
- "Повідомити про витік": "Report a leak"
+ "Повідомити про витік": "Report a leak",
+ "Так, відкликати всі мої ключі: скасувати це не можна": "Yes, revoke all my keys: this cannot be undone"
 }

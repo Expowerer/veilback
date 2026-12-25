@@ -46,6 +46,9 @@ class KindStore(FakeStore):
     def sign_key(self, cycle_id, role):
         return _der(SK) if role in self.roles and cycle_id == CYCLE else None
 
+    def cycle_accepting(self, cycle_id):  # no deadline here: a missing key is never "the deadline has passed"
+        return True
+
 
 def _client(store, written):
     return TestClient(relay.create_app(store, Batcher(lambda items: written.append(items) or len(items), size=1)))

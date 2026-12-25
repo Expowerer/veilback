@@ -131,9 +131,9 @@ These are known and tracked for a later release:
    does not catch one key set, the same for everyone, whose secret was kept at launch (item 4).
 7. **Two key holders together can open results.** With database access they can open a cycle's raw answers before
    they are destroyed.
-8. **Coarse participation bands move at their edges.** Someone who watches the band can see the moment one more
-   person changes it. An admin who adds reviewers to a running cycle moves the edges on purpose and can work out
-   the number of finished forms, not whose they are; every addition is audited and cannot be undone.
+8. **The range of sent forms can move once in a cycle.** It is counted once a day from the forms given out at the
+   launch, so nothing an admin does to a running cycle moves it. The answer that moves it may be one person's; who reads it
+   as that person's has to know where all the other forms stood. What was checked: docs/anonymity.md, «Who has answered».
 9. **Backups** can hold raw answers after they are destroyed, until the backups expire.
 10. **One holder alone can press «Код оголошено».** Nothing checks that the link was really posted. Respondents without
     the code cannot send an answer, so this delays a cycle; it does not reveal anything.
@@ -200,9 +200,9 @@ These are known and tracked for a later release:
     cycle, not the cycle, role or reviewee. The same profile can still recompute them, the history of the browser shows
     the addresses of opened forms, and the code and receipt entries carry the cycle id. A browser without that key store
     keeps the plain name on an unfinished attempt. A browser that cannot do this keeps no draft and no copy, and the form says so.
-19. **Two managers sign their scores, and their weight is double.** Where a person has a second manager, both managers'
+19. **Two managers sign their scores; in cycles launched before 0.1.20 their weight is double.** Where a person has a second manager, both managers'
     answers and comments are shown separately and by name to those who open the report, so neither is anonymous, and each
-    counts once in the overall average. Which managers open the report is fixed at launch for people of cycles launched
+    counts once in the overall average (in later cycles both are one group with one weight). Which managers open the report is fixed at launch for people of cycles launched
     from this version on; a reviewed person may still show the scores without comments to another person where sharing is
     enabled (see the access level), which includes a manager who was not chosen. Cycles launched earlier keep the old
     rule (the directory manager at publication, or the one HR names).

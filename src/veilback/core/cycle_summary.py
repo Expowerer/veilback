@@ -44,9 +44,14 @@ def summary(questions: Sequence[Mapping[str, Any]], heat: Sequence[Mapping[str, 
                       "gap": round_half_up(high[1] - low[1]) if len(by_team) > 1 else None})
     ranked = sorted(items, key=lambda x: -x["mean"])
     top = min(TOP, (len(ranked) + 1) // 2)
-    bottom = min(TOP, len(ranked) - top)
-    return {"teams": len(shown), "hidden_teams": len(heat) - len(shown), "reports": sum(t["n"] for t in shown),
-            "strong": ranked[:top], "weak": ranked[::-1][:bottom],
+    strong = ranked[:top]
+    # equal shown figures are not both a strength and a growth area; with no difference left there is one plain list
+    if strong and ranked[-1]["mean"] == strong[-1]["mean"]:  # the tie reaches the bottom: only what is above it is strong
+        strong = [x for x in strong if x["mean"] > ranked[-1]["mean"]]
+    weak = [x for x in ranked[::-1] if strong and x["mean"] < strong[-1]["mean"]][:min(TOP, len(ranked) - len(strong))]
+    return {"plain": [] if weak else ranked,
+            "teams": len(shown), "hidden_teams": len(heat) - len(shown), "reports": sum(t["n"] for t in shown),
+            "strong": strong, "weak": weak,
             "gaps": sorted((x for x in items if x["gap"] is not None), key=lambda x: -x["gap"])}
 
 

@@ -471,3 +471,13 @@ def test_the_form_says_where_the_comments_go(client, setting, free_text, ai, rea
     setting["review"] = {**review(free_text=free_text), "ai_paraphrase": ai, "real_run": real_run}
     html = client.get(form_url()).text
     assert {i for i in ("af-ai", "af-comments-unread") if f'id="{i}"' in html} == shown
+
+
+def test_a_sent_or_closed_answer_shows_no_empty_scales(client, setting):  # 5.3, 5.4
+    assert '<div id="af-fields">' in client.get(form_url()).text
+    setting["review"] = {**review(), "done": True}
+    html = client.get(form_url()).text
+    assert '<div id="af-fields" hidden>' in html
+    assert html.index('id="af-sent-top"') < html.index('id="af-form"')
+    setting["review"] = {**review(), "cycle_status": "closed"}
+    assert '<div id="af-fields" hidden>' in client.get(form_url()).text

@@ -1,24 +1,27 @@
 {% extends "cycle_setup/base.html" %}
 {% block body %}
 <div class="pagehead"><div><h1>{{ "Архів циклів" if archive else "Цикли оцінювання" }}</h1></div>
-<div class="right row">{% if not archive %}<a class="btn" id="to-sample" href="/app/admin/participant-screens">Екрани учасника</a> <a class="btn" href="/app/admin/templates">Шаблони форм</a>{% endif %}</div></div>
+<div class="right row">{% if not archive %}<a class="btn" id="to-sample" href="/app/admin/participant-screens">Екрани учасника</a> <a class="btn" href="/app/admin/templates">Шаблони форм</a> {% include "_trial_button.html" %}{% endif %}</div></div>
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
+{% include "_cycle_orphans.html" %}
 {% if request.query_params.get("restored") %}<div class="note ok" id="restored">Цикл відновлено: він знову в списку циклів.</div>{% endif %}
+{% if request.query_params.get("deleted") %}<div class="note ok" id="deleted">Цикл видалено назавжди.</div>{% endif %}
+{% if archive %}<p class="note" id="archive-closed">Звіти циклів в архіві закриті для всіх, доки цикл не відновлять.</p>{% endif %}
 {% set view_q = "view=archive&" if archive else "" %}
 <nav class="row wrap" id="type-filter" aria-label="Тип циклу"><a class="chip{{ ' brand' if not type_filter }}" href="/app/admin/cycles{{ '?view=archive' if archive }}">Усі типи</a>
 {% for value, label in cycle_types.items() %}<a class="chip{{ ' brand' if type_filter == value }}" href="/app/admin/cycles?{{ view_q }}type={{ value }}">{{ label }}</a>{% endfor %}
 {% if archive %}<a id="to-list" href="/app/admin/cycles">← До списку циклів</a>{% else %}<a class="chip" id="to-archive" href="/app/admin/cycles?view=archive">Архів ({{ archived_count }})</a>{% endif %}</nav>
-<div class="card"><div class="tablewrap"><table>
-<tr><th>Назва</th><th>Тип</th><th>Питань</th><th>Вигляд для керівника</th><th>HR бачить коментарі</th><th>Статус</th><th></th></tr>
+<div class="card"><div class="tablewrap"><table class="stack" id="cycles">
+<tr><th>Назва</th><th>Тип</th><th>Питань</th><th>Статус</th><th>Етап</th><th>Наступна дія</th><th></th></tr>
 {% for c in cycles %}
 <tr><td><a href="/app/admin/cycles/{{ c.id }}"><b>{{ c.name }}</b></a></td>
 <td>{{ cycle_types.get(c.cycle_type, "—") }}</td>
-<td>{{ c.question_count }}</td>
-<td>{{ "повний" if c.manager_report_view == "full" else "стислий" }}</td>
-<td>{{ "так" if c.hr_sees_comments else "ні" }}</td>
+<td data-label="Питань">{{ c.question_count }}</td>
 <td>{% set st = cycle_chip(c) %}<span class="chip {{ st[0] }}">{{ st[1] }}</span></td>
+<td data-label="Етап">{{ where[c.id].stage }}</td>
+<td data-label="Наступна дія" class="row-next">{% set n = where[c.id].next %}{% if n.href %}<a href="{{ n.href }}">{{ n.title }}</a>{% else %}{{ n.title }}{% if n.who %}<div class="muted small">{{ n.who }}</div>{% endif %}{% endif %}</td>
 <td><a href="/app/admin/cycles/{{ c.id }}/copy">Копіювати цикл</a>
-{% if c.status in finished %}<form method="post" action="/app/admin/cycles/{{ c.id }}/archive"><input type="hidden" name="csrf" value="{{ csrf }}">{% if archive %}<input type="hidden" name="action" value="restore"><button class="btn sm" type="submit">Відновити</button>{% else %}<button class="btn sm" type="submit">Архівувати</button>{% endif %}</form>{% endif %}</td></tr>
+{% if c.status == "closed" and not archive %}<div class="muted small not-yet-archived">В архів цикл можна після публікації всіх звітів.</div>{% endif %}{% if c.status in finished %}{% if not archive %}<details class="archive-ask"><summary class="btn sm">Архівувати</summary><p class="small">Архівувати цикл? Його звіти закриються для всіх, доки цикл не відновлять.</p>{% endif %}<form method="post" action="/app/admin/cycles/{{ c.id }}/archive"><input type="hidden" name="csrf" value="{{ csrf }}">{% if archive %}<input type="hidden" name="action" value="restore"><button class="btn sm" type="submit">Відновити</button>{% else %}<button class="btn sm" type="submit">Так, в архів</button>{% endif %}</form>{% if not archive %}</details>{% else %} <a href="/app/admin/manage/{{ c.id }}#erase">Видалити назавжди</a>{% endif %}{% endif %}</td></tr>
 {% else %}<tr><td colspan="7" class="muted">{% if archive %}В архіві циклів немає.{% elif type_filter %}Циклів цього типу немає.{% else %}Циклів ще немає.{% endif %}</td></tr>{% endfor %}
 </table></div></div>
 {% if not archive %}<div class="card" id="new"><h2>Новий цикл</h2>

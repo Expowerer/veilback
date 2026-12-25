@@ -37,8 +37,10 @@ def add(conn, cycle_id, reviewee, rows, new: bool, actor: str, max_peers: int, p
 
 def no_self_forms(conn, cycle_id) -> bool:
     """The cycle was made without self forms (its self rows are not approved): the function adds none either (0087)."""
-    return conn.execute("SELECT coalesce(NOT bool_or(approved), false) AS off FROM participant "
-                        "WHERE cycle_id = %s AND role = 'self'", (cycle_id,)).fetchone()["off"]
+    return conn.execute(  # a self form that waits for its list (0195) is not one that was switched off
+        "SELECT coalesce(NOT bool_or(p.approved OR EXISTS (SELECT 1 FROM held_form h WHERE h.cycle_id = p.cycle_id "
+        "AND h.reviewee = lower(p.reviewee) AND h.role = 'self')), false) AS off FROM participant p "
+        "WHERE p.cycle_id = %s AND p.role = 'self'", (cycle_id,)).fetchone()["off"]
 
 
 def outside_counts(conn, cycle_id) -> dict:

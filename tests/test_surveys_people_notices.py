@@ -11,6 +11,7 @@ from veilback.core import notify
 from veilback.web import repo_nominate, repo_reissue, repo_web
 from veilback.web.screens import system
 from veilback.web.web import create_app
+from older_cycle import older_rules
 from test_surveys_web_shell import SETTINGS, FakeMsal, FakeRepo, sign_in
 from test_surveys_add_people import mails, notifier, pg, queue, seed  # noqa: F401  (seeds and the fake notifier)
 from test_pulse_migrations import admin, dbname  # noqa: F401  (fixtures)
@@ -60,7 +61,8 @@ def issue(admin, cid, who, name, role="peer"):  # noqa: F811
 
 @pg
 def test_a_re_issue_tells_its_owner_once_and_leaves_no_trace(admin, dbname, notifier):  # noqa: F811
-    cid, who = seed(admin)
+    with older_rules(admin):  # 0.1.20: a new cycle opens no sent form again
+        cid, who = seed(admin)
     now = datetime.now(timezone.utc)
     queue(dbname, now)
     mails(dbname, admin, cid, now)  # the launch mails
@@ -85,7 +87,8 @@ def test_a_re_issue_tells_its_owner_once_and_leaves_no_trace(admin, dbname, noti
 
 @pg
 def test_no_mail_for_a_form_sent_again_and_nothing_outlives_the_cycle(admin, dbname, notifier):  # noqa: F811
-    cid, who = seed(admin)
+    with older_rules(admin):  # 0.1.20: a new cycle opens no sent form again
+        cid, who = seed(admin)
     now = datetime.now(timezone.utc)
     queue(dbname, now)
     mails(dbname, admin, cid, now)

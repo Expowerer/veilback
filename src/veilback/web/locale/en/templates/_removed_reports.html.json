@@ -3,6 +3,7 @@
  "» прибрано під час оновлення системи. Відновити їх не можна, публікувати нічого.": "” were removed in a system upgrade. They cannot be restored and there is nothing to publish.",
  "Цикл уже в": "The cycle is already in the",
  "архіві": "archive",
+ "Архівувати цикл? Його звіти закриються для всіх, доки цикл не відновлять.": "Archive the cycle? Its reports will be closed to everybody until the cycle is restored.",
  "Архівувати цикл": "Archive the cycle",
  "В архів потрапляють лише опубліковані та скасовані цикли, тому цей лишається в": "Only published and cancelled cycles can be archived, so this one stays in the",
  "списку циклів": "cycle list"

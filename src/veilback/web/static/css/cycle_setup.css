@@ -9,11 +9,22 @@ table.questions tr.q-bad input[name=q_text]{border-color:var(--bad)}
 table.questions select{min-width:13em}
 details.add-q>summary{list-style:none;cursor:pointer}
 details.add-q[open]>.row{margin-top:6px}
+@media(max-width:760px){ /* one card per question: nothing is cut and the page does not scroll sideways */
+  table.questions,table.questions tbody,table.questions tr,table.questions td{display:block;width:auto}
+  table.questions tr:has(th){display:none}
+  table.questions tr{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
+  table.questions td{border:0;padding:3px 0}
+  table.questions td.q-no{font-weight:700}table.questions td.q-no::before{content:"№ "}
+  table.questions select,table.questions input[type=text]{width:100%;min-width:0;max-width:100%}
+  table.questions label{display:inline-block;margin-right:8px}
+  table.questions td.acts{white-space:normal}
+}
 
 /* step «Учасники» */
 #people-flow .who{margin-bottom:8px}
 #people-flow .who>summary{flex-wrap:wrap}
-#people-flow .who>summary .muted{font-weight:400}
+#people-flow .who>summary .muted,#add-people>summary .muted,#add-more>summary .muted{font-weight:400}
+#add-people>summary,#add-more>summary{flex-wrap:wrap}
 #people-flow input.grow{flex:1 1 200px;width:auto}
 #people-flow select.narrow{flex:0 1 240px;width:auto}
 #people-flow select{max-width:100%}
@@ -38,6 +49,8 @@ table.chosen ul{padding-left:16px;margin:6px 0}
   table.chosen td.tick{position:absolute;right:10px;top:8px}
   table.chosen td.name{padding-right:28px}
   table.chosen td[data-label]::before{content:attr(data-label) ": ";color:var(--muted);font-size:12px}
+  .scrollbox.tall{max-height:none;border:0} /* the cards scroll with the page: no card is cut in half */
+  table.chosen tr{border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
 }
 
 /* open/close marks of the people step: a real arrow */

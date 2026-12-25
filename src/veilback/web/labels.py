@@ -23,7 +23,7 @@ class Translated(dict):
 
 
 # cycle.status -> (chip class, label)
-STATUS = Translated({"draft": ("", "Чернетка"), "launched": ("brand", "Активний"), "closed": ("ok", "Завершено"),
+STATUS = Translated({"draft": ("", "Чернетка"), "launched": ("brand", "Активний"), "closed": ("ok", "Збір завершено"),
                      "released": ("ok", "Опубліковано"), "abandoned": ("bad", "Скасовано")})
 SCALES = Translated({"nps11": "шкала 0-10", "agree5": "шкала 1-5"})
 THRESHOLDS = Translated({"k_total": "мінімум відповідей на хвилю", "k_seg": "мінімум відповідей у підрозділі",
@@ -40,8 +40,11 @@ RESULTS = Translated({
     "window expired": "вікно минуло",
     "the window key was replaced: the window is closed, nothing changed":
         "ключ вікна підмінили: вікно закрито, нічого не змінено. Повідомте того, хто обслуговує сервер",
+    "AI limit too low for the summaries: nothing changed, open the reports again after it is raised":
+        "звіти не відкрито: замалий ліміт запитів до ШІ. Нічого не змінено й не знищено; відкриття можна повторити, "
+        "коли ліміт збільшать",
     "the AI service failed: nothing changed, open the reports again later":
-        "сервіс ШІ не відповів; нічого не змінено, відкрийте звіти пізніше ще раз",
+        "звіти не відкрито: сервіс ШІ не відповів. Нічого не змінено й не знищено; відкриття можна повторити пізніше",
 })
 
 # HTTPException details of the /app page routes (400, 409, 422)
@@ -58,6 +61,13 @@ ERRORS = {
     "the manager is not in the directory": "Такої людини немає в довіднику: доступ можна дати лише людині з довідника.",
     "a person cannot be their own manager": "Працівник не може бути власним керівником.",
     "no manager in the directory": "У довіднику в цього працівника немає керівника, повернути нема кого.",
+    "the report is not checked yet": "Спершу перевірте звіт і позначте його перевіреним: відкриваються лише перевірені.",
+    "the report is not waiting for a check": "Звіт уже позначено або відкрито. Оновіть сторінку звіту.",
+    "the cycle has no report waiting for a check": "У цьому циклі немає звітів, які чекають перевірки.",
+    "choose at least one report": "Позначте хоча б один звіт у списку.",
+    "the description is too long": "Загальний опис задовгий: до 4000 символів.",
+    "the recommendation is too long": "Рекомендація задовга: до 2000 символів у кожному полі.",
+    "a link starts with http:// or https://": "Посилання має починатися з http:// або https:// і бути без пробілів.",
     "reviewee or all is required": "Оберіть, чий звіт опублікувати.",
     "cannot add": "Колегу не додано: цикл уже закрито, людини немає серед учасників або список щойно змінився.",
 }
@@ -75,7 +85,7 @@ def error_text(status: int, detail) -> str:
         return tr(detail)  # a Ukrainian constant (e.g. core/cycle_kind) gets its English text here
     if lang() == "en" and detail[:1].isupper() and " " in detail:
         return detail  # already translated where it was raised; machine details start lowercase
-    return tr(ERROR_BY_STATUS[status])
+    return tr(ERROR_BY_STATUS.get(status, ERROR_BY_STATUS[400]))
 
 
 def status_chip(status) -> tuple[str, str]:

@@ -2,14 +2,23 @@
 {% block title %}Співробітники · {{ brand.title }}{% endblock %}
 {% block body %}
 <div class="pagehead"><div><h1>Співробітники</h1>
-<div class="muted" id="synced">{% if synced %}Остання синхронізація довідника: {{ synced }}.{% else %}Довідник ще не синхронізовано.{% endif %} Тут лише перегляд: людей додають, змінюють і звільняють у кадровій системі.</div></div></div>
+<div class="muted" id="synced">{% if synced %}Остання синхронізація довідника: {{ synced }}.{% else %}Довідник ще не синхронізовано.{% endif %} Людей додають, змінюють і звільняють у кадровій системі.{% if can_edit %} Тут можна виправити керівника або додати людину вручну: наступні оновлення цього не зітруть, а в кадрову систему воно не потрапить.{% endif %}</div></div></div>
+{% if error %}<div class="note bad" id="employees-error">{{ error }}</div>{% endif %}
+{% if saved %}<div class="note ok" id="employees-saved">{{ saved }}</div>{% endif %}
+{% if can_edit %}{% if editing %}{% include "employees/_manager.html" %}{% endif %}{% include "employees/_add_person.html" %}{% endif %}
 <div class="card" id="mismatches"><h2>Розбіжності ({{ mismatches|length }})</h2>
 {% if mismatches %}<div class="tablewrap"><table><tr><th>Імʼя</th><th>Пошта</th><th>Причина</th></tr>
 {% for m in mismatches %}<tr><td>{{ m.display_name }}</td><td>{{ m.work_email }}</td><td>{{ m.why }}</td></tr>{% endfor %}
 </table></div>{% else %}<p class="muted">Розбіжностей немає.</p>{% endif %}</div>
 <div class="card" id="employees"><h2>Довідник ({{ people|length }})</h2>
-<div class="tablewrap"><table><tr><th>Імʼя</th><th>Пошта</th><th>Відділ</th><th>Керівник</th></tr>
-{% for p in people %}<tr><td>{{ p.display_name }}</td><td>{{ p.work_email }}</td><td>{{ p.department or "—" }}</td><td>{{ p.manager or "—" }}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">Людей ще немає.</td></tr>{% endfor %}
-</table></div></div>
+<div class="tablewrap"><table><tr><th>Імʼя</th><th>Пошта</th><th>Відділ</th><th>Керівник</th><th>Локація</th><th>Стаж</th><th>Доступ</th></tr>
+{% for p in people %}<tr><td>{{ p.display_name }}{% if p.by_hand %} <span class="chip warn">додано вручну</span>{% elif p.was_by_hand %} <span class="chip">додано вручну, є в кадровій системі</span>{% endif %}</td><td>{{ p.work_email }}</td><td>{{ p.department or "—" }}</td>
+<td>{{ p.manager or "—" }}{% if p.corrected %} <span class="chip warn">виправлено вручну</span><div class="muted small">У кадровій системі: {{ p.source_manager or "—" }}{% if p.chosen_left %}. Обраного керівника вже немає, тому діє керівник із кадрової системи.{% endif %}</div>{% endif %}{% if can_edit %} <form class="inline" method="post" action="/app/admin/employees/edit#edit-manager"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="person" value="{{ p.work_email }}"><button class="btn sm" type="submit" aria-label="Змінити керівника: {{ p.display_name }}">Змінити</button></form>{% endif %}</td>
+<td>{{ p.location or "—" }}</td><td>{{ p.tenure or "—" }}</td><td><span class="chip {{ p.chip[0] }}">{{ p.chip[1] }}</span></td></tr>
+{% else %}<tr><td colspan="7" class="muted">Людей ще немає.</td></tr>{% endfor %}
+</table></div>
+{% if people|selectattr("access", "equalto", "listed")|list %}<p class="muted small">«У довіднику»: чи входила людина в сервіс, навмисно не сказано. Так буде для всіх, поки триває хоч один цикл, і завжди для тих, кого вже просили відповісти: інакше сторінка назвала б тих, хто не відповів.</p>{% endif %}</div>
+{% if left %}<div class="card" id="left-people"><h2>Колишні співробітники ({{ left|length }})</h2><div class="tablewrap"><table><tr><th>Імʼя</th><th>Пошта</th><th>Відділ</th><th>Доступ</th></tr>
+{% for p in left %}<tr><td>{{ p.display_name }}</td><td>{{ p.work_email }}</td><td>{{ p.department or "—" }}</td><td><span class="chip">{{ left_chip }}</span> <span class="muted small">{{ p.left_at|ua_date }}</span></td></tr>{% endfor %}
+</table></div></div>{% endif %}
 {% endblock %}

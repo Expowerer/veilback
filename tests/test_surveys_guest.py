@@ -18,13 +18,14 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from starlette.routing import Mount
 
+from older_cycle import decided, older_rules
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname  # noqa: F401  (module fixtures)
 from test_surveys_testkeys_walk import ADMIN, ANN, PEERS, relay_for, seed_cycle
 from veilback.core import notify
 from veilback.core.shamir import split_secret
 from veilback.jobs import aggregate_destroy, notify_sender, retention_purge
 from veilback.web import dev_fake_fill, repo_cycles, repo_guest
-from veilback.web.screens import guest
+from veilback.web.screens import answer_form, guest
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
 from sealed import opened
@@ -187,6 +188,7 @@ def outbox(env, kind):
 def launch(env, client, cid):
     """The test-only launch: real role keys and answer key."""
     from veilback.web.web import launch_test_cycle
+    decided(env.admin, cid)
     launch_test_cycle(env.web, cid, MASTER, bits=1024)  # safe primes: 2048 takes a minute
 
 
@@ -276,7 +278,9 @@ def test_invite_revoke_and_what_the_web_role_may_not_do(env):
     with pytest.raises(psycopg.Error, match="invited outside reviewers only"):
         env.web.execute("INSERT INTO notify_outbox (kind, cycle_id, recipient, slot, secret) "
                         "VALUES ('guest_code', %s, 'x@y.example', 's', '1')", (cid,))
-    assert send_mail(env, env.admin.info.dbname) == []  # a draft: the invitation waits for the launch
+    drafted = send_mail(env, env.admin.info.dbname)  # a draft: the invitation waits for the launch; 0204 asks the
+    assert {m["kind"] for m in drafted} <= {"choose_peers"}  # reviewed people for their lists, never the guest
+    assert CLIENT not in {m["recipient_email"] for m in drafted}
     with pytest.raises(psycopg.Error, match="outside reviewers cannot be launched as real"):
         env.admin.execute("UPDATE cycle SET status = 'launched', real_run = true WHERE id = %s", (cid,))
     gid = env.admin.execute("SELECT id FROM external_reviewer WHERE cycle_id = %s", (cid,)).fetchone()[0]
@@ -353,6 +357,10 @@ def test_walk_link_code_consent_ballot_relay_and_threshold(env, dbname, monkeypa
     assert "'sha256-" in form.headers["content-security-policy"]
     assert [k["role"] for k in client.get("/app/guest/keys").json()["keys"]] == ["manager", "peer", "report", "self"]
     assert client.get("/app/guest/hpke-key").status_code == 200
+    with monkeypatch.context() as late:  # past the deadline: locked, but the row stays open, so no permit is cleaned away
+        late.setattr(answer_form, "past_deadline", lambda review: True)
+        html = client.get("/app/guest/form").text
+    assert 'data-closed="1"' in html and f"data-open='[\"{cid}:peer:{ANN}\"]'" in html
 
     # one ballot, own assignment only, and the relay stores the same row as for staff
     store, batcher, pool = relay_for(dbname, monkeypatch)
@@ -462,6 +470,7 @@ def test_each_guest_raises_the_peer_threshold(env, dbname, monkeypatch, guests, 
     assert f"потрібно щонайменше {3 + guests}" in setup or f"відповість щонайменше {3 + guests}" in setup
     env.admin.execute("UPDATE cycle_question SET text = 'Q' WHERE cycle_id = %s", (cid,))
     from veilback.web.web import launch_test_cycle
+    decided(env.admin, cid)
     priv = launch_test_cycle(env.web, cid, MASTER, bits=1024)
     env.web.execute("UPDATE external_reviewer SET consent_at = now()")
     env.web.execute("INSERT INTO published_counts (cycle_id) VALUES (%s)", (cid,))  # the real launch step does this
@@ -536,7 +545,8 @@ def test_the_consent_page_says_what_is_not_private_and_the_form_when_it_closes(e
     token = re.search(r"/app/guest/i#([A-Za-z0-9_-]+)", invite(admin, cid).text).group(1)
     env.admin.execute("UPDATE cycle SET closes_at = now() + interval '3 days', intro = 'Вступ для гостя.' "
                       "WHERE id = %s", (cid,))
-    launch(env, admin, cid)
+    with older_rules(env.admin):  # such a test cycle closes by itself
+        launch(env, admin, cid)
     client = guest_client(app)
     only_cookie(client, gpost(client, "/app/guest/i/enter", token=token))
     page = client.get("/app/guest/consent").text
@@ -550,3 +560,18 @@ def test_the_consent_page_says_what_is_not_private_and_the_form_when_it_closes(e
     form = client.get("/app/guest/form").text
     assert "Після цього надіслати відповідь буде неможливо" in form
     assert 'id="af-intro">Вступ для гостя.</div>' in form
+    assert 'id="guest-out"' in form and 'action="/app/guest/logout"' in form  # 7.2
+
+
+@db
+def test_the_sent_launch_letter_names_the_deadline(env, dbname):  # noqa: F811  (7.4)
+    admin = staff(real_app(env))
+    cid = draft_with_peers(env, name="TEST letter deadline")
+    env.admin.execute("UPDATE cycle SET closes_at = '2030-03-01 15:00+00' WHERE id = %s", (cid,))
+    with older_rules(env.admin):  # under the new rules a person with no peer list has no form to be told about yet
+        launch(env, admin, cid)
+    sent = []
+    while batch := send_mail(env, dbname):  # other tests of this module left cycles whose letters go first
+        sent += batch
+    letters = [m for m in sent if m["kind"] == notify.LAUNCHED and "TEST letter deadline" in m["subject"]]
+    assert letters and all("Дедлайн: 01.03.2030 17:00" in m["text"] for m in letters)

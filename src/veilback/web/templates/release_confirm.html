@@ -1,0 +1,8 @@
+{% extends "shell.html" %}
+{% block title %}Відкрити звіти · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Відкрити звіти працівникам?</h1></div></div>
+<div class="card" id="release-confirm"><p><b>Буде відкрито звітів: {{ n }}.</b> Їх отримають працівники та названі отримувачі. Скасувати це не можна.</p>
+<div class="row"><form method="post" action="/app/results/release"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="all" value="1"><input type="hidden" name="confirm" value="1"><button class="btn primary" type="submit">Так, відкрити</button></form>
+<a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle_id }}">Скасувати</a></div></div>
+{% endblock %}

@@ -1,7 +1,8 @@
 {% extends "shell.html" %}
 {% block title %}Додати людей · {{ brand.title }}{% endblock %}
 {% block body %}
-<div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> › <a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a></div><h1>Додати людей</h1></div></div>
+{% if frame %}{% include "_cycle_head.html" %}{% endif %}
+<h2 class="page-title">Додати людей</h2>
 {% if added %}<div class="note ok" id="added">Додано рядків: {{ added }}. Нові люди отримають звичайний лист-запрошення, якщо надсилання листів увімкнено.</div>{% endif %}
 {% if error %}<div class="note bad" id="add-error">{{ error }}</div>{% endif %}
 {% if not open %}<div class="note warn" id="add-closed">Людей можна додати лише в запущений цикл і лише до дедлайну.</div>
@@ -13,9 +14,10 @@
 <h2>Перевірте: кого буде додано</h2>
 <p><b>{{ summary.reviewee_name }}</b></p>
 <ul>{% for r in summary.rows %}<li>{{ r.role_name }}: {{ r.name }}</li>{% endfor %}</ul>
+{% if cycle.owner_rules and summary.kind == "new" %}<div class="note warn" id="late-report">Звіт про людину, додану після запуску, отримає лише вона сама: отримувачів звіту вибирають до запуску, тому ні керівник, ні інші названі отримувачі його не відкриють. Люди HR зі списку цього циклу бачать у ньому оцінки, як і в інших звітах (крім звітів людей HR).</div>{% endif %}
 {% if summary.kind == "new" %}<div class="note warn">Це новий працівник у циклі. Увесь список тих, хто його оцінює, додається зараз одним кроком; потім до нього можна додати людину лише за правилом для наявних.</div>
 {% if summary.thin %}<div class="note warn" id="thin">Колег менше трьох: їхні відповіді у звіті не покажуться.</div>{% endif %}
-{% elif summary.rows[0].role == "manager" %}<div class="note warn" id="one-manager">У цієї людини не було керівника. Відповідь одного керівника показується у звіті окремо: вона не анонімна.</div>
+{% elif summary.rows[0].role == "manager" %}<div class="note warn" id="one-manager">У цієї людини не було керівника. Відповідь одного керівника показується у звіті окремо: вона не анонімна.</div>{% if cycle.owner_rules %}<div class="note warn" id="late-manager">Керівника, доданого після запуску, просять лише відповісти: звіт про людину він не отримає.</div>{% endif %}
 {% else %}<div class="note warn" id="raise">Ця група тепер потребуватиме на одну відповідь більше, щоб зʼявитися у звіті. Тому додавання ніколи не відкриє приховану групу, але може приховати ту, яку звіт показав би без нього.</div>{% endif %}
 {% for g in summary.groups %}<div class="note{{ ' warn' if g.short }} group-need">{{ g.title }}: призначено зараз {{ g.now }}, після додавання {{ g.after }}; щоб група зʼявилася у звіті, потрібно відповідей: {{ g.need }}.{% if g.short %} <b>Це більше, ніж людей у групі: її відповіді у звіті не покажуться.</b>{% endif %}</div>{% endfor %}
 <p class="muted">Скасувати додавання не можна. Дію записано в журнал.</p>
@@ -34,7 +36,8 @@
 <form class="card" method="post" action="/app/admin/cycles/{{ cycle.id }}/add-people" id="add-new">
 <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="kind" value="new">
 <h2>Новий працівник у циклі</h2>
-<p class="muted small">Оберіть людину та всіх, хто її оцінює: самооцінка додається сама (крім циклу без самооцінок). Колег можна обрати не більше ніж {{ max_peers }}. Утримуйте Ctrl, щоб обрати кількох.</p>
+{% if cycle.owner_rules %}<div class="note warn" id="late-report">Звіт про людину, додану після запуску, отримає лише вона сама: отримувачів звіту вибирають до запуску, тому ні керівник, ні інші названі отримувачі його не відкриють. Люди HR зі списку цього циклу бачать у ньому оцінки, як і в інших звітах (крім звітів людей HR).</div>{% endif %}
+<p class="muted small">Оберіть людину та всіх, хто її оцінює: самооцінка додається сама (крім циклу без самооцінок). Утримуйте Ctrl, щоб обрати кількох.</p>
 <div class="row wrap"><label>Працівник <select name="reviewee" required><option value="">оберіть</option>{% for p in new_people %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label>
 <label>Керівник <select name="manager"><option value="">без керівника</option>{% for p in directory %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label></div>
 <div class="row wrap"><label>Підлеглі <select name="reports" multiple size="8">{% for p in directory %}<option value="{{ p.work_email }}">{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label>

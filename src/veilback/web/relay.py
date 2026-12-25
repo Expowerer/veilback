@@ -13,7 +13,9 @@ Reviewee, role and salt are used in memory only, to check B4/B6/B7 and to derive
 A changeable ballot (core/edit_ballot.py) adds "key" (b64, 65 bytes), "version" (int, 1..50) and
 "version_signature" (b64, 64 bytes), on its first send and on every later one: the two look the same here.
 Answers: 200 {"status":"stored"} | 200 {"status":"already_stored"} | 400 {"status":"not_accepted"} (one fixed
-body for every check failure) | 503 {"status":"unavailable"} (the database, never a check).
+body for every check failure) | 400 {"status":"past_deadline"} (the cycle is launched and its deadline has passed:
+nothing was checked, the browser keeps its ballot for an extension) | 503 {"status":"unavailable"} (the database,
+never a check).
 """
 
 from __future__ import annotations
@@ -62,10 +64,14 @@ _NOT_ACCEPTED ={"status": "not_accepted"}
 
 class Store(Protocol):
     def sign_key(self, cycle_id: str, role: str) -> bytes | None:
-        """DER public key for the cycle x role, only when the cycle is launched; else None."""
+        """DER public key for the cycle x role, only while the cycle accepts answers (launched, and before the deadline
+        where the rules say so, view cycle_accepting); else None."""
 
     def cycle_launched(self, cycle_id: str) -> bool:
         """False once the cycle is closed (G3: the relay then writes what it still holds for it)."""
+
+    def cycle_accepting(self, cycle_id: str) -> bool:
+        """False for a launched cycle only when its deadline has passed (view cycle_accepting)."""
 
     def unflushed_closed(self) -> list[str]:
         """G7: closed cycles that still lack the flushed marker (the tick marks them even with nothing waiting)."""
@@ -84,7 +90,7 @@ class PgStore:
     def sign_key(self, cycle_id: str, role: str) -> bytes | None:
         with self._pool.connection() as conn:
             row = conn.execute(
-                "SELECT k.public_key FROM cycle_launched c"
+                "SELECT k.public_key FROM cycle_accepting c"
                 " JOIN cycle_key_public k ON k.cycle_id = c.id AND k.role = %s WHERE c.id = %s",
                 (blind_ballot.key_role(role), cycle_id),
             ).fetchone()
@@ -93,6 +99,10 @@ class PgStore:
     def cycle_launched(self, cycle_id: str) -> bool:
         with self._pool.connection() as conn:
             return conn.execute("SELECT 1 FROM cycle_launched WHERE id = %s", (cycle_id,)).fetchone() is not None
+
+    def cycle_accepting(self, cycle_id: str) -> bool:
+        with self._pool.connection() as conn:
+            return conn.execute("SELECT 1 FROM cycle_accepting WHERE id = %s", (cycle_id,)).fetchone() is not None
 
     def unflushed_closed(self) -> list[str]:
         return unflushed_closed_cycles(self._pool)
@@ -105,6 +115,10 @@ class PgStore:
 
 
 class _Refuse(Exception):
+    pass
+
+
+class _PastDeadline(Exception):
     pass
 
 
@@ -151,8 +165,11 @@ def _check(store: Store, raw: bytes) -> Accepted:
     if len(salt) != SALT_BYTES:
         raise _Refuse
 
-    key_der = store.sign_key(cycle_id, role)  # None = cycle not launched, or no key for this role
+    key_der = store.sign_key(cycle_id, role)  # None = cycle not accepting, or no key for this role
     if key_der is None:
+        # by the server's clock, never the device's: only this answer lets the browser keep its ballot
+        if store.cycle_launched(cycle_id) and not store.cycle_accepting(cycle_id):
+            raise _PastDeadline
         raise _Refuse
     try:
         pk = serialization.load_der_public_key(key_der)
@@ -212,6 +229,8 @@ def create_app(store: Store | None = None, batcher: Batcher | None = None, *, ti
             return JSONResponse(await run_in_threadpool(_handle, st, ba, raw))
         except _Refuse:
             return JSONResponse(_NOT_ACCEPTED, status_code=400)
+        except _PastDeadline:
+            return JSONResponse({"status": "past_deadline"}, status_code=400)
         except Exception as exc:  # no request body, no cause text in the log (G1)
             log.error("submit failed: %s", type(exc).__name__)
             return JSONResponse({"status": "unavailable"}, status_code=503)

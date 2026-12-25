@@ -103,6 +103,9 @@ class OneKeyStore:
     def sign_key(self, cycle_id, role):
         return self.der if (cycle_id, role) == (self.cycle, "pulse") else None
 
+    def cycle_launched(self, cycle_id):
+        return False  # asked only when there is no key: no deadline in this fake
+
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
 def test_browser_module_builds_a_ballot_the_relay_and_the_pulse_parser_accept(tmp_path):

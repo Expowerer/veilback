@@ -12,7 +12,8 @@ sees**. It is read-only, it gives scores only, and it is **off by default**.
 
 A cycle is readable only when it has the box ticked, its [report access level](roles.md#report-access-levels) is
 «Перегляд, передавання й експорт» [View, share and export] (`full`: the level that forbids download forbids the
-assistant too), and its reports are published.
+assistant too), and its reports are published. A report HR or a manager already reads before the person has it (the check
+step, [hr-guide.md](hr-guide.md#checking-and-opening-reports)) is not given out here.
 
 ## Connecting
 
@@ -42,7 +43,7 @@ service the person uses. This service cannot control what happens there.
 
 "Scores" of a report: the question texts, competency figures, per group the shown mean and its band, the group sizes of
 the column headers, «not anonymous» for a lone manager, the average, the team average, the self-minus-others difference,
-the total, the calibrated value, whether the person has left. A hidden group is returned as hidden, with the words the
+the total, the levels, weights and department median of a cycle that has them, the calibrated value, whether the person has left. A hidden group is returned as hidden, with the words the
 screen uses. Groups are named by role only: with two managers the page also shows their names, the assistant does not.
 The summary gives what the summary tab shows: departments and reports counted, strengths and growth areas with their
 figures, and the differences between departments. Every answer says that it is scores only and, for one cycle, which
@@ -83,7 +84,8 @@ within 10 minutes counts once. The secret and the figures are never written to t
 are accepted with 202. No sessions and no server-sent events. Only the bearer secret is read: a browser cookie is never
 accepted here. A request is at most 16 KB; a connection may make 60 calls a minute (counted per web process).
 
-Archiving a cycle only takes it off the administrators' list: its published reports stay readable on the screens, and here too.
+An archived cycle's reports are closed, here as on the screens: the lists leave it out and a call for it answers like
+one for something that is not there. Restoring the cycle brings them back.
 
 ## Turning it off
 

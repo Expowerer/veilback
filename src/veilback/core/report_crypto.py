@@ -21,6 +21,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from veilback.core import protocol
 
 PAYLOAD, CALIBRATED, REASON, POTENTIAL = "payload", "calibrated", "reason", "potential"
+SUMMARY = "summary"  # HR's general description (0120)
+RECOMMENDATIONS = "recommendations"  # the report's own copy of the texts (0165)
 PADDED = {CALIBRATED: 8, POTENTIAL: 8}  # short values: one length for all, so the ciphertext does not tell which
 _SUITE = hpke.Suite(hpke.KEM.X25519, hpke.KDF.HKDF_SHA256, hpke.AEAD.AES_128_GCM)
 

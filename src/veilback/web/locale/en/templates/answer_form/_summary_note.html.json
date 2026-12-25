@@ -1,0 +1,5 @@
+{
+ "Коментарі не бачить ніхто дослівно: ні HR, ні керівник, ні людина, про яку форма. Після закриття циклу зовнішній сервіс ШІ отримує тексти колег і підлеглих та складає одне узагальнення за кожною компетенцією, лише якщо про неї написали щонайменше 3 різні людини. Інакше узагальнення не буде. Тексти знищуються разом із відповідями. Узагальнення прочитають людина, про яку форма, і отримувачі її звіту": "Nobody sees the comments word for word: not HR, not a manager, not the person the form is about. After the cycle closes, an outside AI service receives the texts of peers and direct reports and writes one summary for each competency, only if at least 3 different people wrote about it. Otherwise there is no summary. The texts are destroyed together with the answers. The summaries are read by the person the form is about and by the recipients of their report",
+ ", а також HR": ", and also HR",
+ "У цій формі немає полів для коментарів.": "This form has no fields for comments."
+}

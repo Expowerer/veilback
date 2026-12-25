@@ -1,0 +1,21 @@
+{% extends "shell.html" %}
+{% block title %}Звіти · {{ brand.title }}{% endblock %}
+{% block body %}
+{% include "_cycle_head.html" %}
+<h2 class="page-title">Звіти</h2>
+{% if cycle.archived_at %}<div class="note" id="in-archive">Цикл в архіві: його звіти закрито для всіх, доки адміністратор не поверне цикл.</div>
+{% elif cycle.status == "abandoned" %}<div class="note warn">Цикл скасовано: відповіді знищено нечитаними, звітів не буде.</div>
+{% else %}
+{% if not results %}<p class="note" id="not-open-yet">Звіти зʼявляться, коли збір завершено й результати відкрито.</p>{% endif %}
+{% set to_results = "/app/results?tab=rel&cycle=" ~ cycle.id %}
+{% if results and cycle.status in ("closed", "released") and frame.next.href != to_results %}<p class="row"><a class="btn" id="to-actions" href="{{ to_results }}">{% if not hr %}Рівень доступу до звітів{% elif cycle.status == "closed" %}Перевірка, відкриття й доступ{% else %}Доступ і журнал відкриттів{% endif %}</a></p>{% endif %}
+<nav class="row" id="state-filter" aria-label="Стан звіту"><a class="chip{{ ' brand' if not wanted }}" href="/app/admin/cycles/{{ cycle.id }}/reports"{% if not wanted %} aria-current="true"{% endif %}>Усі: {{ total }}</a>
+{% for key, label, n in states %}<a class="chip{{ ' brand' if wanted == key }}" href="/app/admin/cycles/{{ cycle.id }}/reports?state={{ key }}"{% if wanted == key %} aria-current="true"{% endif %}>{{ label }}: {{ n }}</a>{% endfor %}</nav>
+<div class="card mt12"><div class="tablewrap"><table id="report-states">
+<tr><th>Людина</th><th>Стан звіту</th>{% if hr %}<th></th>{% endif %}</tr>
+{% for p in people %}<tr><td><b>{{ p.name }}</b></td><td><span class="chip {{ p.chip[0] }}">{{ p.chip[1] }}</span></td>
+{% if hr %}<td>{% if p.link %}<a href="/app/reports/{{ cycle.id }}/{{ p.reviewee | urlencode }}">Переглянути</a>{% elif p.own %}<span class="muted small">Звіт про вас</span>{% endif %}</td>{% endif %}</tr>
+{% else %}<tr><td colspan="{{ 3 if hr else 2 }}" class="muted">Немає звітів у цьому стані.</td></tr>{% endfor %}
+</table></div></div>
+{% endif %}
+{% endblock %}

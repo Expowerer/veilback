@@ -1,0 +1,10 @@
+<div id="tips-fields"><input type="hidden" name="tip_version" value="{{ recs.version }}">
+<h3>Рекомендації</h3>
+<p class="muted small">{% if recs.edit == "hr" %}Для кожної теми з балом 3,0 або нижче тут стоїть чернетка із затвердженої бібліотеки. Змініть її, напишіть свою або очистьте поле. Без позначки «Перевірено» їх ніхто, крім HR, не бачить.{% else %}Змініть текст, допишіть свій або очистьте поле.{% endif %} Одна дія в рядку. Порожнє поле у звіті не показується.</p>
+{% for f in recs.fields %}
+<div class="field tip-field"><input type="hidden" name="tip_key" value="{{ f.key }}">{% if f.known %}<input type="hidden" name="tip_known" value="{{ f.key }}">{% endif %}
+<label for="tip-{{ loop.index }}">{% if f.key == "general" %}Загальна рекомендація (необовʼязково){% else %}{{ f.title }}{% endif %}{% if f.score %} <span class="chip">{{ f.score }}</span>{% endif %}{% if recs.edit == "hr" and f.key != "general" %} <span class="chip {{ f.chip[0] }}">{{ f.chip[1] }}</span>{% endif %}</label>
+{% if recs.edit == "hr" and f.state == "no_match" %}<p class="muted small">У бібліотеці немає затвердженого тексту для цієї теми. Напишіть свій або лишіть поле порожнім.</p>{% endif %}
+<textarea id="tip-{{ loop.index }}" name="tip_text" rows="4" maxlength="{{ recs.max }}">{{ f.text }}</textarea>
+{% if f.comments %}<details class="small"><summary>Коментарі до цієї теми</summary>{% for c in f.comments %}<div><b>{{ c.title }}</b> · {{ c.question }}</div>{% for text in c.texts %}<div class="theme">{{ text }}</div>{% endfor %}{% endfor %}</details>{% endif %}</div>
+{% endfor %}</div>

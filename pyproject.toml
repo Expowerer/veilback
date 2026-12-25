@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "veilback"
-version = "0.1.18"
+version = "0.1.20"
 description = "Veilback: anonymous 360-degree feedback with blind-signed ballots, browser-side encryption and aggregate-and-destroy."
 readme = "README.md"
 requires-python = ">=3.11"

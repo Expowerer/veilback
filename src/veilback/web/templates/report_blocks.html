@@ -1,7 +1,8 @@
 {% extends "shell.html" %}
 {% block title %}Блоки звіту · {{ brand.title }}{% endblock %}
 {% block body %}
-<div class="row mb6 top-row"><a href="/app/admin/cycles/{{ cycle_id }}" title="Назад">←</a><h1 class="m0">Блоки звіту: {{ cycle.name }}</h1></div>
+{% if frame %}{% include "_cycle_head.html" %}{% endif %}
+<h2 class="page-title">Блоки звіту{% if not frame %}: {{ cycle.name }}{% endif %}</h2>
 <p class="muted">Які блоки показує звіт цього циклу: на екрані, у версії для друку та у файлі CSV. Порядок діє на екрані та в друці, у CSV він сталий. Оцінки не змінюються. Порівняння оцінок є у звіті завжди. Після запуску не змінюється.</p>
 {% if saved %}<div class="note" id="saved">Збережено.</div>{% endif %}
 {% if unread %}<div class="note warn" id="comments-unread">Блок «Відгуки» вимкнено, а форма просить коментарі або відкриті відповіді: цих текстів ніхто не прочитає.</div>{% endif %}
@@ -15,7 +16,9 @@
 <td><select name="pos_{{ b.key }}" aria-label="{{ b.title }}" {{ "disabled" if not editable }}>{% for i in range(1, count + 1) %}<option value="{{ i }}" {{ "selected" if i == b.place }}>{{ i }}</option>{% endfor %}</select></td></tr>
 {% endfor %}
 </table></div>
+<div class="field"><label><input type="checkbox" name="ack" value="1" {{ "checked" if ack }} {{ "disabled" if not editable }}> Просити працівника підтвердити ознайомлення зі звітом</label></div>
 {% if editable %}<button class="btn primary" type="submit">Зберегти</button>{% endif %}
 </form>
 </div>
+{% include "_report_topics.html" %}
 {% endblock %}

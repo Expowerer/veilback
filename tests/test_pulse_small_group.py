@@ -161,10 +161,10 @@ def test_the_support_screen_finds_a_wave_and_says_when_nothing_is_found(env, adm
     hr = SimpleNamespace(get_scopes=lambda conn, email: ["surveys_hr"])
     reissue.register(app, hr, get_conn, lambda: PEOPLE[0])
     web = TestClient(app, follow_redirects=False)
-    page = web.get("/app/admin/support", params={"cycle": cid, "q": PEOPLE[2]}).text
+    page = web.post("/app/admin/support/search", data={"cycle": cid, "q": PEOPLE[2]}).text
     assert "TEST Support (пульс)" in page and "Emp 03" in page and "reissue-wave" in page
-    assert "нікого не знайдено" in web.get("/app/admin/support", params={"cycle": cid, "q": "no@x.test"}).text
-    assert 'id="blank"' in web.get("/app/admin/support", params={"cycle": cid, "q": " "}).text
+    assert "нікого не знайдено" in web.post("/app/admin/support/search", data={"cycle": cid, "q": "no@x.test"}).text
+    assert 'id="blank"' in web.post("/app/admin/support/search", data={"cycle": cid, "q": " "}).text
     r = web.post("/app/admin/support/reissue-wave", data={"cycle": cid, "person": PEOPLE[2], "q": PEOPLE[2]})
     assert r.status_code == 303 and "msg=ok-reissue" in r.headers["location"]
     assert count(admin, "pulse_issuance", cid) == 0

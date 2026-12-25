@@ -1,0 +1,10 @@
+{
+ "Медіана відділу:": "Department median:",
+ "(половина інших людей відділу має в цьому циклі загальний бал не вищий за це число; людину, про яку звіт, не враховано)": "(half of the other people of the department have a total no higher than this in this cycle; the person of this report is not counted)",
+ "Як пораховано: бал теми — це середнє груп з урахуванням ваг, загальний бал — середнє балів тем. Ваги:": "How it is calculated: a topic score is the weighted mean of the groups, the total is the mean of the topic scores. Weights:",
+ ". Самооцінка в бал не входить. Група, якої не видно або яку не питали, не враховується. Рівні: «середній» від": ". The self-review is not part of the score. A group that is hidden or was not asked is left out. Levels: «medium» from",
+ ", «високий» від": ", «high» from",
+ "Звіти працівників HR не враховано.": "Reports of HR staff are not included.",
+ "Медіана відділу зʼявиться, коли відкрито всі звіти циклу. Ще не відкрито:": "The department median appears when all reports of the cycle are opened. Not opened yet:",
+ "Медіану відділу не показано: замало людей.": "The department median is not shown: too few people."
+}

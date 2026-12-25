@@ -1,0 +1,15 @@
+<div class="card noprint" id="one-to-one"><h2>1-2-1 за результатами</h2>
+{% set base = "/app/reports/" ~ report.cycle_id ~ "/" ~ (report.reviewee | urlencode) %}
+{% if request.query_params.get("meeting") == "saved" %}<p class="chip ok" role="status">Посилання збережено</p>{% endif %}
+{% if meeting.relation == "reviewee" %}
+<p class="muted">Керівник проводить з вами зустріч за результатами оцінки. {% if meeting.has_link %}Посилання на самарі вже додано.{% else %}Посилання на самарі ще не додано.{% endif %}</p>
+{% if meeting.confirmed_at %}<span class="chip ok">Ви підтвердили зустріч {{ meeting.confirmed_at.strftime("%d.%m.%Y") }}</span>
+{% else %}<form method="post" action="{{ base }}/meeting-confirm"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Підтверджую: 1-2-1 відбувся</button></form>{% endif %}
+{% elif meeting.statuses_only %}
+<p class="small">Посилання на самарі: {{ "є" if meeting.has_link else "немає" }} · Зустріч підтверджено: {{ "так" if meeting.confirmed_at else "ні" }}</p>
+{% else %}
+{% if meeting.relation == "manager" %}<p class="muted">Проведіть зустріч і додайте посилання на самарі. {% if meeting.new_rules %}Посилання бачать керівники цієї людини; HR бачить лише, що воно є.{% else %}Його побачать HR і керівники цієї людини.{% endif %}</p>
+<form method="post" action="{{ base }}/meeting-link" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><label for="meeting-link">Посилання на самарі</label>
+<input id="meeting-link" type="url" name="link" maxlength="500" required placeholder="https://" value="{{ meeting.link or "" }}"><button class="btn" type="submit">Зберегти</button></form>{% endif %}
+<p class="small">{% if meeting.link %}<a href="{{ meeting.link }}" rel="noopener noreferrer" target="_blank">Самарі</a>, додано {{ meeting.link_at.strftime("%d.%m.%Y") }}{% elif meeting.has_link %}Посилання додано{% else %}Посилання ще немає{% endif %} · {% if meeting.confirmed_at %}зустріч підтверджено {{ meeting.confirmed_at.strftime("%d.%m.%Y") }}{% elif not opened %}зустріч можна буде підтвердити, коли HR відкриє людині звіт{% else %}зустріч ще не підтверджено{% endif %}</p>
+{% endif %}</div>

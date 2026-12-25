@@ -62,10 +62,22 @@ def test_r2_manager_sees_averages_and_links_only_for_released_reports(monkeypatc
     r = client(monkeypatch, "mgr@x.test", TEAM).get("/app/team")
     assert r.status_code == 200
     assert "4.3" in r.text and "Опубліковано 15 грудня" in r.text and "Ознайомлено 16 грудня" in r.text
-    assert r.text.count("Ще не опубліковано (калібрування)") == 1
+    assert r.text.count("Звіту для вас поки немає") == 1  # one text whatever the reason
     assert r.text.count("Відкрити звіт") == 2 and f"/app/reports/{CID}/oksana@x.test" in r.text
     assert SECRET not in r.text  # R2: comments never reach this page
-    assert "3 прямих підлеглих" in r.text
+    assert "3 прямі підлеглі" in r.text
+
+
+def test_the_number_of_direct_reports_agrees_with_its_noun(monkeypatch):  # 11.5
+    one = client(monkeypatch, "mgr@x.test", [TEAM[1]]).get("/app/team").text  # the person of the pending list
+    assert "1 прямий підлеглий" in one
+
+
+def test_a_second_manager_has_no_direct_report_and_no_row_tells_of_a_report(monkeypatch):
+    nothing = {"email": "z@x.test", "display_name": "Zed", "released": False, "cycle_id": None}
+    text = client(monkeypatch, "mgr@x.test", [*TEAM, {**nothing, "direct": False}]).get("/app/team").text
+    assert "3 прямі підлеглі" in text and "не в прямому підпорядкуванні" in text
+    assert "Звіту для вас поки немає" in text and "Звіту немає" not in text
 
 
 def test_n4_pending_nominations_only_with_decide_buttons(monkeypatch):  # rule: N4
@@ -81,7 +93,7 @@ def test_a_launched_cycle_has_no_decide_buttons_and_says_why(monkeypatch):
         "id": CID, "name": "TEST H2 2026", "status": "launched"})
     text = c.get("/app/team").text
     assert 'action="/app/nominate/decide"' not in text and "Олена Ткачук" not in text
-    assert 'id="list-frozen"' in text and "список колег зафіксовано" in text
+    assert 'id="list-frozen"' in text and "списки колег зафіксовано" in text
 
 
 def test_no_fake_shared_work_column_even_in_test_mode(monkeypatch):
@@ -102,6 +114,13 @@ def test_a_person_without_reports_gets_an_empty_state_and_the_anonymous_a_401(mo
 def test_a_bad_payload_shows_no_figure():
     row = report_row({**person("A B", "a@x.test"), "payload": {"total": {"average": {"shown": False}}}})
     assert row["avg"] is None and row["link"]
+
+
+def test_a_total_with_nothing_to_count_says_so_in_words(monkeypatch):
+    short = {"total": {"average": {"shown": False, "short": True}}}  # formula 3, cycles launched from now on
+    row = {**person("Андрій Коваль", "andrii@x.test"), "payload": short}
+    assert report_row(row)["avg"] is None and report_row(row)["short"]
+    assert "Недостатньо даних" in client(monkeypatch, "mgr@x.test", [row]).get("/app/team").text
 
 
 def test_each_section_is_labelled_with_its_own_cycle(monkeypatch):

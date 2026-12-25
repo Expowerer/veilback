@@ -1,13 +1,17 @@
 """0075: a question's own text per role and the open question (comment only). The database tests need
 VEILBACK_TEST_PG_ADMIN_URL (as in test_surveys_testkeys.py)."""
+from datetime import datetime, timedelta
+
 import psycopg
 import pytest
+from older_cycle import decided, older_rules
 from fastapi.testclient import TestClient
 
+from older_cycle import decided
 from veilback.core.aggregate import Answer, aggregate_report
 from veilback.core.report_build import report_payload
 from veilback.jobs import aggregate_destroy, unlock_worker
-from veilback.web import dev_fake_fill, holders, repo_cycles, repo_heatmap, repo_report, testkeys
+from veilback.web import cycle_frame, dev_fake_fill, holders, repo_cycles, repo_heatmap, repo_report, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.screens.cycle_setup import OPEN_NEEDS_TEXT, apply_action, parse_form, validate
 from veilback.web.screens.report import build_view
@@ -97,6 +101,7 @@ def test_an_open_question_is_not_launched_without_free_text(conns):  # noqa: F81
     cid = seed_cycle(admin, "TEST open refused")
     admin.execute("UPDATE cycle SET free_text = false WHERE id = %s", (cid,))
     admin.execute("UPDATE cycle_question SET has_comment = true, scored = false WHERE cycle_id = %s", (cid,))
+    decided(admin, cid)
     with pytest.raises(holders.Refused) as refused:
         testkeys.launch(web, cid, "admin@x.test", MASTER, 2048)
     assert refused.value.message == holders.OPEN_NEEDS_TEXT
@@ -113,7 +118,9 @@ def test_open_question_end_to_end(conns, dbname, monkeypatch):  # noqa: F811
                   "WHERE cycle_id = %s", (cid,))
     admin.execute("INSERT INTO cycle_question (cycle_id, position, question_id, text, has_comment, scored) "
                   "VALUES (%s, 9, 'q9', 'Що змінити?', true, false)", (cid,))
-    testkeys.launch(web, cid, "admin@x.test", MASTER, 2048)
+    decided(admin, cid)
+    with older_rules(admin):  # single comments on open questions: a cycle from before the summaries
+        testkeys.launch(web, cid, "admin@x.test", MASTER, 2048)
     app, batcher, pool = relay_for(dbname, monkeypatch)
     with TestClient(app) as rc:
         todo = dev_fake_fill.plan(web, cid, 100)
@@ -152,21 +159,26 @@ def test_open_question_end_to_end(conns, dbname, monkeypatch):  # noqa: F811
 
 
 @db
-def test_setup_saves_the_wordings_and_the_form_shows_the_respondents_own(conns):  # noqa: F811
+def test_setup_saves_the_wordings_and_the_form_shows_the_respondents_own(conns, monkeypatch):  # noqa: F811
     admin, web, _ = conns
+    # a cycle of the older rules shows its open question without a competency; no draft of today does (the launch rule)
+    monkeypatch.setattr(cycle_frame, "unshown_questions", lambda conn, cycle: 0)
     client = make_app(web, enabled=True)
     cid = seed_cycle(admin, "TEST setup wording")
     url = f"/app/admin/cycles/{cid}"
     data = {"name": "TEST setup wording", "roles_form": "1", "q_text": ["Спільне?", "Що змінити?"], "q_title": ["Звʼязок", ""],
             "q_note": ["Подумайте", ""], "q_text_self": ["Свій текст?", ""], "q_text_manager": ["", ""],
             "q_text_report": ["", ""], "q_type": ["score", "open"], "action": "save",
+            "closes_at": f"{datetime.now() + timedelta(days=30):%Y-%m-%dT%H:%M}",  # a 360 launch needs a deadline
             **{f"role_{role}": ["0", "1"] for role in ROLES}}
     refused = client.post(url, data=data, headers=as_(ADMIN))
     assert refused.status_code == 400 and OPEN_NEEDS_TEXT in refused.text and 'id="open-needs-text"' in refused.text
     assert client.post(url, data={**data, "free_text": "1"}, headers=as_(ADMIN)).status_code == 303
     page = client.get(url, headers=as_(ADMIN)).text
     assert 'value="Свій текст?"' in page and page.count('<option value="open" selected>') == 1
-    assert client.post(f"{url}/launch", data={"test_keys": "1"}, headers=as_(ADMIN)).status_code == 303
+    decided(admin, cid)
+    with older_rules(admin):
+        assert client.post(f"{url}/launch", data={"test_keys": "1"}, headers=as_(ADMIN)).status_code == 303
     own, peer = (client.get(f"/app/reviews/a/{answer_form.form_href(cid, role, 'ann@x.test').rsplit('/', 1)[1]}",
                             headers=as_(who)).text for who, role in (("ann@x.test", "self"), ("p1@x.test", "peer")))
     assert "Свій текст?" in own and "Спільне?" not in own

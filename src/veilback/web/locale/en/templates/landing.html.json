@@ -1,4 +1,7 @@
 {
+ "Дедлайн минув": "The deadline has passed",
+ "Відповіді не приймаються.": "Answers are not accepted.",
+ "Відкрити форму": "Open the form",
  "Вітаємо": "Welcome",
  "Форми оцінювання, які чекають на вас.": "Review forms waiting for you.",
  "Ви увійшли як": "You are signed in as",
@@ -46,5 +49,9 @@
  "Вам повторно відкрили форму пульсу. Заповніть і надішліть її ще раз.": "A pulse form has been opened for you again. Fill it in and send it once more.",
  "Відповіді колег і підлеглих": "Answers of colleagues and direct reports",
  "показують лише групою.": "are shown only as a group.",
- "Самооцінка й відповіді керівників не анонімні.": "The self review and managers’ answers are not anonymous."
+ "Самооцінка й відповіді керівників не анонімні.": "The self review and managers’ answers are not anonymous.",
+ "ми підставили колег з вашого минулого циклу. Перевірте список і підтвердьте його.": "we filled in the peers of your last cycle. Check the list and confirm it.",
+ "Перевірити список": "Check the list",
+ ": ваш звіт відкрито.": ": your report is open.",
+ "Переглянути звіт": "See the report"
 }

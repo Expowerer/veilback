@@ -37,6 +37,25 @@ def rows(conn, cycle_id):
             WHERE p.cycle_id = %s""", (cycle_id,)).fetchall()
 
 
+def list_facts(conn, cycle_id) -> tuple[set, tuple]:
+    """(the reviewed people whose list of colleagues is approved, the form types no question is asked for, so no such
+    form goes out: 0195; empty while there are no questions)."""
+    approved = {r["reviewee"].lower() for r in conn.execute(
+        "SELECT reviewee FROM peer_list WHERE cycle_id = %s AND approved_by IS NOT NULL", (cycle_id,)).fetchall()}
+    asked = {r["role"] for r in conn.execute(
+        "SELECT DISTINCT unnest(roles) AS role FROM cycle_question WHERE cycle_id = %s", (cycle_id,)).fetchall()}
+    return approved, tuple(r for r in ("self", "manager", "report", "peer") if asked and r not in asked)
+
+
+def by_hand(conn, cycle_id) -> list[str]:
+    """Names of the reviewers of the cycle whom an admin added by hand and the HR system does not have yet (0151): they
+    cannot sign in, so they cannot answer."""
+    return [r["name"] for r in conn.execute(
+        "SELECT DISTINCT d.display_name AS name FROM manual_person h JOIN directory d ON d.person_key = h.person_key "
+        "JOIN participant p ON lower(p.reviewer) = lower(d.work_email) WHERE p.cycle_id = %s AND h.joined_at IS NULL "
+        "ORDER BY 1", (cycle_id,)).fetchall()]
+
+
 def remove_people(conn, cycle_id, reviewees, actor):
     """Draft only: reviewed people and every row ABOUT them, in one step. Rows where they review somebody else stay.
     -> the number of people removed, or 'not_draft'."""

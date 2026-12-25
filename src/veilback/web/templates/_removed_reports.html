@@ -1,5 +1,5 @@
 {# a test cycle whose reports an upgrade removed: say so, offer the archive, offer no publication #}
 {% for c in removed %}<div class="note warn reports-removed"><p>Звіти тестового циклу «{{ c.name }}» прибрано під час оновлення системи. Відновити їх не можна, публікувати нічого.</p>
 {% if c.archived_at %}<p class="small">Цикл уже в <a href="/app/admin/cycles?view=archive">архіві</a>.</p>
-{% elif can_archive and c.status == "released" %}<form method="post" action="/app/admin/cycles/{{ c.id }}/archive"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Архівувати цикл</button></form>
+{% elif can_archive and c.status == "released" %}<form method="post" action="/app/admin/cycles/{{ c.id }}/archive"><p class="small">Архівувати цикл? Його звіти закриються для всіх, доки цикл не відновлять.</p><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Архівувати цикл</button></form>
 {% elif can_archive %}<p class="small">В архів потрапляють лише опубліковані та скасовані цикли, тому цей лишається в <a href="/app/admin/cycles">списку циклів</a>.</p>{% endif %}</div>{% endfor %}

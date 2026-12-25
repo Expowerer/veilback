@@ -3,6 +3,7 @@
 {% block pulse %}
 <div class="pagehead"><div><div class="crumb"><a href="/app/pulse/results">Пульс</a> › <a href="/app/pulse/series/{{ wave.series_id }}">{{ series.name }}</a> ›</div><h1>Результати: {{ wave.name }}</h1><div class="muted">Відповіло {{ res.received }} з {{ wave.audience_count }}</div></div>
 <div class="right row"><a class="btn" href="/app/pulse/waves/{{ wave.cycle_id }}/results.csv">Експорт CSV (ті самі клітинки)</a></div></div>
+{% if acted_note %}<div class="note bad" id="acted-note">{{ acted_note }}</div>{% endif %}
 {% if no_anonymity %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>{% endif %}
 <div class="grid3">{% for c in cards %}{% set q = c.q %}<div class="card"><h2>{{ tr(p.QUESTION_TEXT[c.code]).format(org=tr(brand.org_acc)) }}</h2>
 {% if not c.shown %}<div class="hidden-cell">недостатньо відповідей для анонімності</div>

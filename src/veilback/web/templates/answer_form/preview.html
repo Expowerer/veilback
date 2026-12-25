@@ -15,10 +15,13 @@
     <p class="muted">Ви оцінюєте: імʼя людини{{ send.rated(role) }}.</p>
     {% if closes %}<div class="note">Дедлайн {{ closes }}.</div>{% endif %}
     <div class="small muted">{{ level_text }}</div>
-    <div class="small muted">Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }}; групи менші за {{ k_min }} людей приховані.</div>
+    <div class="small muted">{% if r4.readers %}{{ r4.readers }}{% else %}Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }};{% endif %} групи менші за {{ k_min }} людей приховані.</div>
     {% if cycle.intro %}<div class="intro" id="af-intro">{{ cycle.intro }}</div>{% endif %}
+    {% set for_reviewer = true %}{% include "_score_rules.html" %}
+    {% if left_out %}<div class="note warn" id="preview-left-out">У формі цієї ролі не буде відкритих питань, бо їхні тексти не збираються: {{ left_out|join("; ") }}.</div>{% endif %}
     {% include "answer_form/_questions.html" %}
-    {{ send.notes(role, alone, preview=true) }}
+    {{ send.notes(role, alone, preview=true, deadline=closes or cycle.status == "draft" or cycle.owner_rules,
+                  texts=cycle.free_text and questions|selectattr("has_comment")|list) }}
     <div class="row mt12"><button class="btn primary" type="button" disabled>{{ send.send_label(alone) }}</button></div>
   </div>
 </div>

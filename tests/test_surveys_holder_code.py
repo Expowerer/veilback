@@ -23,6 +23,7 @@ from veilback.core.blind_ballot import keyset_code
 from veilback.jobs import notify_sender
 from veilback.web import repo_web
 from veilback.web.web import create_app
+from older_cycle import older_rules
 from test_surveys_real_run import Launch, person
 from test_surveys_testkeys import ADMIN_URL, close, conns, db, dbname  # noqa: F401  (fixtures)
 from test_surveys_web_shell import SETTINGS, FakeMsal, sign_in
@@ -260,7 +261,8 @@ def notify_conn(dbname):  # noqa: F811
 @db
 def test_the_announcement_is_recorded_once_and_releases_the_launch_mail(conns, dbname, notifier):  # noqa: F811
     admin, web, _ = conns
-    x, code = launched(conns)
+    with older_rules(admin):  # the new rules add their own letter about lists (0204, test_surveys_020_waiting)
+        x, code = launched(conns)
     app = app_for(web)
     sent = []
 
@@ -302,7 +304,8 @@ def test_a_test_cycles_launch_mail_does_not_wait(conns, dbname):  # noqa: F811
     cid, who = uuid.uuid4(), f"t-{uuid.uuid4().hex[:8]}@x.test"
     admin.execute("INSERT INTO cycle (id, name) VALUES (%s, 'TEST mail')", (cid,))
     admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) VALUES (%s, %s, %s, 'self', true)", (cid, who, who))
-    admin.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cid,))
+    with older_rules(admin):  # forms that go out together send no launch letter before a list is approved
+        admin.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cid,))
     with notify_conn(dbname) as nc:
         notify_sender.queue_events(nc, datetime.now(timezone.utc))
     assert admin.execute("SELECT kind FROM notify_outbox WHERE cycle_id = %s", (cid,)).fetchall() == [("launched",)]

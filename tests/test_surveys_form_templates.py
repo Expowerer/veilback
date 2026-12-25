@@ -13,6 +13,7 @@ from veilback.web import repo_copy, repo_cycles
 from veilback.web.web import create_app
 from test_surveys_cycle_setup import SETTINGS
 from test_surveys_testkeys import conns, db, dbname  # noqa: F401  (fixtures)
+import an_admin
 from test_surveys_web_shell import STATE, FakeMsal, FakeRepo
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -33,6 +34,7 @@ def client(web, scopes):
 def test_a_template_is_a_copy_of_the_questions_that_starts_a_draft(conns):  # noqa: F811
     import re
     admin, web, _ = conns
+    an_admin.make(admin)
     src = admin.execute("INSERT INTO cycle (name) VALUES ('TEST src') RETURNING id").fetchone()[0]
     assert repo_cycles.save_draft(web, src, "TEST src", "summary", False, None, [("A?", True), ("B?", True)],
                                   free_text=True, question_roles=[ALL, ALL],

@@ -1,0 +1,10 @@
+<div class="card" id="one-to-one"><h2>1-2-1 за результатами 360</h2>
+<p class="muted">Проведіть зустріч з кожною людиною і додайте посилання на самарі. Людина підтверджує зустріч сама, коли їй відкрито звіт. Строк: 10 робочих днів без урахування свят.</p>
+{% if request.query_params.get("meeting") == "saved" %}<p class="chip ok" role="status">Посилання збережено</p>{% endif %}
+<div class="tablewrap"><table><tr><th>Працівник</th><th>Цикл</th><th>Строк</th><th>Посилання на самарі</th><th>Підтвердження</th></tr>
+{% for m in meetings %}<tr><td><a href="/app/reports/{{ m.cycle_id }}/{{ m.reviewee | urlencode }}"><b>{{ m.name }}</b></a></td><td>{{ m.cycle_name }}</td>
+<td>{% if m.due_on %}{{ m.due_on.strftime("%d.%m.%Y") }}{% if m.late %} <span class="chip bad">минув</span>{% endif %}{% else %}-{% endif %}</td>
+<td><form method="post" action="/app/reports/{{ m.cycle_id }}/{{ m.reviewee | urlencode }}/meeting-link" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="team">
+<input type="url" name="link" maxlength="500" required placeholder="https://" value="{{ m.link or "" }}" aria-label="Посилання на самарі: {{ m.name }}"><button class="btn sm" type="submit">Зберегти</button></form></td>
+<td>{% if m.confirmed_at %}<span class="chip ok">Підтверджено {{ m.confirmed_at.strftime("%d.%m.%Y") }}</span>{% elif not m.opened %}<span class="muted small">Звіт працівнику ще не відкрито</span>{% else %}<span class="chip">Чекаємо</span>{% endif %}</td></tr>
+{% endfor %}</table></div></div>

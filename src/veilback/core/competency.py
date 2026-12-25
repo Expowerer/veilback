@@ -53,7 +53,7 @@ def difference(own: Cell, others: Cell, rows: Sequence[tuple[Cell, Cell]] = ()) 
     return float(Decimal(str(own["mean"])) - Decimal(str(others["mean"])))
 
 
-def difference_text(value: float) -> str:
+def difference_text(value: float, places: int = 1) -> str:
     """"+0.5", "−0.5" (a real minus sign: a spreadsheet must not read it as a formula), "0.0"."""
     sign = "+" if value > 0 else "\u2212" if value < 0 else ""
-    return f"{sign}{abs(value):.1f}"
+    return f"{sign}{abs(value):.{places}f}"

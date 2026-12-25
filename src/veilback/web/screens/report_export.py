@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, Response
 
 from veilback.core.report_blocks import chosen
 from veilback.i18n import tr
-from veilback.web import holders
+from veilback.web import holders, repo_viewlog
 
 PAGE_PATH = "/app/reports/{cycle_id}/{reviewee}"
 AUDIT_ACTION = "report_export"  # migration 0067
@@ -24,6 +24,8 @@ TOO_FEW = "Недостатньо відповідей, щоб показати 
 NOT_ASKED = "не питали"
 NO_ANSWERS = "Немає відповідей, які можна показати."
 NOT_ANONYMOUS = "не анонімно"
+FORMULA_DIFFERS = ("Оцінки цих двох циклів пораховано за різними правилами (формула або ваги груп), тому різницю не "
+                   "показано.")
 KINDS = {"ai": "перефразовано ШІ", "quote": "цитата (ШІ недоступний)", "sample": "зразок (не ШІ)"}
 # a spreadsheet reads a cell that starts with one of these as a formula (the last four: full-width = + - @)
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r", "\n", "\uff1d", "\uff0b", "\uff0d", "\uff20")
@@ -48,6 +50,8 @@ def score(cell) -> str:
         return tr(NOT_ASKED)
     if cell.get("shown") is True:
         return number(cell["text"]) + (f" ({cell['band']})" if cell.get("band") else "")
+    if cell.get("short"):
+        return tr("Недостатньо даних")
     if cell.get("silent"):
         return tr("немає відповіді")
     return tr("немає") if cell.get("none") else tr(TOO_FEW)
@@ -83,7 +87,7 @@ def diff_score(value) -> Figure:
 
 
 def _change(p):
-    return [number(p["before"]), number(p["now"]), diff_score(p["diff"])] if p["known"] else [tr("немає даних")]
+    return [number(p["before"]), number(p["now"]), diff_score(p["diff"])] if p["known"] else [p.get("state") or tr("немає даних")]
 
 
 def rows_of(ctx):
@@ -97,15 +101,19 @@ def rows_of(ctx):
         yield [tr("Оновлено"), report["corrected_at"].strftime("%d.%m.%Y")]
     if ctx.get("no_anonymity"):
         yield [tr("Увага"), ctx["no_anonymity"]]
+    if ctx.get("acted_note"):
+        yield [tr("Увага"), ctx["acted_note"]]
+    if report.get("summary"):
+        yield [tr("Загальний опис"), report["summary"]]
     yield []
-    team = view["team"]
+    team, rules = view["team"], view.get("scoring")
     diff = view["has_diff"]
 
     def figures(label, row):
-        return [label, score(row["average"]), *([team_score(row["team"])] if team else []),
+        return [label, score(row["average"]), *([row["average"].get("level", "")] if rules else []), *([team_score(row["team"])] if team else []),
                 *(score(row["cells"][g]) for g in groups), *([diff_score(row["diff"])] if diff else [])]
 
-    yield [tr("Тема"), tr("Середнє"), *([tr("Середнє команди")] if team else []), *(column(view, g) for g in groups),
+    yield [tr("Тема"), tr("Середнє"), *([tr("Рівень")] if rules else []), *([tr("Середнє команди")] if team else []), *(column(view, g) for g in groups),
            *([tr("Різниця: самооцінка мінус інші")] if diff else [])]
     for s in view["sections"]:
         if s["name"]:
@@ -115,6 +123,10 @@ def rows_of(ctx):
         for r in s["rows"]:
             yield figures(f"{r['n']}. {question_text(r)}", r)
     yield figures(tr("Загалом"), view["total"])
+    if view.get("median"):
+        yield [tr("Медіана відділу"), number(view["median"])]
+    if rules:
+        yield [tr("Ваги груп"), *(f"{title}: {weight}" for title, weight in rules["weights"])]
     if cal:
         yield [tr("Після калібрування"), number(cal["text"])]
         if cal.get("reason"):  # the page gives it to HR only
@@ -123,14 +135,25 @@ def rows_of(ctx):
     if past:
         yield []
         yield [tr("Попередній цикл"), past["cycle_name"]]
-        yield [tr("Тема"), tr("Було"), tr("Стало"), tr("Зміна")]
+        yield [tr(FORMULA_DIFFERS)] if past["differs"] else [tr("Тема"), tr("Було"), tr("Стало"), tr("Зміна")]
         for s in past["sections"]:
             if s["name"]:
                 yield [tr("Компетенція: {name}", name=s["name"]), *_change(s["head"])]
             for r in s["rows"]:
                 yield [f"{r['n']}. {r['label']}", *_change(r)]
+        for r in past["gone"]:
+            yield [tr("Компетенція: {name}", name=r["name"]), *_change(r)]
+        if past["total"]:
+            yield [tr("За спільними компетенціями ({n})", n=past["total"]["topics"]), *_change(past["total"])]
     blocks = ctx.get("blocks") or chosen(None)  # no setting = every block
-    if "tips" in blocks and view["tips"]:
+    recs = ctx.get("recs")
+    if recs and recs["shown"] and "tips" in blocks:
+        yield []
+        yield [tr("Рекомендації"), tr("Дія")]
+        for t in recs["shown"]:
+            for line in t["lines"]:
+                yield [t["title"] or tr("Загальна рекомендація"), line]
+    if "tips" in blocks and view["tips"] and not report.get("report_check"):  # 0165
         yield []
         yield [tr("Поради для розвитку"), tr("Дія"), tr("Ознака, що це працює")]
         for t in view["tips"]:
@@ -185,23 +208,23 @@ def register(app, get_conn, signed_in_email):
         kw["request"].state.for_export = True  # an earlier cycle below `full` is left out of the comparison
         page = report_page(**kw)  # 403 / 404
         # «Перегляд, передавання й експорт»: the level is the page's own context; a missing or unknown level refuses
-        if page.context["report"].get("report_access_level") != "full":
+        # 0120: a report the person has not got yet stays on the screen
+        if page.context["report"].get("report_access_level") != "full" or page.context["report"].get("released_at") is None:
             raise HTTPException(status_code=403, detail="not allowed")
         return page
 
     def audit(conn, request, cycle_id, email, what, ref):
         """Under view-as the actor is the REAL signed-in person and the detail names the viewed one."""
         what = f"{what}; report {ref}"  # before the view-as text: the cut to 200 never drops it
-        if request.session.get("view_as"):
-            holders.audit(conn, cycle_id, AUDIT_ACTION, request.session["email"],
-                          f"report 360 {what}; view-as {email}"[:200])
-        else:
-            holders.audit(conn, cycle_id, AUDIT_ACTION, email, f"report 360 {what}")
+        actor, suffix = repo_viewlog.actor_of(request, email)
+        holders.audit(conn, cycle_id, AUDIT_ACTION, actor, f"report 360 {what}{suffix}"[:200])
 
     @app.get(PAGE_PATH + "/export.csv")
     def export_csv(cycle_id: uuid.UUID, reviewee: str, request: Request,
                    email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         page = export_page(cycle_id=cycle_id, reviewee=reviewee, request=request, email=email, conn=conn)
+        if page.context["report"].get("owner_rules"):  # 0190: no file with a person's scores, for anybody
+            raise HTTPException(status_code=403, detail="not allowed")
         data = to_csv(page.context)
         audit(conn, request, cycle_id, email, "csv", page.context["report"]["audit_ref"])
         return Response(data, media_type="text/csv; charset=utf-8", headers={  # the name holds a parsed UUID only

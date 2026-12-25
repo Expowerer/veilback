@@ -30,7 +30,8 @@ def launch_open(env, monkeypatch, name):
     keys = SimpleNamespace(hpke_public_key=pub, hpke_fingerprint=public_key_fingerprint(secret), wrapped=[])
     with env.connect("surveys_web") as c:
         sid = repo_pulse.create_series(c, name, "monthly", "ek1")
-        cid = str(repo_pulse.draft_wave(c, sid, "TEST " + name, date(2099, 1, 5), open_question=True))
+        cid = str(repo_pulse.draft_wave(c, sid, "TEST " + name, date(2099, 1, 5), open_question=True,
+                                        actor=PEOPLE[0]))
         repo_pulse.launch_wave(c, cid, PEOPLE[0], [], MASTER, 1024, keys, segments=True)
     return cid, split_secret(secret)[:2]
 

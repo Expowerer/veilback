@@ -45,10 +45,12 @@
  "Хто відкриє звіт як керівник (після запуску не змінюється)": "Who opens the report as a manager (does not change after the launch)",
  "Другий керівник": "Second manager",
  "Зберегти другого керівника і доступ": "Save the second manager and access",
- "Другий керівник:": "Second manager:",
  "Звіт відкриє:": "The report will be opened by:",
  "обидва керівники": "both managers",
  "керівник": "the manager",
  "другий керівник": "the second manager",
- "жоден керівник": "neither manager"
+ "жоден керівник": "neither manager",
+ "Список колег": "List of colleagues",
+ "Заповнює форм": "Forms to fill in",
+ "Керівників щонайбільше двоє.": "Two managers at most."
 }

@@ -10,7 +10,7 @@ from fastapi.responses import RedirectResponse
 
 from veilback.core.cycle_kind import step_refusal
 from veilback.i18n import tr
-from veilback.web import repo_cycles, repo_late, repo_nominate, repo_report
+from veilback.web import cycle_frame, repo_cycles, repo_late, repo_nominate, repo_report
 from veilback.web.screens.nominate import PEER_CONFLICT
 from veilback.web.screens.answer_form import K_MIN
 from veilback.web.screens.nominate import MAX_PEERS, MIN_PEERS
@@ -32,6 +32,8 @@ REFUSALS = {
     "manager": "У цієї людини вже є керівник у циклі: другий сховав би відповіді обох.",
     "second": "Другий керівник і людина, якою він керує, не можуть оцінювати одне одного як колеги.",
     "peers": "Забагато колег для однієї людини.",
+    "held": "Список колег цієї людини ще не погоджено. Додайте колегу до списку на сторінці «Обрати колег для оцінки»: "
+            "форми отримають усі одночасно.",
 }
 
 
@@ -73,8 +75,8 @@ def register(app, repo, get_conn, signed_in_email, mode, cycles=repo_cycles, lat
         reviewees = people.reviewees(conn, cycle["id"])
         taken = {r["work_email"] for r in reviewees}
         return templates.TemplateResponse(request, "add_people.html", {
-            "csrf": csrf_token(request), "cycle": cycle, "open": open_, "directory": directory, "reviewees": reviewees,
-            "new_people": [p for p in directory if p["work_email"] not in taken], "max_peers": MAX_PEERS,
+            "csrf": csrf_token(request), "frame": cycle_frame.build(request, conn, cycle, "people"), "cycle": cycle, "open": open_, "directory": directory, "reviewees": reviewees,
+            "new_people": [p for p in directory if p["work_email"] not in taken],
             "word": tr(CONFIRM), "error": None, "summary": None, "added": None, **ctx}, status_code=status_code)
 
     @app.get("/app/admin/cycles/{cycle_id}/add-people")

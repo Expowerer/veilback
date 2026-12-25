@@ -1,0 +1,16 @@
+{% if cycle.status == "draft" %}<div class="card" id="access-confirm"><h2>Хто бачить звіти</h2>
+{% if access %}
+{% if access.cleared %}<div class="note warn" id="access-cleared-launch">Затвердження скасовано після зміни списків, керівників чи отримувачів, <a href="/app/admin/cycles/{{ cycle.id }}/access">затвердіть ще раз</a>.</div>
+{% elif not access.confirmed.at %}<div class="note warn" id="access-open">Ще не вирішено, хто з HR побачить оцінки. Без цього цикл не запуститься.</div>
+{% else %}<p>Затвердив вибір: {{ access.confirmed.by }}. Після запуску ця людина отримає лист із тим, що нижче.</p>{% endif %}
+<h3>HR, хто бачить оцінки</h3>
+<ul id="access-facts-hr">{% for h in access.facts.hr %}<li>{{ h.name }}{% if h.key == access.me %} <span class="chip warn">ви самі в цьому списку</span>{% elif h.self %} <span class="chip warn">у списку за власним вибором</span>{% endif %}</li>{% else %}<li>{{ "ніхто" if access.confirmed.at else "ще не вирішено" }}</li>{% endfor %}</ul>
+<h3>Інші названі отримувачі</h3>
+<ul id="access-facts-named">{% for r in access.facts.named %}<li>{{ r.name }}: звітів {{ r.n }}{% if r.about %} (про: {{ r.about }}){% endif %}</li>{% else %}<li>нікого</li>{% endfor %}</ul>
+{% if access.facts.exceptions %}<div class="note warn" id="access-exceptions">Винятки: рядок керівника захищеної людини веде не її керівник із довідника.<ul>{% for e in access.facts.exceptions %}<li>{{ e.person }}: {{ e.manager }}</li>{% endfor %}</ul></div>{% endif %}
+{% if access.facts.changed %}<div class="note warn" id="access-changed">Звіт отримує керівник, який не є прямим керівником із довідника.<ul>{% for e in access.facts.changed %}<li>{{ e.person }}: {{ e.manager }}{% if e.second %} (другий керівник){% endif %}; у довіднику: {{ e.directory }}</li>{% endfor %}</ul></div>{% endif %}
+{% if access.facts.by_hand %}<div class="note warn" id="access-by-hand">Керівника вписано вручну на «Співробітники».<ul>{% for e in access.facts.by_hand %}<li>{{ e.person }}: {{ e.manager }} ({% if e.why == "self" %}людина сама вписала себе керівником{% elif e.why == "admin" %}вписано адміністратором цього циклу{% else %}керівник адмініструє цей цикл{% endif %})</li>{% endfor %}</ul></div>{% endif %}
+{% if access.undecided %}<div class="note warn" id="access-undecided">Людей без рішення, хто отримає звіт: {{ access.undecided }}.</div>{% endif %}
+{% if access.unseen %}<div class="note warn" id="access-unseen">HR зі списку не побачить оцінок питань без компетенції: {{ access.unseen|join("; ") }}</div>{% endif %}
+{% endif %}
+<p><a class="btn" href="/app/admin/cycles/{{ cycle.id }}/access">Налаштувати, хто бачить звіти</a></p></div>{% endif %}

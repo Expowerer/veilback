@@ -1,0 +1,19 @@
+{
+ "Оцінки у звітах": "Scores in reports",
+ "Діє для всіх циклів, які запустять після зміни. Запущені цикли лишаються зі своїми значеннями.": "Applies to every cycle launched after the change. Launched cycles keep their own values.",
+ "Нічого не збережено.": "Nothing was saved.",
+ "Збережено.": "Saved.",
+ "Змін немає: нічого не збережено.": "No changes: nothing was saved.",
+ "Ваги груп": "Group weights",
+ "Бал теми — це середнє груп з урахуванням ваг. Самооцінка в бал не входить. Група, якої у звіті не видно або яку не питали, не враховується. Вага 0 означає, що групу видно, але в бал вона не входить.": "A topic score is the weighted mean of the groups. The self-review is not part of it. A group that is hidden in the report or was not asked is left out. Weight 0 means that the group is shown but does not count.",
+ "Керівник": "Manager",
+ "Колеги": "Peers",
+ "Підлеглі": "Direct reports",
+ "Рівні": "Levels",
+ "Усе, що нижче за межу «середній», має рівень «низький».": "Everything below the limit of «medium» is «low».",
+ "«Середній» починається з": "«Medium» starts at",
+ "«Високий» починається з": "«High» starts at",
+ "Зберегти": "Save",
+ "Останню зміну зроблено": "Last changed",
+ "Змінити ці значення може адміністратор з окремим правом на ваги та рівні оцінок.": "These values can be changed by an administrator who also holds the separate right for score weights and levels."
+}

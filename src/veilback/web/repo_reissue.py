@@ -11,6 +11,7 @@ REFUSALS = {  # SQLSTATE of reissue_ballot() -> (key, what HR is told)
     "SV102": ("already_done", "Форму вже позначено виконаною: повторний доступ до форми дати не можна."),
     "SV103": ("already_reissued", "Для цього рядка повторний доступ уже давали: ще раз не можна."),
     "SV104": ("no_ballot", "Доступ цій людині ще не видавали: заміняти нічого, нехай просто відкриє форму."),
+    "SV105": ("closed_form", "Дедлайн минув: повторний доступ до форми вже не дається."),
 }
 
 
@@ -22,7 +23,8 @@ class Refused(Exception):
 
 def list_launched(conn):
     return conn.execute(
-        "SELECT id, name, kind FROM cycle WHERE status = 'launched' ORDER BY launched_at DESC NULLS LAST, name").fetchall()
+        "SELECT id, name, kind, owner_rules FROM cycle WHERE status = 'launched' AND trial_owner IS NULL "
+        "ORDER BY launched_at DESC NULLS LAST, name").fetchall()
 
 
 def find_rows(conn, cycle_id, email: str, actor: str):
@@ -70,8 +72,18 @@ def reissue_wave(conn, cycle_id, email, actor) -> None:
 
 def reissue(conn, cycle_id, reviewer, reviewee, role, actor) -> None:
     """L5. All checks, the issuance delete, the marker and the audit row are one step in the DB (reissue_ballot);
-    a refusal raises `Refused` and changes nothing."""
-    _call(conn, "SELECT reissue_ballot(%s, %s, %s, %s, %s)", (cycle_id, reviewer, reviewee, role, actor))
+    a refusal raises `Refused` and changes nothing.
+
+    With the new rules the journal must not tell whether the form had arrived: a refused request writes the same row as a
+    carried-out one (the database writes that one inside reissue_ballot)."""
+    try:
+        _call(conn, "SELECT reissue_ballot(%s, %s, %s, %s, %s)", (cycle_id, reviewer, reviewee, role, actor))
+    except Refused:
+        with conn.transaction():
+            conn.execute("INSERT INTO cycle_audit (cycle_id, action, actor, detail) SELECT c.id, 'ballot_reissue', %s, "
+                         "left('повторна видача (' || %s::text || ')', 200) FROM cycle c WHERE c.id = %s AND c.owner_rules",
+                         (actor, role, cycle_id))
+        raise
 
 
 def _call(conn, sql, args) -> None:
@@ -85,24 +97,33 @@ def _call(conn, sql, args) -> None:
         raise Refused(*refusal) from None
 
 
+class NoMarkDone(Exception):
+    """A cycle with the new rules (0190) has no «mark done»: nothing there needs it (a colleague may decline, a manager's
+    form is not to be taken away, the deadline ends the rest)."""
+
+
 def mark_done(conn, cycle_id, reviewer, reviewee, role, actor) -> bool:
-    """L4: set the done flag of one approved row of a launched cycle and audit it. Nothing else is touched. False =
-    no such open row (not launched, not approved, or already done), nothing written."""
+    """L4: set the done flag of one approved row of a launched cycle and audit it. Nothing else is touched. The journal
+    line is the same whether the form was open or had been sent: it must not tell which. False = no such row (not
+    launched or not approved), nothing written. Raises NoMarkDone for a cycle with the new rules, for every row alike."""
     with conn.transaction():
-        row = conn.execute(
-            """UPDATE participant p SET done = true, declined = false FROM cycle c
-                WHERE c.id = p.cycle_id AND c.status = 'launched' AND p.approved AND NOT p.done
-                  AND p.cycle_id = %s AND lower(p.reviewer) = lower(%s)
-                  AND lower(p.reviewee) = lower(%s) AND p.role = %s
-            RETURNING p.cycle_id, p.reviewee, p.reviewer, p.role""", (cycle_id, reviewer, reviewee, role)).fetchone()
-        if row is None:
+        cycle = conn.execute("SELECT owner_rules FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+        if cycle and cycle["owner_rules"]:
+            raise NoMarkDone
+        key = (cycle_id, reviewer, reviewee, role)
+        match = """c.id = p.cycle_id AND c.status = 'launched' AND p.approved AND p.cycle_id = %s
+                   AND lower(p.reviewer) = lower(%s) AND lower(p.reviewee) = lower(%s) AND p.role = %s"""
+        if conn.execute("SELECT 1 FROM participant p, cycle c WHERE " + match, key).fetchone() is None:
             return False
-        conn.execute(  # 0105: done without an answer, so the «too few answers» check does not count it
-            "INSERT INTO hr_marked_done (cycle_id, reviewee, reviewer, role) VALUES (%s, %s, %s, %s)",
-            (row["cycle_id"], row["reviewee"], row["reviewer"], row["role"]))
+        row = conn.execute("UPDATE participant p SET done = true, declined = false FROM cycle c WHERE NOT p.done AND "
+                           + match + " RETURNING p.cycle_id, p.reviewee, p.reviewer, p.role", key).fetchone()
+        if row is not None:
+            conn.execute(  # 0105: done without an answer, so the «too few answers» check does not count it
+                "INSERT INTO hr_marked_done (cycle_id, reviewee, reviewer, role) VALUES (%s, %s, %s, %s)",
+                (row["cycle_id"], row["reviewee"], row["reviewer"], row["role"]))
         conn.execute(
             "INSERT INTO cycle_audit (cycle_id, action, actor, detail) VALUES (%s, 'mark_done', %s, %s)",
-            (cycle_id, actor, f"позначено виконаним ({row['role']})"))  # F-d: no reviewer, no reviewee
+            (cycle_id, actor, f"позначено виконаним ({role})"))  # F-d: no reviewer, no reviewee
     return True
 
 

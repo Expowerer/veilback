@@ -12,6 +12,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+import an_admin
 from test_pulse_migrations import ADMIN_URL, admin, cycle, dbname  # noqa: F401  (fixtures and seeds)
 from test_surveys_guards import web_conn
 from veilback.core import notify
@@ -344,6 +345,7 @@ def test_the_screen_shows_what_happens_and_needs_the_typed_word(admin, dbname): 
     url = f"/app/admin/cycles/{cid}/add-people"
     sign_in("bob@x.test")  # HR, not admin
     assert client.get(url).status_code == 403
+    an_admin.make(admin)  # the administrator of the fake grants, as the database knows them
     sign_in("ann@x.test")
     page = client.get(url)
     assert page.status_code == 200 and 'id="add-one"' in page.text and 'id="add-new"' in page.text

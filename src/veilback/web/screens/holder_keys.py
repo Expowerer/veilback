@@ -8,7 +8,7 @@ import hashlib
 import time
 from datetime import datetime, timezone
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from veilback.core import holder_pop
@@ -104,8 +104,10 @@ def register(app, repo, get_conn, signed_in_email, holders=holders_repo, master_
         return {"ok": True}
 
     @app.post("/app/holder/key/revoke")
-    def revoke(email: str = Depends(signed_in_email), conn=Depends(holder)):
-        """K8 «report leak»: retire every live key; the holder registers a new one."""
+    def revoke(confirm: str = Form(""), email: str = Depends(signed_in_email), conn=Depends(holder)):
+        """K8 «report leak»: retire every live key; the holder registers a new one. Only with the tick."""
+        if confirm != "1":
+            raise HTTPException(status_code=400, detail=tr("Позначте підтвердження: ключі відкликаються назавжди."))
         if master_key is None:
             return JSONResponse({"error": tr("Підтвердження ключа не налаштовано.")}, status_code=503)
         holders.revoke_keys(conn, email, master_key)

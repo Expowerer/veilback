@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from older_cycle import older_rules
 from psycopg.rows import dict_row
 
 from veilback.core.run_mode import mode_for
@@ -19,6 +20,7 @@ from veilback.web.web import create_app
 from sealed import sealed
 from test_surveys_cycle_setup import SETTINGS
 from test_surveys_testkeys import ADMIN_URL, conns, db, dbname  # noqa: F401  (fixtures)
+import an_admin
 from test_surveys_web_shell import STATE, FakeMsal, FakeRepo
 
 DEV = {"SURVEYS_RUN_MODE": "dev"}
@@ -38,8 +40,9 @@ def cycle(admin, status="draft", closes=None, real=False, launched_ago=2, flushe
     if status != "draft":
         admin.execute("INSERT INTO cycle_role_key (cycle_id, role, sign_public_key, sign_fingerprint, sign_private_key_enc) "
                       "VALUES (%s, 'self', 'p', 'f', 'secret')", (cid,))
-        admin.execute("UPDATE cycle SET status = 'launched', launched_at = now() - make_interval(hours => %s) "
-                      "WHERE id = %s", (launched_ago, cid))
+        with older_rules(admin):  # closing by itself and the free deadline: cycles launched before 0190
+            admin.execute("UPDATE cycle SET status = 'launched', launched_at = now() - make_interval(hours => %s) "
+                          "WHERE id = %s", (launched_ago, cid))
         admin.execute("INSERT INTO published_counts (cycle_id) VALUES (%s) ON CONFLICT DO NOTHING", (cid,))  # as at launch
         for _ in range(2):
             admin.execute("INSERT INTO submission (id, cycle_id, target_commit, ciphertext) VALUES (%s, %s, %s, %s)",
@@ -83,6 +86,9 @@ def web_conn(dbname):  # a connection of its own, so two requests really run at 
 def client(dbname, mode="dev", scopes=("surveys_admin",)):
     repo = FakeRepo()
     repo.scopes["ann@x.test"] = set(scopes)
+    if "surveys_admin" in scopes:
+        with psycopg.connect(psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=dbname), autocommit=True) as owner:
+            an_admin.make(owner)
     settings = dataclasses.replace(SETTINGS, dev_test_launch=mode == "dev", test_mode=False)
     assert mode_for(settings.test_mode, settings.dev_test_launch) == mode
     app = create_app(settings, connect=lambda: web_conn(dbname), repo=repo, msal_app=FakeMsal())

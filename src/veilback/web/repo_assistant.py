@@ -9,8 +9,8 @@ MAX_DAYS = 90
 _ACTIVE = "revoked_at IS NULL AND expires_at > now()"
 # A cycle an assistant may read at all: switched on when it was launched, published, and the level that allows
 # download (a cycle that forbids taking the report out forbids this too).
-_OPEN = ("c.kind = '360' AND c.assistant_access AND c.report_access_level = 'full' "
-         "AND c.status IN ('closed', 'released')")
+_OPEN = ("c.kind = '360' AND c.trial_owner IS NULL AND c.assistant_access AND c.report_access_level = 'full' "
+         "AND c.status IN ('closed', 'released') AND c.archived_at IS NULL")
 
 
 def secret_hash(secret: str) -> bytes:
@@ -64,6 +64,11 @@ def use(conn, secret):
     return conn.execute(
         "UPDATE assistant_connection SET last_used_at = now() WHERE secret_hash = %s AND " + _ACTIVE
         + " RETURNING id, person_key, tenant_id, account_id", (secret_hash(secret),)).fetchone()
+
+
+def new_rules_ids(conn) -> set:
+    """The cycles launched under the rules of 0190: there an assistant answers only about the person's own report."""
+    return {r["id"] for r in conn.execute("SELECT id FROM cycle WHERE owner_rules").fetchall()}
 
 
 def open_cycle(conn, cycle_id):

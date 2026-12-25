@@ -5,13 +5,14 @@ from fastapi.responses import Response
 
 from veilback import i18n
 from veilback.i18n import tr
-from veilback.web.screens import assistant, view_as
+from veilback.web.screens import act_as, assistant, view_as
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
 SCOPE_TITLES = {
     "surveys_admin": "HR-адмін", "surveys_hr": "Звіти HR", "surveys_key_holder": "Тримач ключа",
     "surveys_exec": "Керівництво (CEO)", "surveys_ninebox": "9-box",
+    "surveys_scores": "Ваги та рівні оцінок",
 }
 
 
@@ -33,6 +34,6 @@ def register(app, repo, get_conn, signed_in_email):
         person = repo.get_person(conn, email) or {}
         scopes = sorted(repo.get_scopes(conn, email))
         return templates.TemplateResponse(request, "account.html", {
-            "csrf": csrf_token(request), "view_as_entry": view_as.entry_allowed(request), "name": person.get("display_name") or email, "email": email,
+            "csrf": csrf_token(request), "view_as_entry": view_as.entry_allowed(request), "act_as_entry": act_as.entry_allowed(request), "name": person.get("display_name") or email, "email": email,
             "scopes": [{"scope": s, "title": tr(SCOPE_TITLES.get(s, s))} for s in scopes],
             **assistant.account_context(request, conn, email)})

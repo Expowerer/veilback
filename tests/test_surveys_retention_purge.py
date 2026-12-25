@@ -62,7 +62,7 @@ def _clean(admin):
     admin.execute("SET session_replication_role = replica")  # skips triggers and FKs: the version guard refuses deletes
     for t in ("retention_purge_record", "directory_gone", "directory_signin", "directory", "receipt", "issuance",
               "ballot_reissue", "participant", "report_access_override", "report_version", "report", "cycle_audit",
-              "reminder_record", "cycle_change", "cycle_cancel_request", "outside_reviewer_count", "cycle_aggregation_time", "submission", "published_counts", "cycle"):
+              "reminder_record", "cycle_change", "cycle_cancel_request", "outside_reviewer_count", "cycle_aggregation_time", "cycle_closed_time", "submission", "published_counts", "cycle"):
         admin.execute(f"DELETE FROM {t}")
     admin.execute("RESET session_replication_role")
 
@@ -120,6 +120,33 @@ def test_class_boundary(admin, job, cls, old):
     got = counts(admin, sql)
     assert got == [0 if old else 1] * len(got)
     assert (res[cls] > 0) is old
+
+
+def test_a_report_never_opened_goes_from_the_closing_of_its_cycle(admin, job):  # migration 0186
+    period, cids = dt.timedelta(days=DAYS["reports"]), []
+    for ago in (period + HOUR, period - HOUR):
+        cid = uuid.uuid4()
+        admin.execute("INSERT INTO cycle (id, name, status) VALUES (%s, 'c', 'launched')", (cid,))
+        admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))  # the trigger stamps it
+        admin.execute("UPDATE cycle_closed_time SET closed_at = %s WHERE cycle_id = %s", (NOW - ago, cid))
+        admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, 'p@example.test', %s)",
+                      (cid, sealed(admin, cid, "p@example.test", {})))
+        cids.append(cid)
+    rp.run(job, DAYS, now=NOW)
+    assert counts(admin, "SELECT cycle_id FROM report") == counts(admin, "SELECT cycle_id FROM cycle_report_key") == [cids[1]]
+
+
+def test_the_protected_list_goes_with_the_last_report_of_the_cycle(admin, job):  # migration 0201
+    old = dt.timedelta(days=DAYS["reports"]) + HOUR
+    gone, kept = cycle(admin, aggregated_ago=old), cycle(admin, aggregated_ago=old)
+    running = cycle(admin)  # not aggregated: no report yet, the protection must stay
+    for cid in (gone, kept, running):
+        admin.execute("INSERT INTO cycle_protected_person (cycle_id, person_key) VALUES (%s, 'k-hr')", (cid,))
+    for cid, age in ((gone, old), (kept, HOUR)):
+        admin.execute("INSERT INTO report (cycle_id, reviewee, payload, released_at) VALUES (%s, 'p@example.test', %s, %s)",
+                      (cid, sealed(admin, cid, "p@example.test", {}), NOW - age))
+    rp.run(job, DAYS, now=NOW)
+    assert sorted(counts(admin, "SELECT cycle_id FROM cycle_protected_person")) == sorted([kept, running])
 
 
 def test_directory_clock(admin, job):

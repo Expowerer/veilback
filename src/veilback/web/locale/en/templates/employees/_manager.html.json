@@ -1,0 +1,10 @@
+{
+ "Керівник:": "Manager:",
+ "Діє для нових циклів. Уже запущені цикли й готові звіти не змінюються: новий керівник не відкриє старих звітів цієї людини. У чернетці, куди людину вже додано, лишається попередній керівник: змініть його там на вкладці «Люди».": "Applies to new cycles. Launched cycles and finished reports do not change: the new manager will not open this person’s old reports. A draft the person is already in keeps the previous manager: change it there, on the “People” tab.",
+ "Новий керівник": "New manager",
+ "без керівника": "no manager",
+ "Зберегти": "Save",
+ "Скасувати": "Cancel",
+ "Прибрати виправлення (повернути:": "Remove the correction (back to:",
+ "Прибрати додану вручну людину": "Remove this person added by hand"
+}

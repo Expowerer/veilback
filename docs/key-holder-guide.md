@@ -113,7 +113,7 @@ restarts the worker, it makes a new key and you confirm again.
 
 - **One holder loses the file**: the other two can still open that cycle. Create a new key for future cycles.
 - **Two holders of one cycle lose their files**: that cycle's results can never be opened. The cycle stays closed.
-- **The file or passphrase leaked**: press «Повідомити про витік» [Report a leak].
+- **The file or passphrase leaked**: tick the confirmation and press «Повідомити про витік» [Report a leak].
   - Every live key of yours is revoked; register a new one.
   - Every open cycle launched with that key is flagged. HR, admins and that cycle's other holders see a
     warning with the count of leak reports.

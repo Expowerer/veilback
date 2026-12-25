@@ -9,6 +9,7 @@ import psycopg
 import pytest
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
+from older_cycle import any_creator
 from veilback.core import protocol
 from veilback.core.hpke import encrypt_answer
 from veilback.core.pulse_schema import pulse_target_commit
@@ -41,6 +42,7 @@ def admin(dbname):
             with conn.transaction():
                 conn.execute("SELECT set_config('surveys.protocol_namespace', %s, true)", (protocol.namespace(),))
                 conn.execute(f.read_text(encoding="utf-8"))
+        any_creator(conn)
         yield conn
 
 

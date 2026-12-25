@@ -128,7 +128,8 @@ def test_a_copy_keeps_hand_made_changes_and_names_who_is_left_out(conns, dbname)
     done = repo_copy.copy_cycle(web, src, "TEST kept", "reviewed", "adm", 6, True)
     assert rows_of(admin, done["id"]) == {
         ("ann@x.test", "ann@x.test", "self", True), ("bob@x.test", "bob@x.test", "self", True),
-        ("ann@x.test", "dan@x.test", "manager", True), ("bob@x.test", "cat@x.test", "report", True)}
+        ("ann@x.test", "dan@x.test", "manager", True), ("bob@x.test", "cat@x.test", "report", True),
+        ("bob@x.test", "boss@x.test", "manager", True)}  # by today's directory, as «Додати людей» does
     assert (done["people"], done["gone"], done["skipped_reviewers"]) == (2, 1, 1)
     left = repo_copy.left_behind(web, src, False)
     assert left["people"] == ["gone@x.test"]
@@ -138,6 +139,13 @@ def test_a_copy_keeps_hand_made_changes_and_names_who_is_left_out(conns, dbname)
     assert made.status_code == 303 and "@" not in made.headers["location"]
     page = c.get(made.headers["location"]).text
     assert 'id="left-people"' in page and "gone@x.test → ann@x.test" in page and "gone@x.test → bob@x.test" in page
+    assert 'id="not-carried"' not in page
+    with admin.transaction():  # the same manager without the mark of a change by hand: named, not applied
+        admin.execute("SET LOCAL session_replication_role = replica")
+        admin.execute("UPDATE participant SET set_by = NULL WHERE cycle_id = %s", (src,))
+    made = c.post(f"/app/admin/cycles/{src}/copy", data={"csrf": c.csrf, "name": "TEST kept 3", "people": "reviewed"})
+    page = c.get(made.headers["location"]).text
+    assert 'id="not-carried"' in page and "dan@x.test" in page and "boss@x.test" in page
 
 
 NODE = r"""

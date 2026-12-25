@@ -7,7 +7,10 @@
  "Не копіювати": "Do not copy",
  "Ті самі люди, яких оцінюють": "The same reviewees",
  "Разом з обраними колегами": "Together with the chosen peers",
- "Відповіді, ключі, дати, звіти й журнал дій не копіюються.": "Answers, keys, dates, reports and the activity log are not copied.",
  "Створити копію": "Create copy",
- "Люди переносяться так, як у цьому циклі: змінені вручну керівники лишаються, прибрані рядки не повертаються. Колеги переносяться лише затверджені. Кого вже немає в довіднику, буде пропущено й названо.": "People are carried over as they are in this cycle: managers changed by hand are kept, removed rows do not come back. Only approved peers are carried over. Anyone no longer in the directory is skipped and named."
+ "За замовчуванням людей не копіюють: склад учасників, керівників і колег для нового циклу перевіряють заново.": "By default no people are copied: the participants, managers and colleagues of a new cycle are checked anew.",
+ "Люди додаються наново, як кнопкою «Додати людей»: керівники й прямі підлеглі за сьогоднішнім довідником, форми самооцінки й керівника готові, а там, де люди самі обирають колег, запропоновані колеги з минулого циклу.": "People are added anew, as with «Add people»: managers and direct reports from today's directory, self and manager forms ready, and, where people choose their peers themselves, the peers of their last cycle proposed.",
+ "Керівників, яких у цьому циклі змінили або прибрали вручну, буде змінено так само; що застосувати не вдалося, буде названо. Інші додані чи прибрані вручну рецензенти не переносяться.": "Managers who were changed or removed by hand in this cycle are changed the same way; what cannot be applied is named. Other reviewers added or removed by hand are not carried over.",
+ "«Разом з обраними колегами» переносить також затверджених колег цього циклу. Кого вже немає в довіднику, буде пропущено й названо.": "«Together with the chosen peers» also carries over the approved peers of this cycle. Anyone no longer in the directory is skipped and named.",
+ "Доступ до звітів, список HR, отримувачі, затвердження, відповіді, ключі, дати, звіти й журнал дій не копіюються.": "Access to reports, the HR list, recipients, approvals, answers, keys, dates, reports and the activity log are not copied."
 }

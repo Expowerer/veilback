@@ -5,6 +5,7 @@ import uuid
 import psycopg
 import pytest
 
+from older_cycle import decided
 from veilback.core import protocol
 from veilback.jobs import apply_migrations
 from veilback.web import repo_cycles
@@ -19,6 +20,7 @@ LOCKED = {"manager_report_view": "full", "hr_sees_comments": True, "ai_paraphras
 def test_every_locked_setting_changes_in_draft_and_never_after_launch(conns):  # noqa: F811  rule: R4
     admin = conns[0]
     free, launched = draft(admin), draft(admin)
+    decided(admin, launched)
     admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (launched,))
     for column, value in LOCKED.items():
         admin.execute(f"UPDATE cycle SET {column} = %s WHERE id = %s", (value, free))
@@ -87,9 +89,22 @@ def test_the_upgrade_leaves_a_released_cycle_as_it_was():
                                                              "peers_open": False,  # 0083
                                                              "intro": "", "archived_at": None,  # 0089
                                                              "reminder_days": [2, 1],  # 0092: the schedule it had
+                                                             "reminder_middle": False, "reminder_after": False,  # 0140
+                                                             "reminder_admins": False,
+                                                             "self_cannot_rate": True,  # 0141: the option stays
                                                              "report_blocks": None,  # 0100: every block
                                                              "recipients_fixed": False,  # 0104: the old access rule
-                                                             "assistant_access": False}  # 0106: closed to assistants
+                                                             "assistant_access": False,  # 0106: closed to assistants
+                                                             "report_check": False, "ack_enabled": True,  # 0120: one publication
+                                                             "score_rules": None,  # 0130: the older formula
+                                                             "owner_rules": False,  # 0190: the rules it was launched with
+                                                             "summaries_for_hr": False,  # 0210
+                                                             "forms_together": True, 
+                                                             "low_letter": True, "extended_from": None, "extended_at": None,
+                                                             "access_confirmed_by": None, "access_confirmed_at": None,
+                                                             "access_confirmed_person": None, "access_confirmed_actor": None,
+                                                             "created_by": None,  # 0207: not recorded before
+                                                             "trial_owner": None, "trial_started": None}  # 0231: not a trial
             assert admin.execute(question).fetchone()[0] == {
                 **old_question, "roles": ["self", "manager", "peer", "report"], "scored": True,  # 0065, 0075
                 "competency": None, "required": False,  # 0093

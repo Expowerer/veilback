@@ -18,7 +18,8 @@ from veilback.core.report_crypto import ReportKeyError
 ENV_PRIVATE = "SURVEYS_REPORT_KEY"  # web process only
 ENV_PUBLIC = "SURVEYS_REPORT_PUBLIC_KEY"  # aggregate / unlock jobs
 _COLUMNS = {"payload": rc.PAYLOAD, "calibrated": rc.CALIBRATED, "calibration_reason": rc.REASON,
-            "potential": rc.POTENTIAL}
+            "potential": rc.POTENTIAL, "summary": rc.SUMMARY,
+            "recommendations": rc.RECOMMENDATIONS}
 
 
 def private_key(env=None) -> bytes:

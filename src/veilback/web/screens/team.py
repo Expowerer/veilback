@@ -3,13 +3,16 @@
 peer nominations waiting for the manager's decision (N4; the buttons post to the nomination screen's routes).
 In approver mode the pending lists go to the cycle's approver instead of the manager.
 A person with no direct reports sees an empty state."""
+from datetime import datetime, timezone
+
 from fastapi import Depends, Request
 
+from veilback.core import cycle_compare
 from veilback.i18n import tr
-from veilback.web import repo_nominate, repo_team, repo_viewlog
+from veilback.web import repo_nominate, repo_team, repo_team_report, repo_viewlog
 from veilback.web.screens.nominate import admin_picks, is_approver, preparing
-from veilback.web.screens.report import _cell
-from veilback.web.screens import shell
+from veilback.web.screens.report import _cell, total_cell
+from veilback.web.screens import one_to_one, shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -25,21 +28,30 @@ def initials(name: str) -> str:
     return shell.name_initials(name)
 
 
+def waiting_state(whole: dict, any_peer: bool) -> str:
+    """What a list of peers that waits after the launch lacks besides the approval."""
+    if not any_peer:
+        return tr("список порожній")
+    if whole.get("prefilled") and not whole.get("entered_at"):
+        return tr("колеги з минулого циклу, людина їх не підтвердила")
+    return tr("чекає на погодження")
+
+
 def report_row(r: dict) -> dict:
     """One direct report -> what the table shows. Not released = no figures at all (the payload is None from SQL)."""
     out = {"name": r["display_name"], "initials": initials(r["display_name"]), "released": bool(r["released"]),
            "link": None, "released_on": None, "avg": None, "by_hand": False, "ack": None,
-           "cycle": r.get("cycle_name"), "waiting": bool(r.get("cycle_id")) and not r["released"]}
+           "direct": r.get("direct", True), "cycle": r.get("cycle_name") if r["released"] else None}  # no word about a report the reader cannot open
     if not r["released"]:
         return out
-    out["released_on"] = date_label(r["released_at"])
-    payload = r["payload"] if isinstance(r["payload"], dict) else {}
-    total = payload.get("total") if isinstance(payload.get("total"), dict) else {}
+    out["released_on"] = date_label(r["released_at"]) if r["released_at"] else None  # None: checked, not opened yet (0120)
     calibrated = r.get("calibrated")  # the value the report page and the 9-box show (V7)
-    avg = _cell({"shown": True, "mean": float(calibrated)} if calibrated is not None else total.get("average"), "avg")
+    avg = _cell({"shown": True, "mean": float(calibrated)}, "avg") if calibrated is not None else total_cell(r["payload"])
     out["avg"] = avg if avg["shown"] else None
+    out["short"] = bool(avg.get("short"))  # formula 3: nothing to count, said in words as on the report
     out["by_hand"] = calibrated is not None  # a value changed by hand is never shown unmarked
     out["ack"] = date_label(r["acknowledged_at"]) if r["acknowledged_at"] else None
+    out["ack_asked"] = r.get("ack_enabled", True) and out["released_on"] is not None
     out["link"] = f"/app/reports/{r['cycle_id']}/{r.get('reviewee') or r['email']}"
     return out
 
@@ -61,7 +73,7 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
         approver = bool(cycle) and is_approver(cycle, me)
         if not people and not approver:
             cycle = None
-        pending = []
+        pending, waiting = [], []
         if cycle is not None:
             if not approver_mode:
                 names = {p["email"]: p["display_name"] for p in people}
@@ -71,13 +83,25 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
             else:  # the manager does not decide in this mode
                 names = {}
             rows = nrepo.list_nominations(conn, cycle["id"], list(names))
+            lists = nrepo.peer_lists(conn, cycle["id"])
+            if cycle["status"] != "draft" and cycle.get("peers_open"):  # they end with the deadline, confirmed or not
+                waiting = [{"name": names[who], "state": waiting_state(whole, any(n["reviewee"] == who for n in rows))}
+                           for who, whole in sorted(lists.items(), key=lambda x: names.get(x[0], "")) if whole.get("waits") and who in names]
             for n in [n for n in rows if not n["approved"]]:
+                whole = lists.get(n["reviewee"]) or {}
+                if cycle["status"] == "draft" and whole.get("prefilled") and not whole.get("entered_at"):
+                    continue  # proposed from the last cycle: the person has not confirmed it yet
+                if cycle["status"] != "draft" and not (whole.get("waits") and cycle.get("peers_open")):
+                    continue  # takes no part any more
                 pending.append({"who": names[n["reviewee"]], "colleague": n["name"], "reviewee": n["reviewee"],
                                 "reviewer": n["reviewer"]})
         reports = [report_row(p) for p in people]
         names = {r["cycle"] for r in reports if r["cycle"]}  # each report is the person's latest, so cycles can differ
         reports_cycle = names.pop() if len(names) == 1 else None
+        team_reports = bool(conn) and getattr(request.app.state, "team_reports", False)
         return templates.TemplateResponse(request, "team.html", {
-            "csrf": csrf_token(request), "reports": reports, "manual": getattr(request.app.state, "manual_scores", False), "pending": pending, "cycle": cycle,
-            "reports_cycle": reports_cycle, "approver": approver, "approver_mode": approver_mode,
+            "csrf": csrf_token(request), "meetings": one_to_one.team_rows(conn, email, datetime.now(timezone.utc)) if conn else [],
+            "reports": reports, "manual": getattr(request.app.state, "manual_scores", False), "pending": pending, "waiting": waiting, "cycle": cycle,
+            "team_cycles": repo_team_report.cycles(conn, email) if team_reports else [], "team_reports": team_reports,
+            "team_need": cycle_compare.NEW_MIN_PEOPLE, "direct": sum(r["direct"] for r in reports), "reports_cycle": reports_cycle, "approver": approver, "approver_mode": approver_mode,
             "switcher": led if len(led) > 1 else [], "cycle_id": str(cycle["id"]) if cycle else None, "nominations_cycle": (cycle or {}).get("name"), "count": len(people), "test_mode": test_mode})

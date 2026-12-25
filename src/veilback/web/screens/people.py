@@ -4,17 +4,20 @@ scope; every run mode (choosing the participants of a draft touches no answer). 
 chosen but not yet added travels in the form, everything posts, so no name is ever in a URL."""
 import uuid
 
+from urllib.parse import parse_qsl
+
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
-from veilback.core import people as outlook
+from veilback.core import cycle_stage, people as outlook
 from veilback.i18n import tr
-from veilback.web import repo_cycles, repo_groups, repo_people
+from veilback.web import repo_cycles, repo_groups, repo_people, repo_directory
 
 SCOPE = "surveys_admin"
 SEARCH_LIMIT = 50
 MANAGERS = "managers"  # the id of the ready group
+LIST_STATES = {"approved": ("ok", "Погоджено"), "waits": ("warn", "Чекає"), "unused": ("", "Не потрібне")}
 MESSAGES = {"added": ("ok", "Додано людей на оцінювання: {n}."),
             "none": ("warn", "Нікого не додано: усі обрані вже є серед оцінюваних або нікого не обрано."),
             "removed": ("ok", "Прибрано."),
@@ -31,6 +34,7 @@ def all_groups(data, conn, directory) -> list[dict]:
 def context(data, conn, cycle, params=None, state=None) -> dict:
     """Everything the step shows. `data` = repo_people; `state` = what this request chose, searched or asks to confirm."""
     state = state or {}
+    params = state.get("params") or params  # an action answered on the page itself, with no address to carry them
     directory, rows = data.directory(conn), data.rows(conn, cycle["id"])
     shown = outlook.table(directory, rows)
     if not any(p["manager"] for p in shown["people"]):  # no manager form in this cycle: nothing was «changed»
@@ -38,7 +42,18 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
             p["changed"] = False
     access = data.recipient_choices(conn, cycle["id"]) if hasattr(data, "recipient_choices") else {}
     for p in shown["people"]:
-        p["open_first"], p["open_second"] = access.get(p["key"], (True, False))
+        p["open_first"], p["open_second"] = access.get(p["key"], (False, False))
+    approved, off = data.list_facts(conn, cycle["id"]) if hasattr(data, "list_facts") else (set(), ())
+    to_fill = cycle_stage.forms_to_fill(rows, off)  # given and planned forms: never what was sent or declined
+    for p in shown["people"]:
+        listed = sum(1 for r in p["reviewers"] if r["role"] == "peer")
+        kind = cycle_stage.list_state(cycle.get("reviewer_mode") != "admin", listed,
+                                       sum(1 for r in p["reviewers"] if r["role"] == "peer" and not r["approved"]),
+                                       p["key"] in approved)
+        p["list_chip"] = (LIST_STATES[kind][0], tr(LIST_STATES[kind][1]))
+        p["to_fill"] = to_fill.get(p["key"], 0)
+    # not the approved rows only: a form held for a list still waiting is planned, the total must not drop at launch
+    shown["forms"], shown["answering"] = sum(to_fill.values()), len(to_fill)
     chosen = {p["key"] for p in shown["people"]}
     selected = set(state.get("sel", ()))
     counts = {}
@@ -52,7 +67,8 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
     msg = MESSAGES.get(status)
     groups = [{**g, **outlook.group_count(directory, g["members"], chosen | selected)}
               for g in all_groups(data, conn, directory)]
-    return {**shown, "groups": groups, "group_result": state.get("group_result"), "directory": directory, "total": len(directory), "heads": outlook.heads(directory),
+    return {**shown, "by_hand": data.by_hand(conn, cycle["id"]) if cycle["status"] == "draft" and hasattr(data, "by_hand") else [],
+            "groups": groups, "group_result": state.get("group_result"), "directory": directory, "total": len(directory), "heads": outlook.heads(directory),
             "departments": departments, "sel": [d["email"] for d in directory if d["email"] in selected],
             "everyone": bool(selected and state.get("everyone")),
             "to_add": [d for d in directory if d["email"] in selected - chosen], "already": len(selected & chosen),
@@ -62,7 +78,7 @@ def context(data, conn, cycle, params=None, state=None) -> dict:
             "table_departments": sorted({p["department"] for p in shown["people"]}, key=lambda d: (not d, outlook.name_key(d))),
             "tq": state.get("tq", ""), "tdep": tdep, "open": state.get("open", ""), "dq": state.get("dq", ""),
             "ticked_departments": state.get("departments", []), "q": state.get("q", ""), "found": state.get("found"),
-            "chosen": chosen, "unknown": state.get("unknown", []), "ambiguous": state.get("ambiguous", []),
+            "chosen": chosen, "unknown": state.get("unknown", []), "deactivated": state.get("deactivated", []), "ambiguous": state.get("ambiguous", []),
             "list_text": state.get("list_text", ""), "editing": state.get("editing"), "confirm": state.get("confirm"), "at": state.get("at"),
             "note": state.get("note") or ((msg[0], tr(msg[1], n=n if n.isdigit() else "0")) if msg else None)}
 
@@ -108,8 +124,21 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
         def page():
             return request.app.state.setup_page(request, conn, cycle, step="p", flow_state=state)
 
+        def forget(removed):  # a person HR has just removed is not offered again as "to be added"
+            for email in removed:
+                sel.pop(email, None)
+
         def back(query):
-            return RedirectResponse(f"{base}/people?{query}", status_code=303)
+            # only an action that does not add them keeps the choice: after «add» it is used up
+            if form.get("action") == "commit" or not any(e not in reviewed for e in sel):
+                return RedirectResponse(f"{base}/people?{query}", status_code=303)
+            state["params"] = dict(parse_qsl(query))  # a redirect would lose the people chosen and not yet added
+            return page()
+
+        def to_setup(code):
+            if any(e not in reviewed for e in sel):
+                return back(f"p={code}")
+            return RedirectResponse(f"{base}?p={code}", status_code=303)
 
         def done(result):
             if result == "not_draft":
@@ -131,16 +160,19 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
             return page()
         if "save_manager" in form:
             result = done(cycles.set_manager(conn, cycle_id, lower("save_manager"), lower("manager"), actor))
-            return RedirectResponse(f"{base}?p={ {'ok': 'ok', 'peer_conflict': 'peer'}.get(result, 'bad') }",
-                                    status_code=303)
+            code = {'ok': 'ok', 'peer_conflict': 'peer', 'self_manager': 'selfmgr'}.get(result, 'bad')
+            return to_setup(code)
         if "save_second" in form:
             key = lower("save_second")
             result = done(cycles.set_second_manager(conn, cycle_id, key, lower("second"), actor))
-            if result == "ok":  # the ticks on the same form are about the person just chosen
+            ticked = "1" in (form.get("open_first"), form.get("open_second"))
+            decided = bool(getattr(data, "recipient_choices", None)) and key in data.recipient_choices(conn, cycle_id)
+            if result == "ok" and (ticked or decided):  # the ticks on the same form are about the person just chosen
                 done(cycles.set_recipients(conn, cycle_id, key, form.get("open_first") == "1",
                                            bool(lower("second")) and form.get("open_second") == "1", actor))
-            code = {"ok": "ok", "second_conflict": "second", "no_manager": "nofirst"}.get(result, "bad")
-            return RedirectResponse(f"{base}?p={code}", status_code=303)
+            code = {"ok": "ok", "second_conflict": "second", "no_manager": "nofirst",
+                    "self_manager": "selfmgr"}.get(result, "bad")
+            return to_setup(code)
         if "drop" in form:  # one reviewer of one person, asked first
             role, reviewee, reviewer = ((form.get("drop") or "").split() + ["", "", ""])[:3]
             names = {d["email"]: d["name"] for d in directory}
@@ -166,6 +198,7 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
             if not confirmed:
                 return ask(action=action, reviewee=reviewee, reviewee_name=reviewed.get(reviewee, reviewee))
             result = done(data.remove_person(conn, cycle_id, reviewee, actor))
+            forget([reviewee])
             return back("m=removed" if result == "ok" else "m=gone")
         if action in ("remove_selected", "remove_all"):
             if action == "remove_all":
@@ -178,7 +211,9 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
                 return page()
             if not confirmed:
                 return ask(action=action, ticks=ticks, names=sorted(reviewed[t] for t in ticks))
-            return back(f"m=removed_many&n={done(data.remove_people(conn, cycle_id, ticks, actor))}")
+            removed = done(data.remove_people(conn, cycle_id, ticks, actor))
+            forget(ticks)
+            return back(f"m=removed_many&n={removed}")
         if action == "commit":
             wanted = [e for e in sel if e not in reviewed]
             if not wanted:
@@ -188,7 +223,8 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
             if not state["types"]:
                 state["note"] = ("warn", tr("Позначте, які форми створити."))
                 return page()
-            added = cycles.generate_participants(conn, cycle_id, actor, wanted, tuple(state["types"]))
+            added = cycles.generate_participants(conn, cycle_id, actor, wanted, tuple(state["types"]),
+                                                 real=request.app.state.run_mode == "real")
             done("not_draft" if added is None else "ok")
             return back(f"m=added&n={added['self']}" if added["self"] else "m=none")
 
@@ -204,7 +240,8 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
             count = outlook.group_count(directory, group["members"], set(reviewed))
             wanted = [e for e in count["emails"] if e not in reviewed]
             with conn.transaction():
-                added = cycles.generate_participants(conn, cycle_id, actor, wanted, tuple(state["types"]))
+                added = cycles.generate_participants(conn, cycle_id, actor, wanted, tuple(state["types"]),
+                                                 real=request.app.state.run_mode == "real")
                 done("not_draft" if added is None else "ok")
                 repo_groups.audit_use(conn, cycle_id, actor, group["id"], added["self"], count["n"], len(count["gone"]))
             state["group_result"] = {"name": group["name"], "added": added["self"], "already": count["n"],
@@ -251,8 +288,12 @@ def register(app, repo, get_conn, signed_in_email, cycles=repo_cycles):
                 if len(text) > outlook.MAX_LIST_CHARS:
                     state["note"] = ("warn", tr("Список задовгий: додайте його частинами."))
                     return page()
-                picked, state["unknown"], state["ambiguous"] = outlook.match_list(directory, text)
-                if state["unknown"] or state["ambiguous"]:
+                picked, unknown, state["ambiguous"] = outlook.match_list(directory, text)
+                gone = {outlook.normal(v) for p in (repo_directory.left(conn) if conn is not None else [])
+                        for v in (p["work_email"], p["display_name"]) if v}
+                state["deactivated"] = [u for u in unknown if outlook.normal(u) in gone]
+                state["unknown"] = [u for u in unknown if u not in state["deactivated"]]
+                if state["unknown"] or state["ambiguous"] or state["deactivated"]:
                     state["list_text"] = text
         else:
             raise HTTPException(status_code=400, detail="bad action")

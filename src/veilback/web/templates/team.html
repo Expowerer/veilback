@@ -2,23 +2,29 @@
 {% block title %}Моя команда · {{ brand.title }}{% endblock %}
 {% block css %}<link rel="stylesheet" href="/app/static/css/nominate.css">{% endblock %}
 {% block body %}
-<div class="pagehead"><div><h1>Моя команда</h1><div class="muted">{{ count }} прямих підлеглих</div></div><div class="right row"></div></div>
+<div class="pagehead"><div><h1>Моя команда</h1><div class="muted">{{ direct }} {% if direct % 10 == 1 and direct % 100 != 11 and (lang() != "en" or direct == 1) %}прямий підлеглий{% elif direct % 10 in (2, 3, 4) and direct % 100 not in (12, 13, 14) %}прямі підлеглі{% else %}прямих підлеглих{% endif %}</div></div><div class="right row"></div></div>
 {% if not count %}
 <div class="card"><p class="muted">У довіднику немає людей, для яких ви є керівником.</p></div>
 {% else %}
 <div class="card"><h2>Звіти команди{% if reports_cycle %} · {{ reports_cycle }}{% endif %}</h2><div class="tablewrap"><table>
 <tr><th>Працівник</th><th>Звіт</th><th>Середнє</th><th>Ознайомлення</th><th></th></tr>
-{% for r in reports %}<tr><td><div class="row"><span class="avatar">{{ r.initials }}</span><b>{{ r.name }}</b></div></td>
-<td>{% if r.released %}Опубліковано {{ r.released_on }}{% elif r.waiting %}{{ "Ще не опубліковано (калібрування)" if manual else "Ще не опубліковано" }}{% else %}Звіту немає{% endif %}{% if r.cycle and not reports_cycle %}<div class="muted small">{{ r.cycle }}</div>{% endif %}</td>
-<td>{% if r.avg %}<span class="chip {{ r.avg.cls }}">{{ r.avg.text }}</span>{% if r.by_hand %}<div class="muted small">після калібрування</div>{% endif %}{% else %}-{% endif %}</td>
-<td>{% if not r.released %}-{% elif r.ack %}<span class="chip ok">Ознайомлено {{ r.ack }}</span>{% else %}<span class="chip warn">Очікує</span>{% endif %}</td>
+{% for r in reports %}<tr><td><div class="row"><span class="avatar">{{ r.initials }}</span><b>{{ r.name }}</b></div>{% if not r.direct %}<div class="muted small">не в прямому підпорядкуванні</div>{% endif %}</td>
+<td>{% if r.released and r.released_on %}Опубліковано {{ r.released_on }}{% elif r.released %}Перевірено HR, працівнику ще не відкрито{% else %}Звіту для вас поки немає{% endif %}{% if r.cycle and not reports_cycle %}<div class="muted small">{{ r.cycle }}</div>{% endif %}</td>
+<td>{% if r.avg %}<span class="chip {{ r.avg.cls }}">{{ r.avg.text }}{% if r.avg.level %} · {{ r.avg.level }}{% endif %}</span>{% if r.by_hand %}<div class="muted small">після калібрування</div>{% endif %}{% elif r.short %}<span class="muted">Недостатньо даних</span>{% else %}-{% endif %}</td>
+<td>{% if not r.released or not r.ack_asked %}-{% elif r.ack %}<span class="chip ok">Ознайомлено {{ r.ack }}</span>{% else %}<span class="chip warn">Очікує</span>{% endif %}</td>
 <td>{% if r.link %}<a class="btn sm" href="{{ r.link }}">Відкрити звіт</a>{% endif %}</td></tr>
 {% endfor %}
 </table></div></div>
 {% endif %}
+{% if team_cycles %}<div class="card" id="team-reports"><h2>Звіт команди</h2><p class="muted">Бал команди, люди й теми на одній карті та порівняння з попереднім циклом.</p><div class="row wrap">{% for c in team_cycles %}<a class="btn sm{{ ' primary' if loop.first }}" href="/app/team/report?cycle={{ c.id }}">{{ c.name }}</a>{% endfor %}</div></div>
+{% elif team_reports and count %}<div class="card" id="team-reports"><h2>Звіт команди</h2><p class="muted">Зʼявляється тут після публікації звітів вашої команди. Бал команди показуємо, коли є щонайменше {{ team_need }} опубліковані звіти.</p></div>{% endif %}
+{% if meetings %}{% include "_one_to_one_team.html" %}{% endif %}
 {% if switcher %}<nav class="row wrap" id="cycle-switch" aria-label="Цикли">{% for c in switcher %}<a class="btn sm{{ ' primary' if c.id|string == cycle_id }}" href="/app/team?cycle={{ c.id }}">{{ c.name }} · {{ cycle_chip(c)[1] }}</a>{% endfor %}</nav>{% endif %}
-{% if cycle and cycle.status != "draft" %}
-<div class="card" id="list-frozen"><h2>Колеги для оцінки · {{ nominations_cycle }}</h2><p class="muted">Цикл уже запущено: список колег зафіксовано. Колег додають і затверджують до запуску; забуту людину після запуску може додати лише адміністратор.</p><a class="btn" href="/app/nominate?cycle={{ cycle.id }}">Переглянути списки</a></div>
+{% if cycle and cycle.status != "draft" and waiting %}
+<div class="card" id="lists-wait"><h2>Колеги на затвердження · {{ nominations_cycle }}</h2><p class="muted">Цикл уже запущено, але деякі списки колег ще не погоджено. Після запуску список погоджують цілим: форми отримають усі колеги з нього одночасно. Після дедлайну погодити список уже не можна.</p>
+<ul>{% for w in waiting %}<li><b>{{ w.name }}</b>: {{ w.state }}</li>{% endfor %}</ul><a class="btn primary" href="/app/nominate?cycle={{ cycle.id }}">Переглянути й погодити списки</a></div>
+{% elif cycle and cycle.status != "draft" %}
+<div class="card" id="list-frozen"><h2>Колеги для оцінки · {{ nominations_cycle }}</h2><p class="muted">Цикл уже запущено: погоджені списки колег зафіксовано. Забуту людину після запуску може додати лише адміністратор.</p><a class="btn" href="/app/nominate?cycle={{ cycle.id }}">Переглянути списки</a></div>
 {% elif cycle and cycle.reviewer_mode == "manager" and count %}
 <div class="card" id="manager-adds"><h2>Колеги для оцінки · {{ nominations_cycle }}</h2><p class="muted">У цьому циклі колег для ваших підлеглих додаєте ви.</p><a class="btn primary" href="/app/nominate?cycle={{ cycle.id }}">Додати колег</a></div>
 {% elif approver_mode and not approver and count %}

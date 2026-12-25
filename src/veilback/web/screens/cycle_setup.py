@@ -12,7 +12,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.web.settings import share_links_on
-from veilback.web import ai_questions, repo_people, repo_report, testkeys
+from veilback.web import ai_questions, comment_summaries, cycle_access, cycle_frame, repo_access, repo_act_as, repo_nominate, repo_people, repo_report, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.once import Once
 from veilback.web.screens import people as people_step
@@ -20,7 +20,7 @@ from veilback.web.screens.shell import templates
 from veilback.i18n import tr
 from veilback.web.security import csrf_token
 from veilback.core.cycle_kind import step_refusal
-from veilback.core.notify import MAX_REMINDER_DAYS, MAX_REMINDERS, parse_reminder_days, reminder_days_text
+from veilback.core.notify import MAX_REMINDER_DAYS, MAX_REMINDERS, NEW_PLAN, parse_reminder_days, reminder_days_text
 from veilback.core.run_mode import REAL, mode_for
 from veilback.jobs import ai_themes
 from veilback.web.screens.nominate import MAX_PEERS
@@ -52,6 +52,7 @@ PMSG = {"ok": ("ok", "Учасників оновлено."),
                            "(колега, підлеглий чи керівник) або ця особа є серед її колег. Приберіть той рядок."),
         "nofirst": ("warn", "Другого керівника не додано: спершу потрібен перший."),
         "bad": ("warn", "Не вдалося: людини немає в циклі, або керівника немає в довіднику, або це та сама людина."),
+        "selfmgr": ("warn", "Не вдалося: себе не можна призначити керівником людини, якщо довідник цього не каже."),
         "guest": ("ok", "Рецензента додано."),
         "guestbad": ("warn", "Не додано: рецензент має бути людиною з довідника поза згенерованим списком, "
                              "не більше {max_peers} колег, і не керівник чи підлеглий цієї особи (анонімність)."),
@@ -139,8 +140,11 @@ def parse_form(form) -> dict:
         "manager_report_view": view if view in VIEWS else VIEWS[0],
         "hr_sees_comments": form.get("hr_sees_comments") == "1",
         "assistant_access": form.get("assistant_access") == "1",
+        # None = the page sent no such box: the stored value is left alone
+        "forms_together": (form.get("forms_together") == "1") if form.get("together_form") else None,
         "free_text": form.get("free_text") == "1",  # default off: an explicit opt-in
         "ai_paraphrase": form.get("ai_paraphrase") == "1",
+        "summaries_for_hr": form.get("summaries_for_hr") == "1",  # default off
         "reviewer_mode": form.get("reviewer_mode") if form.get("reviewer_mode") in MODES else MODES[0],
         "report_access_level": form.get("report_access_level") if form.get("report_access_level") in ACCESS_LEVELS
         else ACCESS_LEVELS[0],
@@ -151,6 +155,8 @@ def parse_form(form) -> dict:
         # None = the page sent no schedule box: the stored days are left alone
         "reminder_raw": form.get("reminder_days"),
         "reminder_days": None if form.get("reminder_days") is None else parse_reminder_days(form.get("reminder_days")),
+        "reminder_plan": None if form.get("reminder_days") is None else {k: form.get(k) == "1" for k in NEW_PLAN},
+        "low_letter": form.get("low_letter") == "1",  # the same block of the form (0190, 0203)
         "closes_raw": closes_raw,
         "closes_at": parse_closes_at(closes_raw) if closes_raw else None,
         "rows": rows,  # never cut: too many is refused, so nothing is lost
@@ -186,9 +192,7 @@ def problems(values: dict) -> list[tuple]:
             out.append((i, "f", tr(OPEN_NEEDS_TEXT if question_type(r) == "open" else COMMENT_NEEDS_TEXT)))
         if not r["roles"]:
             out.append((i, "f", tr("Для кожного питання позначте хоча б одну роль, яка на нього відповідає.")))
-    asked = {role for r in rows for role in r["roles"]}
-    if asked and (missing := [tr(label) for role, label in ROLES.items() if role not in asked]):
-        out.append((None, "f", tr("Кожна роль повинна мати хоча б одне питання. Без питань: {roles}.", roles=", ".join(missing))))
+    # PRT-4: a role with no question switches that form type off (0195); the launch page says which
     if values["closes_raw"] and (values["closes_at"] is None or values["closes_at"] <= datetime.now(timezone.utc)):
         out.append((None, "s", tr("Дата закриття: вкажіть майбутній момент (час за Києвом) або залиште порожнім.")))
     if values.get("ai_paraphrase") and not values.get("free_text"):
@@ -233,6 +237,7 @@ def questions_context(cycle, rows, found=(), confirm=None, focus=None) -> dict:
             row_errors.setdefault(i, []).append(message)
     return {"row_errors": row_errors, "dups": duplicates(rows), "confirm": confirm, "focus": focus,
             "question_types": {code: tr(label) for code, label in QUESTION_TYPES.items()}, "question_type": question_type, "max_questions": MAX_QUESTIONS,
+            "dropped": comment_summaries.dropped(cycle, rows),
             "needs_text": not cycle["free_text"] and any(question_type(r) != "score" for r in rows)}
 
 
@@ -252,8 +257,12 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
 
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         """C1: every route here needs the surveys_admin scope (re-read from the synced copy each request)."""
-        if SCOPE not in repo.get_scopes(conn, email):
+        scopes = repo.get_scopes(conn, email)
+        if SCOPE not in scopes:
             raise HTTPException(status_code=403, detail="not allowed")
+        request.state.reader = email
+        if getattr(request.state, "scopes", None) is None:  # the frame of a cycle reads them
+            request.state.scopes = frozenset(scopes)
         return conn
 
     def cycle_360(conn, cycle_id):
@@ -301,6 +310,14 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         return {"real_mode": mode == REAL, "step": step, "tabs": f"bw-{secrets.token_hex(3)}" if step else "bw",
                 "flow": people_step.context(data, conn, cycle, request.query_params, flow_state)}
 
+    def frame_context(request, conn, cycle, step):
+        """The frame above the page, with the tab of the pane shown."""
+        shown = step if step in ("f", "p", "s") else "s" if step == "t" or cycle["status"] == "draft" else "p"
+        tab = {"f": "questions", "p": "people", "s": "rules"}[shown]
+        page_has = cycle_frame.has_access_page(request.app)
+        return {"frame": cycle_frame.build(request, conn, cycle, tab), "access_page": page_has,
+                "access_state": cycle_frame.access_state(conn, cycle["id"]) if page_has and conn is not None else None}
+
     def setup_page(request, conn, cycle, status_code=200, step=None, flow_state=None):
         """The wizard with the stored values of the cycle. Step «Учасники» (screens/people) renders through it."""
         cycle_id = cycle["id"]
@@ -309,7 +326,11 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         step = step or (asked if asked in STEPS else "p" if request.query_params.get("p") else None)
         rows = cycles.list_questions(conn, cycle_id)
         removed = repo_report.removed_reports(conn, cycle["id"]) if cycle["status"] in ("closed", "released") else []
-        return page(request, "edit.html", status_code, cycle=cycle, rows=rows, added=request.query_params.get("added"), removed=removed,
+        flow = step_context(request, conn, cycle, step, flow_state)
+        closes = cycle.get("closes_at")
+        return page(request, "edit.html", status_code, **frame_context(request, conn, cycle, flow["step"]), cycle=cycle, rows=rows,
+                    deadline_past=closes is not None and closes <= datetime.now(timezone.utc), added=request.query_params.get("added"), removed=removed,
+                    acted_note=repo_act_as.note(conn, cycle_id),
                     **questions_context(cycle, rows),
                     editable=cycle["status"] == "draft", error=None, saved=request.query_params.get("saved"),
                     ai_allowed=ai_allowed(), kept_peers=approved_peers_warning(conn, cycle),
@@ -318,9 +339,10 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     approvers=cycles.directory_options(conn) if cycle["status"] == "draft" else [],
                     guests=cycles.guest_options(conn, cycle_id) if people and cycle["status"] == "draft" else [],
                     external=external_guests(conn, cycle_id),
-                    pmsg=pmsg_of(request.query_params.get("p")), closed=request.query_params.get("closed"),
+                    pmsg=pmsg_of((flow_state or {}).get("params", request.query_params).get("p")), closed=request.query_params.get("closed"),
                     closenotice=request.query_params.get("closenotice"),
-                    **step_context(request, conn, cycle, step, flow_state))
+                    lists_wait=cycle["status"] == "launched" and conn is not None and repo_nominate.unapproved_lists(conn, cycle_id),
+                    **flow)
 
     app.state.setup_page = setup_page
 
@@ -329,11 +351,14 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         archive = request.query_params.get("view") == "archive"
         kind = request.query_params.get("type")
         kind = kind if kind in CYCLE_TYPES else None
-        rows = cycles.list_cycles(conn)
-        return page(request, "list.html", status_code, error=error, archive=archive, type_filter=kind,
+        email = cycle_access.reader(request)
+        rows = cycle_access.only(conn, email, repo.get_scopes(conn, email), cycles.list_cycles(conn))
+        return page(request, "list.html", status_code, orphans=cycle_access.without_administrator(conn), error=error, archive=archive, type_filter=kind,
                     finished=FINISHED, archived_count=sum(1 for c in rows if c.get("archived_at")),
                     cycles=[c for c in rows if bool(c.get("archived_at")) == archive
-                            and (kind is None or c.get("cycle_type") == kind)])
+                            and (kind is None or c.get("cycle_type") == kind)],
+                    where={c["id"]: cycle_frame.row(request, conn, c) for c in rows
+                           if bool(c.get("archived_at")) == archive and (kind is None or c.get("cycle_type") == kind)})
 
     @app.get("/app/admin/cycles")
     def list_page(request: Request, conn=Depends(admin)):
@@ -346,7 +371,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             return await run_in_threadpool(list_view, request, conn, 400,
                                            tr("Назва обовʼязкова, до {n} символів.", n=MAX_NAME))
         cycle_id = await run_in_threadpool(once, (request.session.get("email"), "cycle", name),
-                                           partial(cycles.create_draft, conn, name))
+                                           partial(cycles.create_draft, conn, name, cycle_access.reader(request)))
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}", status_code=303)
 
     @app.get("/app/admin/cycles/{cycle_id}")
@@ -357,6 +382,10 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
     async def archive(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
         cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
         on = (await request.form()).get("action") != "restore"
+        if cycle["status"] == "closed":
+            waiting = await run_in_threadpool(cycles.reports_to_open, conn, cycle_id)
+            raise HTTPException(status_code=409, detail=tr(
+                "Архівувати ще не можна: спершу відкрийте всі звіти й завершіть публікацію (ще не відкрито: {n}).", n=waiting))
         if cycle["status"] not in FINISHED:
             raise HTTPException(status_code=409, detail="the cycle is not published or cancelled")
         await run_in_threadpool(cycles.set_archived, conn, cycle_id, request.session["email"], on)  # twice = no change
@@ -369,14 +398,28 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         role = request.query_params.get("role")
         role = role if role in ROLES or role == "manager2" else "self"
         level = cycle.get("report_access_level") or "share"
+        asked = cycles.get_questions(conn, cycle_id, role)
+        questions, summaries = comment_summaries.form_questions(cycle, role, asked)
+        shown = {q["question_id"] for q in questions if cycle["free_text"] or q.get("scored") is not False}
+        left_out = [q.get("title") or q["text"] for q in asked if q["question_id"] not in shown]
+        named = cycle["status"] == "draft" or cycle.get("owner_rules")  # the readers sentence, not the old settings
+        if cycle["status"] == "draft" and not repo_access.anybody_chosen(conn, cycle_id):
+            r4 = answer_form.r4_undecided()
+        elif named:
+            r4 = answer_form.r4_readers()
+        else:
+            r4 = answer_form.r4_texts(cycle["manager_report_view"], cycle["hr_sees_comments"], level)
         return templates.TemplateResponse(request, "answer_form/preview.html", {
             "csrf": csrf_token(request), "cycle": cycle, "role": role, "title": answer_form.ROLE_TITLES[role],
             "role_titles": answer_form.ROLE_TITLES, "closes": answer_form.closes_label(cycle["closes_at"]),
             "level_text": answer_form.level_text(level, cycle.get("share_announced", True),
-                                                 share_links_on(request)), "k_min": answer_form.K_MIN,
-            "r4": answer_form.r4_texts(cycle["manager_report_view"], cycle["hr_sees_comments"], level),
-            "review": {"free_text": cycle["free_text"]}, "scale": [tr(x) for x in answer_form.SCALE],
-            "questions": cycles.get_questions(conn, cycle_id, role)})
+                                                 share_links_on(request), bool(named)), "k_min": answer_form.K_MIN,
+            "r4": r4,
+            "review": {"free_text": cycle["free_text"], "summaries_for_hr": cycle.get("summaries_for_hr")},
+            "score_rules": answer_form.scoring_rules(conn, cycle_id, cycle["status"] == "draft" or cycle.get("owner_rules")),
+            "summaries": summaries,
+            "must_choose": role == "self" and (cycle["status"] == "draft" or not cycle.get("self_cannot_rate", True)), "scale": [tr(x) for x in answer_form.SCALE],
+            "questions": questions, "left_out": left_out})
 
     @app.post("/app/admin/cycles/{cycle_id}/participants")
     async def participants(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
@@ -395,18 +438,22 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                 else "not_draft"
         if result == "not_draft":
             raise HTTPException(status_code=409, detail="the cycle is not a draft")
-        return RedirectResponse(f"/app/admin/cycles/{cycle_id}?p={ {'ok': 'ok', 'peer_conflict': 'peer'}.get(result, 'bad') }", status_code=303)
+        return RedirectResponse(f"/app/admin/cycles/{cycle_id}?p={ {'ok': 'ok', 'peer_conflict': 'peer', 'self_manager': 'selfmgr'}.get(result, 'bad') }", status_code=303)
 
     @app.post("/app/admin/cycles/{cycle_id}/guest")
     async def add_guest(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
-        """Draft only: a directory person outside the generated set becomes an approved peer reviewer of one person."""
+        """Draft only: a directory person outside the generated set becomes an approved peer reviewer of one person; with
+        `role=report` any directory person becomes a direct report of theirs."""
         cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
         if cycle["status"] != "draft":
             raise HTTPException(status_code=409, detail="the cycle is not a draft")
         form = await request.form()
-        result = await run_in_threadpool(
-            cycles.add_extra_reviewer, conn, cycle_id, (form.get("reviewee") or "").strip().lower(),
-            (form.get("reviewer") or "").strip().lower(), request.session["email"], MAX_PEERS)
+        who = ((form.get("reviewee") or "").strip().lower(), (form.get("reviewer") or "").strip().lower())
+        if form.get("role") == "report":
+            result = await run_in_threadpool(cycles.add_direct_report, conn, cycle_id, *who, request.session["email"])
+        else:
+            result = await run_in_threadpool(cycles.add_extra_reviewer, conn, cycle_id, *who, request.session["email"],
+                                             MAX_PEERS)
         if result == "not_draft":
             raise HTTPException(status_code=409, detail="the cycle is not a draft")
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}?p={'guest' if result == 'ok' else 'guestbad'}",
@@ -432,6 +479,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
         if cycle["status"] not in ("closed", "released"):
             raise HTTPException(status_code=409, detail="the cycle is not closed")
+        if cycle.get("cancelling"):
+            raise HTTPException(status_code=409, detail="the cycle is being cancelled")
         queued = await run_in_threadpool(cycles.request_close_notice, conn, cycle_id, request.session["email"])
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}?closenotice={'queued' if queued else 'already'}",
                                 status_code=303)
@@ -466,11 +515,15 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
                     values["peer_approver"], [r["roles"] for r in rows],
                     **({"extras": rows} if any("scored" in r or r.get("required") or EXTRA_TEXTS.keys() & r.keys() for r in rows) else {}),
                     **({"intro": values["intro"]} if values["intro"] is not None else {}),
-                    **({"reminder_days": values["reminder_days"]} if values["reminder_days"] is not None else {}))
+                    **({"reminder_days": values["reminder_days"], "reminder_plan": {**values["reminder_plan"], "low_letter": values["low_letter"]}}
+                       if values["reminder_days"] is not None else {}))
                 if not ok:
                     raise HTTPException(status_code=409, detail="the cycle is not a draft")
+                await run_in_threadpool(comment_summaries.save_draft, conn, cycle_id, values["summaries_for_hr"])
                 if getattr(request.app.state, "assistant", False):  # no box on the page without the setting: the stored value stays
                     await run_in_threadpool(cycles.set_assistant, conn, cycle_id, values["assistant_access"])
+                if values["forms_together"] is not None:
+                    await run_in_threadpool(cycles.set_forms_together, conn, cycle_id, values["forms_together"])
                 here = f"/app/admin/cycles/{cycle_id}"
                 if verb == "go":
                     return RedirectResponse(f"{here}/questions" + ("/from" if arg == "from" else ""), status_code=303)
@@ -479,7 +532,7 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             step = min((s for _, s, _ in found), key=STEPS.index)  # open on the step that has the error
             general = [message for i, _, message in found if i is None]
             if any(i is not None for i, _, _ in found):
-                general.append(tr("Виправте питання, позначені в кроці «Форми»."))
+                general.append(tr("Виправте питання, позначені на вкладці «Питання»."))
             error = " ".join(general)
         elif verb == "remove" and 0 <= index < len(rows) and (rows[index]["text"] or EXTRA_TEXTS.keys() & rows[index].keys()):
             confirm = index  # a question with text is removed by the second press only
@@ -498,13 +551,15 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
             elif verb in ("up", "down") and rows != values["rows"]:
                 focus = index - 1 if verb == "up" else index + 1
         shown = {**cycle, "name": values["name"], "manager_report_view": values["manager_report_view"],
-                 "assistant_access": values["assistant_access"],
+                 "assistant_access": values["assistant_access"], "summaries_for_hr": values["summaries_for_hr"],
                  "hr_sees_comments": values["hr_sees_comments"], "ai_paraphrase": values["ai_paraphrase"],
                  "free_text": values["free_text"], "reviewer_mode": values["reviewer_mode"],
                  "report_access_level": values["report_access_level"], "cycle_type": values["cycle_type"],
-                 "peer_approver": values["peer_approver"],
+                 "peer_approver": values["peer_approver"], **(values["reminder_plan"] or {}),
+                 **({} if values["reminder_raw"] is None else {"low_letter": values["low_letter"]}),
                  "intro": cycle.get("intro") if values["intro"] is None else values["intro"]}
         return page(request, "edit.html", 400 if error else 200, cycle=shown, rows=rows, editable=True,
+                    **await run_in_threadpool(frame_context, request, conn, shown, step),
                     error=error, saved=None, unsaved=True, closes_value=values["closes_raw"], ai_allowed=ai_allowed(),
                     reminder_value=reminder_days_text(cycle.get("reminder_days")) if values["reminder_raw"] is None
                     else values["reminder_raw"],

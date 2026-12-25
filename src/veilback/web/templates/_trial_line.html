@@ -1,0 +1,2 @@
+{# The line on every page of a trial cycle (0231). `request.state.trial` is set by cycle_access and the answer form. #}
+{% if request is defined and request.state.trial %}<div class="note warn" id="trial-line">Пробний цикл: решту ролей заповнює система. <a href="/app/admin/trial">До кроків пробного циклу</a></div>{% endif %}

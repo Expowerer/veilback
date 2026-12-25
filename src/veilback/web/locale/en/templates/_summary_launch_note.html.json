@@ -1,0 +1,8 @@
+{
+ "Коментарі цього циклу потрапляють у звіт лише одним узагальненням за компетенцією, від 3 різних авторів. HR читає узагальнення:": "Comments of this cycle reach the report only as one summary for a competency, from 3 different authors. HR reads the summaries:",
+ "так": "yes",
+ "ні": "no",
+ "Без поля для коментаря (немає компетенції або в компетенції немає питання зі шкалою):": "No comment field (no competency, or the competency has no scale question):",
+ ". Відкриті питання з цього переліку у формі не показуються.": ". The open questions of this list are not shown in the form.",
+ "Зовнішній ШІ вимкнено: коментарі не збираються, відкриті питання без шкали не ставляться, узагальнень не буде.": "The outside AI is off: no comments are collected, open questions without a scale are not asked, and there will be no summaries."
+}

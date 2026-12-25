@@ -14,6 +14,7 @@ from veilback.web.screens import cycle_setup
 from veilback.web.web import create_app
 from test_surveys_cycle_setup import SETTINGS
 from test_surveys_testkeys import conns, db, dbname  # noqa: F401  (fixtures)
+import an_admin
 from test_surveys_web_shell import STATE, FakeMsal, FakeRepo
 
 ALL = list(qf.ROLES)
@@ -81,7 +82,8 @@ def source_cycle(admin, web, status="released"):
                                            "text_report": "r"}, {"scored": False}])
     for who in ("ann@x.test", "bob@x.test", "gone@x.test"):
         admin.execute("INSERT INTO participant VALUES (%s, %s, %s, 'self', true)", (cid, who, who))
-    admin.execute("INSERT INTO participant VALUES (%s, 'ann@x.test', 'dan@x.test', 'manager', true)", (cid,))  # override
+    admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, set_by) "  # changed by hand
+                  "VALUES (%s, 'ann@x.test', 'dan@x.test', 'manager', true, 'adm@x.test')", (cid,))
     for reviewer, approved in (("cat@x.test", True), ("gone@x.test", True), ("dan@x.test", False)):
         admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved, nominated_by) "
                       "VALUES (%s, 'ann@x.test', %s, 'peer', %s, 'ann@x.test')", (cid, reviewer, approved))
@@ -136,8 +138,10 @@ def test_the_copy_equals_the_source_in_every_copied_column_and_has_nothing_else(
         columns = {r[0] for r in admin.execute("SELECT column_name FROM information_schema.columns "
                                                "WHERE table_schema = 'public' AND table_name = %s", (table,))}
         assert columns == set(repo_copy.COPIED[table]) | set(repo_copy.NOT_COPIED[table]), table
+    admin.execute("UPDATE cycle SET hr_sees_comments = true WHERE id = %s", (src,))
     done = repo_copy.copy_cycle(web, src, "TEST copy", "none", "admin@x.test", 6, True)
     new = done["id"]
+    assert admin.execute("SELECT hr_sees_comments FROM cycle WHERE id = %s", (new,)).fetchone()[0] is False
     cols = ", ".join(repo_copy.COPIED["cycle"])
     q = f"SELECT {cols} FROM cycle WHERE id = %s"
     assert admin.execute(q, (new,)).fetchone() == admin.execute(q, (src,)).fetchone()
@@ -158,14 +162,23 @@ def test_the_copy_equals_the_source_in_every_copied_column_and_has_nothing_else(
 def test_people_are_copied_as_they_are_less_whoever_left(conns, status):  # noqa: F811
     admin, web, _ = conns
     src = source_cycle(admin, web, status)
+    # built anew by the directory of today (bob's manager, cat under bob); ann's manager, changed by hand, is kept
     fixed = {("ann@x.test", "ann@x.test", "self", True), ("bob@x.test", "bob@x.test", "self", True),
-             ("ann@x.test", "dan@x.test", "manager", True)}  # changed by hand: kept; rows nobody added stay absent
-    done = repo_copy.copy_cycle(web, src, "TEST r", "reviewed", "dan@x.test", 6, True)
+             ("ann@x.test", "dan@x.test", "manager", True), ("bob@x.test", "boss@x.test", "manager", True),
+             ("bob@x.test", "cat@x.test", "report", True)}
+    done = repo_copy.copy_cycle(web, src, "TEST r", "reviewed", "boss@x.test", 6, True)
     assert rows_of(admin, done["id"]) == fixed and (done["people"], done["gone"], done["peers"]) == (2, 1, 0)
-    done = repo_copy.copy_cycle(web, src, "TEST p", "peers", "dan@x.test", 6, True)
-    assert rows_of(admin, done["id"]) == fixed | {("ann@x.test", "cat@x.test", "peer", True)}
+    done = repo_copy.copy_cycle(web, src, "TEST p", "peers", "boss@x.test", 6, True)
+    # where people choose their own peers the copy brings a proposal, which they may still change (0150)
+    assert rows_of(admin, done["id"]) == fixed | {("ann@x.test", "cat@x.test", "peer", False)}
     assert (done["peers"], done["skipped_peers"]) == (1, 1)  # the pending pick is not counted: it is not approved
     assert admin.execute("SELECT count(*) FROM participant WHERE cycle_id = %s AND done", (done["id"],)).fetchone()[0] == 0
+    # 0217: whoever the hand-set manager row names does not copy it themself
+    own = repo_copy.copy_cycle(web, src, "TEST own", "reviewed", "dan@x.test", 6, True)
+    assert rows_of(admin, own["id"]) == (fixed - {("ann@x.test", "dan@x.test", "manager", True)}
+                                         | {("ann@x.test", "boss@x.test", "manager", True)})
+    assert [(n["was"], n["now"], n["reason"]) for n in repo_copy.not_carried(web, src, own["id"], "dan@x.test")] == [
+        ("dan@x.test", "boss@x.test", "self")]
 
 
 @db
@@ -185,6 +198,7 @@ def test_upload_preview_and_add_through_the_routes_on_the_database(conns):  # no
     cid = admin.execute("INSERT INTO cycle (name) VALUES ('TEST q') RETURNING id").fetchone()[0]
     repo = FakeRepo()
     repo.scopes["ann@x.test"] = {"surveys_admin"}
+    an_admin.make(admin)
     app = create_app(dataclasses.replace(SETTINGS), connect=lambda: contextlib.nullcontext(web), repo=repo,
                      msal_app=FakeMsal())
     c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)

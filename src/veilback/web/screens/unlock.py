@@ -10,6 +10,7 @@ import binascii
 import json
 import time
 import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -20,7 +21,7 @@ from veilback.core.cycle_kind import step_refusal
 from veilback.core.run_mode import mode_for
 from veilback.core.shamir import display_fingerprint
 from veilback.i18n import tr
-from veilback.web import holders as holders_repo, labels, repo_cycles, repo_report, repo_unlock, testkeys
+from veilback.web import cycle_access, cycle_frame, holders as holders_repo, labels, repo_cycles, repo_report, repo_unlock, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.screens.answer_form import closes_label
 from veilback.web.screens.shell import templates
@@ -35,8 +36,10 @@ PIN_JS = answer_form.STATIC / "js" / "service_pin.js"
 MAX_BODY = 4096  # a share envelope is ~150 bytes; anything bigger is not one
 WAIT_SECONDS, WAIT_STEP = 45.0, 0.5  # one button press waits this long for the unlock service
 REFRESH_SECONDS = 4
+OPENING_TIME = timedelta(minutes=5)  # an opening that takes longer than this may be cancelled again
 NO_WORKER = ("Службова програма відкриття результатів ще не відповіла. Нічого не втрачено: натисніть «Відкрити результати» "
              "ще раз трохи згодом. Якщо це повторюється, повідомте того, хто обслуговує сервер.")
+ALREADY_OVER = "Вікно вже не скасувати: відкриття результатів завершилося раніше, ніж надійшло скасування."
 NOT_CLOSED = "Відкрити результати можна лише для закритого циклу."
 
 
@@ -54,6 +57,17 @@ def window_alarm(cycle_id, window, service) -> str | None:
                 window["worker_image"] or ""))
         return None if signed else "unsigned"
     return "silent" if window["waited"] or service["stale"] else None
+
+
+def can_cancel(window, holders, alarm, service, now=None) -> bool:
+    """«Скасувати вікно» is hidden only while the opening is really under way: every holder has confirmed, a moment ago,
+    and nothing says that the service has stopped."""
+    if not window or window["status"] != "open":
+        return False
+    confirmed = [h["received_at"] for h in holders if h["received_at"]]
+    if len(confirmed) < len(holders) or not confirmed or window["result_message"] or alarm or (service and service["stale"]):
+        return True
+    return (now or datetime.now(timezone.utc)) - max(confirmed) > OPENING_TIME
 
 
 def unlock_import_map() -> str:
@@ -154,9 +168,11 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         is_admin = ADMIN_SCOPE in scopes
         held = unlock.my_holder_cycles(conn, email, mode) if not is_admin else []
         mine = {r["id"]: r["idx"] for r in held}
-        rows = unlock.closed_cycles(conn, mode) if is_admin else held
+        rows = cycle_access.only(conn, email, scopes, unlock.closed_cycles(conn, mode)) if is_admin else held
         removed = {r["id"]: r for r in repo_report.removed_reports(conn)} if rows else {}
         leaks = holders_repo.leak_warnings(conn, email, bool(scopes & {ADMIN_SCOPE, HR_SCOPE}))
+        if is_admin:
+            leaks = cycle_access.only(conn, email, scopes, leaks, cycle_access.HR_TOO, "cycle_id")
         service = unlock.service_state(conn) if mode == "real" else None  # 0102
         items = []
         for c in rows:
@@ -167,25 +183,32 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
             frozen = holders_repo.list_cycle_holders(conn, c["id"])  # the holders stored at launch: 3, or 2 (dev TEST only)
             system = bool(c.get("test_keys"))  # system-held keys: the flag alone, so the warning stays if the setting is turned off
             gone = 0 if system else sum(1 for h in frozen if h["left"])  # U3-L warning; synthetic seats are no leavers
+            seats = unlock.window_holders(conn, c["id"], w["id"]) if w else []
+            alarm = window_alarm(c["id"], w, service) if service and is_admin else None
             items.append({"cycle": c, "removed": removed.get(c["id"]), "window": w, "slot": mine.get(c["id"]), "gone": gone, "n": len(frozen), "system_keys": system,
-                          "holders": unlock.window_holders(conn, c["id"], w["id"]) if w else [],
+                          "holders": seats, "can_cancel": is_admin and can_cancel(w, seats, alarm, service),
                           "reshuffled": bool(c.get("reshuffled", True)),  # U1a: the operator step before a window
                           "flushed": bool(c.get("flushed", True)),
                           "fingerprint": display_fingerprint(w["worker_fingerprint"])
                           if is_admin and mode != "real" and not system and w and w["status"] == "open" and w.get("worker_fingerprint") else None,
-                          "alarm": window_alarm(c["id"], w, service) if service and is_admin else None,
+                          "alarm": alarm,
                           "signed": bool(mine_open and mine_open.get("worker_signature") is not None),
                           "vacuum_pending": bool(service and w and w["status"] == "open" and not w["has_key"]
                                                  and not unlock.vacuumed(conn, c["id"])),
                           "can_confirm": mine_open is not None and not mine_open["confirmed"],
                           "confirmed": mine_open is not None and mine_open["confirmed"]})
         request.state.importmap = importmap
+        try:  # reached from one cycle (?cycle=): its frame, and that cycle alone
+            one = uuid.UUID(request.query_params.get("cycle") or "")
+        except ValueError:
+            one = None
+        frame = cycle_frame.build(request, conn, {"id": one}, "reports") if one and conn is not None else None
         # test / dev: the page reloads itself while a service step or another person is awaited, never over an open form
         refresh = None
         if mode != "real" and not refused and not any(i["can_confirm"] for i in items) and any(map(waiting, items)):
             refresh = REFRESH_SECONDS
         return templates.TemplateResponse(request, "unlock.html", {
-            "csrf": csrf_token(request), "items": items, "is_admin": is_admin, "refused": tr(refused) if refused else refused, "email": email, "leaks": leaks,
+            "csrf": csrf_token(request), "frame": frame, "items": items, "is_admin": is_admin, "refused": tr(refused) if refused else refused, "email": email, "leaks": leaks,
             "importmap": importmap, "unlock_js_sri": js_sri, "dev_launch": dev_launch, "real_mode": mode == "real",
             "no_anonymity": tr(testkeys.NO_ANONYMITY), "system_holder": tr(testkeys.SYSTEM_HOLDER), "test_keys_on": test_keys,
             "service": bool(service), "service_key_b64": base64.b64encode(bytes(service["public_key"])).decode() if service else "",
@@ -212,9 +235,12 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
     async def cancel_window(request: Request, cycle_id: uuid.UUID, email: str = Depends(signed_in_email), conn=Depends(admin)):
         try:
             await run_in_threadpool(cycle_or_refuse, conn, cycle_id)
+            if not await run_in_threadpool(unlock.cancel_window, conn, cycle_id, email):
+                last = await run_in_threadpool(unlock.last_window, conn, cycle_id)
+                if last and last["status"] in ("done", "refused"):  # expired or cancelled already: nothing to add
+                    raise holders_repo.Refused(ALREADY_OVER)
         except holders_repo.Refused as e:
             return await run_in_threadpool(render_page, request, conn, email, scopes_of(conn, email), e.message, e.status)
-        await run_in_threadpool(unlock.cancel_window, conn, cycle_id, email)
         return RedirectResponse("/app/unlock", status_code=303)
 
     @app.post("/app/unlock/{cycle_id}/test-keys")

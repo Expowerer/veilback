@@ -1,0 +1,32 @@
+{% extends "shell.html" %}
+{% from "_people_map.html" import people_map, fifths_key %}
+{% block title %}Звіт команди · {{ brand.title }}{% endblock %}
+{% macro pair(p) %}<td>{{ p.before or "–" }}</td><td>{{ p.now or "–" }}</td><td>{% if p.diff %}<b>{{ p.diff }}</b>{% else %}–{% endif %}</td>{% endmacro %}
+{% block body %}
+<div class="pagehead"><div><div class="crumb"><a href="/app/team">Моя команда</a> ›</div><h1>Звіт команди: {{ cycle.name }}</h1>
+<div class="muted">Команда — це люди, чиїм керівником ви були під час запуску циклу. Ураховано лише перевірені HR звіти, які вам відкрито.</div></div></div>
+{% if cycles|length > 1 %}<nav class="row wrap" id="cycle-switch" aria-label="Цикли">{% for c in cycles %}<a class="btn sm{{ ' primary' if c.id == cycle.id }}" href="/app/team/report?cycle={{ c.id }}"{% if c.id == cycle.id %} aria-current="true"{% endif %}>{{ c.name }}</a>{% endfor %}</nav>{% endif %}
+<div class="card" id="team-score"><h2>Бал команди</h2>
+{% if score %}<p><b>{{ score }}</b> <span class="muted">— середнє загальних балів. Людей ураховано: {{ people }}.</span></p>
+{% if median %}<p id="team-median-score">Медіана команди: <b>{{ median }}</b></p>{% endif %}
+{% else %}<p class="muted">Бал команди показуємо, коли є щонайменше {{ need }} відкриті вам звіти. Зараз їх {{ people }}.</p>{% endif %}
+{% if new_rules %}<p class="muted small" id="hr-staff-left-out">Звіти працівників HR не входять у підсумки команди.</p>{% endif %}
+{% if without %}<p class="muted" id="not-included">Не враховано: {{ without|join(", ") }}.</p>{% endif %}</div>
+<div class="card" id="team-map"><h2>Люди й теми</h2>
+{{ people_map(grid, {"score": score, "columns": columns}) }}
+{{ fifths_key(grid.legend) }}
+<p class="muted small">Бали ті самі, що в персональних звітах: натисніть імʼя, щоб відкрити звіт. Рядок «Команда» має число, коли тему оцінено щонайменше в {{ need }} людей.</p></div>
+<div class="card" id="team-compare"><h2>Порівняння з попереднім циклом</h2>
+{% if not last %}<p class="muted">Немає попереднього циклу, у якому вам відкрито звіти тих самих людей.</p>
+{% else %}<p>Попередній цикл: <b>{{ last.name }}</b>. <span class="muted">Порівнюються лише люди, чиї звіти відкрито вам в обох циклах, і лише спільні компетенції. Тому бали тут можуть відрізнятися від загальних.</span></p>
+{% if past.differs %}<div class="note" id="rules-differ">Бали цих циклів пораховано за різними правилами або за давнішою формулою. Показано обидва числа, без різниці.</div>{% endif %}
+{% if past.without %}<p class="muted" id="not-compared">Не враховано в порівнянні: {{ past.without|join(", ") }}.</p>{% endif %}
+{% if past.total %}<p id="common-total">Бал команди за спільними компетенціями: було <b>{{ past.total.before }}</b>, стало <b>{{ past.total.now }}</b>, різниця <b>{{ past.total.diff }}</b>. <span class="muted">Людей: {{ past.total.people }}.</span></p>
+{% elif not past.differs %}<p class="muted">Бал команди за спільними компетенціями показуємо, коли їх мають щонайменше {{ past.need }} людини.</p>{% endif %}
+{% if past.rows %}<h3>За компетенціями</h3><div class="tablewrap"><table id="compare-topics"><tr><th>Компетенція</th><th>Було</th><th>Стало</th><th>Різниця</th></tr>
+{% for r in past.rows %}<tr><td>{{ r.name }}{% if r.was %}<div class="muted small">раніше: {{ r.was }}</div>{% endif %}{% if r.state %} <span class="chip">{{ r.state }}</span>{% endif %}</td>{{ pair(r) }}</tr>{% endfor %}</table></div>
+{% elif past.people|length < past.need %}<p class="muted">Компетенції команди порівнюємо, коли є щонайменше {{ past.need }} людини з обома звітами.</p>{% endif %}
+{% if not past.differs %}<h3>За людьми</h3><div class="tablewrap"><table id="compare-people"><tr><th>Працівник</th><th>Було</th><th>Стало</th><th>Різниця</th><th>Спільних компетенцій</th></tr>
+{% for p in past.people %}<tr><td>{{ p.name }}</td>{{ pair(p) }}<td>{{ p.topics or "немає" }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endif %}</div>
+{% endblock %}

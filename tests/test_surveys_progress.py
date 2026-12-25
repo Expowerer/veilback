@@ -2,6 +2,7 @@
 import contextlib
 import re
 import uuid
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -14,10 +15,12 @@ from test_surveys_web_shell import STATE, FakeMsal
 CID = uuid.uuid4()
 CYCLE = {"id": CID, "name": "Річне ревʼю", "status": "launched", "launched_at": None, "closes_at": None}
 ROWS = [
-    {"email": "a@x.test", "name": "Оксана Мельник", "department": "QA", "assigned": 9, "done": 9, "issued": 9},
-    {"email": "b@x.test", "name": "Ірина Бондар", "department": "QA", "assigned": 9, "done": 8, "issued": 9},
-    {"email": "c@x.test", "name": "Олена Ткачук", "department": None, "assigned": 6, "done": 0, "issued": 0},
+    {"email": "a@x.test", "name": "Оксана Мельник", "department": "QA"},
+    {"email": "b@x.test", "name": "Ірина Бондар", "department": "QA"},
+    {"email": "c@x.test", "name": "Олена Ткачук", "department": None},
 ]
+
+FILL = {"range": "half", "day": date(2027, 1, 12)}
 
 
 @pytest.fixture
@@ -25,6 +28,7 @@ def client(monkeypatch):
     monkeypatch.setattr(progress.repo_progress, "list_cycles", lambda conn: [CYCLE])
     monkeypatch.setattr(progress.repo_progress, "get_cycle", lambda conn, cid: CYCLE if cid == CID else None)
     monkeypatch.setattr(progress.repo_progress, "reviewer_rows", lambda conn, cid: ROWS)
+    monkeypatch.setattr(progress.repo_progress, "fill_range", lambda conn, cid: FILL)
     monkeypatch.setattr(progress.repo_progress, "answers_warning", lambda conn, cid: None)  # SQL: test_surveys_answers_warning
     msal = FakeMsal()
     app_repo = FakeRepo()
@@ -41,46 +45,22 @@ def sign_in(c, email):
     c.get("/app/auth/callback", params={"state": STATE, "code": "c"})
 
 
-def test_N8_launched_cycle_shows_bands_only_exact_after_close(client, monkeypatch):  # rule: N8, Q9
+@pytest.mark.parametrize("status", ["launched", "closed", "released"])
+def test_N8_one_wide_range_and_no_state_of_a_person_during_the_cycle_and_after_it(client, monkeypatch, status):  # rule: N8, Q9
+    monkeypatch.setattr(progress.repo_progress, "get_cycle", lambda conn, cid: dict(CYCLE, status=status))
     sign_in(client, "ann@x.test")
-    html = client.get(f"/app/admin/progress/{CID}").text  # CYCLE is launched
-    for gone in ("71%", "89%", "9/9", "8/9", "0/6", "Бюлетенів видано"):
-        assert gone not in html
-    assert "50-99%" in html and "1-4" in html  # overall band + coarse not-started count only
-    for gone in ("Завершив", "В процесі", "Статус", 'class="bar', "chip ok", "chip warn", "chip bad"):  # Q9
-        assert gone not in html
-    assert "Оксана Мельник" in html  # the roster itself stays
-    d = progress.build(ROWS)
-    assert all(p[k] is None for p in d["people"] for k in ("label", "wcls", "chip", "status"))
-    assert d["overall_label"] == "50-99%" and d["issued"] is None and d["not_started"] == "1-4"
-    assert all(p["issued"] is None and p["assigned"] is None and p["pct"] is None for p in d["people"])
-    closed = dict(CYCLE, status="closed")
-    monkeypatch.setattr(progress.repo_progress, "get_cycle", lambda conn, cid: closed)
     html = client.get(f"/app/admin/progress/{CID}").text
-    assert "71%" in html and "9/9" in html and "Розпочато форм" in html
+    assert "Близько половини або більше" in html and "Пораховано 12.01.2027" in html and "Оксана Мельник" in html
+    for gone in ("%", "Завершив", "В процесі", "Статус", "Без жодної", "Розпочато", 'class="bar', "Закрито без відповіді"):
+        assert gone not in html.split('id="fill-range"')[1], gone
 
 
-def test_N8_199_of_200_is_not_rounded_into_100():  # rule: N8
-    rows = [{"email": "a", "name": "A B", "department": "X", "assigned": 200, "done": 199, "issued": 200}]
-    d = progress.build(rows)
-    assert d["overall_label"] == "50-99%" and d["people"][0]["label"] is None and not d["people"][0]["full"]
-
-
-def test_progress_percent_is_half_up_and_never_100_before_everyone_is_done():  # rule: A4, Q3
-    assert progress.percent(1, 8) == 13 and progress.percent(3, 8) == 38  # half-even gave 12 for 1 of 8
-    assert progress.percent(199, 200) == 99 and progress.percent(1999, 2000) == 99  # 99.95 would round to 100
-    assert progress.percent(8, 8) == 100 and progress.percent(0, 0) == 0
-    rows = [{"email": "a", "name": "A B", "department": "X", "assigned": 2000, "done": 1999, "issued": 2000}]
-    d = progress.build(rows, exact=True)
-    assert d["overall_label"] == "99%" and d["people"][0]["label"] == "99%" and not d["people"][0]["full"]
-
-
-def test_Q3_Q4_build_participation_and_status():  # rule: Q3, Q4, L4
-    d = progress.build(ROWS, exact=True)
-    assert (d["overall"], d["count"], d["issued"], d["not_started"]) == (71, 3, 18, 1)  # 17 of 24 done
-    assert [p["status"] for p in d["people"]] == ["Завершив", "Закрито, частково", "Закрито без відповіді"]  # L4: exact = ended
-    assert d["people"][1]["wcls"] == "w90" and d["people"][2]["team"] == "-"
-    assert progress.build([], exact=True)["overall"] == 0
+def test_no_range_before_the_first_count_and_in_a_small_cycle():
+    assert progress.build(ROWS)["overall_label"] == "Ще не пораховано"
+    assert progress.build(ROWS, {"range": "few", "day": date(2027, 1, 12)})["overall_label"] == "Не показується"
+    d = progress.build(ROWS, FILL)
+    assert set(d) == {"fill", "overall_label", "counted_on", "count", "people"}
+    assert all(set(x) == {"name", "initials", "team", "left"} for x in d["people"])
 
 
 def test_Q7_admin_sees_the_screen_with_the_mock_blocks(client, monkeypatch):  # rule: Q2, Q7
@@ -88,7 +68,7 @@ def test_Q7_admin_sees_the_screen_with_the_mock_blocks(client, monkeypatch):  # 
     sign_in(client, "ann@x.test")
     assert client.get("/app/admin/progress").headers["location"] == f"/app/admin/progress/{CID}"
     html = client.get(f"/app/admin/progress/{CID}").text
-    for text in ("Прогрес: Річне ревʼю", "Загальна участь", "71%", "Оксана Мельник", "9/9", "Закрито без відповіді"):
+    for text in ("<h1>Річне ревʼю</h1>", "Хід збору", "Надіслані форми", "Оксана Мельник"):
         assert text in html
     # Q7/K9: «Нагадати» is a record-only form on a launched cycle, else a disabled button that says why
     assert re.search(r'action="/app/admin/progress/[^"]+/remind"', html) or re.search(
@@ -120,22 +100,17 @@ def test_Q5_no_started_cycle_renders_empty_page(client, monkeypatch):  # rule: Q
     assert "прогресу немає" in client.get("/app/admin/progress").text
 
 
-def test_Q3_bar_is_full_only_at_100():  # rule: Q3
-    rows = [{"email": "a", "name": "A B", "department": "X", "assigned": 100, "done": 99, "issued": 100},
-            {"email": "b", "name": "C D", "department": "X", "assigned": 4, "done": 4, "issued": 4}]
-    assert [p["wcls"] for p in progress.build(rows, exact=True)["people"]] == ["w95", "w100"]
-
-
 def test_Q2_repo_reads_no_answer_tables():  # rule: Q2
     import inspect
     from veilback.web import repo_progress
     src = inspect.getsource(repo_progress).lower()
-    for table in ("submission", "spent_token", "ballot", "report"):
+    assert "p.done" not in src and "where done" not in src  # 0180: the page counts nothing at the moment it is opened
+    for table in ("submission", "spent_token", "ballot", "report", "issuance"):
         assert f"from {table}" not in src and f"join {table}" not in src
 
 
 def test_Q6_row_cap_keeps_the_true_count(monkeypatch):  # rule: Q6
-    rows = [{"email": str(i), "name": f"P {i}", "department": None, "assigned": 1, "done": 0, "issued": 0}
+    rows = [{"email": str(i), "name": f"P {i}", "department": None}
             for i in range(progress.MAX_ROWS + 5)]
     d = progress.build(rows)
     assert (len(d["people"]), d["count"]) == (progress.MAX_ROWS, progress.MAX_ROWS + 5)

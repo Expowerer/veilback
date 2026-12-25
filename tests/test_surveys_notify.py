@@ -41,6 +41,8 @@ def test_one_shot_retries_stop_at_five_and_a_reminder_never_retries_past_its_day
 # rule: X4
 def test_texts_carry_only_the_cycle_name_and_the_link():
     for kind in n.KINDS:
+        if kind == n.REMINDER_ADMIN:
+            continue  # only inside a letter: test_surveys_reminder_plan.py
         subject, text = n.render(kind, "Q4 360\n  review", "https://surveys.example/app")
         assert "Q4 360 review" in subject + text and "https://surveys.example/app" in text
         assert "\n" not in subject and "{" not in subject + text

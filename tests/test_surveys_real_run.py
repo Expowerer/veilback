@@ -10,6 +10,7 @@ import uuid
 import psycopg
 import pytest
 
+from older_cycle import no_access_rule
 from veilback.core import cycle_kind, run_mode
 from veilback.web import repo_calibrate, repo_cycles, web as web_app
 from veilback.web.screens import system
@@ -158,11 +159,12 @@ class Launch:
         self.question = self.approved = True
         self.outside_ai = False
         self.also = None  # run in the launch transaction, after everything else
+        no_access_rule(admin)
 
     def run(self, web):
         cid = self.cid
         with web.transaction():
-            web.execute("INSERT INTO cycle (id, name, ai_paraphrase) VALUES (%s, 'Q3 360', %s)", (cid, self.outside_ai))
+            web.execute("INSERT INTO cycle (id, name, ai_paraphrase, closes_at, forms_together) VALUES (%s, 'Q3 360', %s, now() + interval '30 days', false)", (cid, self.outside_ai))
             if self.question:
                 web.execute("INSERT INTO cycle_question (cycle_id, position, question_id) VALUES (%s, 1, 'q1')", (cid,))
             web.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) VALUES (%s, %s, %s, 'self', %s)",
@@ -296,7 +298,7 @@ def test_one_person_cannot_take_two_seats_and_an_admin_address_is_refused_at_onc
 ])
 def test_test_keys_and_pulse_can_never_be_real(conns, sql, constraint):
     _, web, _ = conns
-    cid = web.execute("INSERT INTO cycle (name) VALUES ('Q3') RETURNING id").fetchone()["id"]
+    cid = web.execute("INSERT INTO cycle (name, closes_at) VALUES ('Q3', now() + interval '30 days') RETURNING id").fetchone()["id"]
     with pytest.raises(psycopg.errors.CheckViolation) as e:
         web.execute(sql, (cid,))
     assert e.value.diag.constraint_name == constraint

@@ -1,0 +1,14 @@
+{% extends "report_base.html" %}
+{% block rtitle %}Оцінки · {{ person }}{% endblock %}
+{% block body %}
+<div class="row mb6 top-row"><a href="/app/reports" title="Назад">←</a><h1 class="m0">{{ person }}, {{ cycle_name }}</h1></div>
+{% if acted_note %}<div class="note bad" id="acted-note">{{ acted_note }}</div>{% endif %}
+<div class="card" id="hr-scores"><div class="tablewrap"><table>
+<tr><th>Компетенція</th><th>Оцінка</th><th>Рівень</th></tr>
+{% for title, cell in topics %}<tr><td>{{ title }}</td><td>{% if cell.shown %}<span class="chip {{ cell.cls }}">{{ cell.text }}</span>{% else %}<span class="muted">{% if cell.none %}не рахується{% elif cell.asked is defined and not cell.asked %}не питали{% else %}замало відповідей{% endif %}</span>{% endif %}</td><td>{{ cell.level if cell.shown and cell.level else "—" }}</td></tr>
+{% set s = {"name": title} %}{% include "_competency_summary.html" %}
+{% endfor %}
+<tr class="total"><td>Загалом</td><td>{% if total.shown %}<span class="chip {{ total.cls }}">{{ total.text }}</span>{% else %}<span class="muted">замало відповідей</span>{% endif %}</td><td>{{ total.level if total.shown and total.level else "—" }}</td></tr>
+</table></div>
+<p class="muted small">{% if summaries %}HR зі списку циклу бачить ці цифри та узагальнення коментарів.{% else %}HR зі списку циклу бачить лише ці цифри.{% endif %} Кожне відкриття записується в журнал.</p></div>
+{% endblock %}

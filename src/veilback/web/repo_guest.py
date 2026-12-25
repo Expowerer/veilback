@@ -85,9 +85,10 @@ def outside_counts(conn, cycle_id) -> dict:
 
 
 def list_guests(conn, cycle_id):
-    """The setup list. A guest whose peer row was removed on the nomination screen has no `reviewee_name`."""
+    """The setup list. A guest whose peer row was removed on the nomination screen has no `reviewee_name`. The consent is
+    not returned: it can only be given while the cycle runs, so it would tell the admin who has come."""
     return conn.execute(
-        """SELECT e.id, e.email, e.display_name, e.revoked_at, e.consent_at,
+        """SELECT e.id, e.email, e.display_name, e.revoked_at,
                   (SELECT string_agg(COALESCE(d.display_name, p.reviewee), ', ') FROM participant p
                      LEFT JOIN directory d ON lower(d.work_email) = lower(p.reviewee)
                     WHERE p.cycle_id = e.cycle_id AND p.role = 'peer' AND lower(p.reviewer) = e.email) AS reviewee_name

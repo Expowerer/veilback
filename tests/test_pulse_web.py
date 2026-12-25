@@ -146,11 +146,11 @@ def prepare_result(admin, cid, shown_impact=False):
     return res
 
 
-def test_the_issued_label_never_steps_by_one_ballot_while_the_wave_is_open():
-    def label(n, status="launched", total=300):
-        return pulse_admin.issued_label({"issued_live": n, "audience_count": total, "status": status})
-    assert [label(n) for n in (0, 1, 2, 148, 150, 299, 300)] == ["0%", "1-49%", "1-49%", "1-49%", "50-99%", "50-99%", "100%"]
-    assert label(149, "closed") == "149" and label(0, total=None) == "0%"
+def test_nothing_is_said_about_issued_ballots_while_the_wave_is_open():
+    def label(n, status="launched"):
+        return pulse_admin.issued_label({"issued_live": n, "audience_count": 300, "status": status})
+    assert {label(n) for n in range(301)} == {"буде видно після закриття"}
+    assert label(149, "closed") == "149"
 
 
 def test_results_are_409_until_aggregation_then_page_and_csv_show_the_same_cells(web, admin):  # noqa: F811
@@ -159,7 +159,7 @@ def test_results_are_409_until_aggregation_then_page_and_csv_show_the_same_cells
     for path in ("results", "results.csv"):
         assert c.get(f"/app/pulse/waves/{cid}/{path}", headers=HR).status_code == 409  # open
     live = c.get(f"/app/pulse/waves/{cid}", headers=HR).text
-    assert "видано бюлетенів: 1-49%<" in live and "отримано відповідей" not in live  # N8: a coarse band; no result yet
+    assert "видано бюлетенів: буде видно після закриття<" in live and "отримано відповідей" not in live  # N8: a coarse band; no result yet
     assert c.post(f"/app/pulse/waves/{cid}/close", headers=ADM).status_code == 303
     assert "видано бюлетенів: 1<" in c.get(f"/app/pulse/waves/{cid}", headers=HR).text  # exact only after close
     assert c.get(f"/app/pulse/waves/{cid}/results", headers=HR).status_code == 409  # closed, not aggregated (P18)

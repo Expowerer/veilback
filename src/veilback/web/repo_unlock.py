@@ -27,10 +27,10 @@ def closed_cycles(conn, mode):
         """SELECT c.id, c.name, c.kind, c.real_run, EXISTS (SELECT 1 FROM cycle_reshuffled s WHERE s.cycle_id = c.id) AS reshuffled, c.test_keys,
                   EXISTS (SELECT 1 FROM cycle_flushed f WHERE f.cycle_id = c.id) AS flushed
              FROM cycle c
-            WHERE (c.status = 'closed' AND (%s OR EXISTS (SELECT 1 FROM cycle_flushed f WHERE f.cycle_id = c.id))
+            WHERE c.trial_owner IS NULL AND ((c.status = 'closed' AND (%s OR EXISTS (SELECT 1 FROM cycle_flushed f WHERE f.cycle_id = c.id))
                    AND NOT EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
                    AND NOT EXISTS (SELECT 1 FROM published_counts p WHERE p.cycle_id = c.id AND p.destroyed > 0))
-                  OR """ + DONE + """
+                  OR """ + DONE + """)
             ORDER BY c.name""", (mode != "real",)).fetchall(), mode)  # an already aggregated cycle gets no window (U1; the 0023 trigger agrees)
 
 

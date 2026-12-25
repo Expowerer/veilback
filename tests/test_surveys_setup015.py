@@ -4,8 +4,10 @@ import re
 
 import psycopg
 import pytest
+from older_cycle import older_rules
 from fastapi.testclient import TestClient
 
+import an_admin
 from veilback.web import holders, repo_copy, repo_cycles, repo_heatmap, repo_progress, repo_report, repo_team
 from veilback.web.screens import cycle_setup
 from veilback.web.web import create_app
@@ -29,6 +31,8 @@ def client_on_db(conns):
     def make(email, scopes):
         repo = FakeRepo()
         repo.scopes = {email: scopes}
+        if "surveys_admin" in scopes:
+            an_admin.make(conns[0], email)
         msal = FakeMsal()
         msal.email = email
         client = TestClient(create_app(SETTINGS, connect=lambda: contextlib.nullcontext(web), repo=repo, msal_app=msal),
@@ -76,7 +80,9 @@ def test_preview_shows_the_roles_own_questions_and_nothing_to_send(conns, client
     admin, web, _ = conns
     cid = draft(admin, "TEST p")
     assert repo_cycles.save_draft(web, cid, "TEST p", "summary", False, None, [("Для всіх?", True), ("Лише колегам?", False)],
-                                  free_text=True, question_roles=[["self", "peer"], ["peer"]], intro="Вітаємо.\n\nДругий абзац.")
+                                  free_text=True, question_roles=[["self", "peer"], ["peer"]], intro="Вітаємо.\n\nДругий абзац.",
+                                  ai_paraphrase=True)
+    admin.execute("UPDATE cycle_question SET competency = 'Тема' WHERE cycle_id = %s", (cid,))
     client = client_on_db("ann@x.test", {"surveys_admin"})
     page = client.get(f"/app/admin/cycles/{cid}/preview?role=peer").text
     assert "Вітаємо.\n\nДругий абзац." in page and "Лише колегам?" in page and "<textarea" in page

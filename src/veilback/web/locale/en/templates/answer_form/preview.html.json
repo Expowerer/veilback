@@ -5,7 +5,8 @@
  "Роль рецензента": "Reviewer role",
  "Дедлайн": "Deadline",
  "Керівник бачитиме": "The manager will see",
- "; групи менші за": "; groups smaller than",
  "людей приховані.": "people are hidden.",
- "Ви оцінюєте: імʼя людини": "You are reviewing: the person’s name"
+ "Ви оцінюєте: імʼя людини": "You are reviewing: the person’s name",
+ "групи менші за": "groups smaller than",
+ "У формі цієї ролі не буде відкритих питань, бо їхні тексти не збираються:": "The form of this role will have no open questions of these, because their texts are not collected:"
 }

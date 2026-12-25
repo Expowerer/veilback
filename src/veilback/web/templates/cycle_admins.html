@@ -1,0 +1,24 @@
+{% extends "cycle_setup/base.html" %}
+{% block body %}
+{% if frame %}{% include "_cycle_head.html" %}<h2 class="page-title">Адміністратори циклу</h2>{% else %}<div class="pagehead"><div><h1>Адміністратори циклу</h1><div class="muted">{{ cycle.name }}</div></div></div>{% endif %}
+{% if error %}<div class="note bad" id="admins-error">{{ error }}</div>{% endif %}
+{% if done %}<div class="note ok" id="admins-done">Список адміністраторів змінено.</div>{% endif %}
+{% if cycle.orphan %}<div class="note warn" id="admins-orphan">У цього циклу немає адміністратора.</div>{% endif %}
+{% if cycle.unrecorded %}<div class="note" id="admins-unrecorded">Хто створив цей цикл, не записано: його бачать і ним керують усі адміністратори, доки хтось не візьме його на себе.</div>{% endif %}
+{% if cycle.take %}<form class="card" method="post" action="/app/admin/cycles/{{ cycle.id }}/administrators/take" id="admins-take">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<p>Якщо ви візьмете цикл на себе, інші адміністратори його більше не бачитимуть.</p>
+<label class="pick"><input type="checkbox" required> <span>Так, взяти цей цикл на себе</span></label>
+<button class="btn" type="submit">Взяти на себе</button></form>{% endif %}
+{% if people %}<div class="card"><div class="tablewrap"><table id="admins-list">
+<tr><th>Людина</th><th></th><th></th></tr>
+{% for p in people %}<tr><td><b>{{ p.name or p.person_key }}</b> <span class="muted small">{{ p.email or "" }}</span></td>
+<td>{% if p.owner %}<span class="chip">власник</span>{% endif %}{% if not p.holds %} <span class="chip warn">без права адміністратора</span>{% endif %}</td>
+<td>{% if cycle.manage %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/administrators/remove"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="person" value="{{ p.person_key }}"><button class="btn sm" type="submit">Прибрати</button></form>{% endif %}</td></tr>{% endfor %}
+</table></div></div>{% endif %}
+{% if cycle.manage %}<form class="card" method="post" action="/app/admin/cycles/{{ cycle.id }}/administrators/add" id="admins-add">
+<input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="admins-person">Додати людину з правом адміністратора</label>
+<select id="admins-person" name="person">{% for c in candidates %}<option value="{{ c.person_key }}">{{ c.name }} ({{ c.email }})</option>{% endfor %}</select></div>
+<button class="btn" type="submit" {{ "disabled" if not candidates }}>Додати</button></form>{% endif %}
+{% endblock %}

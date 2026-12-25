@@ -1,5 +1,7 @@
 {
- "сервіс ШІ не відповів; нічого не змінено, відкрийте звіти пізніше ще раз": "the AI service did not answer; nothing changed, open the reports again later",
+ "Цей браузер зараз відкритий за запрошенням зовнішнього рецензента. Щоб увійти як працівник, вийдіть із нього.": "This browser is open by an invitation for an outside reviewer. To sign in as an employee, leave it first.",
+ "звіти не відкрито: замалий ліміт запитів до ШІ. Нічого не змінено й не знищено; відкриття можна повторити, коли ліміт збільшать": "the reports were not opened: the limit of AI requests is too low. Nothing was changed or destroyed; the opening can be repeated once the limit is raised",
+ "звіти не відкрито: сервіс ШІ не відповів. Нічого не змінено й не знищено; відкриття можна повторити пізніше": "the reports were not opened: the AI service did not answer. Nothing was changed or destroyed; the opening can be repeated later",
  "Головна": "Home",
  "Вхід і участь": "Sign-in and participation",
  "Мої оцінювання": "My reviews",
@@ -14,7 +16,6 @@
  "Пульс: конструктор": "Pulse: builder",
  "Пульс: результати": "Pulse: results",
  "Ключ тримача": "Holder key",
- "Теплова карта й 9-box": "Heatmap and 9-box",
  "Система": "System",
  "Як захищена анонімність": "How anonymity is protected",
  "Акаунт": "Account",
@@ -77,8 +78,6 @@
  "Скоріше погоджуюсь": "Somewhat agree",
  "Повністю погоджуюсь": "Strongly agree",
  "Рівень доступу до звіту «Лише перегляд у порталі»: керівник і HR бачитимуть оцінки без коментарів.": "Report access level ‘View in the portal only’: the manager and HR will see the scores without comments.",
- "Рівень доступу до звіту «Перегляд і передавання»: керівник і HR бачитимуть те, що дозволяють налаштування цього циклу.": "Report access level ‘View and pass on’: the manager and HR will see what this cycle’s settings allow.",
- "Рівень доступу до звіту «Перегляд, передавання й експорт»: керівник і HR бачитимуть те, що дозволяють налаштування цього циклу.": "Report access level ‘View, pass on and export’: the manager and HR will see what this cycle’s settings allow.",
  "Оцінки зі звіту без коментарів працівник і його керівник можуть показати іншій людині в порталі.": "The employee and their manager can show the scores from the report, without comments, to another person in the portal.",
  "Передавання звіту іншій людині в цьому циклі вимкнено.": "Passing the report on to another person is switched off in this cycle.",
  "повну версію звіту": "the full version of the report",
@@ -117,7 +116,11 @@
  "Вибір колег": "Peer choice",
  "Цикл уже запущено: список колег зафіксовано, нікого додати чи затвердити не можна. Забуту людину може додати адміністратор на сторінці «Додати людей».": "The cycle is already launched: the list of peers is fixed, nobody can be added or approved. An admin can add a forgotten person on the «Add people» page.",
  "ключ вікна підмінили: вікно закрито, нічого не змінено. Повідомте того, хто обслуговує сервер": "the window key was replaced: the window is closed, nothing was changed. Tell the person who runs the server",
- "Рівень доступу до звіту «Перегляд за налаштуваннями»: керівник і HR бачитимуть те, що дозволяють налаштування цього циклу.": "Report access level ‘View as set’: the manager and HR will see what this cycle’s settings allow.",
- "Рівень доступу до звіту «Перегляд і експорт»: керівник і HR бачитимуть те, що дозволяють налаштування цього циклу.": "Report access level ‘View and export’: the manager and HR will see what this cycle’s settings allow.",
- "Оцінка підлеглого (другий керівник)": "Direct report review (second manager)"
+ "Оцінка підлеглого (другий керівник)": "Direct report review (second manager)",
+ "Рівень доступу до звіту: «Перегляд і передавання». Хто його читає, сказано нижче.": "Report access level: ‘View and pass on’. Who reads the report is said below.",
+ "Рівень доступу до звіту: «Перегляд, передавання й експорт». Хто його читає, сказано нижче.": "Report access level: ‘View, pass on and export’. Who reads the report is said below.",
+ "Рівень доступу до звіту: «Перегляд за налаштуваннями». Хто його читає, сказано нижче.": "Report access level: ‘View as set’. Who reads the report is said below.",
+ "Рівень доступу до звіту: «Перегляд і експорт». Хто його читає, сказано нижче.": "Report access level: ‘View and export’. Who reads the report is said below.",
+ "інших немає, керівник його не отримує": "nobody else, the manager does not get it",
+ "Рівень доступу до звіту: «Лише перегляд у порталі». Хто його читає, сказано нижче.": "Report access level: ‘View in the portal only’. Who reads the report is said below."
 }

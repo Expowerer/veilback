@@ -3,7 +3,6 @@ actions on the rows of one person found by exact full email (L4: audited,no pref
 shows done/issued state, an answer, a ballot or a signature, and every action ends in the same neutral text.
 Server-rendered, no script (W5)."""
 import uuid
-from urllib.parse import urlencode
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -18,10 +17,11 @@ from veilback.web.security import csrf_token
 
 SCOPE = "surveys_hr"
 FLASH = {  # one fixed text per action (F-a): the result never tells whether the form was done, issued or re-issued
+    "no-done": ("warn", "У цьому циклі форму не позначають виконаною."),
     "ok": ("ok", "Запит оброблено. Якщо дія була можлива, її виконано й записано в журнал."),
     "ok-reissue": ("ok", "Запит оброблено. Чи щось змінено, тут навмисно не показано: це видало б, чи людина вже відповіла. "
-                      "Повторний доступ зʼявляється лише тоді, коли форму ще не надіслано, доступ уже видавався і повторно "
-                      "його ще не давали; така зміна записується в журнал. В інших випадках нічого не змінено."),
+                      "Повторний доступ зʼявляється лише тоді, коли форму ще не надіслано, доступ уже видавався, повторно "
+                      "його ще не давали і дедлайн не минув. В інших випадках нічого не змінено."),
 }
 
 
@@ -31,13 +31,11 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
             raise HTTPException(status_code=403, detail="not allowed")
         return conn
 
-    def back(cycle_id, q, msg):
-        return RedirectResponse("/app/admin/support?" + urlencode({"cycle": str(cycle_id), "q": q, "msg": msg}),
-                                status_code=303)
+    def back(cycle_id, msg):
+        return RedirectResponse(f"/app/admin/support?cycle={cycle_id}&msg={msg}", status_code=303)
 
-    @app.get("/app/admin/support")
-    def page(request: Request, cycle: str = "", q: str = "", msg: str = "", email: str = Depends(signed_in_email),
-             conn=Depends(hr)):
+    def show(request, conn, email, cycle: str = "", q: str = "", msg: str = "", asked: bool = False, status_code=200):
+        """The searched address comes in a form body and is answered on the same page: it is never part of an address."""
         cycles = repo_reissue.list_launched(conn)
         chosen = next((c for c in cycles if str(c["id"]) == cycle), cycles[0] if cycles else None)
         gone = bool(cycle) and chosen is not None and str(chosen["id"]) != cycle  # closed meanwhile: never search another one
@@ -49,9 +47,19 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
         rows = find(conn, chosen["id"], q, email) if chosen is not None and q else []  # audited
         return templates.TemplateResponse(request, "support.html", {
             "csrf": csrf_token(request), "cycles": cycles, "cycle": chosen, "q": q, "rows": rows,
-            "searched": bool(q), "blank": "q" in request.query_params and not q and not gone, "gone": gone, "wave": wave,
+            "searched": bool(q), "blank": asked and not q and not gone, "gone": gone, "wave": wave,
             "flash": (FLASH[msg][0], tr(FLASH[msg][1])) if msg in FLASH else None,
-            "role_titles": {role: tr(title) for role, title in ROLE_TITLES.items()}})
+            "role_titles": {role: tr(title) for role, title in ROLE_TITLES.items()}}, status_code=status_code)
+
+    @app.get("/app/admin/support")
+    def page(request: Request, cycle: str = "", msg: str = "", email: str = Depends(signed_in_email), conn=Depends(hr)):
+        return show(request, conn, email, cycle, msg=msg)
+
+    @app.post("/app/admin/support/search")
+    async def search(request: Request, email: str = Depends(signed_in_email), conn=Depends(hr)):
+        form = await request.form()
+        return await run_in_threadpool(show, request, conn, email, str(form.get("cycle", "")), str(form.get("q", "")),
+                                       "", True)
 
     async def read(request):
         form = await request.form()
@@ -62,8 +70,7 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
         role = str(form.get("role", ""))
         if role not in ROLE_TITLES:
             raise HTTPException(status_code=400, detail="bad request")
-        return (cycle_id, str(form.get("reviewer", "")), str(form.get("reviewee", "")), role,
-                str(form.get("q", ""))[:200])
+        return cycle_id, str(form.get("reviewer", "")), str(form.get("reviewee", "")), role
 
     @app.post("/app/admin/support/reissue-wave")
     async def reissue_wave(request: Request, email: str = Depends(signed_in_email), conn=Depends(hr)):
@@ -76,19 +83,22 @@ def register(app, repo, get_conn, signed_in_email, repo_reissue=repo_reissue_def
             await run_in_threadpool(repo_reissue.reissue_wave, conn, cycle_id, str(form.get("person", "")), email)
         except repo_reissue.Refused:  # F-a: a refusal would say whether a ballot was taken
             pass
-        return back(cycle_id, str(form.get("q", ""))[:200], "ok-reissue")
+        return back(cycle_id, "ok-reissue")
 
     @app.post("/app/admin/support/reissue")
     async def reissue(request: Request, email: str = Depends(signed_in_email), conn=Depends(hr)):
-        cycle_id, reviewer, reviewee, role, q = await read(request)
+        cycle_id, reviewer, reviewee, role = await read(request)
         try:
             await run_in_threadpool(repo_reissue.reissue, conn, cycle_id, reviewer, reviewee, role, email)
         except repo_reissue.Refused:  # F-a: a refusal says whether the form was done, so it looks like success
             pass
-        return back(cycle_id, q, "ok-reissue")
+        return back(cycle_id, "ok-reissue")
 
     @app.post("/app/admin/support/done")
     async def done(request: Request, email: str = Depends(signed_in_email), conn=Depends(hr)):
-        cycle_id, reviewer, reviewee, role, q = await read(request)
-        await run_in_threadpool(repo_reissue.mark_done, conn, cycle_id, reviewer, reviewee, role, email)
-        return back(cycle_id, q, "ok")
+        cycle_id, reviewer, reviewee, role = await read(request)
+        try:
+            await run_in_threadpool(repo_reissue.mark_done, conn, cycle_id, reviewer, reviewee, role, email)
+        except repo_reissue.NoMarkDone:
+            return back(cycle_id, "no-done")
+        return back(cycle_id, "ok")

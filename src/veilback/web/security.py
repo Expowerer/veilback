@@ -15,6 +15,7 @@ CSRF_HEADER = "x-csrf-token"
 VENDOR_PATH = "/app/static/vendor/"
 CSRF_FIELD = "csrf"
 ASSISTANT_PATH = "/app/assistant"
+BAD_TOKEN = "bad CSRF token"
 
 
 def csp_middleware(app):
@@ -49,4 +50,4 @@ async def require_csrf(request: Request) -> None:
     if sent is None and "form" in request.headers.get("content-type", ""):
         sent = (await request.form()).get(CSRF_FIELD)
     if not expected or not sent or not hmac.compare_digest(str(sent), expected):
-        raise HTTPException(status_code=403, detail="bad CSRF token")
+        raise HTTPException(status_code=403, detail=BAD_TOKEN)

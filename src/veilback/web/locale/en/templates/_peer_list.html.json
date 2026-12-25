@@ -1,0 +1,16 @@
+{
+ "чекає на погодження": "waiting for approval",
+ "Цим колегам форми ще не надіслано. Решта форм про цю людину вже працює.": "These peers have not been sent forms yet. The other forms about this person are already open.",
+ "Список склав(ла):": "List entered by:",
+ "Погодив(ла):": "Approved by:",
+ "Це колеги з вашого минулого циклу. Приберіть зайвих, додайте нових і підтвердьте список.": "These are the peers of your last cycle. Remove those who no longer fit, add new ones and confirm the list.",
+ "Підтвердити список": "Confirm the list",
+ "Колеги з минулого циклу: людина ще не підтвердила цей список.": "Peers of the last cycle: the person has not confirmed this list yet.",
+ "У списку менше трьох колег. Продовжити можна, але група «Колеги» у звіті не покажеться: для неї потрібні щонайменше 3 відповіді.": "The list has fewer than three peers. You may continue, but the «Peers» group will not be shown in the report: it needs at least 3 answers.",
+ "Форми отримають усі колеги зі списку одночасно. Після цього список змінити не можна.": "Everyone on the list gets the form at the same time. The list cannot be changed after that.",
+ "Погодити весь список": "Approve the whole list",
+ "Жодну форму про цю людину ще не надіслано.": "No form about this person has been sent yet.",
+ "Колег у списку немає: після погодження підуть лише інші форми про цю людину, а група «Колеги» у звіті не покажеться.": "There are no colleagues on the list: after the approval only the other forms about this person go out, and the group Colleagues is not shown in the report.",
+ "Усі форми про цю людину підуть одночасно. Після цього список змінити не можна.": "All forms about this person go out at once. After that the list cannot be changed.",
+ "Погодити: без колег": "Approve: no colleagues"
+}

@@ -1,0 +1,3 @@
+{# The only person asked in this role reads it before answering. True for the whole cycle: everybody added after the
+   launch raises the number of answers the group needs. It never says "you are the only one". #}
+{% if review.group_size == 1 and review.role in ("peer", "report") and not closed %}<div class="note warn" id="af-small-group">Про цю людину в цій ролі запитали менше ніж {{ k_min }} людей, тому оцінок цієї групи у звіті не буде.</div>{% endif %}

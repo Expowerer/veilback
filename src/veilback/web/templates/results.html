@@ -1,14 +1,15 @@
 {% extends "shell.html" %}
 {% block title %}Результати циклу · {{ brand.title }}{% endblock %}
-{% macro scorechip(c) %}{% if c.shown %}<span class="chip {{ c.cls }}">{{ c.text }}</span>{% else %}<span class="muted" title="прихована група">-</span>{% endif %}{% endmacro %}
+{% macro scorechip(c) %}{% if c.shown %}<span class="chip {{ c.cls }}">{{ c.text }}{% if c.level %} · {{ c.level }}{% endif %}</span>{% else %}<span class="muted" title="прихована група">-</span>{% endif %}{% endmacro %}
 {% block body %}
-<div class="pagehead"><div><div class="crumb">Цикли ›</div>
+{% if frame %}{% include "_cycle_head.html" %}<h2 class="page-title">Перевірка й відкриття</h2>{% else %}<div class="pagehead"><div><div class="crumb">Цикли ›</div>
 <h1>Результати{% if cycle_name %}: {{ cycle_name }}{% endif %}</h1>{% if status and status[1] %} <span class="chip {{ status[0] }}">{{ status[1] }}</span>{% endif %}
-<div class="muted">{% if cycle_name %}Дані агреговано, сирі відповіді знищено{% else %}Результати зʼявляються лише після закриття циклу та їх відкриття{% endif %}</div></div><div class="right row">{% if heat_link and recalibrating %}<a class="btn sm" href="/app/heatmap?cycle={{ cycle_id }}">Теплова карта й 9-box</a>{% endif %}</div></div>
+<div class="muted">{% if cycle_name %}Дані агреговано, сирі відповіді знищено{% else %}Результати зʼявляються лише після закриття циклу та їх відкриття{% endif %}</div></div><div class="right row">{% if heat_link and recalibrating %}<a class="btn sm" href="/app/heatmap?cycle={{ cycle_id }}">Теплова карта</a>{% endif %}</div></div>{% endif %}
 {% if cycles|length > 1 or (cycles and not cycle_name) %}<div class="row" role="group" aria-label="Цикл"><span class="muted small">Цикл:</span>{% for c in cycles %}<a class="btn sm{% if c.id == cycle_id %} primary{% endif %}" href="/app/results?tab={{ tab }}&amp;cycle={{ c.id }}"{% if c.id == cycle_id %} aria-current="true"{% endif %}>{{ c.name }}{% if c.status_label %} · {{ c.status_label }}{% endif %}</a>{% endfor %}</div>{% endif %}
 {% if not cycle_name and removed %}{% include "_removed_reports.html" %}
 {% elif not cycle_name %}<div class="card"><p class="muted">{{ "Для вибраного циклу агрегованих результатів немає." if cycles else "Агрегованих циклів ще немає." }}</p></div>
 {% else %}
+{% if acted_note %}<div class="note bad" id="acted-note">{{ acted_note }}</div>{% endif %}
 <div class="tabs">{% for key, title in tabs %}<a href="/app/results?tab={{ key }}&amp;cycle={{ cycle_id }}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
 
 {% if tab == "cal" %}
@@ -18,8 +19,7 @@
 <div class="tablewrap"><table><tr><th>Працівник</th><th>Самооцінка</th><th>Керівник</th><th>Колеги</th><th>Розрахована</th>{% if stored %}<th>Після калібрування</th><th>Причина зміни</th>{% endif %}</tr>
 {% for p in cal %}<tr><td><b>{{ p.name }}</b></td><td>{{ scorechip(p.self) }}</td><td>{{ scorechip(p.manager) }}</td><td>{{ scorechip(p.peer) }}</td><td>{{ scorechip(p.calc) }}</td>{% if stored %}
 <td>{% if p.calibrated %}<span class="chip">{{ p.calibrated }}</span>{% else %}-{% endif %}</td><td>{{ p.reason or "-" }}{% if (p.calibrated or p.reason) and p.by and p.at %}<div class="muted small">Змінено: {{ p.by }}, {{ p.at.strftime("%d.%m.%Y") }}</div>{% endif %}</td>{% endif %}</tr>
-{% else %}<tr><td colspan="{{ 7 if stored else 5 }}" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
-<div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle_id }}">Далі: публікація звітів</a></div></div>
+{% else %}<tr><td colspan="{{ 7 if stored else 5 }}" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div></div>
 {% else %}
 <div class="card"><h2>Калібрування оцінок</h2>
 <p class="muted">HR разом із керівниками вирівнює оцінки між командами до публікації. Змінена оцінка потребує причини.</p>
@@ -35,8 +35,7 @@
 <td>{% if off %}<input type="text" disabled title="{{ off }}" value="{{ p.reason }}" placeholder="-">
 {% else %}<input type="text" name="w:{{ p.reviewee }}" maxlength="200" value="{{ p.reason }}" placeholder="{{ 'обовʼязково для кожної зміни' if p.locked else 'обовʼязково, якщо оцінка змінена' }}" aria-label="Причина зміни">{% endif %}{% if p.by and p.at %}<div class="muted small">Змінено: {{ p.by }}, {{ p.at.strftime("%d.%m.%Y") }}</div>{% endif %}</td></tr>
 {% else %}<tr><td colspan="7" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
-<div class="row"><button class="btn primary" type="submit"{% if cal_off %} disabled title="{{ cal_off }}"{% endif %}>{{ "Зберегти перекалібрування" if recalibrating else "Зберегти калібрування" }}</button></div></form>
-<div class="row next-step"><a class="btn" href="/app/results?tab=rel&amp;cycle={{ cycle_id }}">Далі: публікація звітів</a></div></div>
+<div class="row"><button class="btn primary" type="submit"{% if cal_off %} disabled title="{{ cal_off }}"{% endif %}>{{ "Зберегти перекалібрування" if recalibrating else "Зберегти калібрування" }}</button></div></form></div>
 {% endif %}
 {% if manual %}<div class="card" id="hints"><h2>Підказки для калібрування</h2>
 {% if hints %}<p class="muted">Середня оцінка, яку ставив керівник, поруч із середнім по компанії: {{ "%.1f"|format(hints.company) }}. Позначено різницю від {{ "%.1f"|format(hints.delta) }}. Бачить лише HR.{% if manual %} Оцінки автоматично не змінюються, рішення приймає HR.{% endif %}</p>
@@ -47,8 +46,9 @@
 {% endif %}
 
 {% else %}
+{% if check %}{% include "_report_check.html" %}{% endif %}
 {% set waiting = rel|rejectattr("released")|list|length %}
-<div class="grid2"><div class="card"><h2>Публікація звітів</h2>
+<div class="grid2">{% if not check %}<div class="card"><h2>Публікація звітів</h2>
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
 {% if write_off %}<div class="note warn">Публікація вимкнена: {{ write_off }}.</div>{% endif %}
 {% if waiting or (rel and not recalibrating) %}<form method="post" action="/app/results/release" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="all" value="1">
@@ -66,15 +66,14 @@
 {% if p.manager and p.manager.can_reset %}<form method="post" action="/app/results/access"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="reviewee" value="{{ p.reviewee }}"><input type="hidden" name="action" value="reset"><button class="btn sm" type="submit">Прибрати, повернути керівника з довідника</button></form>{% endif %}{% endif %}{% endif %}</td></tr>
 {% else %}<tr><td colspan="4" class="muted">Немає опублікованих звітів.</td></tr>{% endfor %}</table></div>
 <p class="muted small">Опублікований звіт заморожено: відкликати не можна.{% if manual %} Виправлення (калібрування) створює нову версію, стара зберігається, людина бачить «оновлено».{% endif %}</p>
-{% if cycle_csv %}<div class="row" id="cycle-csv"><a class="btn" href="/app/results/export.csv?cycle={{ cycle_id }}">Завантажити CSV усього циклу</a><span class="muted small">Лише оцінки, які HR бачить у звітах; без коментарів. Завантаження записується в журнал.</span></div>
-{% elif cycle_csv_off %}<p class="muted small" id="cycle-csv">{% if request.app.state.share_links %}CSV усього циклу доступний лише з рівнем доступу «Перегляд, передавання й експорт».{% else %}CSV усього циклу доступний лише з рівнем доступу «Перегляд і експорт».{% endif %}</p>{% endif %}</div>
+{% include "_cycle_csv.html" %}</div>{% endif %}
 <div class="card"><h2>Рівень доступу до звітів</h2>
 {% if access %}<p><b>{{ access.title }}</b></p><p class="muted small">{{ access.text }}</p>
-<p class="muted small">Налаштування циклу: керівник бачить {{ access.manager }} звіт; HR {{ "бачить коментарі" if access.hr_comments else "не бачить коментарів" }}. Рівень задається в чернетці циклу й після запуску не змінюється; він лише звужує, а не розширює ці налаштування.</p>{% endif %}
+{% if access.older_settings %}<p class="muted small">Налаштування циклу: керівник бачить {{ access.manager }} звіт; HR {{ "бачить коментарі" if access.hr_comments else "не бачить коментарів" }}. Рівень задається в чернетці циклу й після запуску не змінюється; він лише звужує, а не розширює ці налаштування.</p>{% endif %}{% endif %}
 <div class="note">Жоден рівень не відкриває окремі відповіді: їх після агрегації знищено.</div></div></div>
 {% if openings is not none %}<div class="card" id="openings"><h2>Хто відкривав звіти</h2>
 {% if openings %}<div class="tablewrap"><table><tr><th>Коли (за Києвом)</th><th>Хто</th><th>Чий звіт</th><th>Екран</th></tr>
-{% for o in openings %}<tr><td>{{ o.at.strftime("%d.%m.%Y %H:%M") }}</td><td>{{ o.who }}</td><td>{% if o.person %}{{ o.person }}{% else %}звітів: {{ o.n }}{% endif %}</td><td>{{ o.screen }}</td></tr>
+{% for o in openings %}<tr><td>{{ o.at.strftime("%d.%m.%Y %H:%M") }}</td><td>{{ o.who }}</td><td>{% if o.person %}{{ o.person }}{% else %}звітів: {{ o.n }}{% endif %}</td><td>{{ o.screen }}{% if o.times|default(1) > 1 %} <span class="chip">×{{ o.times }}</span>{% endif %}</td></tr>
 {% endfor %}</table></div>
 {% else %}<p class="muted">Чужих звітів ще ніхто не відкривав.</p>{% endif %}</div>{% endif %}
 {% endif %}

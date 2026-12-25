@@ -1,0 +1,9 @@
+{
+ "Питання": "Question",
+ "Тема": "Topic",
+ "Теми звіту": "Topics of the report",
+ "Питання з однаковою назвою теми стоять у звіті разом і мають спільний бал. Щоб перейменувати тему, змініть назву в усіх її питаннях; щоб перенести питання, впишіть назву іншої теми. Порожнє поле — питання без теми. Це ті самі компетенції, що й у формі, тому після запуску вони не змінюються: від них залежать бали. Якщо тема мала іншу назву в минулому циклі, HR указує це на сторінці «Назви компетенцій».": "Questions with the same topic name stand together in the report and have one score. To rename a topic, change the name in all its questions; to move a question, type the name of another topic. An empty field is a question without a topic. These are the same competencies as in the form, so they do not change after the launch: the scores depend on them. If the topic had another name in the last cycle, HR says so on the page «Competency names».",
+ "Тема:": "Topic:",
+ "У формі ще немає питань.": "The form has no questions yet.",
+ "Зберегти теми": "Save topics"
+}

@@ -20,7 +20,7 @@ def utc(*a):
 
 
 def test_the_schedule_text_is_parsed_and_junk_is_refused():
-    assert notify.parse_reminder_days("") == (2, 1)  # the default, what every cycle did before
+    assert notify.parse_reminder_days("") == (3, 0)  # the default of a new cycle (0140)
     assert notify.parse_reminder_days(" 0, 3;1 3 ") == (3, 1, 0)
     for bad in ("a", "-1", "31", "1.5", "1,2,3,4,5,6,7", "²", "9" * 5000):
         assert notify.parse_reminder_days(bad) is None, bad[:10]
@@ -163,6 +163,7 @@ def test_teams_marks_only_reminders_and_changes_nothing_else_in_the_payload(admi
     def payloads(kind, teams):
         sent = []
         admin.execute("DELETE FROM notify_outbox WHERE cycle_id = %s", (cid,))
+        admin.execute("DELETE FROM reminder_letter")  # else the day's letter has gone
         admin.execute("INSERT INTO notify_outbox (kind, cycle_id, recipient, slot) VALUES (%s, %s, %s, '2027-03-03')",
                       (kind, cid, who["p0"]))
         with web_conn(dbname, "surveys_notify") as conn:
@@ -171,8 +172,9 @@ def test_teams_marks_only_reminders_and_changes_nothing_else_in_the_payload(admi
         return [p for p in sent if p["recipient_email"] == who["p0"]]
 
     for kind in notify.KINDS:
-        if kind == notify.REPORT_RELEASED:
-            continue  # goes only to a published report; it is not a reminder kind
+        if kind in (notify.REPORT_RELEASED, notify.REMINDER_ADMIN, notify.LISTS_WAIT, notify.CHOOSE_PEERS, notify.APPROVE_LIST,
+                    notify.REPORT_RECEIVED, *notify.MANAGER_KINDS):
+            continue  # only for a published / checked report, a list that waits, or to an admin; none is a reminder kind
         [plain], [marked] = payloads(kind, False), payloads(kind, True)
         assert "channels" not in plain
         extra = {"channels": ["mail", "teams"]} if kind in notify.REMINDER_KINDS else {}

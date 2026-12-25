@@ -1,0 +1,5 @@
+{# Draft, before the launch: what the rules of a new cycle do with the deadline, the lists and the form types. #}
+{% if ready.no_deadline %}<div class="note bad" id="no-deadline">Цикл без дедлайну не запускається: задайте дату й час закриття в налаштуваннях циклу.</div>{% endif %}
+{% if ready.together %}<div class="note" id="forms-together">Жодна форма про людину (самооцінка, керівник, підлеглі, колеги) не надсилається, доки її список колег не погоджено. Погодження надсилає всі форми разом. Інших людей чужий список не затримує.</div>{% endif %}
+{% if ready.none_approved %}<div class="note warn" id="nobody-gets-a-letter">Жоден список колег ще не погоджено: після запуску листів поки ніхто не отримає.</div>{% endif %}
+{% if ready.types_off %}<div class="note warn" id="types-off">У питаннях немає жодного для цих ролей, тому такі форми не надсилаються: {{ ready.types_off|join(", ") }}.</div>{% endif %}

@@ -1,0 +1,44 @@
+{% extends "shell.html" %}
+{% block title %}Хто бачить звіти · {{ brand.title }}{% endblock %}
+{% block body %}
+{% if not (access_frame is defined and access_frame(request)) %}<div class="row mb6 top-row"><a href="/app/admin/cycles/{{ cycle.id }}/launch" title="Назад">←</a><h1 class="m0">Хто бачить звіти: {{ cycle.name }}</h1></div>{% endif %}
+{% if editable or cycle.owner_rules %}<p class="muted">Звіт отримують сама людина та ті, кого тут названо. HR зі списку бачить лише загальну оцінку, оцінки компетенцій і рівень. Після запуску нічого тут не змінюється.</p>{% endif %}
+{% if note %}<div class="note{{ " ok" if saved else " bad" }}" id="access-note">{{ note }}</div>{% endif %}
+{% if cycle.status != "draft" and not cycle.owner_rules %}<p class="note" id="old-rules">Цей цикл іде за старими правилами: звіти бачать керівник і HR.</p>
+{% else %}<div class="card" id="access-recipients"><h2>Хто отримує звіт</h2>
+<p class="muted">Нічого не позначено заздалегідь: доки для людини не вибрано, її звіт не отримає ніхто, крім неї{% if editable %}, а цикл не запуститься{% endif %}.</p>
+<p class="muted">Отримувачі бачать звіт тоді ж, коли його відкрито самій людині.</p>
+{% if editable %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/access"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="managers">
+<button class="btn" type="submit">Прямі керівники для всіх</button></form>{% endif %}
+<div class="tablewrap"><table><tr><th>Працівник</th><th>Отримувачі</th></tr>
+{% for p in people %}<tr><td>{{ p.name }}{% if p.protected %}<div class="small"><span class="chip warn">захищений звіт: лише прямий керівник</span></div>{% endif %}{% if not p.decided %}<div class="small"><span class="chip">ще не вирішено</span></div>{% endif %}</td>
+<td><form method="post" action="/app/admin/cycles/{{ cycle.id }}/access" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="decide"><input type="hidden" name="reviewee" value="{{ p.reviewee }}">
+<label><input type="checkbox" name="first" value="1" {{ "checked" if p.first }} {{ "disabled" if not editable or not p.manager }}> Прямий керівник</label>
+<label><input type="checkbox" name="other" value="1" {{ "checked" if p.other }} {{ "disabled" if not editable or not p.second or p.protected }}> Другий керівник</label>
+<label>Інші названі люди <select name="named" multiple size="3" {{ "disabled" if not editable or p.protected }}>{% for d in directory if d.key != p.key and (d.key != me or d.key in p.named) %}<option value="{{ d.key }}" {{ "selected" if d.key in p.named }}>{{ d.name }}</option>{% endfor %}</select></label>
+<label><input type="checkbox" name="nobody" value="1" {{ "checked" if p.decided and not p.first and not p.other and not p.named }} {{ "disabled" if not editable }}> Ніхто</label>
+{% if editable %}<button class="btn sm" type="submit">Зберегти</button>{% endif %}</form></td></tr>
+{% else %}<tr><td colspan="2" class="muted">Ще немає нікого, кого оцінюють.</td></tr>{% endfor %}
+</table></div></div>
+<div class="card" id="access-protected"><h2>Захищені звіти</h2>
+<p class="muted">Звіт про захищену людину після відкриття бачать лише вона та, якщо його названо отримувачем, її прямий керівник. Захищені всі з правом HR і всі зі списку HR; тут можна додати інших.</p>
+<ul>{% for d in directory if d.key in protected %}<li>{{ d.name }}{% if editable and d.key in added %} <form method="post" action="/app/admin/cycles/{{ cycle.id }}/access" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="unprotect"><input type="hidden" name="person" value="{{ d.key }}"><button class="btn sm" type="submit">Прибрати додане вручну</button></form>{% endif %}</li>
+{% else %}<li class="muted">Нікого.</li>{% endfor %}</ul>
+{% if editable %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/access" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="protect">
+<label for="person">Захистити також</label><select id="person" name="person" required><option value="">Виберіть людину</option>{% for d in directory if d.key not in protected %}<option value="{{ d.key }}">{{ d.name }}</option>{% endfor %}</select>
+<button class="btn" type="submit">Додати</button></form>{% endif %}
+</div>
+<div class="card" id="access-hr"><h2>Хто з HR бачить оцінки</h2>\n{% if editable %}<p class="muted">Останній крок: спершу виберіть отримувачів вище, потім список HR і людину, яка затверджує.</p>{% endif %}
+{% if confirmed.at %}<p class="muted small" id="access-confirmed">Затвердив вибір: {{ confirmed.by }}, {{ confirmed.at.strftime("%d.%m.%Y") }}.</p>{% endif %}
+{% if cleared %}<div class="note warn" id="access-cleared">Списки або керівників змінено після того, як було обрано, хто затверджує. Оберіть цю людину ще раз і збережіть.</div>{% endif %}
+<form method="post" action="/app/admin/cycles/{{ cycle.id }}/access"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="hr">
+{% for p in hr %}<div><label><input type="checkbox" name="viewer" value="{{ p.key }}" {{ "checked" if p.listed }} {{ "disabled" if not editable or not p.holds }}> {{ p.name }}</label>{% if not p.holds %} <span class="chip warn">уже без права HR</span>{% endif %}{% if p.key == me %} <span class="chip warn" id="access-you">{% if p.listed %}ви самі в цьому списку{% else %}це ви{% endif %}</span>{% elif p.key in self_added %} <span class="chip warn">у списку за власним вибором</span>{% endif %}</div>
+{% else %}<p class="muted">Права HR поки ніхто не має.</p>{% endfor %}
+<div><label><input type="checkbox" name="nobody" value="1" {{ "checked" if confirmed.at and not hr|selectattr("listed")|list }} {{ "disabled" if not editable }}> Ніхто з HR не бачить оцінок</label></div>
+{% if editable %}<div class="field"><label for="approver">Хто затвердив цей вибір (власник компанії)</label><select id="approver" name="approver" required><option value="">Виберіть людину</option>{% for d in directory if d.key != me %}<option value="{{ d.key }}" {{ "selected" if d.key == confirmed.person }}>{{ d.name }}</option>{% endfor %}</select><p class="muted small">Ця людина отримає після запуску лист із вибором. Себе назвати не можна, і ця людина не може ні заповнювати цю сторінку, ні запускати цикл. Будь-яка пізніша зміна списків чи керівників скасовує затвердження.</p></div>
+<button class="btn primary" type="submit">Зберегти й затвердити</button>{% endif %}
+</form>
+{% if unseen %}<div class="note warn" id="access-unseen">HR зі списку не побачить оцінок питань без компетенції: {{ unseen|join("; ") }}</div>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

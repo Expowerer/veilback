@@ -15,6 +15,7 @@ from veilback.core import notify as n
 from veilback.jobs import apply_migrations, notify_sender
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
+from older_cycle import older_rules, one_step
 from sealed import sealed
 
 PG = os.environ.get("VEILBACK_TEST_PG_DSN")
@@ -75,8 +76,11 @@ class Env:
         for who, role in ((ANN, "self"), (MGR, "manager")):  # 0104: who opens the report is written at launch
             self.db.execute("INSERT INTO participant (cycle_id, reviewer, reviewee, role, approved) "
                             "VALUES (%s, %s, %s, %s, true)", (cid, who, ANN, role))
-        for status in ("launched", "closed"):
-            self.db.execute("UPDATE cycle SET status = %s WHERE id = %s", (status, cid))
+        with older_rules(self.db):  # sharing is what a cycle launched before 0190 has
+            for status in ("launched", "closed"):
+                self.db.execute("UPDATE cycle SET status = %s WHERE id = %s", (status, cid))
+        if self.db.execute("SELECT to_regclass('one_to_one') AS t").fetchone()["t"]:  # sharing starts at publication: one step
+            one_step(self.db, cid)
         self.db.execute("INSERT INTO report (cycle_id, reviewee, payload, calibrated, calibration_reason) "
                         "VALUES (%s, %s, %s, %s, %s)",
                         (cid, ANN, sealed(self.db, cid, ANN, PAYLOAD), sealed(self.db, cid, ANN, 3.8, "calibrated"),

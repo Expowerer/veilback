@@ -37,5 +37,6 @@
 <div class="card"><h2>Витік або втрата файлу</h2>
 <p class="muted">Повідомте про витік: усі ваші ключі буде відкликано, зареєструйте новий. Відкриті цикли, зафіксовані на цей ключ, буде позначено для HR та інших тримачів; два звіти про витік у одному циклі залишають його без відкриття результатів, відповіді знищують нечитаними.</p>
 <form method="post" action="/app/holder/key/revoke"><input type="hidden" name="csrf" value="{{ csrf }}">
+<p><label class="small"><input type="checkbox" name="confirm" value="1" required> Так, відкликати всі мої ключі: скасувати це не можна</label></p>
 <button class="btn" type="submit">Повідомити про витік</button></form></div>
 {% endblock %}

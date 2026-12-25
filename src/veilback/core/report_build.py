@@ -7,10 +7,11 @@ plaintext and proven by the commitment. Nothing about a rejected submission's co
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Any, Collection, Iterable, Mapping, Sequence
 
 from veilback.core.aggregate import Answer, Cell, QuestionResult, Report, aggregate_report
+from veilback.core import comment_summary, scoring
 from veilback.core.answer_schema import AnswerSchemaError, ParsedAnswer, parse_answer
 
 
@@ -27,6 +28,8 @@ class BuildResult:
     received: int  # every answer seen (superseded J8 rows included; earlier versions of a changed answer not)
     rejected: int  # failed decryption, the J3 schema or the commitment
     superseded: int = 0  # submissions that were an earlier (or replayed) version of a changed answer
+    # reviewee -> competency key -> one text per author, only where enough people wrote; never stored (ai_summary)
+    summary_texts: dict[str, dict[str, list[str]]] = field(default_factory=dict, repr=False)
 
 
 def _cell(c: Cell) -> dict[str, Any]:
@@ -53,9 +56,28 @@ def _question(q: QuestionResult) -> dict[str, Any]:
     }
 
 
+def _two_decimals(payload: dict[str, Any]) -> dict[str, Any]:
+    """Marks every question figure as one of two decimals: a screen shows it as it was made."""
+    for q in payload["questions"]:
+        for cell in q["groups"].values():
+            if "mean" in cell:
+                cell["places"] = scoring.PLACES
+    return payload
+
+
 def report_payload(report: Report) -> dict[str, Any]:
     """JSON-ready report: carries figures and shuffled comments only (A7 order kept)."""
     return {"questions": [_question(q) for q in report.questions], "total": _question(report.total)}
+
+
+def scored_payload(made: Report, rules: scoring.Rules | None,
+                   competencies: Mapping[str, str | None] | None = None) -> dict[str, Any]:
+    """One aggregated report as it is stored: its payload and, with score rules, the scores on top."""
+    payload = report_payload(made)
+    if rules is None:
+        return payload
+    exact = {q.question_id: {g: c.exact for g, c in q.groups.items() if c.shown} for q in made.questions}
+    return scoring.add_scores(_two_decimals(payload), competencies or {}, rules, exact)
 
 
 def over_cap(stored: Mapping[tuple[str, str], int], assigned: Mapping[tuple[str, str], int],
@@ -130,6 +152,10 @@ def build_reports(
     question_roles: Mapping[str, Collection[str]] | None = None,
     unscored: Collection[str] = (),
     late: Mapping[tuple[str, str], int] | None = None,
+    rules: scoring.Rules | None = None,
+    competencies: Mapping[str, str | None] | None = None,
+    summary_questions: Mapping[str, str] | None = None,
+    summary_extra: Mapping[str, int] | None = None,
 ) -> BuildResult:
     """J3 + J6 + J8 + J4. `questions` is the cycle form's order; `manager_counts` maps reviewee to the number of
     ASSIGNED managers (a reviewee not in the map has none); `assigned` maps (reviewee, role) to the assigned count and
@@ -139,7 +165,12 @@ def build_reports(
     reviewers added after launch (0087): the group is shown from that many answers more (J6 is unchanged, their rows are in
     `assigned`). Raises ConflictingAnswers (J6/J8) and ValueError from `aggregate_report`
     on an input error (A3); the job turns both into a full rollback.
-    `question_roles` maps a question id to the roles it is asked to (None = all)."""
+    `question_roles` maps a question id to the roles it is asked to (None = all).
+    `rules` = the score rules the cycle stored at launch (None = an older cycle, the older formula); `competencies` maps
+    a question id to its competency.
+    `summary_questions` (core/comment_summary.collected) = a cycle with comment summaries: no comment reaches a report
+    payload, and the texts of the competencies with enough authors come back in `summary_texts`. `summary_extra` maps a
+    reviewee (lower case) to the people asked both as peer and direct report."""
     parsed: list[ParsedAnswer] = []
     received = rejected = 0
     for commit, plaintext in submissions:
@@ -161,8 +192,11 @@ def build_reports(
     if over_cap(counts, assigned, reissues):  # J6, after decryption
         raise ConflictingAnswers()
     by_reviewee: dict[str, list[Answer]] = {}
+    submissions_of: dict[str, list[ParsedAnswer]] = {}
     for p in kept:
-        by_reviewee.setdefault(p.reviewee, []).extend(p.answers)
+        submissions_of.setdefault(p.reviewee, []).append(p)
+        by_reviewee.setdefault(p.reviewee, []).extend(
+            p.answers if summary_questions is None else [replace(a, comment=None) for a in p.answers])
     def raised(reviewee: str) -> dict[str, int]:
         """What each group of `reviewee` needs on top of k (A1)."""
         who_low = reviewee.lower()
@@ -174,7 +208,7 @@ def build_reports(
         return extra
 
     reports = {
-        reviewee: report_payload(
+        reviewee: scored_payload(
             aggregate_report(
                 by_reviewee[reviewee],
                 questions=questions,
@@ -186,8 +220,19 @@ def build_reports(
                 question_roles=question_roles,
                 unscored=unscored,
                 second_manager=assigned.get((reviewee, "manager2"), 0) > 0,
-            )
+                places=1 if rules is None else scoring.PLACES,
+            ),
+            rules, competencies,
         )
         for reviewee in sorted(by_reviewee)
     }
-    return BuildResult(reports, received, rejected, superseded)
+    summary_texts: dict[str, dict[str, list[str]]] = {}
+    for reviewee, found in (submissions_of.items() if summary_questions is not None else ()):
+        need = comment_summary.needed(k, (summary_extra or {}).get(reviewee.lower(), 0) + sum(
+            n for (who, role), n in (reissues or {}).items()
+            if who.lower() == reviewee.lower() and role in comment_summary.SOURCE_ROLES))
+        enough = comment_summary.eligible(comment_summary.texts_per_author(found, summary_questions), need,
+                                          sum(assigned.get((reviewee, role), 0) for role in comment_summary.SOURCE_ROLES))
+        if enough:
+            summary_texts[reviewee] = enough
+    return BuildResult(reports, received, rejected, superseded, summary_texts)

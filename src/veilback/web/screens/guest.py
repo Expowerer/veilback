@@ -25,6 +25,7 @@ from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from veilback.core.cycle_kind import step_refusal
 from veilback.i18n import tr
+from veilback.web import comment_summaries
 from veilback.web.settings import share_links_on
 from veilback.web import issuance, repo_guest, repo_web
 from veilback.web.screens import answer_form as af
@@ -221,16 +222,22 @@ def register(app, repo, get_conn, signed_in_email, *, mode, secret, base_url, ma
             raise HTTPException(status_code=404)
         level = review.get("report_access_level") or "share"
         request.state.importmap = importmap  # its hash goes into this page's CSP
-        closed = review["cycle_status"] != "launched"
+        past = review["cycle_status"] == "launched" and af.past_deadline(review)
+        closed = review["cycle_status"] != "launched" or past
+        questions, summaries = comment_summaries.form_questions(review, "peer", af.get_questions(conn, cycle_id, "peer"))
         return templates.TemplateResponse(request, "answer_form/form.html", {
             "csrf": csrf_token(request), "guest": True, "review": review, "title": af.ROLE_TITLES["peer"],
-            "closed": closed, "closes": af.closes_label(review["closes_at"]), "rhash": af.reviewer_hash(email),
+            "closed": closed, "past": past, "closes": af.closes_label(review["closes_at"]), "rhash": af.reviewer_hash(email),
             "auto_close": af.auto_closes(review, mode),
-            "open_rows": [] if review["done"] or closed else [f"{cycle_id}:peer:{reviewee}"], "receipt": False,
-            "questions": af.get_questions(conn, cycle_id, "peer"), "scale": [tr(x) for x in af.SCALE], "k_min": af.K_MIN,
+            # past the deadline the row stays open: the page's clean-up must not drop a permit an extension can use
+            "open_rows": [] if review["done"] or review["cycle_status"] != "launched" else [f"{cycle_id}:peer:{reviewee}"],
+            "receipt": False,
+            "questions": questions, "summaries": summaries, "scale": [tr(x) for x in af.SCALE], "k_min": af.K_MIN,
             "importmap": importmap, "form_js_sri": form_js_sri,
-            "r4": af.r4_texts(review["manager_report_view"], review["hr_sees_comments"], level),
-            "level_text": af.level_text(level, review.get("share_announced", True), share_links_on(request)),
+            "r4": af.r4_for(conn, review, level),
+            "level_text": af.level_text(level, review.get("share_announced", True), share_links_on(request),
+                                        bool(review.get("owner_rules"))),
+            "score_rules": af.scoring_rules(conn, cycle_id, review.get("owner_rules")),
             "no_anonymity": tr(af.NO_ANONYMITY) if review.get("test_keys") else None})
 
     @app.get(PREFIX + "keys")

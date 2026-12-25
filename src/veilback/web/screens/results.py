@@ -4,6 +4,7 @@ script. Calibration/release writes follow `cycle_kind.step_refusal` (V6):
 a real cycle in real mode, a test cycle in test / dev. After release only a recalibration is possible:
 a new report version with a mandatory reason (V3, Q5); there is no un-publish. No cycle = an empty page, no demo data."""
 import uuid
+from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
@@ -14,11 +15,12 @@ from starlette.concurrency import run_in_threadpool
 
 from veilback.i18n import tr
 from veilback.web.settings import share_links_on
-from veilback.web import report_seal, repo_calibrate, repo_report, repo_viewlog
+from veilback.web import cycle_access, cycle_frame, repo_act_as, report_seal, repo_calibrate, repo_report, repo_viewlog, repo_report_check
 from veilback.web.labels import status_chip
 from veilback.web.screens.cycle_export import available as export_available
 from veilback.web.screens.heatmap import HEAT_SCOPES
-from veilback.web.screens.report import _cell, access_levels
+from veilback.web.screens import report_check
+from veilback.web.screens.report import _cell, access_levels, total_cell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 from veilback.core.aggregate import MIN_K
@@ -35,11 +37,15 @@ REASON_NEEDED = ("Поки ви редагували, звіт уже опубл
 TABS = (("cal", "Калібрування", {WRITE_SCOPE}),("rel", "Публікація й доступ", HR_SCOPES))  # heatmap + 9-box: screens/heatmap.py
 
 
+CANCEL_PENDING = "Скасування циклу вже замовлено: доступ не змінюється."
+
+
 def latest_cycle(conn, cycle_id=None):
     """The chosen (or most recent) closed/released cycle that has aggregated reports, or None."""
     return conn.execute(
-        """SELECT c.id, c.name, c.status, c.real_run, c.report_access_level, c.manager_report_view, c.hr_sees_comments FROM cycle c
-            WHERE c.status IN ('closed', 'released') AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
+        """SELECT c.id, c.name, c.status, c.owner_rules, c.real_run, c.report_access_level, c.manager_report_view, c.hr_sees_comments, c.report_check, c.ack_enabled FROM cycle c
+            WHERE c.status IN ('closed', 'released') AND c.archived_at IS NULL AND c.trial_owner IS NULL
+              AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
               AND (%s::uuid IS NULL OR c.id = %s::uuid)
             ORDER BY c.launched_at DESC NULLS LAST, c.id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
 
@@ -48,7 +54,8 @@ def result_cycles(conn):
     """Every cycle `latest_cycle` can return (closed/released with aggregated reports), newest first: the switcher."""
     return conn.execute(
         """SELECT c.id, c.name, c.status FROM cycle c
-            WHERE c.status IN ('closed', 'released') AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
+            WHERE c.status IN ('closed', 'released') AND c.archived_at IS NULL AND c.trial_owner IS NULL
+              AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
             ORDER BY c.launched_at DESC NULLS LAST, c.id""").fetchall()
 
 
@@ -56,11 +63,11 @@ def load(conn, cycle_id):
     questions = conn.execute("SELECT question_id, text FROM cycle_question WHERE cycle_id = %s ORDER BY position",
                              (cycle_id,)).fetchall()
     reports = conn.execute(
-        """SELECT r.reviewee, COALESCE(d.display_name, r.reviewee) AS name, d.department, r.released_at, r.payload,
+        """SELECT r.reviewee, COALESCE(d.display_name, r.reviewee) AS name, d.department, r.released_at, r.reviewee_person, r.payload,
                   r.calibrated, r.calibration_reason, r.calibrated_at,
                   coalesce((SELECT display_name FROM directory WHERE lower(work_email) = lower(r.calibrated_by)),
-                           r.calibrated_by) AS calibrated_by, """ + repo_report.ACKNOWLEDGED + """ AS acknowledged_at, r.access_manager, lower(d.manager_email) AS dir_manager,
-                  r.access_manager2, c.recipients_fixed,
+                           r.calibrated_by) AS calibrated_by, """ + repo_report.ACKNOWLEDGED + """ AS acknowledged_at, r.access_manager, report_default_manager(r.cycle_id, r.reviewee) AS dir_manager,
+                  r.access_manager2, c.recipients_fixed, c.owner_rules,
                   (SELECT string_agg(COALESCE(m.display_name, x.person_key), ', ' ORDER BY x.role)
                      FROM report_recipient x LEFT JOIN directory m ON m.person_key = x.person_key
                     WHERE x.cycle_id = r.cycle_id AND x.reviewee = lower(r.reviewee)) AS chosen_names,
@@ -72,15 +79,27 @@ def load(conn, cycle_id):
                       CASE WHEN r.released_at IS NOT NULL THEN r.access_manager ELSE
                            (SELECT o.manager_email FROM report_access_override o
                              WHERE o.cycle_id = r.cycle_id AND o.reviewee = lower(r.reviewee)) END,
-                      CASE WHEN r.released_at IS NULL THEN lower(d.manager_email) END)
+                      CASE WHEN r.released_at IS NULL THEN report_default_manager(r.cycle_id, r.reviewee) END)
                     ORDER BY m.work_email LIMIT 1) AS access_name
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
-            WHERE r.cycle_id = %s ORDER BY name""", (cycle_id,)).fetchall()
+            WHERE r.cycle_id = %s AND """ + repo_report.OPEN_REPORT + " ORDER BY name", (cycle_id,)).fetchall()
     if reports:
         seal = report_seal.for_cycle(conn, cycle_id)
         reports = [seal.open_row(r, r["reviewee"]) for r in reports]
     return questions, reports
+
+
+def hide_own(conn, reports, email):
+    """The reader's own report, while it is not open to them, without its figures (one row, no payload)."""
+    me = repo_report.own_key(conn, email)
+    return [{**r, "payload": {}, "calibrated": None, "calibration_reason": None}
+            if r["released_at"] is None and (r["reviewee"].lower() == email.lower() or (me and r["reviewee_person"] == me))
+            else r for r in reports]
+
+
+def _number(text):
+    return int(text) if text and text.isascii() and text.isdigit() and len(text) < 6 else None
 
 
 def load_unanswered(conn, cycle_id):
@@ -147,7 +166,7 @@ def access_manager(report) -> dict:
     """Who will read (or reads) the report as the manager, and whether HR named that person."""
     released = report.get("released_at") is not None
     if report.get("recipients_fixed"):  # chosen before the launch: nothing to change here
-        names = report.get("opened_by") if released else report.get("chosen_names")
+        names = report.get("opened_by") if released and not report.get("owner_rules") else report.get("chosen_names")
         return {"fixed": True, "email": report.get("access_manager"), "name": names, "by_hr": False, "can_reset": False}
     chosen = report.get("access_manager") if released else report.get("override_manager") or report.get("dir_manager")
     by_hr = not released and bool(report.get("override_manager")) and report["override_manager"] != report.get("dir_manager")
@@ -166,7 +185,7 @@ def calibration(reports):
         total = _payload(r).get("total")
         total = total if isinstance(total, dict) else {}
         g = total.get("groups") if isinstance(total.get("groups"), dict) else {}
-        calc = _cell(total.get("average"), "avg")
+        calc = total_cell(_payload(r))
         cal = r.get("calibrated")
         out.append({"reviewee": r["reviewee"], "locked": r.get("released_at") is not None, "name": r["name"],
                     "calc_value": _calc_value(_payload(r)),
@@ -241,8 +260,8 @@ def _cycle_id(form):
 
 
 def _calc_value(payload):
-    total = payload.get("total") if isinstance(payload, dict) else None
-    cell = _cell(total.get("average") if isinstance(total, dict) else None, "avg")
+    """The calculated total as the change-by-hand form compares it: one decimal, the step of its list of values."""
+    cell = total_cell(payload)
     return fmt1(cell["mean"]) if cell["shown"] else None
 
 
@@ -265,7 +284,8 @@ def access_card(cycle, share_links=False):
     title, text = levels.get(level) or levels["view"]
     return {"title": tr(title), "text": tr(text),
             "manager": tr("повний") if cycle.get("manager_report_view") == "full" else tr("стислий"),
-            "hr_comments": cycle.get("hr_sees_comments") is True}
+            "hr_comments": cycle.get("hr_sees_comments") is True,
+            "older_settings": not cycle.get("owner_rules")}  # 0190: who reads is chosen on the access page instead
 
 
 def cal_write_off(scopes, cycle, mode):
@@ -287,18 +307,36 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         tabs = [(key, tr(title if manual or key != "cal" else "Оцінки")) for key, title, allowed in TABS if scopes & allowed]
         if not tabs:
             raise HTTPException(status_code=403, detail="not allowed")
+        if cycle and conn is not None and not cycle_access.administers(conn, email, cycle):
+            row = conn.execute("SELECT status, archived_at FROM cycle WHERE id = %s", (cycle,)).fetchone()
+            if row is None or row["status"] == "draft" or row["archived_at"]:  # somebody else's draft is as unknown as none
+                raise HTTPException(status_code=404)
+        limit = cycle_access.limited(scopes, cycle_access.HR_EXEC_TOO)
+        listed = cycle_access.only(conn, email, scopes, result_cycles(conn), cycle_access.HR_EXEC_TOO)
+        found = latest_cycle(conn, cycle)
+        if limit and found and not cycle_access.administers(conn, email, found["id"]):  # the menu link: the newest of
+            found = latest_cycle(conn, listed[0]["id"]) if listed else None             # their own, never of all
+        if found and found.get("owner_rules"):  # 0190: no table of people by score
+            if tab == "cal":
+                raise HTTPException(status_code=403, detail="not allowed")
+            tabs = [t for t in tabs if t[0] != "cal"]
+            if not tabs:
+                raise HTTPException(status_code=403, detail="not allowed")
         if tab is None:  # the menu link: the first tab this person may open
-            tab = "cal" if WRITE_SCOPE in scopes else tabs[0][0]
+            tab = "cal" if WRITE_SCOPE in scopes and "cal" in dict(tabs) else tabs[0][0]
         if tab == "cal" and WRITE_SCOPE not in scopes:  # R3: unreleased totals are for HR only
             raise HTTPException(status_code=403, detail="not allowed")
         tab = tab if tab in dict(tabs) else tabs[0][0]
-        found = latest_cycle(conn, cycle)
+        owner = bool(found and found.get("owner_rules"))  # 0190: only names and states
+        manual = manual and not owner
         manual = manual and not (found and found.get("real_run"))
         real = None
         if found:
             questions, reports = load(conn, found["id"])
+            if found.get("report_check"):  # 0120: HR's own report is somebody else's to check: no figure of it before it is open
+                reports = hide_own(conn, reports, email)
             silent = unanswered_rows(load_unanswered(conn, found["id"])) if WRITE_SCOPE in scopes else []
-            cal_rows = calibration(reports) + silent
+            cal_rows = [] if owner else calibration(reports) + silent
             for row in cal_rows:  # a refused save keeps what HR typed
                 if entered and f"c:{row['reviewee']}" in entered:
                     row["calibrated"] = (entered.get(f"c:{row['reviewee']}") or "").strip().replace(",", ".")
@@ -314,11 +352,14 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             if error and error.startswith(f"{row['reviewee']}:"):
                 error = row["name"] + error[len(row["reviewee"]):]
         removed = [] if found else [r for r in repo_report.removed_reports(conn, cycle) if cycle or not r["archived_at"]]
-        ctx = {"removed": removed, "can_archive": "surveys_admin" in scopes, "tabs": tabs, "tab": tab, "cycles": [dict(c, status_label=status_chip(c.get("status"))[1]) for c in result_cycles(conn)],
+        removed = cycle_access.only(conn, email, scopes, removed, cycle_access.HR_EXEC_TOO)
+        ctx = {"frame": cycle_frame.build(request, conn, found, "reports") if found and tab == "rel" else None,
+               "removed": removed, "can_archive": "surveys_admin" in scopes, "tabs": tabs, "tab": tab, "cycles": [dict(c, status_label=status_chip(c.get("status"))[1]) for c in listed],
                "status": status_chip(found.get("status")) if found else None, "cycle_name": found["name"] if found else None,
                "cal": real["cal"] if real else [], "hints": real["hints"] if real else None, "manual": manual,
                # off: values stored while it was on stay on the table, marked, read only
                "stored": bool(real) and any(r["calibrated"] or r["reason"] for r in real["cal"]),
+               "cycle_anonymous": bool(found and found.get("owner_rules")),
                "cycle_csv": WRITE_SCOPE in scopes and export_available(found) and not viewing_as(request),
                "cycle_csv_off": bool(WRITE_SCOPE in scopes and not viewing_as(request) and found and found.get("status") == "released" and not export_available(found)),
                "rel": real["rel"] if real else [],
@@ -327,9 +368,13 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                "cal_off": None if not real else cal_write_off(scopes, found, mode),
                "recalibrating": bool(found and found.get("status") == "released"),
                "access": access_card(found, share_links_on(request)) if found else None,
-               "saved": request.query_params.get("saved"), "heat_link": bool(scopes & HEAT_SCOPES),
+               "saved": request.query_params.get("saved"), "opened_all": request.query_params.get("all") == "1", "heat_link": bool(scopes & HEAT_SCOPES),
+               "check": report_check.cycle_list(conn, found, reports, email, WRITE_SCOPE in scopes, datetime.now(timezone.utc))
+               if found and found.get("report_check") and tab == "rel" else None,
+               "ack_asked": bool(found and found.get("ack_enabled")),
+               "marked": _number(request.query_params.get("marked")), "left_unmarked": _number(request.query_params.get("left")),
                "openings": [dict(o, at=o["at"].astimezone(KYIV)) for o in repo_viewlog.openings(conn, found["id"])] if found and tab == "rel" and WRITE_SCOPE in scopes else None,
-               "error": error}
+               "acted_note": repo_act_as.note(conn, found["id"]) if found else None, "error": error}
         return templates.TemplateResponse(request, "results.html", ctx, status_code=status)
 
     @app.get("/app/results")
@@ -351,8 +396,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             raise HTTPException(status_code=409, detail="the cycle is not closed")
         return cycle
 
-    def back(cycle_id, tab, saved=True):
-        return RedirectResponse(f"/app/results?tab={tab}&cycle={cycle_id}&saved={int(saved)}", status_code=303)
+    def back(cycle_id, tab, saved=True, bulk=False):
+        return RedirectResponse(f"/app/results?tab={tab}&cycle={cycle_id}&saved={int(saved)}{'&all=1' if bulk else ''}",
+                                status_code=303)
 
     @app.post("/app/results/calibrate")
     async def calibrate(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
@@ -360,8 +406,11 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             raise HTTPException(status_code=403, detail=tr(MANUAL_OFF))
         form = await request.form()
         cycle_id = _cycle_id(form)
-        if hr_cycle(cycle_id, email, conn, recalibration=True)["real_run"]:
+        target = hr_cycle(cycle_id, email, conn, recalibration=True)
+        if target["real_run"]:
             raise HTTPException(status_code=403, detail=tr(MANUAL_REAL))
+        if target.get("owner_rules"):  # no table of people by score, so no change by hand either
+            raise HTTPException(status_code=403, detail="not allowed")
         state = await run_in_threadpool(repo_calibrate.list_state, conn, cycle_id)
         rows = [{"reviewee": k, "name": k, "locked": v["released_at"] is not None,
                  "calc_value": _calc_value(v["payload"]),
@@ -371,19 +420,20 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         except ValueError as e:  # shown on the page with the entered values, not raw JSON
             return await run_in_threadpool(render_results, request, conn, email, "cal", cycle_id, str(e), form, 400)
         try:
-            await run_in_threadpool(repo_calibrate.save_calibration, conn, cycle_id, email, items)
+            changed = await run_in_threadpool(repo_calibrate.save_calibration, conn, cycle_id, email, items)
         except repo_calibrate.ReasonNeeded:  # before NotClosed, its base class: the cycle IS closed here
             return await run_in_threadpool(render_results, request, conn, email, "cal", cycle_id, tr(REASON_NEEDED), form, 409)
         except repo_calibrate.NotClosed:
             raise HTTPException(status_code=409, detail="the cycle is not closed")
-        return back(cycle_id, "cal", bool(items))
+        return back(cycle_id, "cal", bool(changed))
 
     @app.post("/app/results/access")
     async def access_override(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         """R2: HR names the manager who gets report access, before release; audited (V5)."""
         form = await request.form()
         cycle_id = _cycle_id(form)
-        hr_cycle(cycle_id, email, conn)
+        if hr_cycle(cycle_id, email, conn).get("cancelling"):
+            raise HTTPException(status_code=409, detail=tr(CANCEL_PENDING))
         reviewee, manager = (form.get("reviewee") or "").strip().lower(), (form.get("manager") or "").strip().lower()
         if form.get("action") == "reset":  # back to the directory's manager (the web role may not delete the row)
             manager = await run_in_threadpool(repo_report.directory_manager, conn, reviewee) if reviewee else None
@@ -410,11 +460,17 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         reviewee = None if form.get("all") else (form.get("reviewee") or "").strip() or None
         if reviewee is None and not form.get("all"):
             raise HTTPException(status_code=400, detail="reviewee or all is required")
+        if form.get("all") and form.get("confirm") != "1":  # cannot be undone: a page with the count comes first
+            if n := await run_in_threadpool(repo_report_check.to_open, conn, cycle_id):
+                return templates.TemplateResponse(request, "release_confirm.html", {
+                    "csrf": csrf_token(request), "cycle_id": cycle_id, "n": n})
         try:
             await run_in_threadpool(repo_calibrate.release, conn, cycle_id, email, reviewee)
+        except repo_calibrate.NotChecked:  # before NotClosed, its base class
+            raise HTTPException(status_code=409, detail="the report is not checked yet")
         except repo_calibrate.NotClosed:
             raise HTTPException(status_code=409, detail="the cycle is not closed")
         except repo_calibrate.NotAggregated:
             raise HTTPException(status_code=409, detail="the cycle is not aggregated yet")  # V4 (0022)
-        return back(cycle_id, "rel")
+        return back(cycle_id, "rel", bulk=reviewee is None)
 

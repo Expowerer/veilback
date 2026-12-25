@@ -13,7 +13,7 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
 import psycopg  # noqa: E402
 
 from veilback.core.directory import (  # noqa: E402
-    assign_person_keys, build_ambiguous, build_directory, build_mismatches, build_places)
+    assign_person_keys, build_ambiguous, build_directory, build_mismatches, build_places, hand_conflicts, with_hand_changes)
 from veilback.core import db_guard, wiring  # noqa: E402
 
 
@@ -64,18 +64,29 @@ def stamp_success(surveys_conn, sync_type):
 def sync_directory(surveys_conn, zoho_records, email_domains=None, today=None):
     """W6: replace `directory` with the active people of `zoho_records`; a person no longer active is gone (loses
     sign-in at once). Rewrites the mismatch list (never signed in, plus addresses that cannot be given to one person).
-    An empty result is refused (never wipe on a bad read)."""
+    What an admin changed by hand (0151) is put on top of the new copy; whoever is gone keeps a record in
+    `directory_left`. An empty result is refused (never wipe on a bad read)."""
     people = build_directory(zoho_records, email_domains)
     if not people:
         raise RuntimeError("Zoho People returned no active people; refusing to wipe the directory copy")
     with surveys_conn.transaction():
+        surveys_conn.execute("SELECT directory_change_lock()")
+        before = surveys_conn.execute("SELECT person_key, lower(work_email) AS email, display_name, department FROM directory "
+                                      "WHERE person_key IS NOT NULL").fetchall()
+        manual = [(r["person_key"], r["work_email"], r["display_name"], r["manager_key"]) for r in surveys_conn.execute(
+            "SELECT person_key, work_email, display_name, manager_key FROM manual_person WHERE joined_at IS NULL")]
+        corrections = {r["person_key"]: r["manager_key"] for r in surveys_conn.execute(
+            "SELECT person_key, manager_key FROM manager_correction")}
         signed_in = [r["work_email"] for r in surveys_conn.execute("SELECT work_email FROM directory_signin")]
         known = {r["source_id"]: r["person_key"] for r in surveys_conn.execute("SELECT source_id, person_key FROM person_source")}
         provisional = {r["work_email"].lower(): r["person_key"] for r in surveys_conn.execute(
             "SELECT work_email, person_key FROM directory WHERE person_key IS NOT NULL AND person_key NOT IN "
             "(SELECT person_key FROM person_source)")}
         directory, new_sources = assign_person_keys(people, known, provisional)
-        mismatches = sorted(build_mismatches(people, signed_in) + build_ambiguous(zoho_records, email_domains))
+        conflicts = hand_conflicts(directory, manual)
+        directory, source_managers, arrived = with_hand_changes(directory, manual, corrections)
+        mismatches = sorted(build_mismatches(people, signed_in) + build_ambiguous(zoho_records, email_domains)
+                            + conflicts)
         places = build_places(zoho_records, email_domains, today)
         surveys_conn.execute("DELETE FROM directory")
         surveys_conn.execute("DELETE FROM directory_mismatch")
@@ -86,6 +97,16 @@ def sync_directory(surveys_conn, zoho_records, email_domains=None, today=None):
                 "VALUES (%s,%s,%s,%s,%s,%s,%s)", [(*row, *places.get(row[0], (None, None))) for row in directory])
             cur.executemany(
                 "INSERT INTO directory_mismatch (work_email, display_name, reason) VALUES (%s,%s,%s)", mismatches)
+            cur.executemany("UPDATE manager_correction SET source_manager = %s WHERE person_key = %s",
+                            [(manager, key) for key, manager in source_managers.items()])
+            keys, addresses = {row[4] for row in directory}, {row[0] for row in directory}
+            cur.execute("DELETE FROM directory_left WHERE person_key = ANY(%s)", (list(keys),))
+            cur.executemany(
+                "INSERT INTO directory_left (person_key, work_email, display_name, department) VALUES (%s,%s,%s,%s) "
+                "ON CONFLICT (person_key) DO NOTHING",
+                [(r["person_key"], r["email"], r["display_name"], r["department"]) for r in before
+                 if r["person_key"] not in keys and r["email"] not in addresses])
+        surveys_conn.execute("UPDATE manual_person SET joined_at = now() WHERE person_key = ANY(%s)", (arrived,))
         stamp_success(surveys_conn, "directory")
     return len(directory), len(mismatches)
 

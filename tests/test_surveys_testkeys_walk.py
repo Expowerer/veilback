@@ -15,9 +15,11 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 from starlette.middleware.sessions import SessionMiddleware
 
+import an_admin
+from older_cycle import decided
 from test_surveys_testkeys import ADMIN_URL, MASTER, conns, db, dbname  # noqa: F401  (module fixtures)
 from veilback.jobs import aggregate_destroy, notify_sender, unlock_worker
-from veilback.web import dev_fake_fill, relay, repo_cycles, repo_pulse, testkeys
+from veilback.web import dev_fake_fill, relay, repo_cycles, repo_pulse, report_seal, testkeys
 from veilback.web.relay_batch import ConnPool
 from veilback.web.screens import (answer_form, cycle_setup, launch as launch_screen, pulse, pulse_admin, receipt, trust,
                                   unlock as unlock_screen)
@@ -61,7 +63,9 @@ def seed_cycle(admin, name):
     for e in [ANN, *PEERS, ADMIN, HR]:
         admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
                       (e, e.split("@")[0], "pk-" + e))
-    cid = admin.execute("INSERT INTO cycle (name) VALUES (%s) RETURNING id", (name,)).fetchone()[0]
+    an_admin.make(admin, ADMIN)
+    cid = admin.execute("INSERT INTO cycle (name, closes_at) VALUES (%s, now() + interval '30 days') RETURNING id",
+                        (name,)).fetchone()[0]  # 0.1.20: a 360 cycle is not launched without a deadline
     admin.execute("INSERT INTO cycle_question (cycle_id, position, question_id) VALUES (%s, 1, 'q1')", (cid,))
     for reviewer, role in [(ANN, "self"), *[(p, "peer") for p in PEERS]]:
         admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) VALUES (%s, %s, %s, %s, true)",
@@ -88,6 +92,7 @@ def test_with_the_setting_on_nothing_asks_for_holders_from_setup_to_results(conn
     assert draft_page.index('id="test-keys-card"') < draft_page.index('<details class="card" id="real-holders">') < draft_page.index(PICKER)
     assert testkeys.NO_ANONYMITY in draft_page
 
+    decided(admin, cid)
     assert client.post(f"/app/admin/cycles/{cid}/launch", data={"test_keys": "1"}, headers=as_(ADMIN)).status_code == 303
     pages["launched"] = client.get(f"/app/admin/cycles/{cid}/launch", headers=as_(ADMIN)).text
     pages["setup_after"] = client.get(f"/app/admin/cycles/{cid}", headers=as_(ADMIN)).text
@@ -130,6 +135,12 @@ def test_with_the_setting_on_nothing_asks_for_holders_from_setup_to_results(conn
     counts = admin.execute("SELECT received, destroyed FROM published_counts WHERE cycle_id = %s", (cid,)).fetchone()
     assert counts == (4, 4)  # aggregated: the four answers were read and destroyed
     assert admin.execute("SELECT count(*) FROM report WHERE cycle_id = %s", (cid,)).fetchone()[0] >= 1
+    sealed = web.execute("SELECT payload FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()["payload"]
+    made = report_seal.for_cycle(web, cid).open(ANN, "payload", sealed)  # 0130: made with the rules of the launch
+    peers = made["questions"][0]["groups"]["peer"]
+    assert made["scoring"] == {"formula": 3, "manager": 1, "peer": 1, "report": 1, "medium": 3.01, "high": 4.0}
+    assert peers["places"] == 2 and made["total"]["average"]["mean"] == peers["mean"]
+    assert 'id="score-rules"' in pages["launched"] and 'id="score-rules"' in draft_page
 
     pages["trust"] = client.get("/app/trust", headers=as_(PEERS[0])).text
     assert testkeys.TRUST_NOTE in pages["trust"]

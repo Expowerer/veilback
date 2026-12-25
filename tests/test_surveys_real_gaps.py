@@ -4,6 +4,7 @@ tests need VEILBACK_TEST_PG_ADMIN_URL (as in test_surveys_testkeys.py)."""
 import hashlib
 import types
 import uuid
+from older_cycle import decided, older_rules
 from datetime import datetime, time, timezone
 
 import psycopg
@@ -29,7 +30,8 @@ def tag():
 def test_reminders_of_a_real_cycle_wait_for_the_announcement(conns, dbname):  # noqa: F811
     admin, web, _ = conns
     x = Launch(admin)
-    cid = x.run(web)
+    with older_rules(admin):  # the new rules add their own letter about lists (0204, test_surveys_020_waiting)
+        cid = x.run(web)
     closes = datetime(2027, 3, 11, 15, tzinfo=timezone.utc)
     slot = n.reminder_slots(closes)[0]
     now = datetime.combine(datetime.fromisoformat(slot).date(), time(12), tzinfo=timezone.utc)
@@ -140,6 +142,7 @@ def test_the_seed_launch_makes_its_keys_outside_the_transaction(conns, monkeypat
     monkeypatch.delenv("SURVEYS_RUN_MODE", raising=False)
     cid = draft(admin, "TEST seed")
     seen = watched_keygen(monkeypatch, web)
+    decided(admin, cid)
     web_app.launch_test_cycle(web, cid, MASTER, repo=repo_web, cycles_repo=repo_cycles, bits=1024)
     assert seen == [TransactionStatus.IDLE] * 4
     assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "launched"
@@ -196,7 +199,8 @@ def test_a_pulse_wave_changed_while_the_key_was_made_is_refused(conns, monkeypat
 def test_a_recalibration_without_a_reason_says_so(conns, monkeypatch):  # noqa: F811
     admin, web, _ = conns
     x = Launch(admin)
-    cid = x.run(web)
+    with older_rules(admin):  # a new cycle has no calibration table (0190)
+        cid = x.run(web)
     close(admin, cid)
     aggregated(admin, cid, x.emails[0])
 
@@ -214,6 +218,25 @@ def test_a_recalibration_without_a_reason_says_so(conns, monkeypatch):  # noqa: 
     r = c.post("/app/results/calibrate", headers=HR,
                                    data={"cycle": str(cid), f"c:{x.emails[0]}": "", f"w:{x.emails[0]}": ""})
     assert r.status_code == 409 and results.REASON_NEEDED in r.text and "not closed" not in r.text
+
+
+@db
+def test_a_cycle_of_the_new_rules_takes_no_score_changed_by_hand(conns, monkeypatch):  # noqa: F811
+    admin, web, _ = conns
+    x = Launch(admin)
+    cid = x.run(web)
+    close(admin, cid)
+    aggregated(admin, cid, x.emails[0])
+    stored = repo_calibrate.get_cycle(web, cid)
+    assert stored["owner_rules"]
+    monkeypatch.setattr(repo_calibrate, "get_cycle", lambda conn, c: {**stored, "real_run": False})
+    saved = []
+    monkeypatch.setattr(repo_calibrate, "save_calibration", lambda *a: saved.append(a))
+    c = make_app(web, "dev")
+    c.app.state.manual_scores = True
+    r = c.post("/app/results/calibrate", headers=HR, data={"cycle": str(cid), f"c:{x.emails[0]}": "4.0",
+                                                          f"w:{x.emails[0]}": "zz"})
+    assert r.status_code == 403 and not saved
 
 
 @db

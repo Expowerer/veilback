@@ -1,0 +1,19 @@
+{% extends "shell.html" %}
+{% block title %}Бібліотека рекомендацій · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Бібліотека рекомендацій</h1>
+<div class="muted">Тексти для компетенцій із балом 3.0 або нижче. Використовувати можна лише затверджені.</div></div>
+<div class="right row"><a class="btn primary" href="/app/admin/recommendations/new">Додати текст</a></div></div>
+<div class="note" id="library-old">Нові цикли цю бібліотеку не використовують: вона лише для звітів циклів за старими правилами.</div>
+{% if missing %}<div class="note warn" id="no-texts">Компетенції з анкет, для яких немає затвердженого тексту: {{ missing|join(", ") }}</div>{% endif %}
+<div class="card" id="library">
+<div class="row" id="filter"><a class="btn sm{{ ' primary' if not chosen }}" href="/app/admin/recommendations">Усі в роботі ({{ counts.draft + counts.approved }})</a>
+{% for s in ("draft", "approved", "retired") %}<a class="btn sm{{ ' primary' if chosen == s }}" href="/app/admin/recommendations?state={{ s }}">{{ states[s] }} ({{ counts[s] }})</a>
+{% endfor %}</div>
+<div class="tablewrap mt12"><table><tr><th>Компетенція</th><th>Бал</th><th>Кого оцінювали</th><th>Хто поставив низький бал</th><th>Текст</th><th>Стан</th></tr>
+{% for i in items %}<tr><td><a href="/app/admin/recommendations/{{ i.id }}">{{ i.competency }}</a></td><td>{{ i.score_from }}–{{ i.score_to }}</td><td>{{ roles[i.person_role] }}</td><td>{{ groups[i.low_group] }}</td>
+<td>{% for line in (i.text_en if lang() == "en" and i.text_en else i.text_uk).splitlines() %}<div>{{ line }}</div>{% endfor %}{% if not i.text_en %}<span class="chip">немає тексту англійською</span>{% endif %}</td>
+<td><span class="chip{{ ' ok' if i.state == 'approved' else ' warn' if i.state == 'draft' }}">{{ states[i.state] }}</span></td></tr>
+{% else %}<tr><td colspan="6" class="muted">Текстів тут немає.</td></tr>{% endfor %}
+</table></div></div>
+{% endblock %}

@@ -1,0 +1,2 @@
+{# «Спробувати на собі» in the list of cycles (0231), only with SURVEYS_TRIAL=1. #}
+{% if request is defined and request.app.state.trial %}<a class="btn" id="to-trial" href="/app/admin/trial">Спробувати на собі</a>{% endif %}

@@ -11,7 +11,17 @@ Releases are manual and tagged. Deployments pin an exact wheel by sha256; nothin
 3. Update `CHANGELOG.md` and the version in `pyproject.toml`.
    Then write the hash list of the scripts for that version and commit it (a test fails until it is current):
    `python tools/verify_form.py --release . --write-manifest`.
-4. Tag: `git tag -a vX.Y.Z -m "vX.Y.Z"` and push the tag.
+4. **One commit per release.** Work happens on local branches; `main` gets exactly one commit for each version, and
+   nothing else is pushed. On `main`:
+
+   ```
+   git merge --ff-only $(python tools/release_history.py make X.Y.Z <release branch>)
+   git tag -a vX.Y.Z -m "vX.Y.Z"
+   git push origin main vX.Y.Z
+   ```
+
+   The pre-push hook refuses anything else: turn it on once per clone with `git config core.hooksPath .githooks`.
+   Tags up to v0.1.18 point at the earlier, longer history; their files are the same as those of the release commit.
 5. Build the wheel from a clean checkout of the tag, reproducibly, **on Linux** (e.g. inside `python:3.14`),
    with setuptools pinned and no build isolation:
 

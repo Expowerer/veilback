@@ -12,8 +12,9 @@
           {% endfor %}
         </div>
         <div class="small muted stat">Оберіть оцінку</div>
-        <label class="small cant"><input type="radio" name="s-{{ q.question_id }}" value=""> Не можу оцінити</label>{% endif %}
-        {% if q.has_comment and review.free_text %}
+        {% if not must_choose %}<label class="small cant"><input type="radio" name="s-{{ q.question_id }}" value=""> Не можу оцінити</label>{% endif %}{% endif %}
+        {% if q.has_comment and review.free_text and summaries %}{% include "answer_form/_summary_field.html" %}
+        {% elif q.has_comment and review.free_text %}
         <div class="field mt8"><label for="c-{{ q.question_id }}">{{ "Наведіть конкретний приклад (необовʼязково)" if scored else ("Ваша відповідь (обовʼязково)" if q.required else "Ваша відповідь (необовʼязково)") }}</label>
           <textarea id="c-{{ q.question_id }}" name="c-{{ q.question_id }}" maxlength="4000" placeholder="{{ 'Який конкретний приклад це ілюструє?' if scored else 'Напишіть своїми словами' }}"></textarea></div>
         {% endif %}

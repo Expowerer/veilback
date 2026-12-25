@@ -37,7 +37,7 @@ class FakeCycles:
     def list_cycles(self, conn):
         return [{**c, "question_count": len(self.questions[i])} for i, c in self.cycles.items()]
 
-    def create_draft(self, conn, name):
+    def create_draft(self, conn, name, actor=None):
         return self.add(name)
 
     def get_cycle(self, conn, cid):
@@ -381,7 +381,7 @@ def test_guest_reviewer_route_is_draft_only_admin_only_directory_only(client, ms
     assert "Додати рецензента" in form and "Guest G" in form and "не в POC" not in form
     data = {"csrf": token, "reviewee": "Bob@x.test", "reviewer": "g@x.test"}
     assert client.post(url, data=data).headers["location"].endswith("?p=guest")
-    assert cycles.calls[-1] == ("guest", "bob@x.test", "g@x.test", "ann@x.test", 6)
+    assert cycles.calls[-1] == ("guest", "bob@x.test", "g@x.test", "ann@x.test", 50)
     assert client.post(url, data={**data, "reviewer": "out@side.test"}).headers["location"].endswith("?p=guestbad")
     cycles.cycles[cid]["status"] = "launched"
     assert client.post(url, data=data).status_code == 409
@@ -447,8 +447,10 @@ def test_question_roles_round_trip_and_both_coverage_checks(client, msal, cycles
     page = client.get(url).text
     assert re.search(r'name="role_self" value="0" checked', page)
     assert not re.search(r'name="role_self" value="1" checked', page)
-    r = client.post(url, data={**data, "role_report": []})  # nobody asks the reports anything
-    assert r.status_code == 400 and "Без питань: Підлеглі." in r.text
+    # 0.1.20: a role with no question switches that form type off instead of being refused
+    assert client.post(url, data={**data, "role_report": []}).status_code == 303
+    assert cycles.roles[cid] == [["self", "manager"], ["manager", "peer"]]
+    assert client.post(url, data=data).status_code == 303
     r = client.post(url, data={**data, "role_manager": ["0"], "role_peer": [], "role_report": [], "role_self": ["0"]})
     assert r.status_code == 400 and "хоча б одну роль" in r.text  # B? has no role left
     assert cycles.roles[cid] == [["self", "manager"], ["manager", "peer", "report"]]  # nothing saved

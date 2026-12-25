@@ -39,16 +39,17 @@ def test_the_setting_is_the_admins_copied_with_the_cycle_and_locked_after_launch
     client = client_on_db("ann@x.test", {"surveys_admin"})
     page = client.get(url)
     assert page.status_code == 200 and 'name="on_radar" value="1"' in page.text
-    assert repo_report.set_report_blocks(web, cid, ["comments", "scores"])
+    assert repo_report.set_report_blocks(web, cid, ["comments", "scores"], False)
     assert repo_report.get_block_setting(web, cid)["report_blocks"] == ["comments", "scores"]
     copy = repo_copy.copy_cycle(web, cid, "TEST copy", "none", "hr@x.test", 6, False)
-    assert repo_report.get_block_setting(web, copy["id"])["report_blocks"] == ["comments", "scores"]
+    copied = repo_report.get_block_setting(web, copy["id"])
+    assert copied["report_blocks"] == ["comments", "scores"] and copied["ack_enabled"] is False
     with pytest.raises(psycopg.errors.CheckViolation):
         web.execute("UPDATE cycle SET report_blocks = ARRAY['radar'] WHERE id = %s", (cid,))
     with admin.transaction():  # past the launch guards: only the status matters here
         admin.execute("SET LOCAL session_replication_role = replica")
         admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
-    assert not repo_report.set_report_blocks(web, cid, ["scores"])
+    assert not repo_report.set_report_blocks(web, cid, ["scores"], True)
     with pytest.raises(psycopg.errors.RaiseException, match="report blocks"):
         web.execute("UPDATE cycle SET report_blocks = NULL WHERE id = %s", (cid,))
 

@@ -1,0 +1,7 @@
+<details class="card" id="add-person"{% if error and form.email %} open{% endif %}><summary>Додати людину вручну</summary>
+<p class="muted small">Для людини, якої ще немає в кадровій системі. Її можна додати в цикл, але увійти й заповнювати форми вона зможе лише тоді, коли в кадровій системі зʼявиться запис із цією самою поштою: тоді обидва записи обʼєднаються. Листа ми не надсилаємо.</p>
+<form method="post" action="/app/admin/employees/add" class="row wrap"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label>Робоча пошта <input type="email" name="email" maxlength="200" value="{{ form.email or '' }}" required></label>
+<label>Імʼя (необовʼязково) <input type="text" name="name" maxlength="200" value="{{ form.name or '' }}"></label>
+<label>Керівник <select name="manager"><option value="">без керівника</option>{% for p in people %}<option value="{{ p.work_email }}"{% if form.email and p.work_email == form.manager %} selected{% endif %}>{{ p.display_name }} · {{ p.work_email }}</option>{% endfor %}</select></label>
+<button class="btn primary" type="submit">Додати</button></form></details>

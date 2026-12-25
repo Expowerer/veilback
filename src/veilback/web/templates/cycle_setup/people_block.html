@@ -13,12 +13,13 @@
 {% if c.action == "remove_person" %}<input type="hidden" name="reviewee" value="{{ c.reviewee }}">{% elif c.action == "remove_reviewer" %}<input type="hidden" name="reviewee" value="{{ c.reviewee }}"><input type="hidden" name="reviewer" value="{{ c.reviewer }}"><input type="hidden" name="role" value="{{ c.role }}">{% elif c.action == "remove_selected" %}<input type="hidden" name="ticks" value="{{ c.ticks|join(' ') }}">{% endif %}
 <button class="btn primary" type="submit">{{ "Так, додати" if c.action == "commit" else "Так, прибрати" }}</button><a class="btn" href="{{ base }}#{{ "selection" if c.action == "commit" else "outlook" }}">Скасувати</a></form></div>{% endmacro %}
 {% macro note() %}{% if flow.note %}<div class="note {{ flow.note[0] }}" id="people-msg" tabindex="-1">{{ flow.note[1] }}</div>{% endif %}{% endmacro %}
-<h2>{{ "Кого оцінюємо?" if editable else "Кого оцінюють" }}</h2>
+{% if not editable %}<h2>Кого оцінюють</h2>{% endif %}
 {% if not flow.open and flow.at != "table" %}{{ note() }}{% endif %}
-{% if pmsg %}<div class="note {{ pmsg[0] }}">{{ pmsg[1] }}</div>{% endif %}
-{% if not editable %}<div class="note warn">Цикл уже не чернетка: список учасників змінювати не можна.</div>{% endif %}
-
+{% if pmsg and pmsg[0] == "ok" %}<div class="note {{ pmsg[0] }}">{{ pmsg[1] }}</div>{% endif %}
 {% if editable %}
+{# the table of the cycle comes first: adding is one folded part, open while there is nobody or a choice is being made #}
+{% set busy = not flow.count or flow.sel or flow.open or flow.group_result or flow.found is not none or flow.unknown or flow.ambiguous or (flow.confirm and flow.confirm.action == "commit") %}
+<details class="sec" id="add-people" {{ "open" if busy }}><summary>Додати людей <span class="muted small">Кого оцінюємо?</span> <span class="chip">Вибрано: {{ flow.to_add|length }}</span></summary><div class="body">
 <p class="muted small">1. Оберіть людей одним або кількома способами: вибір складається. 2. Натисніть «Додати до циклу».</p>
 {% if not flow.total %}<div class="note warn">Довідник порожній: обирати нікого. Дочекайтеся синхронізації довідника.</div>{% endif %}
 
@@ -68,6 +69,7 @@
 <div class="field"><label for="text">Або вставте список: робочі адреси чи імена з прізвищами, по одному в рядку або через кому</label>
 <textarea id="text" name="text" maxlength="40000">{{ flow.list_text }}</textarea></div>
 <div class="row"><button class="btn" type="submit" name="op" value="add">Додати зі списку</button><button class="btn" type="submit" name="op" value="del">Прибрати за списком</button></div></form>
+{% if flow.deactivated %}<div class="note warn" id="deactivated">Ці люди деактивовані в довіднику, додати їх не можна: {{ flow.deactivated|join(", ") }}.</div>{% endif %}
 {% if flow.unknown %}<div class="note warn" id="unknown">Нікого не знайдено за рядками (перевірте написання): <ul>{% for u in flow.unknown %}<li>{{ u }}</li>{% endfor %}</ul></div>{% endif %}
 {% if flow.ambiguous %}<form method="post" action="{{ base }}#sec-people" class="note warn" id="ambiguous" data-needs-saved>{{ hidden() }}<input type="hidden" name="action" value="named">
 <b>Кілька людей з таким іменем. Позначте потрібних:</b>
@@ -85,5 +87,6 @@
 <p class="muted small">Створюються позначені форми: самооцінка, форма керівника й форми прямих підлеглих. Колег обирають окремо. Нікого не буде додано двічі, зміни, зроблені вручну, лишаються.</p>
 <div class="row"><button class="btn primary" type="submit" name="action" value="commit" formaction="{{ base }}#{{ "confirm-remove" if flow.everyone and flow.count else "people-msg" }}" {{ "disabled" if not flow.to_add }}>Додати до циклу</button>
 {% if flow.sel %}<button class="btn" type="submit" name="action" value="clear">Очистити вибір</button>{% endif %}</div></form>
+</div></details>
 {% endif %}
 {% if flow.confirm and flow.confirm.action != "commit" %}{{ question(flow.confirm) }}{% elif flow.at == "table" %}<div id="confirm-remove" tabindex="-1">{{ note() }}</div>{% endif %}

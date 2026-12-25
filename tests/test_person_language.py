@@ -20,7 +20,7 @@ db = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not se
 
 
 # -- mail texts -----------------------------------------------------------------------------------------------------
-@pytest.mark.parametrize("kind", n.KINDS)
+@pytest.mark.parametrize("kind", [k for k in n.KINDS if k != n.REMINDER_ADMIN])  # a letter part: test_surveys_reminder_plan.py
 def test_every_staff_mail_has_an_english_twin(kind):
     subject, text = n.render(kind, "Q4\n 360", "https://s.example/app", lang="en")
     assert not i18n.CYRILLIC.search(subject + text) and "\n" not in subject

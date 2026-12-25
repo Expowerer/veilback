@@ -1,0 +1,15 @@
+{
+ "Адміністратори циклу": "Cycle administrators",
+ "Список адміністраторів змінено.": "The list of administrators is changed.",
+ "У цього циклу немає адміністратора.": "This cycle has no administrator.",
+ "Хто створив цей цикл, не записано: його бачать і ним керують усі адміністратори, доки хтось не візьме його на себе.": "Who created this cycle was not recorded: every administrator sees and manages it until one of them takes it over.",
+ "Якщо ви візьмете цикл на себе, інші адміністратори його більше не бачитимуть.": "If you take the cycle over, other administrators will not see it any more.",
+ "Так, взяти цей цикл на себе": "Yes, take this cycle over",
+ "Взяти на себе": "Take over",
+ "Людина": "Person",
+ "власник": "owner",
+ "без права адміністратора": "no administrator right",
+ "Прибрати": "Remove",
+ "Додати людину з правом адміністратора": "Add a person who holds the administrator right",
+ "Додати": "Add"
+}

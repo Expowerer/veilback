@@ -1,0 +1,11 @@
+<div class="card" id="role-radar"><h2>Радар ролі</h2>
+<p class="muted">Середні бали тем людей однієї ролі поруч із середніми всіх людей циклу. Бачить лише HR. Роль — це ваша група зі сторінки «Групи» або поділ за наявністю прямих підлеглих сьогодні.</p>
+<form method="get" action="/app/heatmap" class="row wrap"><input type="hidden" name="tab" value="rd"><input type="hidden" name="cycle" value="{{ cycle_id }}">
+<select name="role" aria-label="Роль">{% for key, title in roles %}<option value="{{ key }}"{% if key == role %} selected{% endif %}>{{ title }}</option>{% endfor %}</select>
+<button class="btn" type="submit">Показати</button></form>
+{% if role_view %}{% if role_view.few %}<p class="muted" id="role-few">Замало людей із цією роллю в циклі: потрібно щонайменше {{ k }}.</p>
+{% else %}<p>Людей із цією роллю: {{ role_view.people }}.</p>
+{% if role_view.chart %}{% set rd = role_view.chart %}<div class="legend">{% for s in rd.series %}<span><i class="sw ser-{{ s.group }}"></i>{{ s.title }}</span>{% endfor %}</div>
+{% include "_radar.html" %}{% else %}<p class="muted">Радар потрібен щонайменше три теми.</p>{% endif %}
+<div class="tablewrap"><table><tr><th>Тема</th><th>{{ role_view.title }}</th><th>Усі в циклі</th></tr>
+{% for r in role_view.rows %}<tr><td>{{ r.name }}</td><td>{{ r.role or "замало даних" }}</td><td>{{ r.every or "замало даних" }}</td></tr>{% endfor %}</table></div>{% endif %}{% endif %}</div>

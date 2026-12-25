@@ -53,7 +53,7 @@ there before a real cycle. The run modes are described in [operator-guide.md](op
 | 10 | operator | start the unlock worker, pass its fingerprint to the holders | command line | closed |
 | 11 | 2 of 3 key holders | confirm their key share in the browser | «Відкриття результатів» | closed |
 | 12 | unlock worker | rebuild the key, build reports, destroy raw answers | - | closed (aggregated) |
-| 13 | HR | publish reports (calibrate first only if switched on) | «Результати циклу» [Cycle results] | released (after «publish all») |
+| 13 | HR | read and check each report, then open the checked ones to the people | «Результати циклу» [Cycle results] | released (when every report is open) |
 | 14 | employees, managers, HR, executives | read reports, heatmap, 9-box | «Мій звіт», «Моя команда», «Теплова карта й 9-box» | released |
 | 15 | operator | retention purge, daily | command line | - |
 
@@ -68,7 +68,7 @@ The cycle list shows these statuses: «Чернетка» (draft), «Актив�
 | draft | launched | «Запустити реальний цикл» [Launch real cycle] or «Запустити тестовий цикл» [Launch test cycle], with 3 holders (2 allowed on dev) | admin |
 | launched | closed | «Закрити цикл»; the cycle's signing private keys are deleted in the same step | admin |
 | closed | closed, aggregated | the unlock worker run: reports written, raw answers destroyed | 2 key holders + operator |
-| closed | released | «Опублікувати весь цикл» [Publish the whole cycle]; publishing one person at a time leaves the cycle `closed` | HR |
+| closed | released | HR opens all reports; one that is not checked yet keeps the cycle `closed` (a cycle launched before 0.1.20: «Опублікувати весь цикл» [Publish the whole cycle]) | HR |
 | closed | abandoned | automatic when the unlock worker starts and two holders reported a leak, or two holders have left a test cycle; on a real cycle with two holders gone, a command; no button exists | system, or the operator |
 
 Notes:

@@ -1,0 +1,7 @@
+{% from "_icons.html" import icon %}
+<details class="sec" open id="tips"><summary><span class="ico">{{ icon("list") }}</span>Рекомендації</summary><div class="body">
+<p class="muted small">{% if recs.by_manager %}Перевірив HR, потім змінив керівник.{% else %}Ці рекомендації перевірив HR.{% endif %}</p>
+{% for t in recs.shown %}<h3>{% if t.title %}{{ t.title }}{% else %}Загальна рекомендація{% endif %}</h3>
+<ul>{% for line in t.lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endfor %}
+{% if recs.changed and not check %}<p class="small">Керівник змінив рекомендації: {{ recs.changed.name }}, {{ recs.changed.at.strftime("%d.%m.%Y %H:%M") }}.</p>{% endif %}
+</div></details>

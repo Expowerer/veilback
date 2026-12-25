@@ -123,7 +123,7 @@ def test_next_saves_and_goes_on_and_an_error_opens_its_own_step(step):
     r = post("next:p", ["B?"], closes_at="2020-01-01T10:00")
     assert r.status_code == 400 and pane(r.text, "s") and cycles.questions[cid] == [("A?", False)]
     r = post("next:f", ["B?"], name="")
-    assert r.status_code == 400 and pane(r.text, "t")
+    assert r.status_code == 400 and pane(r.text, "s")  # the name is in the rules now
     assert post("save", ["A?"], at="s").headers["location"] == f"{url}?saved=1&step=s"
     assert post("go:from", ["A?"]).headers["location"] == f"{url}/questions/from"
     assert post("go:paste", ["A?"]).headers["location"] == f"{url}/questions"

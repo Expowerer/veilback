@@ -10,6 +10,7 @@ from veilback.core.run_mode import ENV_MANUAL_SCORES, ENV_REAL_CYCLES, manual_sc
 # Mirrors the host application's surveys scopes (RULES R1).
 SURVEYS_SCOPES = frozenset({
     "surveys_admin", "surveys_hr", "surveys_ninebox", "surveys_key_holder", "surveys_exec",
+    "surveys_scores",  # changes the weights and levels of the scores, beside the administrator right
 })
 
 SESSION_COOKIE_NAME = "surveys_session"  # W2
@@ -41,7 +42,11 @@ class Settings:
     pulse_segments: bool = False  # SURVEYS_PULSE_SEGMENTS=1: a pulse wave launched now also gets results by department (test/dev)
     share_links: bool = False  # SURVEYS_SHARE_LINKS=1: a published report may be passed to another person by link
     test_fill: bool = False  # SURVEYS_TEST_FILL=1: the buttons that fill forms with test answers (test/dev mode only)
+    act_as_admins: frozenset = frozenset()  # who may use «Діяти як…»; not empty only with SURVEYS_ACT_AS=1 (test/dev mode)
+    act_as_seconds: int = 7200  # SURVEYS_ACT_AS_SECONDS: how long one acting lasts
     assistant: bool = False  # SURVEYS_ASSISTANT=1: a person may connect their own assistant (read-only, scores only)
+    team_reports: bool = False  # SURVEYS_TEAM_REPORTS=1: a manager's team report (team score and comparison of cycles)
+    trial: bool = False  # SURVEYS_TRIAL=1: «Спробувати на собі», a trial cycle of made-up data (any run mode)
 
 
 TEST_DB_NAME = "surveys_dev"
@@ -85,7 +90,26 @@ ENV_TEST_FILL = "SURVEYS_TEST_FILL"  # "1" = test-fill buttons; default off in e
 ENV_SHARE_LINKS = "SURVEYS_SHARE_LINKS"  # "1" = report links on; default off. The mail sender reads it too
 
 
+ENV_ACT_AS = "SURVEYS_ACT_AS"  # "1" = «Діяти як…» may exist; default off, test / dev run mode only
+ENV_ACT_AS_ADMINS = "SURVEYS_ACT_AS_ADMINS"  # comma-separated emails: the only people who may act as someone else
+ENV_ACT_AS_SECONDS = "SURVEYS_ACT_AS_SECONDS"  # default 7200, 60..28800 (the database holds the same limits)
 ENV_ASSISTANT = "SURVEYS_ASSISTANT"  # "1" = personal assistant connections; default off
+ENV_TEAM_REPORTS = "SURVEYS_TEAM_REPORTS"  # "1" = the manager's team report; default off
+ENV_TRIAL = "SURVEYS_TRIAL"  # "1" = the trial cycle on yourself; default off. Not tied to any test or dev setting
+
+
+def act_as_settings(env, mode) -> dict:
+    """The fields of «Діяти як…» (docs/test-mode.md). Any of it in real mode, or a list without the switch, refuses to start."""
+    on = env.get(ENV_ACT_AS) == "1"
+    admins = frozenset(e.strip().lower() for e in env.get(ENV_ACT_AS_ADMINS, "").split(",") if e.strip())
+    if (on or admins) and mode == "real":
+        raise RuntimeError(f"{ENV_ACT_AS} / {ENV_ACT_AS_ADMINS} refused: real run mode; only test mode or the dev host (surveys_dev)")
+    if admins and not on:
+        raise RuntimeError(f"{ENV_ACT_AS_ADMINS} refused: set {ENV_ACT_AS}=1 too")
+    raw = str(env.get(ENV_ACT_AS_SECONDS) or 7200).strip()
+    if not raw.isdecimal() or not 60 <= int(raw) <= 28800:
+        raise RuntimeError(f"{ENV_ACT_AS_SECONDS} must be 60 to 28800")
+    return {"act_as_admins": admins, "act_as_seconds": int(raw)}
 
 
 def share_links_enabled(env) -> bool:
@@ -160,12 +184,16 @@ def load_settings(env=None) -> Settings:
     test_fill = env.get(ENV_TEST_FILL) == "1"
     if test_fill and mode == "real":
         raise RuntimeError(f"{ENV_TEST_FILL}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
+    act_as = act_as_settings(env, mode)
     pulse_segments = pulse_segments_enabled(env)
     if pulse_segments and mode == "real":
         raise RuntimeError(f"{ENV_PULSE_SEGMENTS}=1 refused: real run mode; only test mode or the dev host (surveys_dev)")
     real_cycles = real_cycles_enabled(env)  # on in test / dev: refuses to start
     if real_cycles and (reasons := real_cycles_reasons(env)):
         raise RuntimeError(f"{ENV_REAL_CYCLES}=1 refused: " + "; ".join(reasons))
+    trial = env.get(ENV_TRIAL) == "1"
+    if trial and not env.get(ENV_MASTER_KEY):  # the system holds the trial's throw-away keys under it
+        raise RuntimeError(f"{ENV_TRIAL}=1 refused: {ENV_MASTER_KEY} is not set")
     announce_place = (env.get(ENV_ANNOUNCE_PLACE) or "").strip()
     impersonation = env.get(ENV_IMPERSONATION) == "1"
     if view_as and not impersonation:
@@ -188,7 +216,8 @@ def load_settings(env=None) -> Settings:
             base_url=need("SURVEYS_BASE_URL").rstrip("/"), test_mode=True, view_as_admins=view_as,
             impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
             announce_place=announce_place, pulse_segments=pulse_segments, manual_scores=manual_scores_enabled(env),
-            share_links=share_links_enabled(env), test_fill=test_fill, assistant=env.get(ENV_ASSISTANT) == "1",
+            share_links=share_links_enabled(env), test_fill=test_fill, assistant=env.get(ENV_ASSISTANT) == "1", **act_as,
+            team_reports=env.get(ENV_TEAM_REPORTS) == "1", trial=trial,
             support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
             support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
         )
@@ -207,7 +236,8 @@ def load_settings(env=None) -> Settings:
         impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
         real_cycles=real_cycles, announce_place=announce_place, pulse_segments=pulse_segments,
         manual_scores=manual_scores_enabled(env),
-        share_links=share_links_enabled(env), test_fill=test_fill, assistant=env.get(ENV_ASSISTANT) == "1",
+        share_links=share_links_enabled(env), test_fill=test_fill, assistant=env.get(ENV_ASSISTANT) == "1", **act_as,
+        team_reports=env.get(ENV_TEAM_REPORTS) == "1", trial=trial,
         support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
         support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
     )

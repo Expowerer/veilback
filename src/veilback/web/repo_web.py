@@ -2,6 +2,8 @@
 nothing here selects per-person answers (RULES R5). Every predicate is scoped by the signed-in email."""
 
 from veilback.core.blind_ballot import key_role
+from veilback.web import repo_team
+from veilback.web.repo_report import own_published  # noqa: F401  (the home page line about an opened report)
 
 
 def get_person(conn, email):
@@ -71,14 +73,19 @@ def get_scopes(conn, email) -> set:
     return {r["scope"] for r in rows}
 
 
+def has_anyone(conn, email) -> bool:
+    """The sidebar question about «Моя команда» (`repo_team.has_anyone`)."""
+    return repo_team.has_anyone(conn, email)
+
+
 def list_my_cycles(conn, email):
     """Launched cycles this person takes part in, as reviewer or reviewee (W3). Names only."""
     return conn.execute(
-        """SELECT DISTINCT c.id, c.name, c.test_keys, c.closes_at
+        """SELECT DISTINCT c.id, c.name, c.test_keys, c.closes_at, c.owner_rules
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
             WHERE c.status = 'launched'
-              AND (lower(p.reviewer) = lower(%s) OR lower(p.reviewee) = lower(%s))
-            ORDER BY c.name""",
+              AND ((lower(p.reviewer) = lower(%s) AND p.approved) OR lower(p.reviewee) = lower(%s))
+            ORDER BY c.name""",  # a peer who is only proposed (0150) is not told yet
         (email, email),
     ).fetchall()
 
@@ -95,15 +102,17 @@ def list_my_waves(conn, email):
 
 def list_peer_choices(conn, email):
     """The cycles whose peer choice waits for this person, for the home page: picks to decide, a list the manager
-    fills in, or an own list with fewer than 3 names while the choice is open in a draft (0083). Never a draft an admin still prepares."""
+    fills in, or an own list that is not confirmed or has fewer than 3 names. While the choice is open: in a draft (0083), or after the
+    launch for a list that still waits (0150). Never a draft an admin still prepares."""
     from veilback.web import repo_nominate  # local, like repo_pulse above
     out = []
     for c in repo_nominate.open_cycles(conn, email):
         draft, mode = c["status"] == "draft", c["reviewer_mode"]
-        if mode == "admin" or (draft and not c["peers_open"]):
+        if mode == "admin" or not c["peers_open"]:  # after the launch too: a waiting list there is the admin's (0150)
             continue
-        adds = draft and mode == "manager" and c["leads"]
-        if c["to_decide"] or adds or (draft and mode != "manager" and c["takes_part"] and c["own_peers"] < 3):
+        adds = mode == "manager" and c["leads"] if draft else mode != "approver" and c["led_wait"]
+        own = mode != "manager" and c["takes_part"] and (draft or c["own_waits"])
+        if c["to_decide"] or adds or (own and (c["own_unconfirmed"] or c["own_peers"] < 3)):
             out.append({**c, "adds": adds})
     return out
 
@@ -175,6 +184,7 @@ def find_issuance(conn, cycle_id, reviewer, reviewee, role):
              JOIN participant p ON (p.cycle_id, p.reviewer, p.reviewee, p.role)
                                  = (i.cycle_id, i.reviewer, i.reviewee, i.role)
             WHERE c.status = 'launched' AND p.approved
+              AND (NOT c.owner_rules OR c.closes_at IS NULL OR c.closes_at > clock_timestamp())
               AND i.cycle_id = %s AND lower(i.reviewer) = lower(%s)
               AND lower(i.reviewee) = lower(%s) AND i.role = %s""",
         (cycle_id, reviewer, reviewee, role),
@@ -191,6 +201,7 @@ def claim_issuance(conn, cycle_id, reviewer, reviewee, role, blinded_hash) -> st
            SELECT p.cycle_id, p.reviewer, p.reviewee, p.role, %s
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
             WHERE c.status = 'launched' AND p.approved
+              AND (NOT c.owner_rules OR c.closes_at IS NULL OR c.closes_at > clock_timestamp())
               AND p.cycle_id = %s AND lower(p.reviewer) = lower(%s)
               AND lower(p.reviewee) = lower(%s) AND p.role = %s AND NOT p.declined
               FOR SHARE OF p

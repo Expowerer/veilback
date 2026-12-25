@@ -32,7 +32,7 @@ def session(monkeypatch, email, acked=None):
 def test_e1_only_the_reviewee_gets_the_button_and_can_post(monkeypatch):  # rule: E1
     client, fake, calls = session(monkeypatch, "ann@x.test")
     page = client.get(f"/app/reports/{fake.cid}/ann@x.test")
-    assert "Ознайомився" in page.text and "Очікує ознайомлення" in page.text and "RECEIPT slot" not in page.text
+    assert "Підтвердити ознайомлення" in page.text and "Очікує ознайомлення" in page.text and "RECEIPT slot" not in page.text
     token = re.search(r'name="csrf" value="([^"]+)"', page.text).group(1)
     url = f"/app/reports/{fake.cid}/ann@x.test/ack"
     assert client.post(url, data={"csrf": "wrong"}).status_code == 403  # CSRF
@@ -40,7 +40,7 @@ def test_e1_only_the_reviewee_gets_the_button_and_can_post(monkeypatch):  # rule
     assert calls == [(fake.cid, "ann@x.test")]
     for who in ("mgr@x.test", "hr@x.test"):  # a manager or HR can neither see the button nor acknowledge for her
         other, fake2, calls2 = session(monkeypatch, who)
-        assert "Ознайомився" not in other.get(f"/app/reports/{fake2.cid}/ann@x.test").text
+        assert "Підтвердити ознайомлення" not in other.get(f"/app/reports/{fake2.cid}/ann@x.test").text
         other.get("/app/home")
         tok = re.search(r'name="csrf" value="([^"]+)"', other.get("/app/account").text).group(1)
         assert other.post(f"/app/reports/{fake2.cid}/ann@x.test/ack", data={"csrf": tok}).status_code == 403
@@ -52,4 +52,4 @@ def test_e3_after_acknowledging_everyone_sees_the_date_and_the_button_is_gone(mo
     for who in ("ann@x.test", "mgr@x.test", "hr@x.test"):
         client, fake, _ = session(monkeypatch, who, acked=when)
         text = client.get(f"/app/reports/{fake.cid}/ann@x.test").text
-        assert "Ознайомлено 16.12.2026" in text and "Ознайомився" not in text
+        assert "Ознайомлено 16.12.2026" in text and "Підтвердити ознайомлення" not in text

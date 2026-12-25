@@ -19,7 +19,7 @@ SHELL_JS_SRI = "sha384-" + base64.b64encode(hashlib.sha384(SHELL_JS.read_bytes()
 EXACT = ("/app/", "/app/pulse")
 PULSE_RESULTS = ("Пульс: результати", "/app/pulse/results",
                  ("/app/pulse/results", "/app/pulse/series", "/app/pulse/waves"), "chart")
-HEATMAP = ("Теплова карта й 9-box", "/app/heatmap", ("/app/heatmap",), "chart")
+HEATMAP = ("Теплова карта", "/app/heatmap", ("/app/heatmap",), "chart")
 EMPLOYEE = (
     ("Головна", "/app/", ("/app/",), "home"),
     ("Вхід і участь", "/app/signin", ("/app/signin",), "key"),
@@ -55,7 +55,9 @@ GROUPS = (
                                 ("Прогрес", "/app/admin/progress", ("/app/admin/progress",), "list"),
                                 ("Співробітники", "/app/admin/employees", ("/app/admin/employees",), "people"),
                                 ("Групи", "/app/admin/groups", ("/app/admin/groups",), "people"),
+                                ("Бібліотека рекомендацій", "/app/admin/recommendations", ("/app/admin/recommendations",), "list"),
                                 ("Допомога учасникам", "/app/admin/support", ("/app/admin/support",), "people"),
+                                ("Назви компетенцій", "/app/admin/competencies", ("/app/admin/competencies",), "list"),
                                 PULSE_RESULTS, HEATMAP)),  # the same scopes as those pages: surveys_hr may read them
     ("Тримач ключа", "surveys_key_holder", KEY_HOLDER),
     ("Керівництво", "surveys_exec", EXEC),  # R6: the one executive scope
@@ -69,7 +71,7 @@ def trust_page_on() -> bool:
     return templates.env.globals["brand"].trust_page
 
 
-def nav_groups(scopes, path, email=None):
+def nav_groups(scopes, path, email=None, has_team=True):
     """Groups visible to a person with these scopes; each item gets `on` when `path` is under one of its prefixes
     (a prefix in EXACT matches only exactly, otherwise it would be current on its sub-pages)."""
     own_report = bool(email) and path.startswith("/app/reports/") and path.lower().endswith("/" + email.lower())
@@ -86,10 +88,15 @@ def nav_groups(scopes, path, email=None):
                 continue  # U3: an admin cannot hold a key, the page refuses them
             if href == "/app/trust" and not trust_page_on():
                 continue
+            if href == "/app/team" and not has_team and not path.startswith(href):
+                continue  # nobody to show there
             seen.add((label, href))
             on = any(path == p if p in EXACT else path.startswith(p) for p in prefixes)
-            if both and href == "/app/reports":
-                on = on and (label == "Мій звіт") == own_report
+            if href == "/app/reports":  # somebody else's report is not «Мій звіт»
+                if label == "Мій звіт":
+                    on = on and (own_report or path == href and not both)
+                elif both:
+                    on = on and not own_report
             rows.append({"label": i18n.tr(label), "href": href, "icon": icon, "on": on})
         if rows:
             out.append({"title": i18n.tr(title), "items": rows})
@@ -109,9 +116,12 @@ def initials(email: str) -> str:
 
 def shell_context(request):
     email = (getattr(request.state, "view_as", None) or {}).get("email") or request.scope.get("session", {}).get("email")
+    facts = getattr(request.app.state, "menu_facts", None)
+    if email and facts and not (hasattr(request.state, "scopes") and hasattr(request.state, "has_team")):
+        facts(request)
     scopes = getattr(request.state, "scopes", frozenset())
     return {"csrf": request.scope.get("session", {}).get("csrf", ""),  # the session's own token: forms in any shell page
-            "nav_groups": nav_groups(scopes, request.url.path, email) if email else [], "nav_email": email,
+            "nav_groups": nav_groups(scopes, request.url.path, email, getattr(request.state, "has_team", True)) if email else [], "nav_email": email,
             "nav_initials": initials(email) if email else "",
             "support": getattr(request.app.state, "support", ("", "")), "shell_js_sri": SHELL_JS_SRI,
             "kept_open": getattr(request.state, "kept_open", None),  # which kept answer copies the browser may hold
@@ -126,6 +136,11 @@ class LanguageTemplates(Jinja2Templates):
         return (self.english if i18n.lang() == "en" else self.env).get_template(name)
 
 
+def _access_frame(request):
+    from veilback.web import cycle_frame  # here: that module reaches this one through its imports
+    return cycle_frame.around_access(request)
+
+
 def make_templates(brand) -> LanguageTemplates:
     """One Jinja environment for a given `Branding`: the overlay's templates (if any) shadow the core ones, and `brand`
     is a global every template can read."""
@@ -136,6 +151,7 @@ def make_templates(brand) -> LanguageTemplates:
     t.env.filters["initials"] = name_initials
     labels.install(t.env)
     t.env.globals.update(lang=i18n.lang, tr=i18n.tr)
+    t.env.globals["access_frame"] = _access_frame
     t.english = t.env.overlay(loader=i18n.EnglishLoader(t.env.loader), cache_size=400)
     return t
 

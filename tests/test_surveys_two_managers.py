@@ -10,6 +10,7 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
+from older_cycle import older_rules
 from test_pulse_migrations import ADMIN_URL, admin, dbname  # noqa: F401  (fresh database per module)
 from sealed import sealed
 from test_surveys_guards import web_conn
@@ -22,7 +23,7 @@ from veilback.core.hpke import encrypt_answer
 from veilback.core.report_build import ConflictingAnswers, build_reports
 from veilback.core.shamir import new_secret, public_key_fingerprint, split_secret
 from veilback.jobs import aggregate_destroy, apply_migrations, notify_sender
-from veilback.web import issuance, relay, repo_calibrate, repo_copy, repo_cycles, repo_late, repo_nominate, repo_web
+from veilback.web import issuance, relay, repo_calibrate, repo_copy, repo_cycles, repo_late, repo_nominate, repo_report_check, repo_web
 
 pg = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")
 b64 = lambda b: base64.b64encode(b).decode()
@@ -140,48 +141,49 @@ def test_the_database_guards_the_second_manager(admin, dbname):  # noqa: F811
 
 @pg
 def test_recipients_are_written_at_launch_and_never_after(admin, dbname):  # noqa: F811
-    cid, who = seed(admin)
-    assert recipients(admin, cid) == ["manager"]  # the default: the directory manager only
-    for sql in ("UPDATE cycle SET recipients_fixed = false WHERE id = %s",
-                "INSERT INTO manager_recipient_choice (cycle_id, reviewee, open_second) VALUES (%s, 'a@x.test', true)"):
-        with pytest.raises(psycopg.errors.RaiseException):
-            admin.execute(sql, (cid,))
-    with web_conn(dbname) as conn:
-        assert repo_cycles.set_recipients(conn, cid, who["a"], True, True, "adm") == "not_draft"
-        with pytest.raises(psycopg.errors.InsufficientPrivilege):
-            conn.execute("INSERT INTO report_recipient VALUES (%s, %s, 'manager2', 'k')", (cid, who["a"]))
-    with pytest.raises(psycopg.errors.RaiseException):  # HR cannot name another manager
-        admin.execute("INSERT INTO report_access_override (cycle_id, reviewee, manager_email, set_by) VALUES (%s, %s, %s, 'hr')",
-                      (cid, who["a"], who["s"]))
-    assert recipients(admin, seed(admin, second_opens=True)[0]) == ["manager", "manager2"]
-    assert recipients(admin, seed(admin, second_opens=True, first_opens=False)[0]) == ["manager2"]
-    assert recipients(admin, seed(admin, first_opens=False)[0]) == []
+    with older_rules(admin):  # the recipients of a cycle launched before 0190
+        cid, who = seed(admin)
+        assert recipients(admin, cid) == ["manager"]  # the default: the directory manager only
+        for sql in ("UPDATE cycle SET recipients_fixed = false WHERE id = %s",
+                    "INSERT INTO manager_recipient_choice (cycle_id, reviewee, open_second) VALUES (%s, 'a@x.test', true)"):
+            with pytest.raises(psycopg.errors.RaiseException):
+                admin.execute(sql, (cid,))
+        with web_conn(dbname) as conn:
+            assert repo_cycles.set_recipients(conn, cid, who["a"], True, True, "adm") == "not_draft"
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                conn.execute("INSERT INTO report_recipient VALUES (%s, %s, 'manager2', 'k')", (cid, who["a"]))
+        with pytest.raises(psycopg.errors.RaiseException):  # HR cannot name another manager
+            admin.execute("INSERT INTO report_access_override (cycle_id, reviewee, manager_email, set_by) VALUES (%s, %s, %s, 'hr')",
+                          (cid, who["a"], who["s"]))
+        assert recipients(admin, seed(admin, second_opens=True)[0]) == ["manager", "manager2"]
+        assert recipients(admin, seed(admin, second_opens=True, first_opens=False)[0]) == ["manager2"]
+        assert recipients(admin, seed(admin, first_opens=False)[0]) == []
 
 
 @pg
 def test_a_person_added_after_launch_gets_the_directory_manager_and_a_late_manager_gets_nothing(admin, dbname):  # noqa: F811
-    cid, who = seed(admin)
-    admin.execute("UPDATE directory SET manager_email = %s WHERE work_email = %s", (who["m"], who["c"]))
-    with web_conn(dbname) as conn:
-        repo_late.add(conn, cid, who["c"], [(who["c"], "self"), (who["m"], "manager")], True, "adm@x.test", 6)
-    assert [r[0] for r in admin.execute("SELECT reviewee FROM report_recipient WHERE cycle_id = %s ORDER BY reviewee",
-                                        (cid,)).fetchall()] == sorted([who["a"], who["c"]])
-    with web_conn(dbname) as conn, pytest.raises(repo_late.Refused):  # a second manager is set in the draft only
-        repo_late.add(conn, cid, who["a"], [(who["hr"], "manager2")], False, "adm@x.test", 6)
-    with web_conn(dbname) as conn, pytest.raises(repo_late.Refused) as e:  # a's second manager: a is no colleague of theirs
-        repo_late.add(conn, cid, who["s"], [(who["s"], "self"), (who["a"], "peer")], True, "adm@x.test", 6)
-    assert e.value.code == "second"
+    with older_rules(admin):  # the recipients of a cycle launched before 0190
+        cid, who = seed(admin)
+        admin.execute("UPDATE directory SET manager_email = %s WHERE work_email = %s", (who["m"], who["c"]))
+        with web_conn(dbname) as conn:
+            repo_late.add(conn, cid, who["c"], [(who["c"], "self"), (who["m"], "manager")], True, "adm@x.test", 6)
+        assert [r[0] for r in admin.execute("SELECT reviewee FROM report_recipient WHERE cycle_id = %s ORDER BY reviewee",
+                                            (cid,)).fetchall()] == sorted([who["a"], who["c"]])
+        with web_conn(dbname) as conn, pytest.raises(repo_late.Refused):  # a second manager is set in the draft only
+            repo_late.add(conn, cid, who["a"], [(who["hr"], "manager2")], False, "adm@x.test", 6)
+        with web_conn(dbname) as conn, pytest.raises(repo_late.Refused) as e:  # a's second manager: a is no colleague of theirs
+            repo_late.add(conn, cid, who["s"], [(who["s"], "self"), (who["a"], "peer")], True, "adm@x.test", 6)
+        assert e.value.code == "second"
 
 
 @pg
-def test_a_copy_takes_both_managers_and_who_opens(admin, dbname):  # noqa: F811
+def test_a_copy_takes_both_managers_and_no_recipients(admin, dbname):  # noqa: F811
     cid, who = seed(admin, second_opens=True)
     with web_conn(dbname) as conn:
         new = repo_copy.copy_cycle(conn, cid, "TEST copy", "reviewed", "adm", 6, False)["id"]
     assert sorted(r[0] for r in admin.execute("SELECT role FROM participant WHERE cycle_id = %s", (new,)).fetchall()) == \
         ["manager", "manager2", "self"]
-    assert admin.execute("SELECT open_first, open_second FROM manager_recipient_choice WHERE cycle_id = %s",
-                         (new,)).fetchall() == [(True, True)]
+    assert admin.execute("SELECT count(*) FROM manager_recipient_choice WHERE cycle_id = %s", (new,)).fetchone() == (0,)
 
 
 @pg
@@ -236,90 +238,94 @@ def ballot(dbname, monkeypatch, cid, reviewer, reviewee, role, score, pub):  # n
 
 @pg
 def test_launch_two_managers_answer_unlock_aggregate_publish_and_only_the_recipient_reads(admin, dbname, monkeypatch):  # noqa: F811
-    from test_surveys_cycle_setup import SETTINGS
-    from test_surveys_web_shell import STATE, FakeMsal
-    from veilback.web.web import create_app
+    with older_rules(admin):  # the recipients of a cycle launched before 0190
+        from test_surveys_cycle_setup import SETTINGS
+        from test_surveys_web_shell import STATE, FakeMsal
+        from veilback.web.web import create_app
 
-    monkeypatch.setenv("SURVEYS_EXPECTED_DB", dbname)
-    cid, who = seed(admin, launch=False)
-    secret = new_secret()
-    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-    pub = X25519PrivateKey.from_private_bytes(secret).public_key().public_bytes_raw()
-    admin.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
-                  (cid, pub, public_key_fingerprint(secret)))
-    for role in ("self", "manager", "peer", "report"):  # no key of its own for the second manager
-        admin.execute("INSERT INTO cycle_role_key (cycle_id, role, sign_public_key, sign_fingerprint, sign_private_key_enc) "
-                      "VALUES (%s, %s, %s, 'f', 'x')", (cid, role, _der(SK)))
-    admin.execute("INSERT INTO published_counts (cycle_id) VALUES (%s) ON CONFLICT DO NOTHING", (cid,))
-    admin.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cid,))
+        monkeypatch.setenv("SURVEYS_EXPECTED_DB", dbname)
+        cid, who = seed(admin, launch=False)
+        secret = new_secret()
+        from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+        pub = X25519PrivateKey.from_private_bytes(secret).public_key().public_bytes_raw()
+        admin.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
+                      (cid, pub, public_key_fingerprint(secret)))
+        for role in ("self", "manager", "peer", "report"):  # no key of its own for the second manager
+            admin.execute("INSERT INTO cycle_role_key (cycle_id, role, sign_public_key, sign_fingerprint, sign_private_key_enc) "
+                          "VALUES (%s, %s, %s, 'f', 'x')", (cid, role, _der(SK)))
+        admin.execute("INSERT INTO published_counts (cycle_id) VALUES (%s) ON CONFLICT DO NOTHING", (cid,))
+        admin.execute("UPDATE cycle SET status = 'launched', launched_at = now() WHERE id = %s", (cid,))
 
-    store = relay.PgStore(_pool(dbname))
-    batcher = relay._pg_batcher(_pool(dbname))
-    for reviewer, role, score in ((who["m"], "manager", 2), (who["s"], "manager2", 4)):
-        body = ballot(dbname, monkeypatch, cid, reviewer, who["a"], role, score, pub)
-        batcher.add(relay._check(store, json.dumps(body).encode()))
-        # the same signature under the other manager's role is refused: the two cannot be swapped
-        other = "manager" if role == "manager2" else "manager2"
-        with pytest.raises(relay._Refuse):
-            relay._check(store, json.dumps({**body, "role": other}).encode())
-    batcher.flush()
+        store = relay.PgStore(_pool(dbname))
+        batcher = relay._pg_batcher(_pool(dbname))
+        for reviewer, role, score in ((who["m"], "manager", 2), (who["s"], "manager2", 4)):
+            body = ballot(dbname, monkeypatch, cid, reviewer, who["a"], role, score, pub)
+            batcher.add(relay._check(store, json.dumps(body).encode()))
+            # the same signature under the other manager's role is refused: the two cannot be swapped
+            other = "manager" if role == "manager2" else "manager2"
+            with pytest.raises(relay._Refuse):
+                relay._check(store, json.dumps({**body, "role": other}).encode())
+        batcher.flush()
 
-    admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
-    admin.execute("SELECT relay_mark_flushed(%s)", (cid,))
-    admin.execute("INSERT INTO cycle_reshuffled (cycle_id) VALUES (%s) ON CONFLICT DO NOTHING", (cid,))
-    with psycopg.connect(psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=dbname), autocommit=True) as job:
-        job.execute("SET ROLE surveys_aggregate")
-        out = aggregate_destroy.run(job, cid, split_secret(secret)[:2], k=3)
-    assert out["received"] == 2 and out["rejected"] == 0
-    with web_conn(dbname) as conn:
-        repo_calibrate.release(conn, cid, "hr", None)
-    assert admin.execute("SELECT access_manager, access_manager2 FROM report WHERE cycle_id = %s", (cid,)).fetchone() == \
-        (who["m"], None)
-
-    @contextlib.contextmanager
-    def connect():
+        admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+        admin.execute("SELECT relay_mark_flushed(%s)", (cid,))
+        admin.execute("INSERT INTO cycle_reshuffled (cycle_id) VALUES (%s) ON CONFLICT DO NOTHING", (cid,))
+        with psycopg.connect(psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=dbname), autocommit=True) as job:
+            job.execute("SET ROLE surveys_aggregate")
+            out = aggregate_destroy.run(job, cid, split_secret(secret)[:2], k=3)
+        assert out["received"] == 2 and out["rejected"] == 0
         with web_conn(dbname) as conn:
-            yield conn
+            assert repo_report_check.mark(conn, cid, who["hr"], [who["a"]]) == 1
+            repo_calibrate.release(conn, cid, "hr", None)
+        assert admin.execute("SELECT access_manager, access_manager2 FROM report WHERE cycle_id = %s", (cid,)).fetchone() == \
+            (who["m"], None)
 
-    msal = FakeMsal()
-    app = create_app(SETTINGS, connect=connect, repo=SignedInByAddress(), msal_app=msal)
+        @contextlib.contextmanager
+        def connect():
+            with web_conn(dbname) as conn:
+                yield conn
 
-    def client(name):
-        c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
-        msal.email = who[name]
-        c.get("/app/login")
-        assert c.get("/app/auth/callback", params={"state": STATE, "code": "c"}).status_code in (302, 303)
-        return c
+        msal = FakeMsal()
+        app = create_app(SETTINGS, connect=connect, repo=SignedInByAddress(), msal_app=msal)
 
-    url = f"/app/reports/{cid}/{who['a']}"
-    page = client("m").get(url)
-    assert page.status_code == 200
-    for name in ("M", "S"):  # both signatures stand on the report
-        assert f"<div>{name}{cid[:8]}" in page.text  # the name stands on a second line of the column header
-    assert client("a").get(url).status_code == 200
-    stranger = client("s")  # the second manager, who was not ticked
-    for path in (url, url + "/export.csv", url + "/print", f"/app/heatmap?tab=nine&cycle={cid}"):
-        assert stranger.get(path).status_code == 403, path
-    assert cid not in stranger.get("/app/reports").text
-    team = stranger.get("/app/team").text
-    assert f"/app/reports/{cid}/" not in team
-    csv = client("m").get(url + "/export.csv").content.decode("utf-8-sig")
-    assert "Другий керівник" in csv
-    admin.execute("INSERT INTO sync_status VALUES ('directory', now()), ('grants', now()) "
-                  "ON CONFLICT (sync_type) DO UPDATE SET last_success_at = now()")
-    whole = client("hr").get(f"/app/results/export.csv?cycle={cid}").content.decode("utf-8-sig")
-    assert "Другий керівник" in whole
+        def client(name):
+            c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
+            msal.email = who[name]
+            c.get("/app/login")
+            assert c.get("/app/auth/callback", params={"state": STATE, "code": "c"}).status_code in (302, 303)
+            return c
+
+        url = f"/app/reports/{cid}/{who['a']}"
+        page = client("m").get(url)
+        assert page.status_code == 200
+        for name in ("M", "S"):  # both signatures stand on the report
+            assert f"<div>{name}{cid[:8]}" in page.text  # the name stands on a second line of the column header
+        assert client("a").get(url).status_code == 200
+        stranger = client("s")  # the second manager, who was not ticked
+        for path in (url, url + "/export.csv", url + "/print", f"/app/heatmap?tab=nine&cycle={cid}"):
+            assert stranger.get(path).status_code == 403, path
+        assert cid not in stranger.get("/app/reports").text
+        team = stranger.get("/app/team").text
+        assert f"/app/reports/{cid}/" not in team
+        csv = client("m").get(url + "/export.csv").content.decode("utf-8-sig")
+        assert "Другий керівник" in csv
+        admin.execute("INSERT INTO sync_status VALUES ('directory', now()), ('grants', now()) "
+                      "ON CONFLICT (sync_type) DO UPDATE SET last_success_at = now()")
+        whole = client("hr").get(f"/app/results/export.csv?cycle={cid}").content.decode("utf-8-sig")
+        assert "Другий керівник" in whole
 
 
 @pg
 def test_a_recipient_who_left_is_not_replaced(admin, dbname):  # noqa: F811
-    cid, who = seed(admin, second_opens=True)
-    admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
-    admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s::jsonb)", (cid, who["a"], sealed(admin, cid, who["a"], {})))
-    admin.execute("DELETE FROM directory WHERE work_email = %s", (who["m"],))
-    admin.execute("UPDATE report SET released_at = now() WHERE cycle_id = %s", (cid,))
-    assert admin.execute("SELECT access_manager, access_manager_person, access_manager2 FROM report WHERE cycle_id = %s",
-                         (cid,)).fetchone() == (None, None, who["s"])
+    with older_rules(admin):  # the recipients of a cycle launched before 0190
+        cid, who = seed(admin, second_opens=True)
+        admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
+        admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s::jsonb)", (cid, who["a"], sealed(admin, cid, who["a"], {})))
+        admin.execute("DELETE FROM directory WHERE work_email = %s", (who["m"],))
+        admin.execute("UPDATE report SET checked_at = now(), checked_by = %s WHERE cycle_id = %s", (who["hr"], cid))
+        admin.execute("UPDATE report SET released_at = now() WHERE cycle_id = %s", (cid,))
+        assert admin.execute("SELECT access_manager, access_manager_person, access_manager2 FROM report WHERE cycle_id = %s",
+                             (cid,)).fetchone() == (None, None, who["s"])
 
 
 @pg

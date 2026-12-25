@@ -1,0 +1,21 @@
+{
+ "Пробний цикл (спробувати на собі)": "Trial cycle (try it on yourself)",
+ "Не вдалося заповнити форми вигаданих людей. Спробуйте ще раз за хвилину.": "The forms of the made-up people could not be filled in. Try again in a minute.",
+ "Оберіть щонайменше {n} колег: відповіді колег показують лише в групі від {n} людей.": "Choose at least {n} peers: answers of peers are shown only in a group of {n} or more.",
+ "Цей крок зараз недоступний. Оновіть сторінку.": "This step is not available now. Reload the page.",
+ "Ви": "You",
+ "Пробний керівник": "Trial manager",
+ "Пробна колега 1": "Trial peer 1",
+ "Пробна колега 2": "Trial peer 2",
+ "Пробна колега 3": "Trial peer 3",
+ "Пробна колега 4": "Trial peer 4",
+ "Пробна колега 5": "Trial peer 5",
+ "Результат": "Results",
+ "Доводить роботу до кінця у погоджені строки.": "Brings work to the end by the agreed dates.",
+ "Співпраця": "Cooperation",
+ "Ділиться інформацією й допомагає колегам.": "Shares information and helps colleagues.",
+ "Зворотний звʼязок": "Feedback",
+ "Приймає зауваження і враховує їх.": "Takes remarks and acts on them.",
+ "Розвиток": "Growth",
+ "Вчиться нового і застосовує це в роботі.": "Learns new things and uses them at work."
+}

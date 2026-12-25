@@ -1,0 +1,16 @@
+{
+ "Звіти": "Reports",
+ "Цикл скасовано: відповіді знищено нечитаними, звітів не буде.": "The cycle was cancelled: the answers were destroyed unread, there will be no reports.",
+ "Стан звіту": "Report state",
+ "Людина": "Person",
+ "Звіти ·": "Reports ·",
+ "Звіти зʼявляться, коли збір завершено й результати відкрито.": "Reports appear once collection is finished and the results are opened.",
+ "Перевірка, відкриття й доступ": "Check, opening and access",
+ "Доступ і журнал відкриттів": "Access and the log of openings",
+ "Рівень доступу до звітів": "Access level of the reports",
+ "Усі:": "All:",
+ "Звіт про вас": "The report about you",
+ "Немає звітів у цьому стані.": "No reports in this state.",
+ "Цикл в архіві: його звіти закрито для всіх, доки адміністратор не поверне цикл.": "The cycle is in the archive: its reports are closed to everybody until an administrator restores the cycle.",
+ "Переглянути": "View"
+}

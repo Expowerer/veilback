@@ -11,6 +11,8 @@ import psycopg
 import pytest
 
 from conftest import REAL_RECORD, REAL_VERIFIED_BY_WEB
+from older_cycle import one_step
+from older_cycle import older_rules
 from sealed import sealed
 from veilback.core import report_crypto as rc
 from veilback.core.report_crypto import ReportKeyError
@@ -108,6 +110,7 @@ def test_the_job_accepts_only_the_key_the_web_app_last_started_with(conns, monke
 
 def _released(admin, reviewee="ann@x.test"):
     cid, _ = cycle(admin, "closed", flushed=True)
+    one_step(admin, cid)
     payload = {"total": {}, "questions": [], "comment": SECRET}
     admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s)",
                   (cid, reviewee, sealed(admin, cid, reviewee, payload)))
@@ -156,36 +159,37 @@ def test_the_database_refuses_plain_text(conns):  # noqa: F811
 
 
 def test_an_opening_of_someone_elses_report_is_one_audit_row(conns):  # noqa: F811
-    admin, web, _ = conns
-    cid = _released(admin)
-    for who, key in (("ann@x.test", "k-ann"), ("mgr@x.test", "k-mgr")):
-        admin.execute("INSERT INTO directory (person_key, work_email, display_name) VALUES (%s, %s, %s)",
-                      (key, who, who))
-    admin.execute("UPDATE report SET reviewee_person = 'k-ann'")
-    plain = SimpleNamespace(session={})
+    with older_rules(conns[0]):  # what a cycle launched before 0190 does
+        admin, web, _ = conns
+        cid = _released(admin)
+        for who, key in (("ann@x.test", "k-ann"), ("mgr@x.test", "k-mgr")):
+            admin.execute("INSERT INTO directory (person_key, work_email, display_name) VALUES (%s, %s, %s)",
+                          (key, who, who))
+        admin.execute("UPDATE report SET reviewee_person = 'k-ann'")
+        plain = SimpleNamespace(session={})
 
-    def opened_by(who, request=plain, via="page"):
-        REAL_RECORD(web, request, who, cid, ["ANN@x.test"], via)
+        def opened_by(who, request=plain, via="page"):
+            REAL_RECORD(web, request, who, cid, ["ANN@x.test"], via)
 
-    def rows():
-        return admin.execute("SELECT actor, detail FROM cycle_audit WHERE action = 'report_view' AND cycle_id = %s ORDER BY id",
-                             (cid,)).fetchall()
+        def rows():
+            return admin.execute("SELECT actor, detail FROM cycle_audit WHERE action = 'report_view' AND cycle_id = %s ORDER BY id",
+                                 (cid,)).fetchall()
 
-    opened_by("ann@x.test")  # the person's own report
-    assert rows() == []
-    opened_by("Mgr@x.test")
-    opened_by("mgr@x.test")  # a reload
-    ref = admin.execute("SELECT audit_ref FROM report WHERE cycle_id = %s", (cid,)).fetchone()[0]
-    assert rows() == [("mgr@x.test", f"report 360 page; report {ref}")]
-    opened_by("mgr@x.test", via="team list")  # another screen
-    opened_by("hr@x.test")  # another person
-    assert len(rows()) == 3
-    admin.execute("UPDATE cycle_audit SET at = now() - interval '11 minutes' WHERE action = 'report_view'")
-    opened_by("mgr@x.test")
-    assert len(rows()) == 4
-    opened_by("x@x.test", SimpleNamespace(session={"view_as": "ann@x.test", "email": "adm@x.test"}))
-    assert rows()[-1][0] == "adm@x.test"  # view-as: the real person
-    assert not any("ann@" in detail and "view-as" not in detail for _, detail in rows())
+        opened_by("ann@x.test")  # the person's own report
+        assert rows() == []
+        opened_by("Mgr@x.test")
+        opened_by("mgr@x.test")  # a reload
+        ref = admin.execute("SELECT audit_ref FROM report WHERE cycle_id = %s", (cid,)).fetchone()[0]
+        assert rows() == [("mgr@x.test", f"report 360 page; report {ref}")]
+        opened_by("mgr@x.test", via="team list")  # another screen
+        opened_by("hr@x.test")  # another person
+        assert len(rows()) == 3
+        admin.execute("UPDATE cycle_audit SET at = now() - interval '11 minutes' WHERE action = 'report_view'")
+        opened_by("mgr@x.test")
+        assert len(rows()) == 4
+        opened_by("x@x.test", SimpleNamespace(session={"view_as": "ann@x.test", "email": "adm@x.test"}))
+        assert rows()[-1][0] == "adm@x.test"  # view-as: the real person
+        assert not any("ann@" in detail and "view-as" not in detail for _, detail in rows())
 
 
 @needs_db

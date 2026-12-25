@@ -154,6 +154,37 @@ def assign_person_keys(rows, source_keys, provisional_keys):  # rule: W6
     return keys, new
 
 
+def with_hand_changes(rows, manual, corrections):  # rule: W6
+    """The source's rows (email, name, manager, dept, key) with what an admin changed by hand on top (0151).
+    `manual` = [(key, email, name, manager key)] of people added by hand who have not arrived yet; `corrections` =
+    {person key: manager key, None = no manager}. Returns (rows, {key: the source's manager} of the corrected people,
+    keys of the people who have arrived: the source has a row with their address and their key now, and that row counts).
+    A row with their address and the key of another person (a record of a former employee, a used address) counts too, but
+    is not them: see `hand_conflicts`.
+    A chosen manager who is no longer there gives way to the source's manager; the correction itself stays."""
+    here = {r[0]: r[4] for r in rows}
+    arrived = [key for key, email, _, _ in manual if here.get(email) == key]
+    waiting = [m for m in manual if m[1] not in here]
+    address = {r[4]: r[0] for r in rows} | {key: email for key, email, _, _ in waiting}
+    out, source = [], {}
+    for email, name, manager, dept, key in [*rows, *((e, n, address.get(m), None, k) for k, e, n, m in waiting)]:
+        if key in corrections:
+            source[key] = manager
+            chosen = corrections[key]
+            if chosen is None or chosen in address:
+                manager = address.get(chosen)
+        out.append((email, name, None if manager == email else manager, dept, key))
+    return out, source, arrived
+
+
+def hand_conflicts(rows, manual):  # rule: W6
+    """People added by hand whose address the source now gives to a record of another person: (work_email, display_name,
+    reason) for the mismatch list. Nothing of one goes to the other; an admin finds out whether they are one person."""
+    here = {r[0]: (r[4], r[1]) for r in rows}
+    return sorted((email, here[email][1], "hand_conflict") for key, email, _, _ in manual
+                  if email in here and here[email][0] != key)
+
+
 def build_mismatches(directory_rows, signed_in_emails):  # rule: W6
     """People active in Zoho who never signed in to surveys: (work_email, display_name, reason). HR clears the
     list (fixes the Zoho or Entra email, or confirms the person) before a cycle launches."""

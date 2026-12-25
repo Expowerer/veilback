@@ -7,7 +7,7 @@ For a role-by-role summary see [roles.md](roles.md).
 
 ## 1. The scopes
 
-The engine knows five scopes: `surveys_admin`, `surveys_hr`, `surveys_exec`, `surveys_key_holder`,
+The engine knows six scopes (`surveys_scores` is described below): `surveys_admin`, `surveys_hr`, `surveys_exec`, `surveys_key_holder`,
 `surveys_ninebox`. The grants sync drops any other name, and the database accepts only names starting with
 `surveys_`.
 
@@ -30,11 +30,13 @@ Refusals:
 | | «Відкриття результатів» [Opening results]: open / cancel a window | 403 |
 | | «Результати циклу» [Cycle results]: the publication tab, read-only (also `surveys_hr`) | the tab is not shown |
 | | «Обрати колег для оцінки»: every list; adds and approves peers for anyone; the only role that writes peers in admin-picks mode | sees own list and direct reports' lists only |
-| | «Система» [System] | 403 |
+| | «Система» [System], and the score weights and levels there | 403 |
+| `surveys_scores` (beside `surveys_admin`) | «Система»: change the score weights and levels | read only; saving is 403 |
 | `surveys_hr` | «Звіти 360°» [360 reports]: every published report | sees own and direct reports' reports only |
 | | «Результати циклу»: calibration tab, calibrate, publish, name the manager for access | the calibration tab is 403; publish buttons say «лише HR (surveys_hr)» [HR only] |
 | | «Допомога учасникам» [Participant support]: mark done, re-issue a ballot | 403 |
 | | «Теплова карта й 9-box» [Heatmap and 9-box] with names; set potential | 403 (setting potential: 403) |
+| | «Назви компетенцій» [Competency names]: match a renamed competency with its old name | 403 |
 | | «Прогрес», «Нагадати» (also `surveys_admin`) | 403 |
 | | «Відкриття результатів»: leak warnings | 403 |
 | `surveys_exec` | «Теплова карта й 9-box»: counts only | 403 |
@@ -151,11 +153,16 @@ After the host has added or removed a grant:
 - **Test-cycle gates.** In test mode those steps work only for cycles named `TEST…`; in dev mode for every
   cycle. Neither mode acts on a real cycle.
 - **View-as cannot write.** While viewing as someone, every state-changing request is refused («Лише для
-  читання» [Read only]) and only test cycles are visible. The viewer's own current scopes are re-checked on
-  every request.
+  читання» [Read only]), except starting, switching and stopping the view and signing out; only test cycles are
+  visible. The viewer's own current scopes are re-checked on every request.
+- **Act-as writes, on test data only.** «Діяти як…» [Act as] needs its own setting and its own list of admins, test or
+  dev mode, and a database where no cycle was ever launched as real. Key-holder actions, rights, sign-in, assistant
+  connections and hand-sent mail stay refused ([test-mode.md](test-mode.md#test-as-act-as-another-person)).
 - **Dev sign-in.** In dev mode only people holding at least one `surveys_*` grant can sign in.
-- **No scope opens answers.** No scope reads an individual answer. The admin scope alone opens no report.
-  Executives never see 9-box names or groups below 3.
+- **No scope opens answers.** No scope reads an individual answer. The admin scope alone opens no report, with
+  one exception in test and dev mode only: an admin on the view-as allowlist sees what the viewed person sees,
+  reports included. Opening another person's report this way adds a line to the view log under the admin's own
+  address. Executives never see 9-box names or groups below 3.
 - **Address-matching limits** ([SECURITY.md](../SECURITY.md), items 1-2): holder keys and their leak and
   revocation records are matched by e-mail address. A changed address means re-registering the key.
   Participant rows and report-access overrides are also matched by address. A reused address can match the
@@ -168,7 +175,7 @@ After the host has added or removed a grant:
 | «Акаунт» | the signed-in person's own scopes |
 | «Система» | the age of the directory and grants copies |
 | test sign-in page (test mode) | every directory person with their roles |
-| view-as (test / dev, if enabled) | the app as another person sees it |
+| view-as, act-as (test / dev, if enabled) | the app as another person sees it |
 | launch page | the people with an active holder key and the key-holder right who are not admins |
 
 There is no screen that lists all grants. Nor do any of these show:

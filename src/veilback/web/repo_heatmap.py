@@ -3,39 +3,72 @@ cycle is released at once, so the set of people never changes one at a time, RUL
 answers exist any more, R5) of reviewees still in the company (P10: `report.reviewee_left`, 0030,
 is excluded: a leaver's score must not sit in a department row), the cycle's question texts and the department frozen into the report row (M8)."""
 from veilback.web import report_seal
+from veilback.web.repo_report import OPEN_REPORT, READER_KNOWS
 
 
 def latest_cycle(conn, cycle_id=None):
     """The chosen (or most recent) `released` cycle that has at least one released report, or None."""
     return conn.execute(
-        """SELECT c.id, c.name FROM cycle c
-            WHERE c.status = 'released'
+        """SELECT c.id, c.name, c.owner_rules FROM cycle c
+            WHERE c.status = 'released' AND c.archived_at IS NULL AND c.trial_owner IS NULL
               AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id AND r.released_at IS NOT NULL)
               AND (%s::uuid IS NULL OR c.id = %s::uuid)
             ORDER BY c.launched_at DESC NULLS LAST, c.id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
+
+
+def any_cycle(conn) -> bool:
+    """Whether there is a 360 cycle at all, in whatever state: beside one no demo figures are shown."""
+    return conn.execute("SELECT EXISTS (SELECT 1 FROM cycle WHERE kind = '360' AND trial_owner IS NULL) AS yes"
+                        ).fetchone()["yes"]
 
 
 def released_cycles(conn):
     """The cycles the page can show, newest first: the same condition and order as `latest_cycle`."""
     return conn.execute(
         """SELECT c.id, c.name FROM cycle c
-            WHERE c.status = 'released'
+            WHERE c.status = 'released' AND c.archived_at IS NULL AND c.trial_owner IS NULL
               AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id AND r.released_at IS NOT NULL)
             ORDER BY c.launched_at DESC NULLS LAST, c.id""").fetchall()
 
 
-def load(conn, cycle_id):
+# for a query with `report r`: the reports of HR staff are in no summary (0190; never true for an older cycle)
+NOT_PROTECTED = "NOT report_is_protected(r.cycle_id, r.reviewee_person)"
+
+
+def is_owner_rules(conn, cycle_id) -> bool:
+    row = conn.execute("SELECT owner_rules FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+    return bool(row and row["owner_rules"])
+
+
+def not_opened(conn, cycle_id=None) -> list[dict]:
+    """[{name, missing}]: closed cycles of the new rules whose reports are not all opened yet, so no analytics. A number
+    of reports, no names; it moves when a report is opened, never while answers are collected."""
+    return conn.execute(
+        """SELECT c.name, count(*) AS missing FROM cycle c JOIN report r ON r.cycle_id = c.id AND r.released_at IS NULL
+            WHERE c.status = 'closed' AND c.owner_rules AND c.archived_at IS NULL AND c.trial_owner IS NULL AND (%s::uuid IS NULL OR c.id = %s::uuid)
+            GROUP BY c.id, c.name, c.launched_at ORDER BY c.launched_at DESC, c.id""", (cycle_id, cycle_id)).fetchall()
+
+
+def load(conn, cycle_id, email=None, is_hr=False):
+    """(questions, reports); `known` of a report = this reader can open it. Without an address nothing is known."""
     questions = conn.execute("SELECT question_id, COALESCE(title, text) AS text, competency "
                              "FROM cycle_question WHERE cycle_id = %s AND scored ORDER BY position", (cycle_id,)).fetchall()
     reports = conn.execute(
-        """SELECT r.reviewee, r.department, r.payload, r.calibrated
+        """SELECT r.reviewee, r.department, r.payload, r.calibrated, """ + READER_KNOWS + """ AS known
              FROM report r JOIN cycle c ON c.id = r.cycle_id
             WHERE r.cycle_id = %s AND c.status = 'released' AND r.released_at IS NOT NULL
-              AND NOT r.reviewee_left""", (cycle_id,)).fetchall()
+              AND NOT r.reviewee_left AND """ + NOT_PROTECTED + " AND " + OPEN_REPORT, (bool(is_hr), email, email, email, cycle_id)).fetchall()
     if reports:
         seal = report_seal.for_cycle(conn, cycle_id)
         reports = [seal.open_row(r, r["reviewee"]) for r in reports]
     return questions, reports
+
+
+def managers(conn) -> set:
+    """The person keys of those who have direct reports in today's directory."""
+    return {r["person_key"] for r in conn.execute(
+        "SELECT m.person_key FROM directory m WHERE m.person_key IS NOT NULL AND EXISTS "
+        "(SELECT 1 FROM directory d WHERE lower(d.manager_email) = lower(m.work_email))").fetchall()}
 
 
 POTENTIALS = ("low", "mid", "high")
@@ -54,7 +87,7 @@ def load_nine(conn, cycle_id):
              LEFT JOIN directory d ON d.person_key = r.reviewee_person
              LEFT JOIN report_potential p ON p.cycle_id = r.cycle_id AND p.person_key = r.reviewee_person
             WHERE r.cycle_id = %s AND c.status = 'released' AND r.released_at IS NOT NULL
-              AND NOT r.reviewee_left AND r.reviewee_person IS NOT NULL
+              AND NOT r.reviewee_left AND r.reviewee_person IS NOT NULL AND """ + NOT_PROTECTED + " AND " + OPEN_REPORT + """
             ORDER BY name, r.reviewee_person""", (cycle_id,)).fetchall()
     if not rows:
         return []
@@ -67,8 +100,8 @@ def set_potential(conn, cycle_id, person_key, potential, actor) -> bool:
     """Set, change or (potential None) clear one person's potential, audited in the same transaction. The audit detail
     holds no person and no value (0095: the value is stored encrypted only). Returns False when nothing differed. The database trigger (0052) repeats the guard."""
     with conn.transaction():
-        row = conn.execute("SELECT status FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
-        if row is None or row["status"] != "released":
+        row = conn.execute("SELECT status, archived_at FROM cycle WHERE id = %s FOR UPDATE", (cycle_id,)).fetchone()
+        if row is None or row["status"] != "released" or row["archived_at"]:
             raise NotReleased()
         old = conn.execute("SELECT potential FROM report_potential WHERE cycle_id = %s AND person_key = %s",
                            (cycle_id, person_key)).fetchone()

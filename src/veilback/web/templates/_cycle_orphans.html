@@ -1,0 +1,1 @@
+{% for o in orphans %}<div class="note warn" data-orphan-cycle>Цикл без адміністратора: <b>{{ o.name }}</b>. <a href="/app/admin/cycles/{{ o.id }}/administrators">Відкрити</a></div>{% endfor %}

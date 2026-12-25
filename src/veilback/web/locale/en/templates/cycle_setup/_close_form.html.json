@@ -1,0 +1,11 @@
+{
+ "Є списки колег, які так і не погоджено. Колеги з цих списків не мають форм, і після закриття відповісти вже не зможуть.": "Some lists of peers were never approved. The peers of these lists have no form, and after the closing they can no longer answer.",
+ "Переглянути списки": "Look at the lists",
+ "Закрити назавжди: відкрити знову не можна": "Close for good: it cannot be opened again",
+ "Закрити цикл": "Close cycle",
+ "На dev відповіді тестові": "On dev the answers are test data",
+ "Лише тестові цикли (TEST…)": "Test cycles only (TEST…)",
+ "Після закриття відповіді більше не приймаються, далі": "After closing no more answers are accepted, then",
+ "адміністратор відкриває результати однією кнопкою": "an administrator opens the results with one button",
+ "тримачі ключа відкривають результати": "the key holders open the results"
+}

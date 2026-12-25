@@ -4,39 +4,48 @@
 {% block body %}{% set wait_note = "Для всієї компанії запуск може тривати від однієї до кількох хвилин. Натисніть один раз: сторінка сама покаже, коли цикл запущено." %}
 {% set busy_text = "Запуск триває, від однієї до кількох хвилин. Не натискайте вдруге." %}
 {% set open_steps = "Після закриття адміністратор натискає «Відкрити результати» на сторінці «Відкриття результатів»; службові кроки виконуються самі." %}
-<div class="pagehead"><div><div class="crumb"><a href="/app/admin/cycles">Цикли</a> › <a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>
-<h1>Запуск: {{ cycle.name }}</h1></div></div>
+{% if frame %}{% include "_cycle_head.html" %}{% endif %}
+<h2 class="page-title">Запуск</h2>
 {% if real %}{% if not refused and cycle.status == "draft" %}<div class="note warn" id="real-note">Це реальний цикл: після запуску учасники дають справжні відповіді. Запуск незворотний.</div>{% endif %}
 {% else %}<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> {% if dev_launch %}На dev відповіді тестові, назва циклу не важлива.{% else %}Запуск працює лише для тестових циклів (назва починається з TEST) у тестовому режимі.{% endif %}</div>{% endif %}
 {% if error %}<div class="note bad">{{ error }}</div>{% endif %}
+{% if not refused %}{% include "_score_rules.html" %}{% include "_summary_launch_note.html" %}{% endif %}
 {% if refused %}<div class="note bad" id="refused">{{ refused }}</div>
 {% elif cycle.status != "draft" %}
 <div class="card"><h2>{{ "Цикл запущено" if cycle.status == "launched" else "Цикл уже запускали" }} <span class="chip {{ cycle_chip(cycle)[0] }}">{{ cycle_chip(cycle)[1] }}</span></h2>
 {% if system_keys %}<div class="note bad" id="test-keys-note">{{ no_anonymity }}</div>
-<p class="muted" id="system-holder">{{ system_holder }}: три частини ключа відповідей створила й тримає система, тримачів-людей у цього циклу немає. {{ open_steps }}</p></div>
+<p class="muted" id="system-holder">Тут {{ system_holder }}: три частини ключа відповідей створила й тримає система, тримачів-людей у цього циклу немає. {{ open_steps }}</p></div>
 {% else %}
 <p class="muted">Ключ відповідей розділено на {{ 'дві частини (2 з 2, тест на dev)' if frozen|length == 2 else 'три частини (2 з 3)' }}, кожну зашифровано на публічний ключ свого тримача. Ключі тримачів зафіксовано на момент запуску. Кожен тримач звіряє свій відбиток. Якщо він не збігається, не збирайте відповіді й повідомте адміністратора сервера.</p>
 <ul class="timeline">{% for h in frozen %}<li><span class="dot">{{ h.idx }}</span><div><b>{{ h.name }}</b><div class="muted small">відбиток <code>{{ h.fp }}</code></div>{% if h.left %}<div class="note warn left-warning">Немає в довіднику: доступу не має. Результати циклу відкриваються двома, що лишилися.</div>{% endif %}</div></li>
 {% else %}<li class="muted">Дані тримачів недоступні.</li>{% endfor %}</ul>{% if holder_warning %}<div class="note warn" id="rated-holders">{{ holder_warning }}</div>{% endif %}</div>
 {% endif %}
 {% include "cycle_setup/_code_announce.html" %}
-{% if cycle.status == "launched" %}<div class="row next-step"><a class="btn primary" href="/app/admin/progress/{{ cycle.id }}">Далі: прогрес циклу</a></div>{% endif %}
 {% elif launching %}
 <div class="card" id="launching"><h2>Запуск триває</h2><p>Система створює ключі. Це може тривати кілька хвилин.</p>
 <p class="muted">Нічого не натискайте: сторінка оновлюється сама й покаже, коли цикл запущено. Її можна закрити, запуск продовжиться.</p></div>
 {% else %}
 <div class="note" id="people-check"><a href="/app/admin/cycles/{{ cycle.id }}/people">Перевірте учасників і пороги перед запуском</a>: скільки людей оцінюють і які групи будуть приховані.</div>
-{% if cycle.reviewer_mode != "admin" and not cycle.peers_open %}<div class="note warn" id="peers-not-open">Вибір колег зараз не відкрито. Якщо люди ще не пропонували колег, спершу <a href="/app/nominate?cycle={{ cycle.id }}">відкрийте вибір колег</a>: після запуску список колег фіксується, і забуту людину зможе додати лише адміністратор на сторінці <a href="/app/admin/cycles/{{ cycle.id }}/add-people">«Додати людей»</a>.</div>{% endif %}
+{% if ready and not ready.together and cycle.reviewer_mode != "admin" and not cycle.peers_open %}<div class="note warn" id="peers-not-open">Вибір колег зараз не відкрито. Якщо люди ще не пропонували колег, спершу <a href="/app/nominate?cycle={{ cycle.id }}">відкрийте вибір колег</a>: після запуску відкрити його не можна, і списки, які ще не погоджено, зможе закінчити лише адміністратор.</div>{% endif %}
 <div class="note" id="invite-five">Радимо запрошувати в кожну анонімну групу щонайменше 5 людей: відповідають не всі, а група зʼявляється у звіті лише з 3 відповідями. Це порада, запуску вона не блокує.</div>
-{% set blocked = no_questions or (ready and (not ready.rows or ready.two_managers)) %}
-{% if ready and ready.two_managers %}<div class="note bad" id="two-managers">Два рядки «Керівник» у людини ({{ ready.two_managers|length }}): {{ ready.two_managers|join(", ") }}. Запуск неможливий. На сторінці <a href="/app/admin/cycles/{{ cycle.id }}/people">«Учасники»</a> оберіть цій людині керівника ще раз (зайвий рядок зникне), а другу людину, якщо треба, додайте як другого керівника.</div>{% endif %}
+{% set blocked = missing %}{% set access_missing = missing|select("in", ["access", "access_cleared", "approver_gone", "approver_same", "undecided", "protected"])|list %}
+{% if "open_question" in missing %}<div class="note bad" id="open-question">Є відкрите питання, якого не побачить жодна форма. Запуск неможливий: на вкладці <a href="/app/admin/cycles/{{ cycle.id }}?step=f">«Питання»</a> воно потребує компетенції, в якій є питання зі шкалою, та увімкненого перефразування ШІ, інакше приберіть його.</div>{% endif %}
+{% if "deadline_passed" in missing %}<div class="note bad" id="deadline-passed">Дедлайн уже минув: <a href="/app/admin/cycles/{{ cycle.id }}?step=s#closes_at">змініть його</a>. Запуск неможливий.</div>{% endif %}
+{% if access_missing %}<div class="note bad" id="access-blocks">Запуск неможливий, доки не вирішено, <a href="/app/admin/cycles/{{ cycle.id }}/access">хто бачить звіти</a>.{% if "undecided" in missing %} Не для кожної людини вибрано, хто отримає звіт.{% endif %}{% if "protected" in missing %} У захищеного звіту зайві отримувачі.{% endif %}{% if "approver_same" in missing %} Той, хто затверджує, не може заповнювати ту сторінку чи запускати.{% endif %}</div>{% endif %}
+{% if ready %}{% include "_launch_rules.html" %}{% endif %}
+{% if ready and ready.two_managers %}<div class="note bad" id="two-managers">Два рядки «Керівник» у людини ({{ ready.two_managers|length }}): {{ ready.two_managers|join(", ") }}. Запуск неможливий. На сторінці <a href="/app/admin/cycles/{{ cycle.id }}/people">«Люди»</a> оберіть цій людині керівника ще раз (зайвий рядок зникне), а другу людину, якщо треба, додайте як другого керівника.</div>{% endif %}
+{% if ready and ready.no_forms %}<div class="note bad" id="no-forms">Про цих людей ніхто не заповнить жодної форми ({{ ready.no_forms|length }}): {{ ready.no_forms|join(", ") }}. Запуск неможливий. На сторінці <a href="/app/admin/cycles/{{ cycle.id }}/people">«Люди»</a> додайте самооцінку, керівника чи підлеглих, погодьте колег або приберіть людину.</div>{% endif %}
+{% if ready and ready.by_hand %}{% with by_hand = ready.by_hand %}{% include "cycle_setup/_by_hand.html" %}{% endwith %}{% endif %}
+{% if ready and ready.free_hr is defined and not ready.free_hr %}<div class="note warn" id="no-free-hr">{% if ready.rated_hr|length > 1 %}<b>Усіх людей з правом HR оцінюють у цьому циклі:</b> {{ ready.rated_hr|join(", ") }}. Звіт про людину з HR перевірятиме її ж колега з HR, якого теж оцінюють.{% elif ready.rated_hr %}<b>Єдину людину з правом HR оцінюють у цьому циклі:</b> {{ ready.rated_hr[0] }}. Звіт про себе перевірити не можна, тож цей звіт не зможе відкрити ніхто, і цикл не буде опубліковано повністю.{% else %}<b>Права HR зараз не має ніхто.</b> Звіти перевіряє й відкриває лише HR, тож відкрити їх буде нікому.{% endif %} Попросіть того, хто видає доступи, дати право HR ще одній людині, яку тут не оцінюють. Це можна зробити й після запуску.</div>{% endif %}
 {% if unread %}<div class="note warn" id="comments-unread">Блок «Відгуки» вимкнено, а форма просить коментарі або відкриті відповіді: цих текстів ніхто не прочитає.</div>{% endif %}
 {% if real and cycle.status == 'draft' and cycle.free_text %}<div class="note bad" id="real-no-text">Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише переписаним ШІ, а для справжніх циклів переписування недоступне. Вимкніть «Вільний текст (коментарі)» в налаштуваннях циклу й приберіть відкриті питання.</div>{% endif %}
-{% if no_questions %}<div class="note bad" id="no-questions">У циклі немає питань: спочатку додайте їх у кроці «Питання». Запуск неможливий.</div>{% endif %}
-{% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх у кроці «Учасники». Запуск неможливий.</div>
-{% elif ready and (ready.thin or ready.pending or ready.no_manager or ready.few) %}<div class="note warn" id="unfinished"><b>Ще не завершено. Запустити можна, але перевірте:</b>
-<div>Після запуску незатверджені пропозиції участі не візьмуть. Забуту людину адміністратор зможе додати до дедлайну на сторінці <a href="/app/admin/cycles/{{ cycle.id }}/add-people">«Додати людей»</a>; групі, до якої її додано, тоді потрібно на одну відповідь більше.</div>
-{% for label, names in (("Менше 3 затверджених колег", ready.thin), ("Пропозиції колег ще не затверджені", ready.pending)) %}{% if names %}<div>{{ label }} ({{ names|length }}): {{ names[:20]|join(", ") }}{% if names|length > 20 %} та ще {{ names|length - 20 }}{% endif %}.</div>{% endif %}{% endfor %}
+{% include "_access_confirm.html" %}
+{% if no_questions %}<div class="note bad" id="no-questions">У циклі немає питань: спочатку додайте їх на вкладці «Питання». Запуск неможливий.</div>{% endif %}
+{% if ready and not ready.rows %}<div class="note bad" id="no-participants">У циклі немає учасників: спочатку додайте їх на вкладці «Люди». Запуск неможливий.</div>
+{% elif ready and (ready.thin or ready.pending or ready.no_manager or ready.few) %}<div class="note warn" id="unfinished"><b>{% if missing %}Ще не завершено, перевірте також:{% else %}Ще не завершено. Запустити можна, але перевірте:{% endif %}</b>
+{% if ready.together %}{% elif ready.pending or ready.waiting %}<div id="lists-wait">Самооцінка, форми керівника й підлеглих підуть одразу. Якщо в списку колег є хоч одна незатверджена пропозиція{% if cycle.peers_open and cycle.reviewer_mode != "admin" %} або список порожній{% endif %}, форми не отримає ніхто з колег цієї людини, доки список не погодять цілим. Інших людей це не затримує.</div>{% endif %}
+<div>Забуту людину адміністратор зможе додати до дедлайну на сторінці <a href="/app/admin/cycles/{{ cycle.id }}/add-people">«Додати людей»</a>; групі, до якої її додано, тоді потрібно на одну відповідь більше.</div>
+{% for label, names in (("Менше 3 затверджених колег", ready.thin), ("Пропозиції колег ще не затверджені", ready.pending), ("Список колег порожній", ready.waiting)) %}{% if names %}<div>{{ label }} ({{ names|length }}): {{ names[:20]|join(", ") }}{% if names|length > 20 %} та ще {{ names|length - 20 }}{% endif %}.</div>{% endif %}{% endfor %}
 {% if ready.no_manager %}<div id="no-manager">Немає керівника серед рецензентів ({{ ready.no_manager|length }}): {{ ready.no_manager|join(", ") }}.</div>{% endif %}
 {% if ready.few %}<div id="few-reviewers">Менше 5 рецензентів без самооцінки ({{ ready.few|length }}):
 <ul>{% for name, missing in ready.few %}<li>{{ name }}: бракує {{ missing }}</li>{% endfor %}</ul></div>{% endif %}</div>{% endif %}

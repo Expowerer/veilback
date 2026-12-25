@@ -5,6 +5,7 @@ from datetime import date
 
 from fastapi import Depends, HTTPException, Request
 
+from veilback.core import scoring
 from veilback.core.report_blocks import chosen
 from veilback.i18n import tr
 from veilback.web.screens import answer_form
@@ -31,13 +32,13 @@ def _questions():
 
 def _payload():
     def cell(mean, n):
-        return {"shown": True, "mean": mean, "n": n}
+        return {"shown": True, "mean": mean, "places": scoring.PLACES, "n": n}
 
-    groups = {"self": cell(4.0, 1), "manager": cell(4.0, 1), "peer": cell(4.3, 4), "report": {"shown": False}}
-    scores = {"groups": groups, "average": {"shown": True, "mean": 4.2}}
+    groups = {"self": cell(4.0, 1), "manager": cell(4.0, 1), "peer": cell(4.25, 4), "report": {"shown": False}}
     comments = {"peer": [tr("Завжди пояснює, чому вирішили саме так.")]}
-    return {"questions": [{"question": "q1", "comments": comments, **scores}, {"question": "q2", **scores}],
-            "total": scores}
+    return scoring.add_scores({"questions": [{"question": "q1", "comments": comments, "groups": groups},
+                                             {"question": "q2", "groups": groups}],
+                               "total": {"question": "TOTAL", "groups": groups}}, {}, scoring.Rules())
 
 
 def context(page: str, by_author: bool) -> tuple[str, dict]:

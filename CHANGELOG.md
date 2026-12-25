@@ -1,5 +1,215 @@
 # Changelog
 
+## v0.1.20 (2026-12-25)
+
+- **Fixed** after a browser test of this version:
+  - «My team» says one thing for every report that cannot be opened now; the menu is the same on every page; after
+    the deadline no page asks to answer, to remind or to add people; another administrator's draft is not found, for
+    HR too; the number of forms no longer drops at the launch while lists of colleagues wait.
+  - A copy of a cycle takes the people anew: the directory of today, ready forms, the peers of last time proposed;
+    managers set by hand in that cycle stay, and one that cannot be kept is named.
+  - Every report opened after the last 1-2-1 letter is announced; a second manager who receives a report gets the letter
+    about it; one reason is named for each manager set by hand.
+  - Administrator pages: recipients are chosen before the approval; one rule says whether the cycle can be launched; an
+    open question that no form would show blocks the launch; refusals and expired forms are normal pages; a page of
+    another administrator's cycle is not found; opening reports to people is confirmed on its own page.
+  - Forms and reports: the deadline is named as the end of answering; a sent answer is not shown as an empty form; the
+    search of the support page sends the address in the request body, not in the page address; reasons for missing
+    figures are readable on the page; «hidden» is explained only when a report has a hidden figure.
+  - An outside reviewer can sign out, and the sign-in pages offer it. The home page says that the deadline has passed.
+    The launch letter names the deadline.
+
+- A person added to the directory by hand has the manager the administrator wrote. Where the entry is by an administrator
+  of the cycle, or by the manager themself, the launch card and the approver's letter name that manager as set by hand.
+- **An administrator sees only their own cycles** (migration 0207). The creator adds others; a cycle whose creator
+  left is taken over; cycles made before stay visible to every administrator until somebody takes them over. The
+  reminder-day letter goes to the administrators of the cycle.
+- New, **off by default** (`SURVEYS_TRIAL=1` switches it on): «Спробувати на собі», a trial cycle in which a cycle
+  administrator goes through every step alone with made-up people. It is seen only by them, sends no letter, enters no
+  figure and is removed after 14 days or by a button. New migrations 0231 and 0232.
+- **The weights and levels of the scores need a separate right**, `surveys_scores`, beside the administrator right.
+  The upgrade grants it to nobody: grant it before the next change of the values.
+
+- **Changed**, for cycles launched from this version on: reviewers are told how scores are counted before they answer (a
+  folded block in the form, one sentence in the launch letter); the department median on a report needs 4 other people;
+  the department map shows no number of reports per department; the page for adding people says that the report about a
+  person added later goes to that person only, and no manager added later receives it; the letters about waiting lists say
+  that no form about the person goes out; the 1-2-1 belongs to a manager who can sign in (the second one only without a
+  direct one), and HR sees when there is none. The results tab no longer names the older report settings there.
+- **Changed**: the letter to managers about few forms is judged for the whole cycle (a figure of one team would point at
+  persons) and is part of the one letter a person gets on a day; the progress page says so. The deadline field is no longer
+  called optional.
+
+Includes the changes prepared for 0.1.19, which was never published.
+
+- **Changed**, for cycles launched from this version on: who sees a report is chosen before the launch. HR sees scores
+  only if listed for the cycle; checking is a technical step without scores, description or a CSV; recipients are chosen
+  per person and get the report when the person does; reports of HR and other protected people go to them and their direct
+  manager only. This replaces the HR reading described below. New migrations 0191 to 0194.
+- **Changed**, for cycles launched from this version on: who approves the access choice neither fills it in nor launches;
+  a later change of lists or managers clears the approval. Nobody writes themself in as the manager of somebody already in
+  the directory; a manager who receives a report and differs from the directory, and one an administrator of the cycle set
+  by hand on «Співробітники», are named on the launch card and in the approver's letter. The choice «managers read first»
+  is removed.
+- **Changed**: no step taken while acting as another person sends a letter; the reminders of the daily run go on as usual.
+- A closed cycle whose reports are not all open cannot be archived, and the refusal says how many wait.
+- New for testing: «Діяти як…» [Act as]. In test or dev mode a listed admin acts as another person, with writes, so one
+  person can walk a whole cycle. Own settings `SURVEYS_ACT_AS`, `SURVEYS_ACT_AS_ADMINS`, `SURVEYS_ACT_AS_SECONDS`, off by
+  default; refused in real mode and for good on a database where a cycle was launched as real. No key-holder actions,
+  rights, sign-in, assistant or hand-sent mail. A red bar on every page, a journal line for every action, a permanent
+  mark on the cycle ([docs/test-mode.md](docs/test-mode.md)). New migration 0216.
+- **Changed**, for cycles launched from this version on: scores are exact to the end, only the shown figure is rounded;
+  group figures carry the level word; only a self review left says «not enough data». No list of people by score; HR
+  staff are in no summary; the department map needs 4 people; the CSV of the cycle is replaced by an anonymous summary;
+  a team figure needs 4 published reports; an assistant answers only about the own report. New migration 0200.
+- **Changed**, for every cycle: the team report is off unless `SURVEYS_TEAM_REPORTS=1`.
+- New: in cycles launched from now on, comments are shown only as one AI summary per competency, made when at least three
+  different peers or direct reports wrote; no single comment and no signed manager comment. Off with free text. HR on the
+  list of the cycle reads the summaries only if chosen before the launch, never for a protected report. New migration 0210.
+
+- Real windows with the unlock service: a writing transaction in another database of the same PostgreSQL server no longer
+  delays the window key. The service runs a plain `VACUUM` before `VACUUM FULL`; the check that no old row version stays
+  is the same.
+- **Changed**, for cycles launched from this version on: HR reads every finished report first, may add a general
+  description, and marks it as checked; then the managers see it; HR opens checked reports to the people, one or all.
+  Nobody checks the report about themselves. Reports with a topic score of 3.0 or lower are highlighted and marked one by
+  one. The cycle is «published» only when every report is open. Cycles launched earlier keep one publication for the person
+  and the manager. New migration 0120.
+- New: after the check the manager gets one letter per cycle to hold 1-2-1s, adds a link to each summary, the person
+  confirms the meeting; one reminder after 10 working days; HR sees who is late. New migration 0121.
+- The 1-2-1 term is counted for each report; reports checked on a later day bring one more letter; HR sees whose step is
+  next, and that nobody can hold the meeting when no manager is left.
+- Two people from HR cannot overwrite each other's general description: the second one is told and keeps the typed text.
+- Lists of peers that wait after the launch no longer end silently: a letter to whoever approves, a line in the
+  administrators' letter, a list on «Моя команда», a warning at «Закрити цикл». New migration 0185.
+- The launch page warns about reviewers added by hand (they cannot sign in and get no letters) and when nobody can check
+  the report of HR. A report that was never opened is removed after its term, from the closing of the cycle. New migration
+  0186.
+- A record of another person at the address of somebody added by hand is listed as a mismatch, never joined.
+- A form given out later has its own letter instead of a second «the survey has started», at most one a day per cycle.
+- Nobody who has a manager approves an own list of peers, administrators included. Peers are proposed only where people
+  choose them, and never from a test cycle for a real one. The 9-box names its own limits beside those of the reports.
+- New per cycle, in «Блоки звіту»: ask the person to confirm reading the report, or not (default: ask).
+- Reminders: a new cycle reminds in its middle, 3 days before the deadline, on the deadline day and on the next working day
+  while it is still open; all of it can be changed in the draft. Cycles and drafts made before keep their schedule.
+- A person gets at most one reminder letter a day over all cycles (held by the database); it lists the cycles. Whoever is
+  told about a cycle for the first time today (their list of peers was approved after the launch, or they were added) gets
+  no reminder of it on top.
+- Surveys administrators get a short letter on the reminder days: a wide range, no names, no numbers. New migration 0140.
+- The only colleague or only direct report asked about a person reads, before answering, that this group will not be in
+  the report.
+- The self review of a cycle launched from now on has no "cannot rate". New migration 0141.
+- The final screen thanks the person and names who launched the cycle.
+- An archived cycle can be deleted for good, by its typed name; its audit rows stay. New migration 0142.
+- Employees page: location and length of service.
+- New for HR: «Бібліотека рекомендацій», texts for low-scored competencies with the conditions they fit (score, role of
+  the person, who scored low). HR approves each text; a changed text needs a new approval; nothing is deleted. 15 starter
+  texts come as drafts. New migrations 0160 and 0161.
+- New page for HR «Назви компетенцій» [Competency names]: which new name of a competency means an old one, so that two
+  cycles can be compared after a rename. Links can follow each other, circles are refused, every change is audited and
+  can be undone. It changes no score and no report. New migration 0170.
+- New for managers: «Звіт команди» [Team report], from «Моя команда». The team score (from 3 people), a map of people and
+  topics, and the comparison with the previous cycle over the same people and common competencies. The team is the one
+  fixed at each launch; a report the manager cannot open is in no figure and is only named as not included
+  (docs/anonymity.md). New migration 0175 (a read right).
+- A report's comparison with the previous cycle, for cycles with the new scores: competencies renamed by HR are matched,
+  the rest says «new» or «not rated», and a last row compares the total over the common competencies.
+- Heat map: HR can switch the rows from departments to people and see the radar of a role (an own group, or people with
+  or without direct reports; from 3 people). Executives keep departments only. In cycles launched from this version on the
+  five colours are relative, about a fifth of the shown scores each, with a word; older cycles keep the fixed limits.
+- Report blocks page: the topics of a draft can be renamed and regrouped there too (the same field as in the form).
+- The log of openings has the team report, the people heat map and, as «comparison», the earlier reports behind a team
+  comparison.
+- **Changed:** peers are decided per person. At the launch the self, manager and direct-report forms go out; the peers of
+  one person get theirs together, when their whole list is approved, at the launch or until the deadline after it. One undecided proposal holds
+  the whole list of that person and nobody else. Why this links no answer to its author: docs/anonymity.md. Cycles
+  already launched keep their behaviour. New migration 0150.
+- The peers of a person's last finished cycle are proposed when they are added to a draft (without people who left, the manager and
+  direct reports of today); the person confirms the list. A cycle copied with its peers brings proposals too, where people choose their own.
+- Who put a list of peers together and who approved it is stored and shown. The limit of 6 peers is gone (a technical
+  maximum of 50 stays).
+- A cycle is not launched while somebody under review has no form at all.
+- «Співробітники»: an admin can correct a manager and add a person by hand; both outlast the directory refresh, give no
+  right to sign in and open no earlier report. An access state per person, and people who left keep a record. New migration 0151.
+- **Changed (privacy):** no page or letter tells whether one person has answered, also not by comparing it before and after
+  a list of one name is approved or a person is added. The progress page and the administrators' letter show one of two
+  wide ranges, counted once a day from the forms given out at the launch; the count of people who have not started, the
+  0% and 100% bands and the exact figures per person after the close are gone. The «too few answers» sentence no longer counts late people and
+  re-issues and needs more short groups. A pulse wave shows no issued ballots until it is closed. The setup no longer says
+  that an outside reviewer gave consent. «View as» (test and dev) shows no form as sent. All cycles, also running ones. New
+  migration 0180. The full list is in docs/anonymity.md, «Who has answered».
+- **Changed (privacy):** the employees page does not say who has signed in while a cycle runs, and never for people who were
+  once asked to answer; the state «invited» is gone.
+- **Fixed (privacy):** peers that an admin assigned are not proposed to the person in the next cycle, and leave a copied draft
+  when the way of choosing changes. A manager or approver who did not know the proposed names sees them only after the person
+  confirms the list. New migration 0181.
+- A cycle remembers whether it was launched by the rules of this version, for the changes that follow; cycles launched
+  earlier keep theirs. Nothing changes yet. New migration 0190.
+- **Fixed (privacy):** a heat map row or cell with one or two people whose reports the reader cannot open is blank.
+- Deleting a finished cycle: the audit rows that stay no longer name the people in their details.
+- Participants step: a person who was removed is no longer offered again under «to be added».
+- Opening results: cancelling a window whose opening has just finished says so.
+- Progress page: an archived cycle is named as archived instead of linking to an empty results page.
+- «Your report is available» is no longer lost when the cycle is archived before the mail goes out: it waits for the restore.
+- Choosing colleagues: an admin who has a manager no longer sees an «approve» button on their own list, only «remove».
+- **Changed for cycles launched from this version on:** the topic score and the total are weighted means of the groups
+  (manager, peers, direct reports; the self review never counts), with two decimals, rounded half up at every step. Two
+  managers are one group. A hidden group and a hidden question are in no score. Reports of earlier cycles keep their figures.
+- New: weights (0-10) and the limits of the levels low / medium / high, one setting for the installation («Система»,
+  administrators only), copied to a cycle at its launch. New migration 0130.
+- New: levels as a word and a colour; the median of the department's totals beside the total (it replaces the team
+  column in these cycles). The heat map uses topic scores there. Cycles of different formulas or weights are not compared.
+  texts come as drafts. New migrations 0160 and 0161.
+- New, in cycles where HR checks the reports: every topic with a shown score of 3.0 or lower gets a draft from the
+  approved texts on HR's check page, or the mark "no matching text". HR edits, removes or writes texts before the mark
+  "checked"; then the manager may change this one field until the report is opened to the person, and HR sees that and
+  when. The report keeps its own encrypted copy. It replaces the built-in development tips in these cycles; earlier
+  cycles keep them. A report with recommendations is marked on its own page. New migration 0165.
+- **Changed:** archiving a cycle now also closes its reports to everybody (the reviewed person, managers, shared links,
+  HR, executives, exports, the heat map and 9-box, the assistant) until the cycle is restored; before, it only left the
+  administrators' list. Restoring gives everything back; nothing is deleted. The Archive button asks first. Cycles
+  already in the archive are closed from this upgrade on. New migration 0109.
+- The limit of 6 colleagues per person now holds when several people add at the same moment (enforced in the
+  database). New migration 0110; 0150 replaces the six with the technical maximum above.
+- While a cancellation is ordered and not yet carried out: no "the cycle is finished" mail (asked by hand or automatic),
+  no change of who opens a report, and no next-step buttons on the progress and setup pages. New migration 0111.
+- Progress page: HR without the admin right no longer gets the "open the results" button, which led to an empty page.
+- Reporting a key leak asks for a tick first: one click no longer revokes all your keys.
+- Docs: view-as (test and dev mode only) is named as the exception to "the admin scope opens no report" and to
+  "view-as cannot write".
+- Calibration: saving with nothing changed says so, before publication too.
+- Opening results: «cancel the window» is gone once every holder has confirmed. It comes back when
+  the opening reports a problem, the opening service is silent, or 5 minutes have passed since the last confirmation.
+- Participants step: people chosen but not yet added stay chosen after changing a manager or removing somebody.
+- Choosing colleagues: an admin can remove an approved colleague from their own list in a draft where admins or managers assign them.
+- Progress page: the tile that counts people without a finished form is no longer called «not started».
+- Participant support: the button hint no longer names a recovery file that does not exist.
+- Progress page: the deadline date is the Kyiv date.
+- Removing an outside reviewer's row from a draft withdraws the invitation and its unsent mail, with the usual audit line;
+  drafts where the row was removed before the upgrade are put right by it. New migration 0112.
+- Key holder page: the result line under the key file keeps its box and colour.
+- Participants step: changing a manager works for addresses written with capital letters.
+- Wording: the «window is open» message, and the number of people in a 9-box cell from 21 up.
+- **Changed**, letters and participation of cycles launched from this version on (migrations 0203-0206): the share of
+  sent forms is counted only halfway through the cycle, 3 days before the deadline and after the close, with one border of
+  40%; at 40% or less every manager with people in the cycle gets the same short letter (setting of the draft, on by
+  default). The 1-2-1 starts when the report is opened, only for a manager who receives it; HR sees whether there is a link
+  and a confirmation, not the link. A new summary link is https (`SURVEYS_SUMMARY_LINK_HOSTS` may name the only allowed
+  hosts). A named recipient who is not the manager is told that a report is available. The reminder after the deadline is
+  sent only after an extension. After the close the HR list of the cycle may open «sent all forms / not all» by name.
+- Letters «choose your colleagues» and «approve the list», also while the choice is open in a draft.
+
+### Forms, lists, deadline, key holders (cycles launched from 0.1.20 on)
+
+- All forms about a person go out together, when their list of colleagues is approved (step 1 switch, on by default).
+  HR may approve a waiting list; nobody approves their own while they have a manager. An empty list can be approved.
+- A role with no question switches that form type off instead of blocking the save. A direct report can be added by hand.
+- A 360 cycle needs a deadline. Answers are refused after it; an administrator or HR may move it later for everybody.
+  A sent form is not opened again; HR can give access again only for a form that has not arrived, before the deadline.
+  A manager cannot decline the form about their report.
+- `SURVEYS_SYSTEM_PEOPLE` (comma-separated addresses) keeps technical accounts off the key-holder list. New migrations
+  0195-0199.
+
 ## v0.1.18 (2026-12-23)
 
 - Cycle setup, participants: every question ("remove the selected", "remove all", remove one person or reviewer, add the

@@ -6,8 +6,8 @@
 <tr><th>Працівник</th><th>Цикл</th><th>Опубліковано</th><th>Ознайомлення</th></tr>
 {% for r in reports %}
 <tr><td><div class="row"><span class="avatar">{{ r.reviewee_name|initials }}</span><a href="/app/reports/{{ r.cycle_id }}/{{ r.reviewee | urlencode }}"><b>{{ r.reviewee_name }}</b></a></div></td>
-<td>{{ r.cycle_name }}</td><td>{{ r.released_at.strftime("%d.%m.%Y") }}</td>
-<td>{% if r.acknowledged_at %}<span class="chip ok">ознайомлено {{ r.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% elif r.reviewee_left %}<span class="chip">не працює в компанії</span>{% else %}<span class="chip">очікує ознайомлення</span>{% endif %}</td></tr>
+<td>{{ r.cycle_name }}</td><td>{% if r.released_at %}{{ r.released_at.strftime("%d.%m.%Y") }}{% else %}<span class="chip">працівнику ще не відкрито</span>{% endif %}</td>
+<td>{% if not r.released_at or (r.ack_enabled is defined and not r.ack_enabled) %}-{% elif r.acknowledged_at %}<span class="chip ok">ознайомлено {{ r.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% elif r.reviewee_left %}<span class="chip">не працює в компанії</span>{% else %}<span class="chip">очікує ознайомлення</span>{% endif %}</td></tr>
 {% else %}<tr><td colspan="4" class="muted">Опублікованих звітів для вас немає.</td></tr>{% endfor %}
 </table></div></div>
 {% if shared %}<div class="card" id="shared-with-me"><h2>Спільні зі мною</h2><div class="muted small">Тільки оцінки, без коментарів.</div><div class="tablewrap"><table>
