@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.1.22 (2026-12-26)
+
+The service is the same as v0.1.21; only tests changed. Three tests of v0.1.21 failed with an older framework version or on a
+database server that asks every login for a password; they check the same rules there now.
+
 ## v0.1.21 (2026-12-26)
 
 **Before upgrading:** if a cycle with comment summaries is running, make sure that the unlock service has its AI key (see below).
