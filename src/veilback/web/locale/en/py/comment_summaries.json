@@ -1,5 +1,7 @@
 {
  "Узагальнення коментарів немає.": "There is no summary of the comments.",
+ "звіти не відкрито: для сервісу ШІ не задано ключ, тому узагальнити коментарі нічим. Нічого не змінено й не знищено. Попросіть того, хто обслуговує сервер, задати ключ, і відкрийте звіти ще раз": "the reports were not opened: the AI service has no key, so the comments cannot be summarised. Nothing was changed or destroyed. Ask whoever runs the server to set the key, then open the reports again",
+ "Цикл збирає коментарі, а для сервісу ШІ не задано ключ: узагальнити їх буде нічим, і звіти не відкриються. Попросіть того, хто обслуговує сервер, задати ключ, або вимкніть «Вільний текст (коментарі)» в налаштуваннях циклу.": "The cycle collects comments, but the AI service has no key: they could not be summarised and the reports would not open. Ask whoever runs the server to set the key, or turn off “Free text (comments)” in the cycle settings.",
  "Це відкрите питання не збиратиме відповідей: вільний текст вимкнено.": "This open question will collect no answers: free text is off.",
  "колеги": "colleagues",
  "підлеглі": "direct reports",

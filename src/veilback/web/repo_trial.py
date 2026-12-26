@@ -83,7 +83,7 @@ def made_up_open(conn, cycle_id) -> list:
 def report_counts(conn, cycle_id) -> dict:
     return conn.execute(
         "SELECT count(*) AS reports, count(*) FILTER (WHERE checked_at IS NULL) AS unchecked, "
-        "count(*) FILTER (WHERE released_at IS NULL) AS unreleased, min(reviewee) AS reviewee FROM report r WHERE cycle_id = %s "
+        "count(*) FILTER (WHERE released_at IS NULL) AS unreleased, min(reviewee) AS reviewee, min(link_key::text) AS link_key FROM report r WHERE cycle_id = %s "
         "AND " + OPEN_REPORT,
         (cycle_id,)).fetchone()
 

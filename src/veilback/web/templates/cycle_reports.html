@@ -14,8 +14,9 @@
 <div class="card mt12"><div class="tablewrap"><table id="report-states">
 <tr><th>Людина</th><th>Стан звіту</th>{% if hr %}<th></th>{% endif %}</tr>
 {% for p in people %}<tr><td><b>{{ p.name }}</b></td><td><span class="chip {{ p.chip[0] }}">{{ p.chip[1] }}</span></td>
-{% if hr %}<td>{% if p.link %}<a href="/app/reports/{{ cycle.id }}/{{ p.reviewee | urlencode }}">Переглянути</a>{% elif p.own %}<span class="muted small">Звіт про вас</span>{% endif %}</td>{% endif %}</tr>
+{% if hr %}<td>{% if p.link %}<a href="/app/reports/{{ cycle.id }}/{{ p.link_key }}">Переглянути</a>{% elif p.own %}<span class="muted small">Звіт про вас</span>{% endif %}</td>{% endif %}</tr>
 {% else %}<tr><td colspan="{{ 3 if hr else 2 }}" class="muted">Немає звітів у цьому стані.</td></tr>{% endfor %}
 </table></div></div>
+{% if never_approved %}<p class="muted" id="never-approved">{% if names %}Ці люди не мають звіту, бо їхній список колег ніхто не погодив: {{ never_approved|join(", ") }}.{% else %}Якщо список колег ніхто не погодив, звіту про людину немає. Імена бачить лише HR зі списку циклу.{% endif %}</p>{% endif %}
 {% endif %}
 {% endblock %}

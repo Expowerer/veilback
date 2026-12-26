@@ -2,9 +2,11 @@ import os
 
 import psycopg
 import pytest
+from starlette.testclient import TestClient
 
+import report_addresses
 from veilback.core import report_crypto
-from veilback.web import cycle_access, launch_jobs, repo_act_as, report_seal, repo_scores, repo_viewlog
+from veilback.web import cycle_access, launch_jobs, repo_act_as, repo_report, report_seal, repo_scores, repo_viewlog
 
 # 0095: a throwaway report key pair for this run only (generated here, stored nowhere)
 os.environ[report_seal.ENV_PRIVATE], os.environ[report_seal.ENV_PUBLIC] = report_crypto.new_key_pair()
@@ -16,6 +18,7 @@ REAL_ADMINISTERS, REAL_ADMINISTERED = cycle_access.administers, cycle_access.adm
 REAL_WITHOUT_ADMINISTRATOR = cycle_access.without_administrator
 REAL_TRIAL_OWNERS = cycle_access.trial_owners
 REAL_CREATOR = cycle_access.creator_key
+REAL_REPORT_BY_KEY = repo_report.by_key
 
 
 @pytest.fixture(autouse=True)
@@ -41,6 +44,14 @@ def _no_view_log_without_a_database(monkeypatch):
 def _no_acted_note_without_a_database(monkeypatch):
     """The same for the mark of a cycle filled in while acting as somebody else (0216)."""
     monkeypatch.setattr(repo_act_as, "note", lambda conn, *a: REAL_ACTED_NOTE(conn, *a) if isinstance(conn, psycopg.Connection) else None)
+
+
+@pytest.fixture(autouse=True)
+def _a_report_is_named_by_its_person(monkeypatch):
+    """0250: see report_addresses.py. With a fake connection the last part of the address is the person itself."""
+    report_addresses.install(monkeypatch, TestClient)
+    monkeypatch.setattr(repo_report, "by_key", lambda conn, cid, key: REAL_REPORT_BY_KEY(conn, cid, key)
+                        if isinstance(conn, psycopg.Connection) else key)
 
 
 @pytest.fixture(autouse=True)

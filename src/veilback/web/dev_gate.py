@@ -44,7 +44,7 @@ OWN_REPORT = re.compile(r"^/app/reports(?:/([0-9a-fA-F-]{36})/([^/]+)(?:/(?:ack|
 
 
 def own_report_request(path: str, is_reviewee) -> bool:
-    """True when the request reads the signed-in person's OWN report (`is_reviewee(cycle_id, reviewee)` says so) or the
+    """True when the request reads the signed-in person's OWN report (`is_reviewee(cycle_id, last part of the address)` says so) or the
     report list, which the screen then narrows to their own rows."""
     m = OWN_REPORT.match(path.rstrip("/"))
     if not m:

@@ -43,6 +43,9 @@ RESULTS = Translated({
     "AI limit too low for the summaries: nothing changed, open the reports again after it is raised":
         "звіти не відкрито: замалий ліміт запитів до ШІ. Нічого не змінено й не знищено; відкриття можна повторити, "
         "коли ліміт збільшать",
+    "no AI key for the summaries of the comments: nothing changed, open the reports again after it is set":
+        "звіти не відкрито: для сервісу ШІ не задано ключ, тому узагальнити коментарі нічим. Нічого не змінено й не знищено. "
+        "Попросіть того, хто обслуговує сервер, задати ключ, і відкрийте звіти ще раз",
     "the AI service failed: nothing changed, open the reports again later":
         "звіти не відкрито: сервіс ШІ не відповів. Нічого не змінено й не знищено; відкриття можна повторити пізніше",
 })

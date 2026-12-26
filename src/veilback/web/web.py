@@ -8,7 +8,7 @@ import json
 import os
 import re
 import uuid
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 from fastapi.exception_handlers import http_exception_handler, request_validation_exception_handler
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -27,7 +27,7 @@ from veilback.core.report_crypto import ReportKeyError
 from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, startup_line
 from veilback import i18n
 from veilback.i18n import tr
-from veilback.web import auth, cycle_access, db, dev_gate, report_seal, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web, access, repo_act_as
+from veilback.web import auth, cycle_access, db, dev_gate, report_seal, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web, access, repo_act_as, report_address
 from veilback.web.screens import account, add_people, assistant, answer_form, cycle_export, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, one_to_one, pulse_admin, receipt, reissue, report, report_blocks, report_check, report_export, results, signin_ballot, system, team, trust, unlock, view_as, report_tips, team_report, act_as
 from veilback.web.screens import trial as trial_screen
 from veilback.web.screens import cycle_admins, cycle_copy, cycle_reports, cycle_manage, employees, groups, participant_preview, people, shell, tip_library, competency_map
@@ -370,7 +370,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         POST page and a refusal raised before the sign-in check), so no page shows another menu."""
         with contextlib.contextmanager(get_conn)(request) as conn:
             email = current_identity(request, conn)
-            if email is None:
+            if email is None:  # the cookie still names somebody who may not come in: no team either
+                request.state.has_team = False
                 return
             if not hasattr(request.state, "scopes"):
                 request.state.scopes = repo.get_scopes(conn, email)
@@ -388,7 +389,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         if request.state.scopes and dev_gate.privileged_path(request.url.path):  # stale copies: no privileged action
             if msg := dev_gate.stale_message(settings, repo, conn):
                 if not dev_gate.own_report_request(
-                        request.url.path, lambda cid, who: repo_report.is_reviewee(conn, email, cid, who)):
+                        request.url.path, lambda cid, ref: repo_report.is_reviewee(
+                            conn, email, cid, repo_report.by_key(conn, cid, ref) or ref)):
                     raise HTTPException(status_code=503, detail=msg)
                 request.state.own_report_only = True  # the report screens then use no scope and no one else's row
         if request.method == "GET":
@@ -429,7 +431,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             ctx["peer_choices"] = repo.list_peer_choices(conn, email)
             opened = getattr(repo, "own_published", None)
             ctx["my_reports"] = [] if viewing or conn is None or opened is None else [
-                {**r, "href": f"/app/reports/{r['cycle_id']}/{quote(r['reviewee'])}"} for r in opened(conn, email)]
+                {**r, "href": report_address.path(r["cycle_id"], r["link_key"])} for r in opened(conn, email)]
             ctx["open_cycles"] = [c for c in my_cycles if not c.get("test_keys")]
             ctx["system_key_cycles"] = [c["name"] for c in my_cycles if c.get("test_keys")]
             ctx.update(email=email, csrf=csrf_token(request), cycles=my_cycles, tasks=tasks,

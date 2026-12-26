@@ -100,7 +100,7 @@ class Env:
                 self.db.execute("INSERT INTO participant (cycle_id, reviewer, reviewee, role, approved) "
                                 "VALUES (%s, %s, %s, %s, true)", (cid, mail(reviewer), mail(who), role))
         new_rules = self.new_rules if new_rules is None else new_rules
-        if new_rules and self.new_rules:  # HR reads scores only from the cycle's own list (0191)
+        if new_rules:  # HR reads scores only from the cycle's own list (0191)
             self.db.execute("INSERT INTO cycle_hr_viewer (cycle_id, person_key) VALUES (%s, 'k-hr')", (cid,))
         if new_rules:
             decided(self.db, cid)  # as the launch page requires: each one's manager receives the report

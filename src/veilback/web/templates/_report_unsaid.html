@@ -1,0 +1,14 @@
+{# «Результати циклу» for a reader outside the HR list of the cycle (rules of 0190): the same whoever has a report. #}
+<div class="card" id="report-unsaid"><h2>Перевірка й відкриття звітів</h2>
+<p class="muted">Стан звітів за людьми бачить лише HR зі списку цього циклу.</p>
+{% if saved and opened_all %}<div class="note ok" id="opened-all">{% if checked_first %}Перевірені звіти відкрито. Неперевірені лишаються закритими.{% else %}Звіти цього циклу відкрито.{% endif %}</div>
+{% elif saved %}<div class="note ok" id="marked-all">Звіти, які чекали перевірки, позначено. Звіту про себе ви позначити не можете.</div>{% endif %}
+{% if is_hr and write_off %}<div class="note warn">Перевірка й відкриття вимкнені: {{ write_off }}.</div>
+{% elif is_hr %}{% if checked_first %}<p class="muted">Ви можете позначити або відкрити лише всі звіти разом. Звіт про себе перевіряє інша людина з HR.</p>
+{% if alone %}<p class="small" id="ask-for-hr">Зараз право HR маєте лише ви, а звіт про себе перевіряє інша людина. Попросіть того, хто видає доступи, дати це право ще комусь.</p>{% endif %}
+<p class="muted" id="no-way-back">Зняти позначку ви потім не зможете: це може лише HR зі списку циклу, і лише до відкриття звіту.</p>
+{% else %}<p class="muted">Ви можете відкрити лише всі звіти разом.</p>{% endif %}
+<div class="row">{% if checked_first %}<form method="post" action="/app/results/check"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="all" value="1"><button class="btn" type="submit">Позначити всі перевіреними</button></form>{% endif %}
+<form method="post" action="/app/results/release"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="all" value="1"><button class="btn primary" type="submit">{% if checked_first %}Відкрити працівникам усі перевірені{% else %}Опублікувати весь цикл{% endif %}</button></form></div>
+<p class="muted small">Відкрити звіт однієї людини може HR зі списку циклу.</p>{% endif %}
+{% include "_cycle_csv.html" %}</div>

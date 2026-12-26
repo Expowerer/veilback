@@ -36,13 +36,13 @@
 {% else %}<input type="hidden" name="open" value="1"><p>Цю чернетку бачать лише адміністратори. Коли люди й налаштування готові, відкрийте вибір колег. Лист людям не надсилається.</p><button class="btn primary sm" type="submit">Відкрити вибір колег</button>{% endif %}</form>
 {% elif is_admin %}<div class="note">Цю чернетку бачать лише адміністратори. Люди побачать цикл після запуску.</div>{% endif %}
 <div class="note">Цикл ще не запущено. Погоджені списки колег починають роботу із запуском і вже не змінюються. Непогоджений список можна доопрацювати й погодити й після запуску: форми отримають усі колеги з нього одночасно.</div>{% endif %}
-{% if cycle.status == "launched" %}<div class="note" id="list-frozen">Цикл уже запущено: погоджений список колег зафіксовано, до нього нікого додати чи затвердити не можна. Виняток: забуту людину адміністратор може додати до дедлайну. Групі, до якої додали людину, потрібно на одну відповідь більше, щоб зʼявитися у звіті, тому прихована група так не відкриється. {% if not any_waits %}Незатверджені пропозиції участі не беруть.{% else %} <b>Списки з позначкою «чекає на погодження» ще можна змінити й погодити до дедлайну.</b> Колега в такому списку, також доданий адміністратором, лишається пропозицією: форму він отримає, коли список погоджено цілим.{% endif %}{% if is_admin %} <a href="/app/admin/cycles/{{ cycle.id }}/add-people">Додати людей</a>{% endif %}</div>{% endif %}
+{% if cycle.status == "launched" %}<div class="note" id="list-frozen">Цикл уже запущено: погоджений список колег зафіксовано, до нього нікого додати чи затвердити не можна. Виняток: забуту людину адміністратор може додати до дедлайну. Групі, до якої додали людину, потрібно на одну відповідь більше, щоб зʼявитися у звіті, тому прихована група так не відкриється. {% if not any_waits %}Незатверджені пропозиції участі не беруть.{% elif acts %} <b>{% if acts == "change" %}Списки з позначкою «чекає на погодження» ще можна змінити й погодити до дедлайну.{% else %}Списки з позначкою «чекає на погодження» ще можна погодити до дедлайну.{% endif %}</b> Колега в такому списку, також доданий адміністратором, лишається пропозицією: форму він отримає, коли список погоджено цілим.{% endif %}{% if is_admin %} <a href="/app/admin/cycles/{{ cycle.id }}/add-people">Додати людей</a>{% endif %}</div>{% endif %}
 {% if error %}<div class="note warn">{{ error }}</div>{% endif %}
 {% if saved %}<div class="note ok">Збережено.</div>{% endif %}
-{% if admin_picks and not is_admin %}<div class="note">{{ admin_only }}</div>{% endif %}
+{% if admin_picks and not is_admin %}<div class="note" id="admin-picks">{% if acts %}У цьому циклі колег для оцінки призначає адміністратор. Ви лише погоджуєте списки, які на це чекають.{% else %}{{ admin_only }}{% endif %}</div>{% endif %}
 <datalist id="nom-people">{% for p in people %}{% if p.work_email != me %}<option value="{{ p.work_email }}" label="{{ p.display_name }}">{% endif %}{% endfor %}</datalist>
-{% if not (admin_picks and not is_admin) %}<div class="grid2">
-<div class="card"><h2>Оберіть колег, які вас оцінять</h2>
+{% if not (admin_picks and not is_admin) %}{% if in_cycle or mine %}<div class="grid2">
+<div class="card"><h2>{% if in_cycle and my_state.open and can_add_own %}Оберіть колег, які вас оцінять{% else %}Колеги, які вас оцінять{% endif %}</h2>
 {% if not my_state.open and (in_cycle or mine) %}
 <p class="muted">Ваш список нижче: він уже не змінюється.</p>
 {% elif in_cycle and not can_add_own %}
@@ -61,34 +61,36 @@
 {% if access.second %}<p>Другий керівник: <b>{{ access.second }}</b>. Оцінки керівників підписані: отримувачі звіту бачать, хто з них яку оцінку поставив.</p>{% endif %}
 <p class="muted">{% if access.owner %}Звіт отримаю я та названі для мене отримувачі. HR зі списку циклу бачить лише загальну оцінку й оцінки компетенцій.{% if access.first %} Серед отримувачів мій керівник.{% endif %}{% if access.other %} Серед отримувачів другий керівник.{% endif %}{% elif access.first and access.other %}Звіт відкриють: я, HR і обидва керівники.{% elif access.other %}Звіт відкриють: я, HR і другий керівник. Керівник його не відкриє.{% elif access.first and access.second %}Звіт відкриють: я, HR і керівник. Другий керівник його не відкриє.{% elif access.first and person and person.manager_name %}Звіт відкриють: я, HR і мій керівник.{% elif access.first %}Звіт відкриють: я, HR і керівник, якщо його призначено в цьому циклі.{% else %}Звіт відкриють: я і HR. Керівники його не відкриють.{% endif %}{% if access.fixed %} Після запуску це не змінюється.{% else %} Це можна змінити лише до запуску.{% endif %}</p></div>{% endif %}
 {% if mode == "approver" %}<div class="card"><h2>Хто затверджує список</h2>
-{% if approver %}<p class="muted">Ви затверджуєте списки колег у цьому циклі. Ваш власний список затверджує адміністратор.</p>
+{% if approver %}<p class="muted">Ви затверджуєте списки колег у цьому циклі. {% if is_admin %}Ваш власний список затверджує інший адміністратор циклу або HR.{% else %}Ваш власний список затверджує адміністратор.{% endif %}</p>
 {% else %}<div class="row"><b>{{ approver_name or "Призначена людина" }}</b>
 {% if mine %}{% if pending %}<span class="chip warn right">перевіряє список</span>{% elif mode != "manager" or mine|length >= min_peers %}<span class="chip ok right">список затверджено</span>{% endif %}{% endif %}</div>
 {% if cycle.status == "draft" %}<p class="muted small nom-mt">Пропозиції затверджує або відхиляє призначена людина, а не керівник. Ви побачите рішення тут.</p>{% endif %}{% endif %}</div>
 {% elif admin_picks %}<div class="card"><h2>Ваш керівник</h2>
-<p class="muted">У цьому циклі колег призначає адміністратор, керівник список не затверджує.</p></div>
+<p class="muted">У цьому циклі колег призначає адміністратор, керівник список не затверджує.{% if is_admin and not own_decide and my_state.waits %} <span>Ваш власний список затверджує інший адміністратор циклу або HR.</span>{% endif %}</p></div>
 {% else %}<div class="card"><h2>Ваш керівник</h2>
 {% if person and person.manager_name %}
 <div class="row"><span class="avatar">{{ initials(person.manager_name) }}</span><div><b>{{ person.manager_name }}</b><div class="muted small">{{ person.manager_department or "" }}</div></div>
 {% if mine %}{% if pending %}<span class="chip warn right">перевіряє список</span>{% elif mode != "manager" or mine|length >= min_peers %}<span class="chip ok right">список затверджено</span>{% endif %}{% endif %}</div>
-{% elif mode == "manager" %}<p class="muted">Керівника в довіднику не знайдено: колег додає адміністратор.</p>
-{% else %}<p class="muted">Керівника в довіднику не знайдено: список затверджує адміністратор.</p>{% endif %}
+{% elif mode == "manager" %}<p class="muted">{% if is_admin and not own_decide %}Керівника в довіднику не знайдено: колег у ваш список додає інший адміністратор циклу.{% else %}Керівника в довіднику не знайдено: колег додає адміністратор.{% endif %}</p>
+{% else %}<p class="muted">{% if is_admin and not own_decide %}Керівника в довіднику не знайдено: ваш список затверджує інший адміністратор циклу або HR.{% else %}Керівника в довіднику не знайдено: список затверджує адміністратор.{% endif %}</p>{% endif %}
 {% if cycle.status == "draft" %}<p class="muted small nom-mt">{% if mode == "manager" %}Керівник додає колег у ваш список. Ви побачите його тут.{% else %}Керівник може затвердити, відхилити або додати колег. Ви побачите рішення тут.{% endif %}</p>{% endif %}</div>{% endif %}
 </div>
-{% if in_cycle or mine %}<div class="card"><h2>Мій список</h2>
+<div class="card"><h2>Мій список</h2>
 {{ row_table(mine, me, own_decide, my_state.open and can_add_own, is_admin and mode in ("admin", "manager") and cycle.status == "draft") }}
 {{ peer_list_state(my_state, me, own_decide, can_add_own, cycle, csrf) }}
-{% if mine|length < min_peers and in_cycle %}<p class="muted small nom-mt">У списку менше {{ min_peers }} колег.</p>{% endif %}
+{% if mine|length < min_peers and in_cycle and not (my_state.thin and my_state.pending and my_state.open) %}<p class="muted small nom-mt">У списку менше {{ min_peers }} колег.</p>{% endif %}
 {% if rejected %}<h3 class="nom-h3">Відхилені пропозиції</h3>
 <div class="tablewrap" id="my-rejected"><table><tr><th>Колега</th><th>Команда</th><th>Статус</th></tr>
 {% for r in rejected %}<tr><td><div class="row"><span class="avatar">{{ r.initials }}</span><b>{{ r.name }}</b></div></td><td>{{ r.department or "-" }}</td><td><span class="chip">{{ r.label }}</span></td></tr>{% endfor %}
 </table></div>{% endif %}
-</div>{% endif %}{% endif %}
+</div>
+{% elif approver %}<div class="card" id="not-reviewed"><p class="muted">Ви затверджуєте списки колег у цьому циклі.</p></div>
+{% elif not groups %}<div class="card" id="not-reviewed"><p class="muted">Вас немає серед учасників цього циклу, тож пропонувати колег не потрібно.</p></div>{% endif %}{% endif %}
 {% if groups %}
 <div class="card"><h2>{{ "Усі списки циклу" if is_admin else ("Списки на затвердження" if approver or groups|selectattr("approve_only")|list else "Списки вашої команди") }}</h2>
 {% if cycle.status == "draft" %}<p class="muted small">Радимо запрошувати в кожну анонімну групу щонайменше 5 людей: відповідають не всі, а група зʼявляється у звіті лише з 3 відповідями.</p>{% endif %}
 {% for g in groups %}
-<h3 class="nom-h3">{{ g.person.display_name }}{% if admin_picks and g.rows|length < min_peers %} <span class="chip warn">менше {{ min_peers }} колег</span>{% endif %}</h3>
+<h3 class="nom-h3">{{ g.person.display_name }}{% if admin_picks and g.rows|length < min_peers and not (g.state.thin and g.state.pending and g.state.open) %} <span class="chip warn">менше {{ min_peers }} колег</span>{% endif %}</h3>
 {% if g.state.hidden %}<p class="muted small" data-names-hidden>Є список колег із минулого циклу. Імена видно лише тим, хто бачив їх тоді, доки людина не підтвердить список{% if can_add_others and g.state.open %}. Якщо ви додасте колегу, старий список буде прибрано{% endif %}.</p>{% else %}{{ row_table(g.rows, g.person.work_email, True, g.state.open, False, g.approve_only) }}{% endif %}
 {{ peer_list_state(g.state, g.person.work_email, True, False, cycle, csrf) }}
 {% if can_add_others and g.state.open and not g.approve_only %}{{ add_form(g.person.work_email, "Додати колегу для " ~ g.person.display_name, loop.index) }}{% endif %}

@@ -3,7 +3,6 @@ library for every low topic and edits it before the mark; the manager may edit a
 the person; every reader of the report sees the result in the place of the block «Поради для розвитку». A text goes to no
 log, no audit row and not to the assistant."""
 import uuid
-from urllib.parse import quote
 
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -12,7 +11,7 @@ from veilback.core import report_tips as rt
 from veilback.core.notify import KYIV
 from veilback.core.report_blocks import chosen
 from veilback.i18n import tr
-from veilback.web import repo_report, repo_report_tips, repo_tip_library
+from veilback.web import repo_report, repo_report_tips, repo_tip_library, report_address
 from veilback.web.screens.shell import templates
 
 STATES = {rt.DRAFT: ("brand", "Чернетка з бібліотеки"), rt.NO_MATCH: ("warn", "Немає відповідного тексту"),
@@ -90,7 +89,7 @@ def moved_page(request, report, keys, texts, titles, summary=None):
     """409 that gives the typed words back: they are nowhere else."""
     typed = [{"title": titles.get(k, ""), "text": t} for k, t in zip(keys, texts) if t.strip()]
     return templates.TemplateResponse(request, "report_tips_moved.html", {
-        "back": f"/app/reports/{report['cycle_id']}/{quote(report['reviewee'])}", "typed": typed, "summary": summary},
+        "back": report_address.here(request), "typed": typed, "summary": summary},
         status_code=409)
 
 
@@ -100,8 +99,10 @@ def titles_of(view) -> dict:
 
 def register(app, get_conn, signed_in_email, view_of):
     """`view_of(conn, report)` = the report's figures (screens/report_check.figures_of)."""
-    @app.post("/app/reports/{cycle_id}/{reviewee}/recommendations")
-    def edit(cycle_id: uuid.UUID, reviewee: str, request: Request, tip_key: list[str] = Form([]),
+    whose = report_address.reviewee(get_conn, signed_in_email)
+
+    @app.post(report_address.ROUTE + "/recommendations")
+    def edit(cycle_id: uuid.UUID, request: Request, reviewee: str = Depends(whose), tip_key: list[str] = Form([]),
              tip_text: list[str] = Form([]), tip_known: list[str] = Form([]), tip_version: str = Form(""),
              email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         """The manager, and only this field. Not theirs, not checked, already open, archived, not there: one answer."""
@@ -120,4 +121,4 @@ def register(app, get_conn, signed_in_email, view_of):
             raise HTTPException(status_code=400, detail="the recommendation is too long") from None
         if not done:
             raise HTTPException(status_code=403, detail="not allowed")
-        return RedirectResponse(f"/app/reports/{cycle_id}/{quote(report['reviewee'])}?tips=saved#tips-edit", status_code=303)
+        return RedirectResponse(report_address.here(request) + "?tips=saved#tips-edit", status_code=303)

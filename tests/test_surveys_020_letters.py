@@ -325,7 +325,7 @@ def test_the_one_to_one_starts_with_the_publication_and_hr_sees_two_statuses(env
     assert post(mgr, path, link=LINK).status_code == 303
     for page in (hr.get(url).text, hr.get(f"/app/results?tab=rel&cycle={cid}").text):
         assert LINK not in page
-    assert hr.get(url).status_code == 403  # off the HR list of the cycle: the statuses are on the list, not the report page
+    assert 'id="one-to-one"' not in hr.get(url).text  # the statuses are on the list, not the report page
     assert "Посилання додано" in hr.get(f"/app/results?tab=rel&cycle={cid}").text
     assert LINK in mgr.get(url).text
 

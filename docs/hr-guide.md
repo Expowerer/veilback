@@ -88,6 +88,8 @@ the buttons.
 3. Several at once: tick them in the list and press «Позначити вибрані перевіреними» [Mark the selected as checked].
    A report with a topic score of 3.0 or lower is highlighted and has no tick box: it is marked on its own page. So is a
    report with recommendations.
+   In cycles launched from 0.1.20 on the list with names is for the HR list of the cycle. HR outside it has two buttons for
+   all reports together: «Позначити всі перевіреними» [Mark all as checked] and «Відкрити працівникам усі перевірені».
 4. Open one report, or all: «Відкрити працівникам усі перевірені (N)» [Open all checked reports to the employees]. Only
    checked ones open; the page names the others. After opening nothing can be taken back.
 
@@ -104,12 +106,12 @@ day bring one more letter, at most one a day; no letter names anybody. The perso
 their own report is open to them; they are told that a link is there, not what it is. Either of two managers may add or
 replace the link. In cycles launched from 0.1.20 on the letter goes when the report is opened, not at the mark; it, the
 task and the link belong to the direct manager; the second manager has them only when there is no direct manager who can
-sign in (somebody added by hand who has not joined cannot). With neither, the list shows «Немає керівника» [No manager].
+sign in (somebody added by hand who has not joined cannot). With neither, the list shows «Нікому провести 1-2-1» [Nobody to hold the 1-2-1].
 
 The term is counted for each report: 10 working days from the letter, or from your mark if that came later (weekends are
 left out, public holidays are not). After it a manager with that link still missing is reminded once. The list shows whose
 step is next: the manager («Строк минув» [Overdue] means that the link is missing), HR («Звіт ще не відкрито працівнику» [The
-report is not open to the employee yet]) or the person. «Немає керівника» [No manager]: nobody is left to hold the meeting on the
+report is not open to the employee yet]) or the person. «Нікому провести 1-2-1» [Nobody to hold the 1-2-1]: nobody is left to hold the meeting on the
 portal, so the person is not asked to confirm one. Without mail switched on there is no letter and so no term.
 
 ## Publishing (a cycle launched before 0.1.20)

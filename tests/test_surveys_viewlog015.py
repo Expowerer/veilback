@@ -15,7 +15,7 @@ from test_surveys_answer_form import client, form_url, setting  # noqa: F401
 from test_surveys_testkeys import conns, db, dbname  # noqa: F401  (fixtures)
 from test_surveys_view_as import ADMIN, make, msal, sign_in, start  # noqa: F401
 
-PATH = "/app/reports/{cycle_id}/{reviewee}"
+PATH = "/app/reports/{cycle_id}/{report_key}"
 
 
 def request(view_as=False):

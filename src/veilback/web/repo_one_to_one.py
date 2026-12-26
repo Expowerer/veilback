@@ -45,7 +45,7 @@ def of_report(conn, cycle_id, reviewee) -> dict:
 def for_manager(conn, email) -> list[dict]:
     """The people this manager has a 1-2-1 with: every checked report they may open, newest cycle first."""
     return conn.execute(
-        """SELECT r.cycle_id, c.name AS cycle_name, r.reviewee, h.display_name AS name, r.released_at IS NOT NULL AS opened,
+        """SELECT r.cycle_id, c.name AS cycle_name, r.reviewee, r.link_key, h.display_name AS name, r.released_at IS NOT NULL AS opened,
                   o.link, o.link_at, o.confirmed_at, """ + SINCE + """ AS checked_at, n.sent_on
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              JOIN directory h ON h.person_key = r.reviewee_person

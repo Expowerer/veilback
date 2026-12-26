@@ -217,9 +217,10 @@ def r4_readers(people=None) -> dict:
     who = [tr(text) for on, text in ((people["manager"], "прямий керівник"), (people["manager2"], "другий керівник")) if on]
     if people["named"]:
         who.append(tr("ще названі люди: {n}", n=people["named"]))
-    got = ", ".join(who) if who else tr("інших немає, керівник його не отримує")
     hr = tr("HR зі списку бачить лише загальну оцінку й оцінки компетенцій, а звітів про захищених людей не бачить") if people["hr"] else tr("HR оцінок не бачить")
-    return {"readers": tr("Результат побачать: людина, про яку ця форма; отримувачі звіту: {who}; {hr};", who=got, hr=hr)}
+    if not who:
+        return {"readers": tr("Звіт отримає лише людина, про яку ця форма; {hr};", hr=hr)}
+    return {"readers": tr("Звіт отримають: людина, про яку ця форма, {who}; {hr};", who=", ".join(who), hr=hr)}
 
 
 def r4_for(conn, review, level) -> dict:

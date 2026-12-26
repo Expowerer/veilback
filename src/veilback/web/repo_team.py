@@ -6,33 +6,36 @@ true from HR's mark on, and `released_at` stays None until the person has the re
 mark is not in the rows at all."""
 
 from veilback.web import report_seal
-from veilback.web.repo_report import ACKNOWLEDGED, ME, MANAGER_MAY_READ, OPEN_REPORT, RECIPIENT
+from veilback.web.repo_report import ACKNOWLEDGED, ME, MANAGER_MAY_READ, OPEN_REPORT, RECIPIENT, STILL_HERE
 
+_RECIPIENT = RECIPIENT.replace("%s", "%(me)s")
 _READABLE = "(c.status IN ('closed', 'released') AND " + MANAGER_MAY_READ + ")"
 
 
 def has_anyone(conn, email) -> bool:
-    """Whether the menu offers «Моя команда»: somebody reports to this person, they receive somebody's report, they
-    answer as somebody's manager in an open cycle, or they approve its lists. Wider than the page is harmless."""
+    """Whether the menu offers «Моя команда»: exactly when the page has something for this person: somebody reports to them
+    today, they may read somebody's report as its recipient now, or they approve the lists of an open cycle whose lists are
+    open to them. A draft its administrators still prepare and a report that is not open yet put
+    nothing on the page, so the menu does not hint at them."""
     return conn.execute(
         """SELECT EXISTS (SELECT 1 FROM directory WHERE lower(manager_email) = lower(%(me)s))
-                  OR EXISTS (SELECT 1 FROM report_recipient x JOIN directory d ON d.person_key = x.person_key
-                              WHERE lower(d.work_email) = lower(%(me)s) AND x.role IN ('manager', 'manager2'))
-                  OR EXISTS (SELECT 1 FROM cycle c WHERE c.status IN ('draft', 'launched')
-                              AND lower(c.peer_approver) = lower(%(me)s))
-                  OR EXISTS (SELECT 1 FROM participant p JOIN cycle c ON c.id = p.cycle_id
-                              WHERE c.status IN ('draft', 'launched') AND p.role IN ('manager', 'manager2')
-                                AND lower(p.reviewer) = lower(%(me)s)) AS yes""", {"me": email}).fetchone()["yes"]
+                  OR EXISTS (SELECT 1 FROM cycle c WHERE c.kind = '360' AND c.trial_owner IS NULL
+                              AND c.reviewer_mode = 'approver' AND lower(c.peer_approver) = lower(%(me)s)
+                              AND (c.status = 'launched' OR c.status = 'draft' AND c.peers_open))
+                  OR EXISTS (SELECT 1 FROM report r JOIN cycle c ON c.id = r.cycle_id
+                              WHERE c.status IN ('closed', 'released') AND c.trial_owner IS NULL AND NOT r.reviewee_left
+                                AND """ + " AND ".join((MANAGER_MAY_READ, _RECIPIENT, STILL_HERE, OPEN_REPORT)) + """) AS yes""",
+        {"me": email}).fetchone()["yes"]
 
 
 def direct_reports(conn, email):
     rows = conn.execute(
         """SELECT lower(d.work_email) AS email, d.display_name, lower(d.manager_email) AS manager,
                   x.cycle_id, x.cycle_name, COALESCE(x.released, false) AS released, x.released_at,
-                  x.ack_enabled, x.acknowledged_at, x.payload, x.calibrated, x.reviewee
+                  x.ack_enabled, x.acknowledged_at, x.payload, x.calibrated, x.reviewee, x.link_key
              FROM directory d
              LEFT JOIN LATERAL (
-                  SELECT c.id AS cycle_id, c.name AS cycle_name, r.reviewee,
+                  SELECT c.id AS cycle_id, c.name AS cycle_name, r.reviewee, r.link_key,
                          """ + _READABLE + """ AS released, c.ack_enabled,
                          r.released_at, """ + ACKNOWLEDGED + """ AS acknowledged_at,
                          CASE WHEN """ + _READABLE + """ THEN r.payload END AS payload,

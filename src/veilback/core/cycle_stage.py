@@ -11,7 +11,7 @@ HR_TABS = ("progress", "reports")          # HR without the administrator right
 AFTER_LAUNCH = ("progress", "reports")     # nothing to show for a draft
 # everything that stops the launch of a draft, in the order it is told (`launch_blockers` decides which apply)
 DECISIONS = ("questions", "open_question", "people", "two_managers", "no_forms", "deadline", "deadline_passed", "access",
-             "access_cleared", "approver_gone", "approver_same", "undecided", "protected", "real_text")
+             "access_cleared", "approver_gone", "approver_same", "undecided", "protected", "real_text", "no_ai_key")
 
 
 class Facts(NamedTuple):
@@ -32,6 +32,7 @@ class Facts(NamedTuple):
     own_unchecked: int = 0  # of `unchecked`, the report about the reader, which somebody else of HR checks
     waiting: int = 0     # a draft: people whose list of colleagues has a proposal not approved yet
     few_peers: int = 0   # a draft: reviewed people with fewer than 3 colleagues
+    launching: bool = False  # a draft whose launch is running now
 
 
 class Action(NamedTuple):
@@ -52,13 +53,15 @@ def stage_index(status: str, has_reports: bool = False) -> int | None:
 
 
 def launch_blockers(*, questions: int, open_questions: int, people: int, two_managers: bool, no_forms: bool,
-                    deadline: str, access: str | None = None, real_text: bool = False) -> tuple[str, ...]:
+                    deadline: str, access: str | None = None, real_text: bool = False,
+                    no_ai_key: bool = False) -> tuple[str, ...]:
     """May this draft be launched, and what is missing: () = yes. The one rule for the next action, the launch page and
     the refusal. `open_questions` = questions no form would show; `access` = the code of what is open about who reads
     the reports (web/access), None = nothing."""
     found = {"questions": not questions, "open_question": bool(open_questions), "people": not people,
              "two_managers": two_managers, "no_forms": no_forms, "deadline": deadline == "none",
-             "deadline_passed": deadline == "passed", "real_text": real_text, **({access: True} if access else {})}
+             "deadline_passed": deadline == "passed", "real_text": real_text, "no_ai_key": no_ai_key,
+             **({access: True} if access else {})}
     return tuple(code for code in DECISIONS if found.get(code))
 
 
@@ -80,6 +83,8 @@ def next_action(f: Facts) -> Action:
     if f.cancelling and f.status in ("launched", "closed"):
         return Action("cancelling", False, None)
     if f.status == "draft":
+        if f.launching:
+            return Action("launching", False, None)
         for code in DECISIONS:
             if code in f.missing:
                 return by(code, "admin")
@@ -95,7 +100,9 @@ def next_action(f: Facts) -> Action:
         if not f.has_reports:
             return by("open_results", "admin")
         if f.report_check and f.unchecked:
-            if f.hr and f.unchecked == f.own_unchecked:  # only the reader's own report is left: nothing for them to do
+            if f.hr and f.unchecked == f.own_unchecked:  # only the reader's own report is left to check
+                if f.unopened > f.unchecked:  # the checked ones wait to be opened
+                    return by("publish", "hr")
                 return Action("check_other", False, None)
             return by("check", "hr")
         return by("publish" if f.unopened else "finish", "hr")

@@ -383,6 +383,8 @@ def register(app, repo, cycles, get_conn, signed_in_email, test_mode=None, dev_l
         cycle = await run_in_threadpool(cycle_360, conn, cycle_id)
         on = (await request.form()).get("action") != "restore"
         if cycle["status"] == "closed":
+            if await run_in_threadpool(repo_report.states_unsaid, conn, cycle_access.reader(request), cycle_id):  # no number
+                raise HTTPException(status_code=409, detail=tr("Архівувати ще не можна: спершу відкрийте всі звіти й завершіть публікацію."))
             waiting = await run_in_threadpool(cycles.reports_to_open, conn, cycle_id)
             raise HTTPException(status_code=409, detail=tr(
                 "Архівувати ще не можна: спершу відкрийте всі звіти й завершіть публікацію (ще не відкрито: {n}).", n=waiting))

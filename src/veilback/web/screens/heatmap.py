@@ -4,14 +4,13 @@ migration 0052); HR sees names, exec only counts (a cell under k is blank, and s
 import uuid
 from decimal import Decimal
 from fractions import Fraction
-from urllib.parse import quote
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
 from veilback.i18n import tr
-from veilback.web import repo_groups, repo_heatmap, repo_report, repo_viewlog
+from veilback.web import repo_groups, repo_heatmap, repo_report, repo_viewlog, report_address
 from veilback.web.security import csrf_token
 from veilback.web.demo import results as demo
 from veilback.web.screens import people_map, role_radar
@@ -308,7 +307,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap
             if is_hr and tab == "hm" and by == "people":  # INS-1: only for a reader who may open every one of these reports
                 rows = repo_heatmap.load_nine(conn, found["id"])
                 repo_viewlog.record(conn, request, email, found["id"], [r["reviewee"] for r in rows], repo_viewlog.HEATMAP)
-                people = people_map.people_map([{**r, "link": f"/app/reports/{found['id']}/{quote(r['reviewee'])}"}
+                people = people_map.people_map([{**r, "link": report_address.path(found["id"], r["link_key"])}
                                                 for r in rows], repo_report.get_questions(conn, found["id"]))
             if tab == "rd":
                 groups = repo_groups.listing(conn)
@@ -342,7 +341,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, repo_heatmap
                "cycle_id": found["id"] if found else None, "people": nine_rows if is_hr else [],
                "new_rules": new, "dept_k": NEW_K if new else K_MIN,
                # closed cycles of the new rules that still have reports to open (0190)
-               "waiting": repo_heatmap.not_opened(conn) if conn is not None else [],
+               "waiting": repo_heatmap.waiting_for(conn, email) if conn is not None else [],
                "potentials": [(key, tr(POTENTIAL_TITLES[key])) for key in NINE_POTENTIAL],
                "potential_titles": {key: tr(title) for key, title in POTENTIAL_TITLES.items()},
                "result_titles": (tr("Результат: високий"), tr("середній"), tr("низький"))}

@@ -10,7 +10,7 @@ from veilback.core import cycle_stage
 from veilback.core.notify import KYIV
 from veilback.core.run_mode import REAL
 from veilback.i18n import tr
-from veilback.web import access, comment_summaries, cycle_access, holders, repo_cycles, repo_nominate, repo_report
+from veilback.web import access, comment_summaries, cycle_access, holders, launch_jobs, repo_cycles, repo_nominate, repo_report
 from veilback.web.labels import cycle_chip
 
 ADMIN, HR = cycle_access.ADMIN, cycle_access.HR
@@ -44,8 +44,10 @@ ACTIONS = {
                   "Захищений звіт отримує лише сама людина та її прямий керівник.", "До рішень"),
     "real_text": ("Вимкніть вільний текст", "Справжній цикл з коментарями чи відкритими питаннями поки не запускається.",
                   "До налаштувань"),
+    "no_ai_key": ("Налаштуйте сервіс ШІ або вимкніть коментарі", comment_summaries.NO_KEY, "До налаштувань"),
     "launch": ("Перевірте налаштування й запускайте", "Після запуску налаштування й питання заблоковано.",
                "Перейти до запуску"),
+    "launching": ("Запуск триває", "Система створює ключі. Нічого робити не потрібно.", None),
     "open_lists": ("Запускати можна, але списків колег чекає на погодження: {n}", "", "Переглянути списки"),
     "open_peers": ("Запускати можна, але людей, у кого менше 3 колег: {n}", "", "До списків колег"),
     "open_deadline": ("Запускати можна, але дедлайну немає", "", "Вказати дедлайн"),
@@ -60,7 +62,7 @@ ACTIONS = {
     "publish": ("Відкрийте звіти", "Є звіти, які ще не відкрито.", "До відкриття звітів"),
     "finish": ("Завершіть публікацію", "Усі звіти вже відкрито по одному.", "До відкриття звітів"),
     "check_other": ("Лишився тільки ваш звіт",
-                    "Його перевіряє інша людина з HR зі списку цього циклу. Вам тут робити нічого.", None),
+                    "Його перевіряє інша людина з HR. Вам тут робити нічого.", None),
     "done": ("Дій у циклі не лишилося", "Далі розмови 1-2-1 і план розвитку.", "Переглянути звіти"),
     "archived": ("Цикл в архіві", "Звіти закрито для всіх, доки цикл не відновлять.", None),
     "cancelling": ("Цикл скасовується", "Відповіді буде знищено непрочитаними.", None),
@@ -84,7 +86,7 @@ def hrefs(cid) -> dict:
     decisions = {c: f"{base}/access" for c in ("access", "access_cleared", "approver_gone", "approver_same", "undecided",
                                                "protected")}
     return {**decisions, "open_question": f"{base}?step=f", "deadline_passed": f"{base}?step=s#closes_at",
-            "real_text": f"{base}?step=s", "questions": f"{base}?step=f", "people": f"{base}/people", "two_managers": f"{base}/people",
+            "real_text": f"{base}?step=s", "no_ai_key": f"{base}?step=s", "questions": f"{base}?step=f", "people": f"{base}/people", "two_managers": f"{base}/people",
             "no_forms": f"{base}/people", "launch": f"{base}/launch",
             "wait": f"/app/admin/progress/{cid}", "lists": f"/app/nominate?cycle={cid}", "close": f"/app/admin/progress/{cid}#close",
             "close_any_time": f"{base}#close", "open_results": f"/app/unlock?cycle={cid}",
@@ -139,7 +141,8 @@ def blockers(conn, cycle, ready: dict, access_page: bool, mode=None, actor=None,
         questions=holders.question_count(conn, cycle["id"]), open_questions=unshown_questions(conn, cycle),
         people=ready["rows"], two_managers=bool(ready.get("two_managers")), no_forms=bool(ready.get("no_forms")),
         deadline=deadline_state(cycle.get("closes_at"), now), access=obstacle and obstacle[0],
-        real_text=mode == REAL and bool(cycle.get("free_text") or cycle.get("ai_paraphrase")))
+        real_text=mode == REAL and bool(cycle.get("free_text") or cycle.get("ai_paraphrase")),
+        no_ai_key=comment_summaries.key_missing(conn, cycle))
 
 
 def draft_facts(conn, cycle, access_page: bool, mode=None, actor=None) -> dict:
@@ -179,6 +182,7 @@ def facts(conn, cycle, admin: bool, hr: bool, access_page: bool, now=None, mode=
     return cycle_stage.Facts(
         status=status, cancelling=bool(cycle.get("cancelling")), archived=bool(cycle.get("archived_at")),
         **(draft_facts(conn, cycle, access_page, mode, actor) if conn is not None and status == "draft" else {}),
+        launching=status == "draft" and launch_jobs.is_running(cycle["id"]),
         lists_wait=conn is not None and status == "launched" and bool(repo_nominate.unapproved_lists(conn, cycle["id"])),
         deadline=deadline_state(closes, now),
         own_unchecked=own_unchecked(conn, cycle["id"], actor) if conn is not None and actor and reports.get("unchecked") else 0,

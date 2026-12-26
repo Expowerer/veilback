@@ -46,7 +46,7 @@ if __name__ == "__main__":  # run as a file: repo root on sys.path first
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from veilback.core import db_guard, protocol, window_sign  # noqa: E402
-from veilback.core.run_mode import ENV_REAL_CYCLES, REAL, run_mode  # noqa: E402
+from veilback.core.run_mode import ENV_REAL_CYCLES, REAL, RunModeError, run_mode  # noqa: E402
 from veilback.jobs import aggregate_destroy as job  # noqa: E402
 from veilback.jobs import apply_migrations, lifecycle, unlock_worker  # noqa: E402
 from veilback.web import report_seal  # noqa: E402
@@ -63,11 +63,20 @@ VACUUM_UNKNOWN = ("the server's VACUUM report could not be read, nothing is mark
 # cycles the manual worker would abandon (leak reports, holders gone): this service neither serves nor abandons them
 OPENABLE = "AND NOT EXISTS (SELECT 1 FROM unopenable_cycles() u WHERE u.cycle_id = c.id) "
 DEFAULT_POLL_SECONDS = 3.0
+AI_STATUS_SECONDS = 60.0  # how often the service repeats whether it has an AI key (0242)
 DEFAULT_MAX_AGE_SECONDS = 900.0  # one pass can hold a whole aggregation (with AI calls), so the limit is generous
 
 
 class Refused(RuntimeError):
     """The service must not run here. Fixed texts, no DSN."""
+
+
+def ai_ready(env: Mapping[str, str]) -> bool:
+    """This process could summarise the comments of a cycle: a key it may use in this mode, or the sample provider."""
+    try:
+        return unlock_worker.paraphraser_from_env(env, False).client is not None
+    except (RunModeError, ValueError):  # a key this mode refuses, a bad provider setting
+        return False
 
 
 def check_environment(env: Mapping[str, str]) -> str:
@@ -203,6 +212,8 @@ class Service:
         self.held: dict[str, dict] = {}  # window id -> cycle, private key, paraphraser, 3rd-holder deadline
         self.ignored: set[str] = set()  # a window another key took over: never fought for
         self._last: dict[str, str] = {}
+        self._ai_ready = ai_ready(env)
+        self._ai_said: float | None = None
 
     def _note(self, key: str, state: str) -> None:
         """One log line per change of state, not one per pass."""
@@ -216,11 +227,22 @@ class Service:
             raise exc
         self._note(key, f"failed ({type(exc).__name__}), will retry")
 
+    def _say_ai(self) -> None:
+        """The web app cannot see this process's key: it refuses to launch a cycle with comments while this says no."""
+        if self._ai_said is None or time.monotonic() - self._ai_said >= AI_STATUS_SECONDS:
+            self.conn.execute("INSERT INTO ai_service_status (ready) VALUES (%s) ON CONFLICT (one) DO UPDATE "
+                              "SET ready = excluded.ready, last_seen = now()", (self._ai_ready,))
+            self._ai_said = time.monotonic()
+
     def run_once(self) -> None:
         if self.real:
             self._run_real_steps()
         else:
             self._run_test_steps()
+        try:
+            self._say_ai()
+        except Exception as exc:
+            self._failed("AI status", exc)
         try:  # trials older than 14 days go (0232); the web app does the same when it is asked for one
             with self.conn.transaction():
                 db_guard.take_transition_lock(self.conn)

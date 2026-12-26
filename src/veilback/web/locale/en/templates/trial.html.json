@@ -41,7 +41,7 @@
  "Служба відкриття працює, сторінка оновиться сама. Якщо довго нічого не змінюється, службу не запущено.": "The unlock service is working, the page updates by itself. If nothing changes for long, the service is not running.",
  "Відкрити тестовими ключами": "Open with test keys",
  "6. Перевірка звіту": "6. Report check",
- "У справжньому циклі HR читає звіт перед тим, як його побачить людина. Тут це робить система.": "In a real cycle HR reads the report before the person sees it. Here the system does it.",
+ "У справжньому циклі HR ставить позначку «Перевірено». Це технічний крок: HR, яких названо для циклу, бачать лише загальну оцінку, оцінки компетенцій і рівень. Тут позначку ставить система.": "In a real cycle HR sets the mark “Checked”. It is a technical step: the HR people named for the cycle see only the total score, the competency scores and the level. Here the system sets the mark.",
  "Позначити звіт перевіреним": "Mark the report as checked",
  "Звіт перевірено.": "The report is checked.",
  "Відкрити звіт": "Publish the report",

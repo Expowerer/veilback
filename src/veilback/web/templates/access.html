@@ -28,7 +28,8 @@
 <label for="person">Захистити також</label><select id="person" name="person" required><option value="">Виберіть людину</option>{% for d in directory if d.key not in protected %}<option value="{{ d.key }}">{{ d.name }}</option>{% endfor %}</select>
 <button class="btn" type="submit">Додати</button></form>{% endif %}
 </div>
-<div class="card" id="access-hr"><h2>Хто з HR бачить оцінки</h2>\n{% if editable %}<p class="muted">Останній крок: спершу виберіть отримувачів вище, потім список HR і людину, яка затверджує.</p>{% endif %}
+<div class="card" id="access-hr"><h2>Хто з HR бачить оцінки</h2>
+{% if editable %}<p class="muted">Останній крок: спершу виберіть отримувачів вище, потім список HR і людину, яка затверджує.</p>{% endif %}
 {% if confirmed.at %}<p class="muted small" id="access-confirmed">Затвердив вибір: {{ confirmed.by }}, {{ confirmed.at.strftime("%d.%m.%Y") }}.</p>{% endif %}
 {% if cleared %}<div class="note warn" id="access-cleared">Списки або керівників змінено після того, як було обрано, хто затверджує. Оберіть цю людину ще раз і збережіть.</div>{% endif %}
 <form method="post" action="/app/admin/cycles/{{ cycle.id }}/access"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="hr">

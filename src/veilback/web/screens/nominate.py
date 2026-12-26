@@ -117,6 +117,15 @@ def list_state(rows: list[dict], whole: dict | None, still_open: bool) -> dict:
             "approved_role": tr(ROLE_LABELS.get(whole.get("approved_role"), ""))}
 
 
+def work_left(groups: list[dict], own_waits: bool) -> str | None:
+    """What this reader can still do with a list that waits after the launch: "change", "approve" (HR and a person whose
+    only part is the approval) or None. The page promises nothing else."""
+    waiting = [g for g in groups if g["state"]["waits"] and g["state"]["open"]]
+    if own_waits or any(not g["approve_only"] for g in waiting):
+        return "change"
+    return "approve" if waiting else None
+
+
 def preparing(cycle: dict) -> bool:
     """A draft only admins may see: peer choice is not open yet (0083), or the admin picks the peers there."""
     return cycle["status"] == "draft" and (admin_picks(cycle) or not cycle.get("peers_open"))
@@ -196,7 +205,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             raise HTTPException(status_code=404, detail="no open cycle")
         holds = ADMIN_SCOPE in repo.get_scopes(conn, email)
         is_admin = holds and cycle_access.administers(conn, email, cycle["id"])  # 0207
-        if holds and not is_admin and not involved(conn, email, cycle["id"], HR_SCOPE in repo.get_scopes(conn, email)):  # as for a cycle that does not exist
+        if not is_admin and not involved(conn, email, cycle["id"], HR_SCOPE in repo.get_scopes(conn, email)):  # as for a cycle that does not exist
             raise HTTPException(status_code=404, detail="no open cycle")
         if not is_admin and preparing(cycle):  # as if it did not exist, reads and writes alike
             raise HTTPException(status_code=404, detail="no open cycle")
@@ -206,8 +215,20 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         """The directory row of `me` with the manager of this cycle, the one who really approves the list."""
         person = nrepo.get_person(conn, me)
         if person and conn is not None:  # None: the screen tests without a database
-            person = {**person, **nrepo.cycle_manager(conn, cycle_id, me)}
+            person = {**person, **nrepo.cycle_manager(conn, cycle_id, me),
+                      "above": nrepo.own_list_needs_another(conn, cycle_id, me)}
         return person
+
+    def somebody_above(person) -> bool:
+        """The own list of this person (a row of `own_person`) is approved by somebody else."""
+        return bool((person or {}).get("above", (person or {}).get("manager_name")))
+
+    def works_on(conn, cycle, is_admin, reviewee, me) -> bool:
+        """This list is the reader's own, or one the page gives them to decide on."""
+        if is_admin or reviewee == me or is_approver(cycle, me):
+            return True
+        return cycle.get("reviewer_mode") != "approver" and any(
+            r["work_email"] == reviewee for r in nrepo.reviewees(conn, cycle["id"], me))
 
     def build(request, conn, email, cycle, is_admin, error=None, status_code=200):
         me = email.lower()
@@ -254,7 +275,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         approver_row = nrepo.get_person(conn, cycle["peer_approver"]) if mode == "approver" else None
         person = own_person(conn, cycle["id"], me)
         # nobody above an admin without a manager: the list is approved by the admin, here
-        own_decide = is_admin and mode != "approver" and not (person or {}).get("manager_name")
+        own_decide = is_admin and mode != "approver" and not somebody_above(person)
+        can_add_own = may_propose_own(cycle, is_admin, mine_open, somebody_above(person))
         return templates.TemplateResponse(request, "nominate.html", {
             "csrf": csrf_token(request), "cycle": cycle, "person": person, "in_cycle": in_cycle, "own_decide": own_decide,
             "access": nrepo.manager_access(conn, cycle["id"], me) if in_cycle and conn is not None else {},
@@ -262,10 +284,10 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             "people": nrepo.directory_people(conn), "mine": mine_rows, "rejected": rejected, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
             "status": labels.cycle_chip(cycle), "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,
             "approver_name": (approver_row or {}).get("display_name"),
-            "can_add_own": may_propose_own(cycle, is_admin, mine_open, bool((person or {}).get("manager_name"))), "can_add_others": mode != "approver" or is_admin,
+            "can_add_own": can_add_own, "can_add_others": mode != "approver" or is_admin,
             "my_state": {**list_state(mine_rows, lists.get(me), mine_open),
                          "together": bool((lists.get(me) or {}).get("waits") and nrepo.together(conn, cycle["id"]))},
-            "any_waits": any(w["waits"] for w in lists.values()),
+            "any_waits": any(w["waits"] for w in lists.values()), "acts": work_left(groups, in_cycle and can_add_own and bool((lists.get(me) or {}).get("waits"))),
             "closes": closes_label(cycle["closes_at"]), "min_peers": MIN_PEERS, "max_peers": MAX_PEERS, "error": error, "me": me, "initials": initials, "saved": request.query_params.get("saved")}, status_code=status_code)
 
     @app.get("/app/nominate")
@@ -287,10 +309,7 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
                 return templates.TemplateResponse(request, "nominate.html", {
                     "csrf": csrf_token(request), "cycle": None, "picked": picked, "admin_only": tr(ADMIN_ONLY)})
             cycle_id = chosen["id"]
-        cycle, is_admin = ctx(request, conn, email, cycle_id)
-        is_hr = HR_SCOPE in repo.get_scopes(conn, email)
-        if not is_admin and not involved(conn, email, cycle["id"], is_hr):
-            raise HTTPException(status_code=404, detail="no open cycle")  # a cycle is not named to people outside it
+        cycle, is_admin = ctx(request, conn, email, cycle_id)  # a cycle is not named to people outside it
         return build(request, conn, email, cycle, is_admin)
 
     @app.post("/app/nominate/open")
@@ -327,8 +346,8 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         still_open = list_open(cycle, whole, is_admin)
         if not by_manager and not may_propose_own(cycle, is_admin, still_open):
             return await run_in_threadpool(build, request, conn, email, cycle, is_admin, tr(LAUNCHED_FIXED), 400)
-        if mode == "manager" and not by_manager and (
-                (await run_in_threadpool(own_person, conn, cycle["id"], me)) or {}).get("manager_name"):
+        if mode == "manager" and not by_manager and somebody_above(
+                await run_in_threadpool(own_person, conn, cycle["id"], me)):
             raise HTTPException(status_code=403, detail="not allowed")  # added = approved here: the manager's part
         if by_manager:  # N4: a manager adds for a direct report, an admin for anyone
             # approver mode: a manager's add is stored approved, so it would be an approval: admin only
@@ -372,8 +391,9 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         if admin_picks(cycle) and not is_admin:
             raise HTTPException(status_code=403, detail="not allowed")
         reviewee_in, reviewer_in = form.get("reviewee") or "", form.get("reviewer") or ""
-        if not may_decide(cycle, email.lower(), reviewee_in.lower(), action, is_admin):
-            raise HTTPException(status_code=403, detail="not allowed")
+        if not may_decide(cycle, email.lower(), reviewee_in.lower(), action, is_admin) or not await run_in_threadpool(
+                works_on, conn, cycle, is_admin, reviewee_in.lower(), email.lower()):
+            raise HTTPException(status_code=403, detail="not allowed")  # before any answer that depends on the person
         await may_see(conn, cycle, is_admin, reviewee_in, email)  # else the answer would confirm a guessed name
         if action == "approve" and cycle["status"] != "draft":
             whole = (await run_in_threadpool(nrepo.peer_lists, conn, cycle["id"])).get(reviewee_in.lower())

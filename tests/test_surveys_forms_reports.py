@@ -8,8 +8,8 @@ from test_surveys_archive import app_of, browsers, needs_db
 from test_surveys_assistant import both_rules, env, mail, rules  # noqa: F401  (fixtures)
 
 
-def menu(path, has_team=True):
-    return {i["label"]: i["on"] for g in nav_groups(set(), path, "me@x.test", has_team) for i in g["items"]}
+def menu(path, **facts):
+    return {i["label"]: i["on"] for g in nav_groups(set(), path, **facts) for i in g["items"]}
 
 
 def test_my_team_is_in_the_menu_only_with_something_to_list():  # 9.8
@@ -19,8 +19,8 @@ def test_my_team_is_in_the_menu_only_with_something_to_list():  # 9.8
 
 def test_somebody_elses_report_is_not_marked_as_my_report():  # 9.8
     cid = uuid.uuid4()
-    assert menu(f"/app/reports/{cid}/me@x.test")["Мій звіт"] and menu("/app/reports")["Мій звіт"]
-    assert not menu(f"/app/reports/{cid}/other@x.test")["Мій звіт"]
+    assert menu(f"/app/reports/{cid}/k", own_report=True)["Мій звіт"] and menu("/app/reports")["Мій звіт"]
+    assert not menu(f"/app/reports/{cid}/k")["Мій звіт"]
 
 
 @needs_db

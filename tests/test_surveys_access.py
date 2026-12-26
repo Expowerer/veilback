@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import psycopg
 import pytest
 
+import report_addresses
 from sealed import sealed
 from test_surveys_archive import answer, app_of, browsers, post
 from test_surveys_assistant import PG, REVIEWED, call, env, mail  # noqa: F401 (env is a fixture)
@@ -71,6 +72,10 @@ def release(browser, cid, who=ANN):
     return post(browser, "/app/results/release", cycle=str(cid), reviewee=who)
 
 
+def everything(browser, cid, step):
+    return post(browser, f"/app/results/{step}", cycle=str(cid), all="1", confirm="1")
+
+
 def url(cid, who=ANN):
     return f"/app/reports/{cid}/{who}"
 
@@ -82,7 +87,7 @@ def reads(people, cid, who=ANN) -> dict:
         page = browser.get(url(cid, who))
         if page.status_code != 200:
             unknown = browser.get(url(cid, "nobody@x.test"))
-            assert answer(page, who) == answer(unknown, "nobody@x.test"), name
+            assert answer(page, page.url.path.split("/")[-1]) == answer(unknown, unknown.url.path.split("/")[-1]), name
             out[name] = None
         else:
             out[name] = "totals" if 'id="hr-scores"' in page.text else "full"
@@ -105,19 +110,23 @@ def test_who_reads_from_the_built_report_to_the_opened_one(env):  # noqa: F811
     assert "Work" in page and "4.00" in page and "3.00" in page and "високий" in page
     for absent in ("zzLOOSE", "Question", "Колеги", "Самооцінка", "Керівник", "n=", "radar"):
         assert absent not in page, absent
-    listed = url(cid).replace("@", "%40")
+    listed = report_addresses.path(env.db, cid, ANN)
     assert listed in people["hr"].get("/app/reports").text
     for who in ("mgr", "boss", "adm", "exec"):
         assert listed not in people[who].get("/app/reports").text, who
 
-    assert check(people["boss"], cid).status_code == 303  # technical readiness: anybody with the right
+    assert check(people["boss"], cid).status_code == 403  # off the list: all reports together, none by name
+    assert everything(people["boss"], cid, "check").status_code == 303  # technical readiness: anybody with the right
     assert reads(people, cid) == {**nothing, "hr": "totals"}  # the mark opens nothing
     state = env.db.execute("SELECT * FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()
     assert state["checked_at"] and state["access_manager_person"] is None
     with env.web() as conn:
         assert not repo_report.is_manager_of(conn, mail("mgr"), cid, ANN)
 
-    assert release(people["boss"], cid).status_code == 303  # one change: the person and the recipients
+    assert release(people["boss"], cid).status_code == 403
+    env.db.execute("INSERT INTO published_counts (cycle_id, destroyed) VALUES (%s, 8) ON CONFLICT (cycle_id) DO UPDATE "
+                   "SET destroyed = 8", (cid,))
+    assert everything(people["boss"], cid, "release").status_code == 303  # one change: the person and the recipients
     state = env.db.execute("SELECT * FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()
     assert state["released_at"] and state["access_manager_person"] == "k-mgr"
     assert reads(people, cid) == {**nothing, "ann": "full", "mgr": "full", "hr": "totals"}
@@ -199,20 +208,20 @@ def test_the_check_page_has_names_and_states_only_and_no_table_of_scores(env):  
     hr_right(env, "boss")
     cid = built(env)
     people = browsers(app_of(env), "boss", "adm", "hr")
-    link = 'href="' + url(cid).replace("@", "%40") + '"'
+    link = 'href="' + report_addresses.path(env.db, cid, ANN) + '"'
     for who in ("boss", "adm"):
         page = people[who].get(f"/app/results?tab=rel&cycle={cid}").text
-        assert "На перевірці" in page and "4.00" not in page and "3.00" not in page and "tab=cal" not in page, who
+        assert 'id="report-unsaid"' in page and "4.00" not in page and "3.00" not in page and "tab=cal" not in page, who
         assert link not in page, who
     assert link in people["hr"].get(f"/app/results?tab=rel&cycle={cid}").text
     assert "4.00" not in people["boss"].get(f"/app/results?tab=cal&cycle={cid}").text
     assert post(people["boss"], "/app/results/calibrate", cycle=str(cid)).status_code == 403
     for data in ({"action": "save"}, {"action": "mark", "summary": "zzTEXT"}):
-        assert check(people["boss"], cid, **data).status_code == 400
+        assert check(people["hr"], cid, **data).status_code == 400
     assert check(people["adm"], cid).status_code == 403
-    r = post(people["boss"], "/app/results/check", cycle=str(cid), reviewee=[mail(w) for w in REVIEWED])
+    r = post(people["hr"], "/app/results/check", cycle=str(cid), reviewee=[mail(w) for w in REVIEWED])
     assert r.headers["location"].endswith("marked=4&left=0")
-    assert "✓ Перевірено" in people["boss"].get(f"/app/results?tab=rel&cycle={cid}").text
+    assert "✓ Перевірено" in people["hr"].get(f"/app/results?tab=rel&cycle={cid}").text
     assert post(people["boss"], url(cid) + "/recommendations").status_code == 403
     with env.web() as conn:  # the database: no description, no changed score
         for sql in ("UPDATE report SET calibrated = NULL, calibration_reason = 'x' WHERE cycle_id = %s",):
@@ -416,6 +425,12 @@ def test_one_letter_asks_to_confirm_and_archiving_says_how_many_reports_wait(env
         assert words in notify.render(notify.REPORT_RELEASED, "C", link, lang=lang, confirm=True)[1]
         assert words not in notify.render(notify.REPORT_RELEASED, "C", link, lang=lang)[1]
     cid = built(env)
+    r = post(browsers(app_of(env), "adm")["adm"], f"/app/admin/cycles/{cid}/archive")
+    assert r.status_code == 409 and "спершу відкрийте всі звіти" in r.text and "ще не відкрито" not in r.text  # off the HR list
+    hr_right(env, "adm")
+    with env.db.transaction():
+        env.db.execute("SET LOCAL session_replication_role = replica")
+        env.db.execute("INSERT INTO cycle_hr_viewer (cycle_id, person_key) VALUES (%s, 'k-adm')", (cid,))
     r = post(browsers(app_of(env), "adm")["adm"], f"/app/admin/cycles/{cid}/archive")
     assert r.status_code == 409 and f"ще не відкрито: {len(REVIEWED)}" in r.text
 

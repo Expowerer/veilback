@@ -8,7 +8,7 @@
 <h1>Теплова карта{% if cycle_name %}: {{ cycle_name }}{% endif %}</h1>
 <div class="muted">Лише цикл, опублікований повністю{% if real_cycle %}; дані агреговано, сирі відповіді знищено{% endif %}</div></div><div class="right row"></div></div>
 {% if cycles|length > 1 or (cycles and not cycle_id) %}<div class="row" role="group" aria-label="Цикл"><span class="muted small">Цикл:</span>{% for c in cycles %}<a class="btn sm{% if c.id == cycle_id %} primary{% endif %}" href="/app/heatmap?tab={{ tab }}&amp;cycle={{ c.id }}"{% if c.id == cycle_id %} aria-current="true"{% endif %}>{{ c.name }}</a>{% endfor %}</div>{% endif %}
-{% for w in waiting %}<p class="note warn" id="not-opened">Цикл «{{ w.name }}»: ще не відкрито звітів: {{ w.missing }}. Аналітика цього циклу зʼявиться, коли відкрито всі.</p>{% endfor %}
+{% for w in waiting %}<p class="note warn" id="not-opened">Цикл «{{ w.name }}»: {% if w.missing is none %}ще не всі звіти відкрито{% else %}ще не відкрито звітів: {{ w.missing }}{% endif %}. Аналітика цього циклу зʼявиться, коли відкрито всі.</p>{% endfor %}
 {% if new_rules %}<p class="note" id="hr-staff-left-out">Звіти працівників HR не входять у підсумки на цій сторінці.</p>{% endif %}
 <div class="tabs">{% for key, title in tabs %}<a href="/app/heatmap?tab={{ key }}{% if cycle_id %}&amp;cycle={{ cycle_id }}{% endif %}"{% if key == tab %} class="on"{% endif %}>{{ title }}</a>{% endfor %}</div>
 {% if tab == "nb" and nine_closed %}

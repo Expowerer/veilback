@@ -3,7 +3,7 @@ cycle is released at once, so the set of people never changes one at a time, RUL
 answers exist any more, R5) of reviewees still in the company (P10: `report.reviewee_left`, 0030,
 is excluded: a leaver's score must not sit in a department row), the cycle's question texts and the department frozen into the report row (M8)."""
 from veilback.web import report_seal
-from veilback.web.repo_report import OPEN_REPORT, READER_KNOWS
+from veilback.web.repo_report import OPEN_REPORT, READER_KNOWS, on_hr_list
 
 
 def latest_cycle(conn, cycle_id=None):
@@ -41,12 +41,18 @@ def is_owner_rules(conn, cycle_id) -> bool:
 
 
 def not_opened(conn, cycle_id=None) -> list[dict]:
-    """[{name, missing}]: closed cycles of the new rules whose reports are not all opened yet, so no analytics. A number
-    of reports, no names; it moves when a report is opened, never while answers are collected."""
+    """[{id, name, missing}]: closed cycles of the new rules whose reports are not all opened yet, so no analytics. A number
+    of reports, no names; it moves when a report is opened, never while answers are collected.
+    Beside the number of people it tells how many have no report: shown to the HR list only (`waiting_for`)."""
     return conn.execute(
-        """SELECT c.name, count(*) AS missing FROM cycle c JOIN report r ON r.cycle_id = c.id AND r.released_at IS NULL
+        """SELECT c.id, c.name, count(*) AS missing FROM cycle c JOIN report r ON r.cycle_id = c.id AND r.released_at IS NULL
             WHERE c.status = 'closed' AND c.owner_rules AND c.archived_at IS NULL AND c.trial_owner IS NULL AND (%s::uuid IS NULL OR c.id = %s::uuid)
             GROUP BY c.id, c.name, c.launched_at ORDER BY c.launched_at DESC, c.id""", (cycle_id, cycle_id)).fetchall()
+
+
+def waiting_for(conn, email, cycle_id=None) -> list[dict]:
+    """`not_opened` for this reader: `missing` is None outside the HR list of the cycle."""
+    return [r if on_hr_list(conn, email, r["id"]) else {**r, "missing": None} for r in not_opened(conn, cycle_id)]
 
 
 def load(conn, cycle_id, email=None, is_hr=False):
@@ -81,7 +87,7 @@ class NotReleased(Exception):
 def load_nine(conn, cycle_id):
     """9-box rows: one per released report with a person key: key, shown name, calibrated, payload, potential (or None)."""
     rows = conn.execute(
-        """SELECT r.reviewee, r.reviewee_person AS person_key, COALESCE(d.display_name, r.reviewee) AS name, r.calibrated, r.payload,
+        """SELECT r.reviewee, r.link_key, r.reviewee_person AS person_key, COALESCE(d.display_name, r.reviewee) AS name, r.calibrated, r.payload,
                   p.potential, d.person_key IS NULL AS left_company
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON d.person_key = r.reviewee_person

@@ -5,7 +5,6 @@ unless the viewer's right includes them. No raw answers exist for this app (R5).
 (no JS, no third-party code; the CSP forbids inline style, so colours come from classes)."""
 import math
 import uuid
-from urllib.parse import quote
 
 from fastapi import Depends, Form, HTTPException, Path, Request
 from fastapi.responses import RedirectResponse
@@ -17,7 +16,7 @@ from veilback.core.tips import tips
 from veilback.core.team_average import MIN_OTHERS, team_average, team_median
 from veilback.i18n import tr
 from veilback.web.settings import share_links_on
-from veilback.web import comment_summaries, cycle_access, repo_act_as, repo_heatmap, repo_report, repo_share, repo_viewlog, testkeys, repo_competency_map
+from veilback.web import comment_summaries, cycle_access, repo_act_as, repo_heatmap, repo_report, repo_share, repo_viewlog, report_address, testkeys, repo_competency_map
 from veilback.web.screens import one_to_one, report_tips
 from veilback.web.screens.receipt import receipt_context
 from veilback.web.screens.shell import templates
@@ -499,6 +498,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
             return None
         return report_repo.manager_names(conn, cycle_id, report["reviewee"])
 
+    whose = report_address.reviewee(get_conn, signed_in_email)
+
     def page(request, name, status_code=200, **ctx):
         return templates.TemplateResponse(request, name, {"csrf": csrf_token(request), **ctx}, status_code=status_code)
 
@@ -515,23 +516,22 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         return page(request, "report_list.html", reports=reports, removed=removed, can_archive="surveys_admin" in scopes,
                     shared=[] if own_only or not share_links_on(request) else repo_share.shared_with_me(conn, email))
 
-    @app.post("/app/reports/{cycle_id}/{reviewee}/ack")
-    def report_ack(cycle_id: uuid.UUID, reviewee: str, email: str = Depends(signed_in_email),
+    @app.post(report_address.ROUTE + "/ack")
+    def report_ack(cycle_id: uuid.UUID, request: Request, reviewee: str = Depends(whose), email: str = Depends(signed_in_email),
                    conn=Depends(get_conn)):
         """E1: only the reviewee, on their own released report; CSRF is the app-wide dependency. Idempotent (E2)."""
         if not report_repo.is_reviewee(conn, email, cycle_id, reviewee):
             raise HTTPException(status_code=403, detail="not allowed")
         report_repo.acknowledge(conn, cycle_id, email)
-        return RedirectResponse(f"/app/reports/{cycle_id}/{quote(reviewee)}", status_code=303)
+        return RedirectResponse(report_address.here(request), status_code=303)
 
-    @app.get("/app/reports/{cycle_id}/{reviewee}")
-    def report_page(cycle_id: uuid.UUID, reviewee: str, request: Request,
+    @app.get(report_address.ROUTE)
+    def report_page(cycle_id: uuid.UUID, request: Request, reviewee: str = Depends(whose),
                     email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         return show(request, conn, email, cycle_id, reviewee)
 
-    def show(request, conn, email, cycle_id, reviewee, typed=None, status_code=200, typed_tips=None):
-        """The page. `typed` = HR's description that was not saved, because somebody else changed the stored one;
-        `typed_tips` = the recommendations of the same form: ({key: text}, the version its page showed)."""
+    def look(request, conn, email, cycle_id, reviewee) -> dict:
+        """What this reader may open of this report now; an HTTPException when nothing."""
         report = report_repo.get_report(conn, cycle_id, reviewee)
         # the right is decided from the person's relation to the reviewee first, so a stranger gets the same 403
         # whether or not a report exists
@@ -545,7 +545,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         if owner:
             if is_hr and not (own or manager):
                 if seen := report_repo.hr_scores_report(conn, cycle_id, reviewee, email):
-                    return hr_scores(request, conn, email, cycle_id, seen, status_code)
+                    return {"scores_only": seen}
             scopes, is_hr = set(scopes) - {HR_SCOPE}, False
         if report is None and conn is not None and (manager or is_hr):  # 0120: finished, the person has not got it yet
             report = report_repo.get_unopened(conn, cycle_id, reviewee, email, manager, is_hr)
@@ -557,6 +557,26 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                        report.get("report_access_level", "share"))
         if right is None:
             raise HTTPException(status_code=403, detail="not allowed")
+        return {"report": report, "right": right, "scopes": scopes, "manager": manager, "own": own, "is_hr": is_hr, "owner": owner}
+
+    def opens(request, conn, email, cycle_id, reviewee) -> bool:
+        """The page would open for this reader (an address from before 0250 moves to the new one only then)."""
+        try:
+            return bool(look(request, conn, email, cycle_id, reviewee))
+        except HTTPException:
+            return False
+
+    app.state.report_opens = opens
+
+    def show(request, conn, email, cycle_id, reviewee, typed=None, status_code=200, typed_tips=None):
+        """The page. `typed` = HR's description that was not saved, because somebody else changed the stored one;
+        `typed_tips` = the recommendations of the same form: ({key: text}, the version its page showed)."""
+        seen = look(request, conn, email, cycle_id, reviewee)
+        if "scores_only" in seen:
+            return hr_scores(request, conn, email, cycle_id, seen["scores_only"], status_code)
+        report, right, scopes, manager = seen["report"], seen["right"], seen["scopes"], seen["manager"]
+        own, is_hr, owner = seen["own"], seen["is_hr"], seen["owner"]
+        request.state.own_report = own  # the menu: «Мій звіт» or «Звіти 360°»
         # 0096: written before anything is shown; the person's own report is not logged
         repo_viewlog.record(conn, request, email, cycle_id, [report["reviewee"]], repo_viewlog.PAGE)
         form = report_repo.get_questions(conn, cycle_id)
@@ -590,8 +610,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                           report_repo.team_reports(conn, cycle_id, report["reviewee"], email, HR_SCOPE in scopes),
                           previous, names=_manager_names(conn, cycle_id, report))
         if view.get("exact_rules") and view.get("median") is None and conn is not None:  # it waits for every report
-            waiting = repo_heatmap.not_opened(conn, cycle_id)
-            view["median_waits"] = waiting[0]["missing"] if waiting else None
+            waiting = repo_heatmap.waiting_for(conn, email, cycle_id)
+            view["median_waits"], view["median_left"] = bool(waiting), waiting[0]["missing"] if waiting else None
         if view["trend"] and not view["trend"]["differs"]:  # 0096: the earlier report is opened too
             repo_viewlog.record(conn, request, email, previous["cycle_id"], [previous["reviewee"]], repo_viewlog.COMPARISON)
         return page(request, "report_page.html", status_code, typed=typed, summary_seen=fingerprint(report.get("summary")),
@@ -630,8 +650,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
 
     app.state.report_page = show  # the check of a report (screens/report_check.py) answers with the same page
 
-    @app.post("/app/reports/{cycle_id}/{reviewee}/share")
-    def share_report(cycle_id: uuid.UUID, reviewee: str, request: Request, recipient: str = Form(""),
+    @app.post(report_address.ROUTE + "/share")
+    def share_report(cycle_id: uuid.UUID, request: Request, reviewee: str = Depends(whose), recipient: str = Form(""),
                      email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         """The reviewee or their approved manager, level share / full: decided by the database (0072), 403 otherwise."""
         if not share_links_on(request):
@@ -639,15 +659,15 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         result = repo_share.share(conn, email, cycle_id, reviewee, recipient.strip())
         if result not in SHARE_MESSAGES:
             raise HTTPException(status_code=403, detail="not allowed")
-        return RedirectResponse(f"/app/reports/{cycle_id}/{quote(reviewee)}?share={result}", status_code=303)
+        return RedirectResponse(f"{report_address.here(request)}?share={result}", status_code=303)
 
-    @app.post("/app/reports/{cycle_id}/{reviewee}/share/{share_id}/withdraw")
-    def share_withdraw(cycle_id: uuid.UUID, reviewee: str, share_id: int = Path(ge=1, le=2**63 - 1),
+    @app.post(report_address.ROUTE + "/share/{share_id}/withdraw")
+    def share_withdraw(cycle_id: uuid.UUID, request: Request, reviewee: str = Depends(whose), share_id: int = Path(ge=1, le=2**63 - 1),
                        email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         """The giver or the person the report is about. The share id alone decides; the path only says where to go back."""
         if not repo_share.withdraw(conn, email, share_id):
             raise HTTPException(status_code=403, detail="not allowed")
-        return RedirectResponse(f"/app/reports/{cycle_id}/{quote(reviewee)}?share=withdrawn", status_code=303)
+        return RedirectResponse(f"{report_address.here(request)}?share=withdrawn", status_code=303)
 
     @app.get("/app/shared/{share_id}")
     def shared_report(request: Request, share_id: int = Path(ge=1, le=2**63 - 1),
@@ -668,7 +688,7 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         view = build_view(report["payload"], [(q["question_id"], q["text"]) for q in form], False,
                           report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
                           {q["question_id"]: q for q in form})
-        return page(request, "report_page.html", report={k: v for k, v in report.items() if k not in ("payload", "summary")},
+        return page(request, "report_page.html", report={k: v for k, v in report.items() if k not in ("payload", "summary", "link_key")},
                     opened=True,
                     comments_allowed=False, blocks=chosen(report.get("report_blocks")), cal=calibrated_view(report.get("calibrated")), view=view, own=False,
                     no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,

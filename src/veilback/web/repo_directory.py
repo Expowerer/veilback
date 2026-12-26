@@ -58,6 +58,11 @@ def correct_manager(conn, person, manager, actor) -> str:
     return conn.execute("SELECT correct_manager(%s, %s, %s) AS code", (person, manager, actor)).fetchone()["code"]
 
 
+def is_own_row(person, actor) -> bool:
+    """0241: nobody corrects their own manager, nor undoes a correction of it; the database refuses both too."""
+    return person.strip().lower() == actor.strip().lower()
+
+
 def undo_correction(conn, person, actor) -> bool:
     return conn.execute("SELECT undo_manager_correction(%s, %s) AS ok", (person, actor)).fetchone()["ok"]
 

@@ -178,7 +178,8 @@ HR system:
 
 - **Correct a manager** («Змінити» [Change]): for new cycles. Launched cycles and finished reports keep their manager: the new one opens none
   of the person's earlier reports, the earlier one loses none. A draft the person is already in keeps its manager too:
-  change it on the «Люди» tab. «Прибрати виправлення» [Remove the correction] goes back to the HR system's manager. If the
+  change it on the «Люди» tab. Nobody corrects their own manager or undoes such a correction: another administrator
+  does it. «Прибрати виправлення» [Remove the correction] goes back to the HR system's manager. If the
   chosen manager leaves, the HR system's one counts again.
 - **Add a person by hand** (work email, name, manager): for somebody the HR system does not have yet. The address must be on a
   domain the directory already uses. They can be put into a cycle, but **cannot sign in** until the HR system has a record with the
@@ -214,7 +215,7 @@ shows respondents what the manager and HR will see.
 
 «Усі форми про людину разом» [All forms about a person together] is on by default: the self, manager and direct-report
 forms about a person wait until their list of colleagues is approved, by the manager named in the cycle, by HR, or (in
-admin-picks mode) by an administrator or HR. Nobody approves their own list while they have a manager. An empty list may
+admin-picks mode) by an administrator or HR. Nobody approves their own list while they have a manager, in the directory or in the cycle. An empty list may
 be approved. A role that no question is asked for gets no form; the launch page names it. «Додати підлеглого» adds a
 direct report by hand.
 
@@ -222,8 +223,9 @@ direct report by hand.
 comment field stands under every scale question that has a competency, for peers and direct reports only, and the report
 shows one summary per competency when at least 3 different people wrote a text of five words or more and at least 4
 peer and report forms were given out about the person ([anonymity.md](anonymity.md)). If the outside service fails or a
-limit of requests is used up at the opening, the results are not opened, nothing is destroyed, and the opening is
-repeated later. With the AI off
+limit of requests is used up at the opening, or the outside service has no key, the results are not opened, nothing is
+destroyed, and the opening is repeated later. While the service that opens the reports says that it has no key, such a
+cycle is not launched either: have the key set, or turn free text off. With the AI off
 there are no fields. Open questions without a competency are not asked; the launch page lists what gets no field.
 «HR бачить узагальнення коментарів» [HR sees the comment summaries] is off by default and fixed at the launch. A real
 cycle still cannot launch with free text on.

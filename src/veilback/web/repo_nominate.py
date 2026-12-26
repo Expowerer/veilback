@@ -123,6 +123,11 @@ def cycle_manager(conn, cycle_id, email) -> dict:
              LEFT JOIN directory m ON lower(m.work_email) = x.who""", (cycle_id, email)).fetchone()
 
 
+def own_list_needs_another(conn, cycle_id, email) -> bool:
+    """0241: somebody else approves this person's own list: a named approver, or a manager of the directory or the cycle."""
+    return conn.execute("SELECT own_list_needs_another(%s, %s) AS yes", (cycle_id, email)).fetchone()["yes"]
+
+
 def reviewees(conn, cycle_id, manager=None):
     """People with a `self` row in the cycle: all of them (admin, manager=None) or the manager's direct reports."""
     return conn.execute(
@@ -351,14 +356,14 @@ _MAY_DECIDE = """p.role = 'peer' AND EXISTS (SELECT 1 FROM cycle c
 
 def approve(conn, cycle_id, reviewee, reviewer, actor, is_admin) -> bool:
     """N4: only the reviewee's manager (directory) or an admin. In approver mode the named approver replaces the
-    manager. Nobody for their own list, except where `own_peers_need_another` (0150) says so. In a draft only: after the launch a list goes out whole (`approve_list`)."""
+    manager. Nobody for their own list, except an administrator for whom `own_list_needs_another` (0241) is false. In a draft only: after the launch a list goes out whole (`approve_list`)."""
     ok = conn.execute(
         f"""UPDATE participant p SET approved = true
              WHERE p.cycle_id = %(cid)s AND lower(p.reviewee) = %(rv)s AND lower(p.reviewer) = %(rr)s
                AND {_MAY_DECIDE}
                AND EXISTS (SELECT 1 FROM cycle d WHERE d.id = p.cycle_id AND d.status = 'draft')
                AND NOT EXISTS (SELECT 1 FROM cycle a WHERE a.id = p.cycle_id AND lower(p.reviewee) = %(actor)s
-                                AND own_peers_need_another(a.reviewer_mode, %(actor)s))
+                                AND own_list_needs_another(a.id, %(actor)s))
                AND NOT EXISTS (SELECT 1 FROM participant f WHERE f.cycle_id = p.cycle_id
                                 AND f.role IN ('manager', 'manager2', 'report')
                                 AND lower(f.reviewee) = lower(p.reviewee) AND lower(f.reviewer) = lower(p.reviewer))

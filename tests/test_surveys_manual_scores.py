@@ -58,7 +58,7 @@ def test_off_a_value_stored_earlier_stays_marked(client, msal, repo, real_cycle,
 def test_the_team_list_marks_a_value_changed_by_hand():
     base = {"display_name": "Ann Bee", "released": True, "released_at": __import__("datetime").date(2026, 12, 1),
             "payload": {"total": {"average": {"shown": True, "mean": 3.0}}}, "acknowledged_at": None,
-            "cycle_id": uuid.uuid4(), "reviewee": "a@x.test", "email": "a@x.test"}
+            "cycle_id": uuid.uuid4(), "link_key": uuid.uuid4(), "reviewee": "a@x.test", "email": "a@x.test"}
     assert team.report_row(dict(base, calibrated=4.5))["by_hand"] is True
     assert team.report_row(dict(base, calibrated=None))["by_hand"] is False
 

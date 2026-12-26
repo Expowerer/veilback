@@ -1,0 +1,16 @@
+{
+ "Перевірка й відкриття звітів": "Checking and opening reports",
+ "Перевірені звіти відкрито. Неперевірені лишаються закритими.": "The checked reports are open. The unchecked ones stay closed.",
+ "Звіти цього циклу відкрито.": "The reports of this cycle are open.",
+ "Звіти, які чекали перевірки, позначено. Звіту про себе ви позначити не можете.": "The reports that waited for a check are marked. You cannot mark a report about yourself.",
+ "Зараз право HR маєте лише ви, а звіт про себе перевіряє інша людина. Попросіть того, хто видає доступи, дати це право ще комусь.": "Right now only you have the HR right, and a report about yourself is checked by another person. Ask whoever gives access to give this right to somebody else too.",
+ "Зняти позначку ви потім не зможете: це може лише HR зі списку циклу, і лише до відкриття звіту.": "You will not be able to take the mark back: only HR on the list of the cycle can, and only before the report is opened.",
+ "Ви можете відкрити лише всі звіти разом.": "You can open only all reports together.",
+ "Перевірка й відкриття вимкнені:": "Checking and opening are off:",
+ "Стан звітів за людьми бачить лише HR зі списку цього циклу.": "Only the people on the HR list of this cycle see the state of the reports by person.",
+ "Ви можете позначити або відкрити лише всі звіти разом. Звіт про себе перевіряє інша людина з HR.": "You can mark or open only all reports together. A report about yourself is checked by another person of HR.",
+ "Позначити всі перевіреними": "Mark all as checked",
+ "Відкрити працівникам усі перевірені": "Open all checked reports to the employees",
+ "Опублікувати весь цикл": "Publish the whole cycle",
+ "Відкрити звіт однієї людини може HR зі списку циклу.": "The report of one person can be opened by HR on the list of the cycle."
+}

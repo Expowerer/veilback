@@ -71,10 +71,10 @@ def trust_page_on() -> bool:
     return templates.env.globals["brand"].trust_page
 
 
-def nav_groups(scopes, path, email=None, has_team=True):
+def nav_groups(scopes, path, own_report=False, has_team=True):
     """Groups visible to a person with these scopes; each item gets `on` when `path` is under one of its prefixes
-    (a prefix in EXACT matches only exactly, otherwise it would be current on its sub-pages)."""
-    own_report = bool(email) and path.startswith("/app/reports/") and path.lower().endswith("/" + email.lower())
+    (a prefix in EXACT matches only exactly, otherwise it would be current on its sub-pages). `own_report` = the page is
+    the reader's own report: its address does not say so (0250)."""
     # HR has both report items: the own report belongs to «Мій звіт», everything else to «Звіти 360°»
     both = "surveys_hr" in scopes
     out = []
@@ -121,7 +121,7 @@ def shell_context(request):
         facts(request)
     scopes = getattr(request.state, "scopes", frozenset())
     return {"csrf": request.scope.get("session", {}).get("csrf", ""),  # the session's own token: forms in any shell page
-            "nav_groups": nav_groups(scopes, request.url.path, email, getattr(request.state, "has_team", True)) if email else [], "nav_email": email,
+            "nav_groups": nav_groups(scopes, request.url.path, getattr(request.state, "own_report", False), getattr(request.state, "has_team", True)) if email else [], "nav_email": email,
             "nav_initials": initials(email) if email else "",
             "support": getattr(request.app.state, "support", ("", "")), "shell_js_sri": SHELL_JS_SRI,
             "kept_open": getattr(request.state, "kept_open", None),  # which kept answer copies the browser may hold

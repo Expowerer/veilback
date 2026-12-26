@@ -2,7 +2,6 @@
 The database decides who may; a refusal is the same for «not yours», «not checked yet» and «no such report»."""
 import os
 import uuid
-from urllib.parse import quote
 
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse
@@ -10,7 +9,7 @@ from fastapi.responses import RedirectResponse
 from veilback.core.notify import today_kyiv
 from veilback.core.one_to_one import clean_link, parse_hosts, term
 from veilback.i18n import tr
-from veilback.web import repo_one_to_one
+from veilback.web import repo_one_to_one, report_address
 
 
 def report_panel(conn, email, report, is_hr: bool):
@@ -49,8 +48,10 @@ def with_term(row, today) -> dict:
 
 def register(app, get_conn, signed_in_email):
     link_hosts = parse_hosts(os.environ.get(ENV_LINK_HOSTS))  # new cycles only; empty = any https address
-    @app.post("/app/reports/{cycle_id}/{reviewee}/meeting-link")
-    def add_link(cycle_id: uuid.UUID, reviewee: str, request: Request, link: str = Form(""), back: str = Form(""),
+    whose = report_address.reviewee(get_conn, signed_in_email)
+
+    @app.post(report_address.ROUTE + "/meeting-link")
+    def add_link(cycle_id: uuid.UUID, request: Request, reviewee: str = Depends(whose), link: str = Form(""), back: str = Form(""),
                  email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         if repo_one_to_one.relation(conn, email, cycle_id, reviewee) != "manager":
             raise HTTPException(status_code=403, detail="not allowed")
@@ -61,11 +62,12 @@ def register(app, get_conn, signed_in_email):
                                                          if new else "a link starts with http:// or https://"))
         if not repo_one_to_one.add_link(conn, email, cycle_id, reviewee, address):
             raise HTTPException(status_code=403, detail="not allowed")
-        page = "/app/team" if back == "team" else f"/app/reports/{cycle_id}/{quote(reviewee)}"
+        page = "/app/team" if back == "team" else report_address.here(request)
         return RedirectResponse(page + "?meeting=saved#one-to-one", status_code=303)
 
-    @app.post("/app/reports/{cycle_id}/{reviewee}/meeting-confirm")
-    def confirm(cycle_id: uuid.UUID, reviewee: str, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+    @app.post(report_address.ROUTE + "/meeting-confirm")
+    def confirm(cycle_id: uuid.UUID, request: Request, reviewee: str = Depends(whose),
+                email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         if not repo_one_to_one.confirm(conn, email, cycle_id, reviewee):
             raise HTTPException(status_code=403, detail="not allowed")
-        return RedirectResponse(f"/app/reports/{cycle_id}/{quote(reviewee)}#one-to-one", status_code=303)
+        return RedirectResponse(report_address.here(request) + "#one-to-one", status_code=303)

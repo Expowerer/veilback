@@ -222,7 +222,7 @@ def test_the_report_and_its_csv_show_scores_levels_weights_and_the_median():
 def test_the_results_table_the_team_page_and_the_nine_box_show_the_same_total():
     p = payload(ONE)
     row = {"reviewee": "a@x.test", "name": "A", "payload": p, "display_name": "A", "released": True,
-           "released_at": datetime(2026, 1, 2), "acknowledged_at": None, "cycle_id": 1}
+           "released_at": datetime(2026, 1, 2), "acknowledged_at": None, "cycle_id": 1, "link_key": "k"}
     assert results.calibration([row])[0]["calc"]["text"] == "4.34"
     assert team.report_row(row)["avg"]["text"] == "4.34" and team.report_row(row)["avg"]["level"] == "високий"
     assert heatmap.result_value(row) == 4.34

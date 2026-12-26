@@ -327,7 +327,7 @@ def test_every_assistant_tool_that_takes_a_cycle_is_read_only():
 
 
 # --- X-a: nothing done while acting sends a letter
-P, C, R = "/app/pulse", "/app/admin/cycles/{cycle_id}", "/app/reports/{cycle_id}/{reviewee}"
+P, C, R = "/app/pulse", "/app/admin/cycles/{cycle_id}", "/app/reports/{cycle_id}/{report_key}"
 # address allowed while acting -> the kinds of letter its step could lead to (0218 silences them)
 LETTERS = {
     **{a: ("launched", "access_approval", "lists_wait", "choose_peers", "approve_list")

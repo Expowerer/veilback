@@ -72,6 +72,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         rated = sum(bool(h.get("rated")) for h in ctx.get("frozen") or ())
         ctx["holder_warning"] = tr(holders_repo.RATED_HOLDERS if rated > 1 else holders_repo.RATED_HOLDER) if rated else None
         ctx["rated_one"], ctx["rated_two"] = tr(holders_repo.RATED_HOLDER), tr(holders_repo.RATED_HOLDERS)
+        ctx["no_ai_key"] = tr(comment_summaries.NO_KEY) if "no_ai_key" in ctx.get("missing", ()) else None
         # a draft has no «Хід» yet: the launch belongs to its settings
         tab = "rules" if ctx["cycle"]["status"] == "draft" else "progress"
         frame = cycle_frame.build(request, ctx.pop("conn"), ctx["cycle"], tab)
@@ -106,6 +107,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
             refusals = {"questions": holders.NO_QUESTIONS, "people": holders_repo.NO_PARTICIPANTS,
                         "open_question": "Є відкрите питання, якого не побачить жодна форма: воно потребує компетенції з питанням зі шкалою та увімкненого перефразування ШІ, інакше приберіть його.",
                         "two_managers": holders_repo.TWO_MANAGERS, "no_forms": holders_repo.NO_FORMS,
+                        "no_ai_key": comment_summaries.NO_KEY,
                         "deadline": holders.NO_DEADLINE, "deadline_passed": "Дедлайн уже минув: змініть його в налаштуваннях циклу."}
             raise holders.Refused(refusals.get(code) or access.launch_refusal(conn, cycle["id"], email), 400)
 

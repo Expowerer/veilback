@@ -1,5 +1,5 @@
 <div class="card noprint" id="one-to-one"><h2>1-2-1 за результатами</h2>
-{% set base = "/app/reports/" ~ report.cycle_id ~ "/" ~ (report.reviewee | urlencode) %}
+{% set base = "/app/reports/" ~ report.cycle_id ~ "/" ~ report.link_key %}
 {% if request.query_params.get("meeting") == "saved" %}<p class="chip ok" role="status">Посилання збережено</p>{% endif %}
 {% if meeting.relation == "reviewee" %}
 <p class="muted">Керівник проводить з вами зустріч за результатами оцінки. {% if meeting.has_link %}Посилання на самарі вже додано.{% else %}Посилання на самарі ще не додано.{% endif %}</p>

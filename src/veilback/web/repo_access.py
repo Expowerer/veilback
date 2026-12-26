@@ -23,7 +23,7 @@ def hr_people(conn, cycle_id) -> list[dict]:
         """SELECT k.person_key AS key, COALESCE(min(d.display_name), k.person_key) AS name,
                   EXISTS (SELECT 1 FROM cycle_hr_viewer v WHERE v.cycle_id = %(c)s AND v.person_key = k.person_key) AS listed,
                   EXISTS (SELECT 1 FROM directory_grant g WHERE g.person_key = k.person_key AND g.scope = 'surveys_hr') AS holds
-             FROM (SELECT person_key FROM directory_grant WHERE scope = 'surveys_hr'
+             FROM (SELECT person_key FROM directory_grant WHERE scope = 'surveys_hr' AND person_key IS NOT NULL
                    UNION SELECT person_key FROM cycle_hr_viewer WHERE cycle_id = %(c)s) k
              LEFT JOIN directory d ON d.person_key = k.person_key
             GROUP BY k.person_key ORDER BY 2, 1""", {"c": cycle_id}).fetchall()
@@ -37,7 +37,7 @@ def protected_keys(conn, cycle_id) -> set[str]:
            UNION SELECT v.person_key FROM cycle_hr_viewer v JOIN cycle c ON c.id = v.cycle_id
                   WHERE v.cycle_id = %(c)s AND c.status = 'draft'
            UNION SELECT g.person_key FROM directory_grant g JOIN cycle c ON c.id = %(c)s AND c.status = 'draft'
-                  WHERE g.scope = 'surveys_hr'""", {"c": cycle_id}).fetchall()}
+                  WHERE g.scope = 'surveys_hr' AND g.person_key IS NOT NULL""", {"c": cycle_id}).fetchall()}
 
 
 def added_keys(conn, cycle_id) -> set[str]:

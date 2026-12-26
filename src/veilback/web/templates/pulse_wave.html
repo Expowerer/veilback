@@ -6,8 +6,8 @@
 <div class="card"><h2>Питання (зафіксовані при запуску)</h2><ol>{% for q in questions %}<li>{{ tr(p.QUESTION_TEXT[q.code]).format(org=tr(brand.org_acc)) }} <span class="muted small">({{ "відкрита відповідь, необовʼязково" if q.scale == "text" else tr(scale_labels.get(q.scale, q.scale)) }})</span></li>{% endfor %}</ol>
 <p class="muted small" id="wave-dimension">Розбивка результатів: {{ tr(p.DIMENSIONS.get(wave.seg_dim, "Без розбивки")) if segments_on or wave.status != "draft" else "вимкнена на цьому сервері" }}.</p></div>
 <p class="muted" id="wave-audience">Кого опитати: {{ asked }}.</p>
-{% if wave.status == "draft" %}
 {% if acted_note %}<div class="note bad" id="acted-note">{{ acted_note }}</div>{% endif %}
+{% if wave.status == "draft" %}
 {% if real_off %}<div class="note bad" id="refused">У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому режимі.</div>{% endif %}
 {% if launching %}<div class="card pulse-top" id="launching"><h2>Запуск триває</h2><p>Система створює ключі. Це може тривати кілька хвилин.</p>
 <p class="muted">Нічого не натискайте: сторінка оновлюється сама й покаже, коли хвилю запущено. Її можна закрити, запуск продовжиться.</p></div>

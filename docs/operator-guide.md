@@ -114,7 +114,7 @@ Fixed values: session cookie `surveys_session` on path `/app`, 8 hours; sign-in 
 | `SURVEYS_NOTIFY_TEAMS` | notification sender | off | `1` asks your notifier to send reminders in Teams too, see [Reminders in Teams](#reminders-in-teams) |
 | `SURVEYS_AGGREGATE_DATABASE_URL` | reshuffle, unlock worker, aggregation, abandon | required | as `surveys_aggregate` |
 | `SURVEYS_REPORT_PUBLIC_KEY` | unlock worker, unlock service, aggregation | required | the public half of the [report key](#report-key); without it, or when it does not belong to the key the web app last started with, nothing is aggregated or destroyed |
-| `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI |
+| `SURVEYS_ANTHROPIC_API_KEY`, `SURVEYS_OPENROUTER_API_KEY`, `SURVEYS_OPENROUTER_MODEL` | aggregation (only for cycles with AI paraphrase on) | empty | the outside AI; empty means no AI: a cycle with comment summaries is then not opened (nothing is destroyed) until a key is set |
 | `SURVEYS_OPENROUTER_PROVIDERS` | same | `anthropic` | comma list of upstream providers, tried in this order; never any other |
 | `SURVEYS_OPENROUTER_REASONING` | same | `off` | for a model that refuses to have reasoning switched off (HTTP 400): `low` asks for the least effort (cheaper), `default` sends no setting. No temperature is sent with either |
 | `SURVEYS_OPENROUTER_ZDR` | same | on | `off` stops asking for zero data retention. No data collection and no fallback are always asked for |
@@ -273,7 +273,8 @@ that ever holds a person's identity next to a ballot request.
 | unlock worker | `unlock_worker --window <id>` | once per unlock window | see below |
 | retention purge | `retention_purge` | daily | see below |
 
-No flag on `directory_sync` runs both syncs.
+No flag on `directory_sync` runs both syncs, each in its own transaction: when the grants cannot be read, the run fails but
+the new directory stays, so a person who left has no access.
 
 **What a stale copy means:** the web app trusts only its copies. If either copy has not synced successfully
 within `SURVEYS_SYNC_MAX_AGE_SECONDS`, every privileged page and action answers 503 «Дані прав доступу
@@ -314,6 +315,9 @@ closes cycles whose deadline has passed and carries out cancellations. In test a
   `SURVEYS_UNLOCK_POLL_SECONDS` (3) and `SURVEYS_UNLOCK_HEARTBEAT` (a file path).
 - Health check without a network port: `python -m veilback.jobs.unlock_service --healthcheck`.
 - Give it the same AI settings and the same master key as a worker started by hand. It must run the same version as the web app.
+- It writes once a minute whether it could make comment summaries (yes or no, never the key). While the answer is «no» and
+  not older than 10 minutes, the web app refuses to launch a cycle that needs them. Without the service the web app does not
+  know, and only the opening checks.
 - A window served by the service is not a window an operator vouches for. For real cycles use the manual worker, or
   set the service up as below.
 

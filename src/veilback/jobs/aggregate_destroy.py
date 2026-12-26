@@ -74,6 +74,7 @@ class SchemaCutoffError(AggregateError):
 
 AI_FAILED_MESSAGE = "the AI service failed: nothing changed, open the reports again later"
 AI_LIMIT_MESSAGE = "AI limit too low for the summaries: nothing changed, open the reports again after it is raised"
+AI_NO_KEY_MESSAGE = "no AI key for the summaries of the comments: nothing changed, open the reports again after it is set"
 EXIT_AI = 5
 NOMINAL_COMMENT_CHARS = 300  # the length assumed for a comment when the token cap is checked before the first call
 
@@ -141,6 +142,17 @@ def real_data_for(conn: psycopg.Connection, cycle_id: str, env: Any) -> bool:
     return row is None or bool(row[0])
 
 
+def require_ai_client(conn: psycopg.Connection, cycle_id: str, paraphraser: Paraphraser | None) -> None:
+    """A cycle with comment summaries and the AI on, but no key to make them with: refused, as after an outage. The
+    summaries cannot be made later, because the originals go with this transaction."""
+    if not conn.execute("SELECT ai_paraphrase FROM cycle WHERE id = %s", (cycle_id,)).fetchone()[0]:
+        return
+    if paraphraser is None:  # what `run` would use
+        paraphraser = make_paraphraser(None, real_data=real_data_for(conn, cycle_id, os.environ))
+    if paraphraser.client is None:
+        raise AiError(AI_NO_KEY_MESSAGE)
+
+
 def rewrite_comments(pp, payloads) -> None:
     """P1: every report of the cycle in one go (F-b). The "some comments were hidden" line goes on the reports only when
     enough of them HAD comments: otherwise it would point at the few people who received any."""
@@ -156,7 +168,7 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         paraphraser: Paraphraser | None = None) -> dict[str, int]:
     """Aggregate and destroy one closed cycle in one transaction; return the published counts.
     `paraphraser` (P1-P3) is used only when the cycle's ai_paraphrase setting is on; None then means no key: every
-    comment stays an A6 quote."""
+    comment stays an A6 quote. A cycle with comment summaries is refused without a key: they cannot be made later."""
     cycle_id = str(uuid.UUID(cycle_id))
     with conn.transaction():
         db_guard.take_transition_lock(conn)  # the run destroys ballots and moves the cycle on: serialized with dumps
@@ -220,6 +232,8 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         outside = outside_counts(conn, cycle_id)
         late = late_counts(conn, cycle_id)  # 0087: reviewers added after launch raise their group's threshold
         summaries = summary_rules(conn, cycle_id, form, free_text)
+        if summaries.get("summary_questions"):  # before an answer is read, so a refusal says nothing about them
+            require_ai_client(conn, cycle_id, paraphraser)
         try:  # J6 (after decryption, bound assigned + r) and J8 ties raise ConflictingAnswers; nothing written yet
             built = build_reports(rows(), cycle_id=cycle_id, questions=questions, manager_counts=manager_counts,
                                   assigned=assigned, k=k, rng=rng, reissues=reissues, outside=outside,

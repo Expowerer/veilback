@@ -14,7 +14,7 @@ from datetime import date, datetime
 
 # Length of service: the lower bound in full years of each band. Migration 0071 lists the same names.
 TENURE_BANDS = ((0, "до 1 року"), (1, "1-3 роки"), (3, "3-5 років"), (5, "понад 5 років"))
-_DATE_FORMATS = ("%d-%b-%Y", "%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y")
+_DATE_FORMATS = ("%d-%b-%Y", "%Y-%m-%d", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%Y")
 
 ACTIVE_STATUSES = frozenset({"active", "part-time"})
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")

@@ -4,6 +4,7 @@ Every predicate is scoped by the signed-in PERSON: the address is only used to l
 side is compared by `person_key` recorded at release (rename keeps access; a reused address gets none)."""
 
 from hashlib import sha256
+from uuid import UUID
 
 from veilback.web import report_seal
 from veilback.web.holders import is_system_person
@@ -54,6 +55,25 @@ def manager_names(conn, cycle_id, reviewee) -> dict:
     return {r["role"]: r["name"] for r in rows}
 
 
+def by_key(conn, cycle_id, key: str) -> str | None:
+    """The address of the person whose report has this key (0250) in this cycle, or None. Not a right to anything."""
+    try:
+        if str(UUID(key)) != key:
+            return None
+    except ValueError:
+        return None
+    row = conn.execute("SELECT r.reviewee FROM report r WHERE r.cycle_id = %s AND r.link_key = %s AND " + OPEN_REPORT,
+                       (cycle_id, key)).fetchone()
+    return row["reviewee"] if row else None
+
+
+def key_of(conn, cycle_id, reviewee) -> str | None:
+    """The key of one person's report: only for a reader who may open it."""
+    row = conn.execute("SELECT r.link_key FROM report r WHERE r.cycle_id = %s AND lower(r.reviewee) = lower(%s) AND "
+                       + OPEN_REPORT, (cycle_id, reviewee)).fetchone()
+    return str(row["link_key"]) if row else None
+
+
 def is_manager_of(conn, email, cycle_id, reviewee) -> bool:
     """R2: the person is the reviewee's manager AS DECIDED AT RELEASE (or when HR marked the report as checked, 0120) (`report.access_manager`: the
     directory manager then, or the HR override). Not the launch-time participant row. E-L: a leaver has no manager,
@@ -81,7 +101,7 @@ def own_published(conn, email, limit=3) -> list:
     """The newest published reports about the signed-in person, for the line on the home page (the rule of
     `is_reviewee`)."""
     return conn.execute(
-        """SELECT r.cycle_id, r.reviewee, c.name AS cycle_name FROM report r JOIN cycle c ON c.id = r.cycle_id
+        """SELECT r.cycle_id, r.reviewee, r.link_key, c.name AS cycle_name FROM report r JOIN cycle c ON c.id = r.cycle_id
             WHERE c.status IN ('closed', 'released') AND r.released_at IS NOT NULL AND r.reviewee_person = """ + ME + """
               AND """ + OPEN_REPORT + " ORDER BY r.released_at DESC, c.name LIMIT %s", (email, limit)).fetchall()
 
@@ -117,7 +137,7 @@ def set_access_override(conn, cycle_id, reviewee, manager_email, actor):
 
 # One report with the cycle's locked R2/R3 settings; the caller adds which state is wanted.
 _ONE_REPORT = """SELECT c.id AS cycle_id, c.name AS cycle_name, c.manager_report_view, c.hr_sees_comments, c.report_access_level,
-                  c.report_blocks, c.report_check, c.ack_enabled, c.owner_rules, c.free_text, r.checked_at, r.summary, r.reviewee, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
+                  c.report_blocks, c.report_check, c.ack_enabled, c.owner_rules, c.free_text, r.checked_at, r.summary, r.reviewee, r.link_key, COALESCE(d.display_name, r.reviewee) AS reviewee_name, r.released_at, r.payload,
                   """ + ACKNOWLEDGED + """ AS acknowledged_at,
                   r.calibrated, r.calibration_reason, r.version, r.corrected_at, """ + LEFT + """,
                   r.acknowledged_at IS NOT NULL AS acknowledged_before, r.audit_ref
@@ -164,6 +184,21 @@ def hr_scores_report(conn, cycle_id, reviewee, email):
 def has_owner_rules(conn, cycle_id) -> bool:
     row = conn.execute("SELECT owner_rules FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
     return bool(row and row["owner_rules"])
+
+
+def on_hr_list(conn, email, cycle_id) -> bool:
+    """The person is on the HR list of this cycle and holds the HR right today (the test of `participation_access`, 0206)."""
+    return not is_system_person(email) and conn.execute(
+        """SELECT 1 FROM cycle_hr_viewer v JOIN directory me ON me.person_key = v.person_key AND lower(me.work_email) = lower(%s)
+             JOIN directory_grant g ON g.person_key = v.person_key AND g.scope = 'surveys_hr'
+            WHERE v.cycle_id = %s LIMIT 1""", (email, cycle_id)).fetchone() is not None
+
+
+def states_unsaid(conn, email, cycle_id) -> bool:
+    """With the rules of 0190 the state of a report by name is for the HR list of the cycle only. A person nobody answered
+    about has no report, so a state, a missing name or a refusal that differs would tell every other reader who that is:
+    they get one text for everybody."""
+    return has_owner_rules(conn, cycle_id) and not on_hr_list(conn, email, cycle_id)
 
 
 def is_opened(conn, cycle_id, reviewee) -> bool:
@@ -285,7 +320,7 @@ def list_visible(conn, email, is_hr: bool):
     checked one that is not published yet, `released_at` is None then), and as HR: every published one of an older cycle,
     and with the rules of 0190 those whose scores the HR list of the cycle gives them (from the moment they are built)."""
     return conn.execute(
-        """SELECT c.id AS cycle_id, c.name AS cycle_name, c.ack_enabled, r.reviewee, r.released_at, """ + ACKNOWLEDGED + """ AS acknowledged_at, """ + LEFT + """,
+        """SELECT c.id AS cycle_id, c.name AS cycle_name, c.ack_enabled, r.reviewee, r.link_key, r.released_at, """ + ACKNOWLEDGED + """ AS acknowledged_at, """ + LEFT + """,
                   COALESCE(d.display_name, r.reviewee) AS reviewee_name
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)

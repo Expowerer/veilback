@@ -236,7 +236,7 @@ console.log(JSON.stringify(await u.prepareConfirmation({ file: input.file, passp
     pages["results_cal"] = boss_hr.get(f"/app/results?tab=cal&cycle={cid}").text
     form = {"csrf": csrf(boss_hr), "cycle": str(cid), "reviewee": ANN, "manager": BOSS, "all": "1", "confirm": "1", f"c:{ANN}": "4.5",
             f"w:{ANN}": "причина"}
-    assert boss_hr.post(f"/app/reports/{cid}/{ANN}/check", data={"csrf": form["csrf"], "action": "mark"}).status_code == 303
+    assert boss_hr.post("/app/results/check", data=form).status_code == 303  # nobody is on the HR list: all together
     for path, expected in (("calibrate", 403), ("access", 409), ("release", 303)):  # no score by hand; 0104: no other manager
         assert boss_hr.post(f"/app/results/{path}", data=form).status_code == expected, path
     assert admin.execute("SELECT status FROM cycle WHERE id = %s", (cid,)).fetchone()[0] == "released"

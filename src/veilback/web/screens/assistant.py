@@ -20,7 +20,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from veilback import i18n
 from veilback.i18n import tr
-from veilback.web import dev_gate, repo_assistant, repo_report, repo_viewlog
+from veilback.web import dev_gate, repo_assistant, repo_report, repo_viewlog, report_address
 from veilback.web.screens.heatmap import HEAT_SCOPES
 from veilback.web.screens.report import GROUP_TITLES, HR_SCOPE, MANAGERS
 from veilback.web.screens.shell import templates
@@ -185,7 +185,7 @@ def register(app, settings, repo, get_conn, signed_in_email, connect):
     def endpoint(path):
         return next(r.endpoint for r in app.routes if getattr(r, "path", None) == path and "GET" in r.methods)
 
-    report_page = endpoint("/app/reports/{cycle_id}/{reviewee}")
+    report_page = endpoint(report_address.ROUTE)
     heatmap_page = endpoint("/app/heatmap")
     limiter = Limiter()
 

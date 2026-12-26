@@ -164,13 +164,13 @@ def test_a_manager_who_cannot_sign_in_holds_no_one_to_one(env, notifier):  # noq
             "SELECT recipient FROM notify_outbox WHERE kind = %s ORDER BY 1", (n.ONE_TO_ONE,)).fetchall()]
 
     assert who() == ([mail("boss")], [mail("boss")])
-    assert "Немає керівника" not in hr.get(f"/app/results?tab=rel&cycle={cid}").text
+    assert "Нікому провести 1-2-1" not in hr.get(f"/app/results?tab=rel&cycle={cid}").text
     with env.db.transaction():  # no second manager either
         env.db.execute("SET LOCAL session_replication_role = replica")
         env.db.execute("UPDATE report SET access_manager2_person = NULL WHERE cycle_id = %s AND reviewee = %s",
                        (cid, mail("ann")))
     assert who() == ([], [])
-    assert "Немає керівника" in hr.get(f"/app/results?tab=rel&cycle={cid}").text
+    assert "Нікому провести 1-2-1" in hr.get(f"/app/results?tab=rel&cycle={cid}").text
     person = browsers(app_of(env), "ann")["ann"].get(f"/app/reports/{cid}/{mail('ann')}")
     assert person.status_code == 200 and "Керівник проводить з вами зустріч" not in person.text
 

@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.1.21 (2026-12-26)
+
+**Before upgrading:** if a cycle with comment summaries is running, make sure that the unlock service has its AI key (see below).
+
+- **Fixed:** an HR right whose address is not in the directory stopped the launch of every new cycle. It counts for nobody now.
+- **Changed (privacy):** the addresses of reports (page, print view, CSV, forms) hold a random key instead of the person's
+  e-mail, a different one in every cycle. An old address leads on only for somebody who may open that report. New migration 0250.
+- **Changed (privacy)**, for cycles with the current rules: after the opening only the cycle's HR list sees the state of a
+  report by name, "No report" included. Other HR and administrators read one text for everybody; HR outside the list marks
+  and opens all reports together, not one by name.
+- Security: the rule "only your own cycles" and the form token check read a form whatever the letter case of its content type.
+- Security: nobody corrects their own manager on the employees page or undoes such a correction, and nobody approves their own
+  list of colleagues while the directory or the cycle names a manager for them. Also for cycles already launched.
+- Security: approving a list or a colleague no longer tells whether a person is reviewed; people outside a cycle get "not found".
+- **Changed:** without an AI key the reports of a cycle with comment summaries are not opened, and nothing is destroyed; the
+  opening can be repeated once a key is set. Such a cycle is not launched while the unlock service reports that it has no key.
+- Directory sync: when the rights cannot be read, the new directory copy stays, so people who left lose access.
+- Length of service: a joining date written as DD-MM-YYYY is read; before, such a source gave nobody a length of service.
+- The colleagues page no longer asks people who are not reviewed to choose colleagues, and after the launch promises only what
+  the reader can do. "My team" is in the menu only when its page has something to show.
+- The page of a pulse wave answered while acting as another person carries the mark.
+- Texts: the trial's check step, the next action while a launch is running, one warning about a short list of colleagues, the
+  1-2-1 that no recipient holds, who gets the report on the form; the reports tab says that a person whose list nobody approved
+  has no report, with names for the HR list only. Outside that list no page gives the number of reports not opened yet, and
+  the page for checking says what cannot be undone and who checks one's own report; an administrator reads who approves
+  their own list; checked reports that wait to be opened are the next action.
+- New migrations 0240, 0241, 0242 and 0250.
+
 ## v0.1.20 (2026-12-25)
 
 - **Fixed** after a browser test of this version:

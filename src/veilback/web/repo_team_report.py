@@ -37,7 +37,7 @@ def team(conn, email, cycle_id) -> dict[str, dict]:
     """{key: {"name", "can_open": True, "reviewee", "payload", "calibrated"}} of the reports this reader may open, and
     {key: {"name", "can_open": False}} for the rest of the team, by name."""
     rows = conn.execute(
-        """SELECT r.reviewee_person AS key, r.reviewee, h.display_name AS name, r.payload, r.calibrated
+        """SELECT r.reviewee_person AS key, r.reviewee, r.link_key, h.display_name AS name, r.payload, r.calibrated
              FROM report r JOIN cycle c ON c.id = r.cycle_id JOIN directory h ON h.person_key = r.reviewee_person
             WHERE r.cycle_id = %s AND """ + OPEN_REPORT + " AND " + MAY_OPEN, (cycle_id, email, email, email)).fetchall()
     out = {}

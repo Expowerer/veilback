@@ -1,6 +1,6 @@
 <details class="sec noprint" id="tips-edit"{{ " open" if tips_saved }}><summary>Змінити рекомендації</summary><div class="body">
 {% if tips_saved %}<div class="note ok">Рекомендації збережено.</div>{% endif %}
 <p class="muted">Це єдине, що ви можете змінити у звіті, і лише доки HR не відкрив його працівнику. HR побачить, що ви змінили текст і коли, і прочитає його.</p>
-<form method="post" action="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/recommendations"><input type="hidden" name="csrf" value="{{ csrf }}">
+<form method="post" action="/app/reports/{{ report.cycle_id }}/{{ report.link_key }}/recommendations"><input type="hidden" name="csrf" value="{{ csrf }}">
 {% include "_report_tips_fields.html" %}
 <button class="btn primary" type="submit">Зберегти рекомендації</button></form></div></details>

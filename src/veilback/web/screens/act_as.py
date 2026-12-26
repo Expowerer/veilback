@@ -26,7 +26,7 @@ from veilback.web.security import SAFE_METHODS, csrf_token
 KEY = "act_as"  # the only thing the cookie holds about it: the id of the row
 ADMIN_SCOPE = "surveys_admin"
 PATH, STOP, CSS = "/app/act-as", "/app/act-as/stop", "/app/act-as.css"
-CYCLE, REPORT, PULSE = "/app/admin/cycles/{cycle_id}", "/app/reports/{cycle_id}/{reviewee}", "/app/pulse"
+CYCLE, REPORT, PULSE = "/app/admin/cycles/{cycle_id}", "/app/reports/{cycle_id}/{report_key}", "/app/pulse"
 FORM, HOLDER = "/app/reviews/a/{handle}", "/app/holder/key"
 ENDED = "Режим «Діяти як…» завершено: минув його час або зникла умова, за якої він діє. Останню дію не виконано."
 KEY_HOLDER = "Дії тримача ключа"

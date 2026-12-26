@@ -23,7 +23,8 @@ PAYLOAD = {"total": {"average": {"shown": True, "mean": 4.3}, "comments": {"peer
 def person(name, email, released=True, ack=None):
     return {"email": email, "display_name": name, "cycle_id": CID, "cycle_name": "TEST H2 2026", "released": released,
             "released_at": datetime.datetime(2026, 12, 15) if released else None, "acknowledged_at": ack,
-            "payload": PAYLOAD if released else None, "reviewee": email if released else None}
+            "payload": PAYLOAD if released else None, "reviewee": email if released else None,
+            "link_key": f"key-of-{name}" if released else None}
 
 
 TEAM = [person("Оксана Мельник", "oksana@x.test", ack=datetime.datetime(2026, 12, 16)),
@@ -63,7 +64,7 @@ def test_r2_manager_sees_averages_and_links_only_for_released_reports(monkeypatc
     assert r.status_code == 200
     assert "4.3" in r.text and "Опубліковано 15 грудня" in r.text and "Ознайомлено 16 грудня" in r.text
     assert r.text.count("Звіту для вас поки немає") == 1  # one text whatever the reason
-    assert r.text.count("Відкрити звіт") == 2 and f"/app/reports/{CID}/oksana@x.test" in r.text
+    assert r.text.count("Відкрити звіт") == 2 and f"/app/reports/{CID}/key-of-Оксана" in r.text and "oksana@x.test" not in r.text
     assert SECRET not in r.text  # R2: comments never reach this page
     assert "3 прямі підлеглі" in r.text
 

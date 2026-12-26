@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import psycopg
 import pytest
 
+import report_addresses
 from older_cycle import older_rules
 from veilback.core import notify as n
 from veilback.core import report_check as rc
@@ -102,7 +103,7 @@ def test_who_reads_a_report_in_every_state(env):
     app = app_of(env)
     people = browsers(app, *PAGES)
     keys = {who: env.connect_assistant(who) for who in ("ann", "mgr", "hr")}
-    url = f"/app/reports/{cid}/{ANN}"
+    url, listed = f"/app/reports/{cid}/{ANN}", report_addresses.path(env.db, cid, ANN)
     nobody = f"/app/reports/{cid}/nobody@x.test"
 
     def seen():
@@ -111,9 +112,10 @@ def test_who_reads_a_report_in_every_state(env):
         for who, browser in people.items():
             got = {"page": browser.get(url).status_code == 200}
             if not got["page"]:  # the same answer as for a report that does not exist
-                assert answer(browser.get(url), ANN) == answer(browser.get(nobody), "nobody@x.test"), who
-            got["list"] = url.replace("@", "%40") in browser.get("/app/reports").text
-            got["team"] = url in browser.get("/app/team").text
+                assert answer(browser.get(url), listed.split("/")[-1]) == answer(
+                    browser.get(nobody), report_addresses.key(env.db, cid, "nobody@x.test")), who
+            got["list"] = listed in browser.get("/app/reports").text
+            got["team"] = listed in browser.get("/app/team").text
             got["file"] = browser.get(url + "/export.csv").status_code == 200
             got["print"] = browser.get(url + "/print").status_code == 200
             got["share"] = post(browser, url + "/share", recipient=mail("eve")).status_code == 303
@@ -195,12 +197,22 @@ def test_only_hr_checks_and_nobody_their_own(env):
     ann, url = people["ann"], f"/app/reports/{cid}/{ANN}"
     new = env.new_rules
     closed = 403 if new else 404  # there the HR right is no relation to a report: the answer of a stranger
-    assert ann.get(url).status_code == closed and check(ann, cid).status_code == 404
-    assert "left=1" in bulk(ann, cid, ANN).headers["location"] and state(env, cid)["checked_at"] is None
+    assert ann.get(url).status_code == closed and check(ann, cid).status_code == closed
+    if new:  # off the HR list: no report by name, whoever it is about; all together never marks one's own
+        assert bulk(ann, cid, ANN).status_code == bulk(ann, cid, BOB).status_code == 403
+        assert "left" not in post(ann, "/app/results/check", cycle=str(cid), all="1").headers["location"]
+        assert state(env, cid, BOB)["checked_at"]
+    else:
+        assert "left=1" in bulk(ann, cid, ANN).headers["location"]
+    assert state(env, cid)["checked_at"] is None
     # the right itself works; in a new cycle only for whom the cycle's HR list names, which ann is not on
     assert ann.get(f"/app/reports/{cid}/{BOB}").status_code == (403 if new else 200)
-    row = ann.get(f"/app/results?tab=rel&cycle={cid}").text.split("<td>Ann")[1].split("</tr>")[0]
-    assert "Звіт про вас" in row and f"/app/reports/{cid}/" not in row
+    page = ann.get(f"/app/results?tab=rel&cycle={cid}").text
+    if new:
+        assert 'id="report-unsaid"' in page and "<td>Ann" not in page
+    else:
+        row = page.split("<td>Ann")[1].split("</tr>")[0]
+        assert "Звіт про вас" in row and f"/app/reports/{cid}/" not in row
     scores = ann.get(f"/app/results?tab=cal&cycle={cid}").text
     if new:  # no table of scores by person at all
         assert "<b>Ann</b>" not in scores and "<b>Bob</b>" not in scores
@@ -211,10 +223,10 @@ def test_only_hr_checks_and_nobody_their_own(env):
     assert ann.get(url).status_code == closed  # checked, still not open to her
     with pytest.raises(psycopg.errors.RaiseException):  # the database says the same
         env.db.execute("UPDATE report SET checked_at = now(), checked_by = %s WHERE cycle_id = %s AND reviewee = %s", (BOB, cid, BOB))
-    # an administrator sees the states, no reading link and nothing made from an answer
+    # an administrator sees the states in an older cycle, no reading link and nothing made from an answer
     listed = people["adm"].get(f"/app/results?tab=rel&cycle={cid}").text
-    assert ("На перевірці" if new else "Чекає перевірки") in listed and "bulk-check" not in listed
-    assert "/app/reports/" not in listed.split('id="report-check"')[1]
+    assert ("Чекає перевірки" in listed) is not new and "bulk-check" not in listed
+    assert "/app/reports/" not in listed.split('id="report-unsaid"' if new else 'id="report-check"')[1]
 
 
 @both_rules

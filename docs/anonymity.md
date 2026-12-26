@@ -256,8 +256,15 @@ about the exact figure hold, the list by name aside.
 
 **After the close** it stays so: the progress page keeps the range (counted once more, after the end) and no exact figure
 per person. A report says how many people of a group answered; a list of who sent what would say who they are. Nobody
-needs the exact figure to finish a cycle: the results page names the reviewed people without any answer. (Until 0.1.19
-the page showed finished and assigned forms per person after the close.)
+needs the exact figure to finish a cycle. (Until 0.1.19 the page showed finished and assigned forms per person after
+the close.)
+
+**A person nobody answered about** has no report. That says that neither they nor any of their reviewers sent a form. In
+cycles launched from 0.1.20 on only the HR list of the cycle reads it («Звіту немає» [No report] on «Звіти» [Reports]),
+once the results are open. Every other reader, administrators and HR outside the list included, gets one text about
+every reviewed person on «Звіти», no list of names on «Результати циклу» [Cycle results], and a refusal for any step with
+one report by name; the pages are the same whether somebody has a report or not. In older cycles HR sees it and an
+administrator does not see the name.
 
 What remains, and why it is accepted:
 
@@ -328,6 +335,9 @@ From the trust page:
 - Finished reports are encrypted in the database with a key kept outside it, so the database or a backup alone shows
   no report. The web server holds that key: whoever controls it can read every report, including the self review, a
   single manager's answers and the comments. See SECURITY.md, limitation 12.
+- The address of a report has a random key instead of a person, another one in every cycle (from 0.1.21 on), so a browser's
+  history or a proxy's log names nobody. The key opens nothing by itself and is not the reference in the journal. An older
+  address, which had the e-mail, leads on only for somebody who may open that report.
 - Every opening of someone else's report (manager, HR, a shared link, and the lists that show several people's scores)
   is written to the audit journal: who, when, and the report's random reference, never a name. A repeat within 10
   minutes counts once.
@@ -383,8 +393,9 @@ both as a peer and as a direct report, and follows a higher threshold of the cyc
 From that number on, the outside AI writes one text for the competency. The application refuses it when it repeats a
 sentence or four words in a row of a comment, carries a name from the directory or any capitalised word inside a
 sentence, digits, Latin words, quotation marks, first person, words that say who wrote or how many, or tells something as
-the view of one person. A refused or unusable answer for one text, or no AI at all, leaves no summary; the page then shows
-the same neutral line as for fewer than three authors or forms, so the line says nothing about the number. The originals are
+the view of one person. A refused or unusable answer for one text leaves no summary; the page then shows
+the same neutral line as for fewer than three authors or forms, so the line says nothing about the number. Without an AI key the reports are not opened and
+nothing is destroyed, whether anybody wrote or not. The originals are
 destroyed with the answers in the same transaction and are never a fallback. The text is stored encrypted inside the
 report, is made once and cannot be edited through the portal. The call and token limits are compared, before the first
 request, with every person and competency of the cycle, whoever wrote; the refusal carries no number, and the job gives

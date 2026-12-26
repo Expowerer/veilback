@@ -3,6 +3,7 @@ states. Needs VEILBACK_TEST_PG_ADMIN_URL."""
 import re
 import uuid
 
+import report_addresses
 from older_cycle import decided
 from sealed import sealed
 from test_surveys_cycle_manage import client, cycle
@@ -74,7 +75,7 @@ def test_the_list_of_report_states(conns, dbname):  # noqa: F811
         owner.execute("INSERT INTO participant VALUES (%s, 'b@x.test', 'b@x.test', 'self', true)", (cid,))
     report(owner, cid)
     hr = client(dbname, scopes=HR).get(url).text
-    assert "Звіту немає: 1" in hr and f'href="/app/reports/{cid}/a%40x.test"' in hr
+    assert "Звіту немає: 1" in hr and f'href="{report_addresses.path(owner, cid, "a@x.test")}"' in hr
     seen = client(dbname).get(url).text  # without the HR right: the reports that exist, no way into them
     assert "Звіту немає" not in seen and "b@x.test" not in seen and "/app/reports/" + str(cid) not in seen
     one = client(dbname, scopes=HR).get(url + "?state=none").text

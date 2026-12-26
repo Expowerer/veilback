@@ -47,7 +47,7 @@ async def require_csrf(request: Request) -> None:
         return  # that one route reads no cookie at all: its bearer secret is the only credential (screens/assistant.py)
     expected = request.session.get("csrf")
     sent = request.headers.get(CSRF_HEADER)
-    if sent is None and "form" in request.headers.get("content-type", ""):
+    if sent is None:  # the framework says what a form is (in any letter case); anything else reads as an empty one
         sent = (await request.form()).get(CSRF_FIELD)
     if not expected or not sent or not hmac.compare_digest(str(sent), expected):
         raise HTTPException(status_code=403, detail=BAD_TOKEN)

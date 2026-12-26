@@ -331,6 +331,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         manual = manual and not owner
         manual = manual and not (found and found.get("real_run"))
         real = None
+        unsaid = owner and conn is not None and not repo_report.on_hr_list(conn, email, found["id"])  # no list of names and states
         if found:
             questions, reports = load(conn, found["id"])
             if found.get("report_check"):  # 0120: HR's own report is somebody else's to check: no figure of it before it is open
@@ -344,7 +345,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             hints = manager_hints(reports, lambda: load_managers(conn, found["id"])) if tab == "cal" and manual else None
             real = {"cal": cal_rows, "hints": hints,
                     "rel": [{"reviewee": r["reviewee"], "name": r["name"], "released": r["released_at"] is not None,
-                             "acked": r.get("acknowledged_at"), "manager": access_manager(r)} for r in reports]}
+                             "acked": r.get("acknowledged_at"), "manager": access_manager(r)} for r in reports] if not unsaid else []}
             if tab == "cal":  # 0096: the table shows every person's scores
                 repo_viewlog.record(conn, request, email, found["id"], [r["reviewee"] for r in reports],
                                     repo_viewlog.CALIBRATION)
@@ -370,10 +371,12 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                "access": access_card(found, share_links_on(request)) if found else None,
                "saved": request.query_params.get("saved"), "opened_all": request.query_params.get("all") == "1", "heat_link": bool(scopes & HEAT_SCOPES),
                "check": report_check.cycle_list(conn, found, reports, email, WRITE_SCOPE in scopes, datetime.now(timezone.utc))
-               if found and found.get("report_check") and tab == "rel" else None,
+               if found and found.get("report_check") and tab == "rel" and not unsaid else None,
+               "unsaid": unsaid, "checked_first": bool(found and found.get("report_check")), "is_hr": WRITE_SCOPE in scopes,
+               "alone": unsaid and WRITE_SCOPE in scopes and repo_report_check.alone_with_own(conn, found["id"], email),
                "ack_asked": bool(found and found.get("ack_enabled")),
                "marked": _number(request.query_params.get("marked")), "left_unmarked": _number(request.query_params.get("left")),
-               "openings": [dict(o, at=o["at"].astimezone(KYIV)) for o in repo_viewlog.openings(conn, found["id"])] if found and tab == "rel" and WRITE_SCOPE in scopes else None,
+               "openings": [dict(o, at=o["at"].astimezone(KYIV)) for o in repo_viewlog.openings(conn, found["id"])] if found and tab == "rel" and WRITE_SCOPE in scopes and not unsaid else None,
                "acted_note": repo_act_as.note(conn, found["id"]) if found else None, "error": error}
         return templates.TemplateResponse(request, "results.html", ctx, status_code=status)
 
@@ -456,14 +459,17 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
     async def release(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         form = await request.form()
         cycle_id = _cycle_id(form)
-        hr_cycle(cycle_id, email, conn)
+        target = hr_cycle(cycle_id, email, conn)
         reviewee = None if form.get("all") else (form.get("reviewee") or "").strip() or None
         if reviewee is None and not form.get("all"):
             raise HTTPException(status_code=400, detail="reviewee or all is required")
+        unsaid = await run_in_threadpool(repo_report.states_unsaid, conn, email, cycle_id)
+        if unsaid and reviewee is not None:  # one report by name: the answer would tell who has none
+            raise HTTPException(status_code=403, detail="not allowed")
         if form.get("all") and form.get("confirm") != "1":  # cannot be undone: a page with the count comes first
             if n := await run_in_threadpool(repo_report_check.to_open, conn, cycle_id):
                 return templates.TemplateResponse(request, "release_confirm.html", {
-                    "csrf": csrf_token(request), "cycle_id": cycle_id, "n": n})
+                    "csrf": csrf_token(request), "cycle_id": cycle_id, "n": None if unsaid else n, "checked_first": target["report_check"]})
         try:
             await run_in_threadpool(repo_calibrate.release, conn, cycle_id, email, reviewee)
         except repo_calibrate.NotChecked:  # before NotClosed, its base class

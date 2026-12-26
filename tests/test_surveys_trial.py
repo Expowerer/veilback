@@ -42,9 +42,9 @@ def test_a_made_up_person_is_an_address_of_the_reserved_domain():
 
 
 @pytest.mark.parametrize("path, allowed", [
-    ("/app/admin/trial/{cycle_id}/{step}", True), ("/app/reports/{cycle_id}/{reviewee}", True),
+    ("/app/admin/trial/{cycle_id}/{step}", True), ("/app/reports/{cycle_id}/{report_key}", True),
     ("/app/cycles/{cycle_id}/ballots", True), ("/app/reviews/{cycle_id}/hpke-key", True),
-    ("/app/reports/{cycle_id}/{reviewee}/share", False), ("/app/admin/cycles/{cycle_id}", False),
+    ("/app/reports/{cycle_id}/{report_key}/share", False), ("/app/admin/cycles/{cycle_id}", False),
     ("/app/admin/manage/{cycle_id}/rename", False), ("/app/unlock/{cycle_id}/open", False), ("/app/results", False),
     ("/app/nominate/add", False)])
 def test_a_trial_is_reached_through_its_own_pages_only(path, allowed):

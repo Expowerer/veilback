@@ -16,9 +16,9 @@ from fastapi.responses import HTMLResponse, Response
 
 from veilback.core.report_blocks import chosen
 from veilback.i18n import tr
-from veilback.web import holders, repo_viewlog
+from veilback.web import holders, repo_viewlog, report_address
 
-PAGE_PATH = "/app/reports/{cycle_id}/{reviewee}"
+PAGE_PATH = report_address.ROUTE
 AUDIT_ACTION = "report_export"  # migration 0067
 TOO_FEW = "Недостатньо відповідей, щоб показати анонімно (потрібно щонайменше 3)"
 NOT_ASKED = "не питали"
@@ -203,6 +203,7 @@ def register(app, get_conn, signed_in_email):
     """Call AFTER `report.register`: the report page's endpoint is looked up here (missing = the app does not start)."""
     report_page = next(r.endpoint for r in app.routes
                        if getattr(r, "path", None) == PAGE_PATH and "GET" in r.methods)
+    whose = report_address.reviewee(get_conn, signed_in_email)
 
     def export_page(**kw):
         kw["request"].state.for_export = True  # an earlier cycle below `full` is left out of the comparison
@@ -220,7 +221,7 @@ def register(app, get_conn, signed_in_email):
         holders.audit(conn, cycle_id, AUDIT_ACTION, actor, f"report 360 {what}{suffix}"[:200])
 
     @app.get(PAGE_PATH + "/export.csv")
-    def export_csv(cycle_id: uuid.UUID, reviewee: str, request: Request,
+    def export_csv(cycle_id: uuid.UUID, request: Request, reviewee: str = Depends(whose),
                    email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         page = export_page(cycle_id=cycle_id, reviewee=reviewee, request=request, email=email, conn=conn)
         if page.context["report"].get("owner_rules"):  # 0190: no file with a person's scores, for anybody
@@ -231,7 +232,7 @@ def register(app, get_conn, signed_in_email):
             "Content-Disposition": f'attachment; filename="report-360-{cycle_id}.csv"', "Cache-Control": "no-store"})
 
     @app.get(PAGE_PATH + "/print")
-    def print_view(cycle_id: uuid.UUID, reviewee: str, request: Request,
+    def print_view(cycle_id: uuid.UUID, request: Request, reviewee: str = Depends(whose),
                    email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         page = export_page(cycle_id=cycle_id, reviewee=reviewee, request=request, email=email, conn=conn)
         html = printable(page.body.decode("utf-8"))

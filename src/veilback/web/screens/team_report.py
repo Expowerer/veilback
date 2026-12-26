@@ -2,14 +2,13 @@
 «Team score and comparison of two cycles»; core/cycle_compare.py keeps them, this page only says for each cycle on its own
 which reports the reader may open now. Anybody else, an unknown cycle and a cycle without such a report get the same 403."""
 import uuid
-from urllib.parse import quote
 
 from fastapi import Depends, HTTPException, Request
 
 from veilback.core import cycle_compare, scoring
 from veilback.core.competency import difference_text
 from veilback.i18n import tr
-from veilback.web import repo_competency_map, repo_report, repo_team_report, repo_viewlog
+from veilback.web import repo_competency_map, repo_report, repo_team_report, repo_viewlog, report_address
 from veilback.web.screens.people_map import figures, people_map, value
 from veilback.web.screens.shell import templates
 
@@ -98,7 +97,7 @@ def register(app, get_conn, signed_in_email):
                             repo_viewlog.TEAM_REPORT)  # 0096: before anything is shown
         form = repo_report.get_questions(conn, found["id"])
         now = for_compare(team, form)
-        grid = people_map([{**p, "link": f"/app/reports/{found['id']}/{quote(p['reviewee'])}"} for p in opened.values()], form)
+        grid = people_map([{**p, "link": report_address.path(found["id"], p["link_key"])} for p in opened.values()], form)
         new = bool(found.get("owner_rules"))
         need = cycle_compare.NEW_MIN_PEOPLE if new else cycle_compare.MIN_PEOPLE
         score = cycle_compare.team_score(now, need)

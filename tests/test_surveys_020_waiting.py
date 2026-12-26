@@ -194,6 +194,8 @@ def test_an_admin_with_a_manager_does_not_approve_the_own_list_by_a_direct_reque
     w.conn.execute("UPDATE directory SET manager_email = NULL WHERE work_email = %s", (w.hr,))  # nobody above
     cid = w.cycle(people=("hr",))
     w.peers(cid, w.hr, ["p1"])
+    assert repo_nominate.approve_list(web, cid, w.hr, w.hr, [w.p1]) == "denied"  # the cycle still names a manager (0241)
+    w.conn.execute("DELETE FROM participant WHERE cycle_id = %s AND role = 'manager'", (cid,))
     assert repo_nominate.approve_list(web, cid, w.hr, w.hr, [w.p1]) == "ok"
     assert repo_nominate.peer_lists(web, cid)[w.hr]["approved_role"] == "hr"
     page = hr.get(f"/app/nominate?cycle={cid}").text

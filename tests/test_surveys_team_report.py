@@ -6,6 +6,8 @@ import uuid
 
 import pytest
 
+import report_addresses
+
 from veilback.core import cycle_compare as cc
 from veilback.core import scoring
 from veilback.core.aggregate import Answer, aggregate_report
@@ -167,7 +169,7 @@ def test_the_manager_sees_the_team_the_people_and_the_change_and_every_opening_i
     assert logged(team, new)[mail("mgr"), "team report"] == 4
     assert logged(team, old) == {(mail("mgr"), "comparison"): 3}
     page = mgr.get(f"{URL}?cycle={new}").text
-    assert f'href="/app/reports/{new}/p1%40x.test"' in page and "раніше: Tasks" in page and 'id="fifths"' in page
+    assert f'href="{report_addresses.path(team.db, new, mail("p1"))}"' in page and "раніше: Tasks" in page and 'id="fifths"' in page
     assert re.search(r'<td class="h1">1.00<div class="small">внизу</div>', page)
     mgr.cookies.set("sv-lang", "en", path="/app")
     assert "Team score" in mgr.get(f"{URL}?cycle={new}").text

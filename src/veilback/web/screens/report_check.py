@@ -2,7 +2,6 @@
 mark, and the panel on one report's page (general description, mark, take the mark back). `surveys_hr` only; never about
 the report on oneself. A report with a low topic is marked only from its own page."""
 import uuid
-from urllib.parse import quote
 
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -13,7 +12,7 @@ from veilback.core.cycle_kind import step_refusal
 from veilback.core.notify import KYIV, today_kyiv
 from veilback.core.run_mode import mode_for
 from veilback.i18n import tr
-from veilback.web import repo_calibrate, repo_one_to_one, repo_report, repo_report_check, repo_report_tips
+from veilback.web import repo_calibrate, repo_one_to_one, repo_report, repo_report_check, repo_report_tips, report_address
 from veilback.web.screens import report_tips
 from veilback.web.screens.one_to_one import with_term
 from veilback.web.screens.report import HR_SCOPE, build_view
@@ -61,7 +60,7 @@ def _changed(row):
 
 def waits_for(meeting, opened: bool) -> str | None:
     """Whose step is next: the manager's link, HR opening the report, the person's confirmation. None = all done, or
-    'nobody': there is no manager to hold the meeting."""
+    'nobody': no recipient of the report holds the meeting."""
     if not meeting["link_at"]:  # whether there is a link; with the new rules HR never gets the link itself
         return "manager" if meeting["managers"] else "nobody"
     return None if meeting["confirmed_at"] else "person" if opened else "opening"
@@ -86,7 +85,7 @@ def cycle_list(conn, cycle, reports, email, is_hr: bool, now) -> dict:
         if meeting:
             done = bool(meeting["link_at"] and meeting["confirmed_at"])
             meeting = with_term({**meeting, "done": done, "waits": waits_for(meeting, r["released_at"] is not None)}, today)
-        out.append({"reviewee": r["reviewee"], "name": r["name"], "own": r["own"], "state": state,
+        out.append({"reviewee": r["reviewee"], "link_key": r["link_key"], "name": r["name"], "own": r["own"], "state": state,
                     "chip": (words[state][0], tr(words[state][1])), "described": r["described"] and marks,
                     "waits_ack": owner and state == rc.OPENED and cycle.get("ack_enabled"),
                     "sees": owner and r["sees_scores"],
@@ -103,16 +102,21 @@ def cycle_list(conn, cycle, reports, email, is_hr: bool, now) -> dict:
 
 def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=False):
     mode = mode_for(test_mode, dev_launch)
+    whose = report_address.reviewee(get_conn, signed_in_email)
 
-    def bulk(conn, email, raw_cycle, chosen):
+    def bulk(conn, email, raw_cycle, chosen, everybody):
         try:
             cycle_id = uuid.UUID(str(raw_cycle))
         except ValueError:
             raise HTTPException(status_code=400, detail="bad cycle") from None
         hr_cycle(repo, conn, email, cycle_id, mode)
-        if not chosen:
+        unsaid = repo_report.states_unsaid(conn, email, cycle_id)
+        if unsaid and not everybody:  # before anything is looked up: the answer would tell who has a report
+            raise HTTPException(status_code=403, detail="not allowed")
+        if not chosen and not unsaid:
             raise HTTPException(status_code=400, detail="choose at least one report")
         found = repo_calibrate.list_state(conn, cycle_id)
+        chosen = list(found) if unsaid else chosen
         reports = [{"reviewee": who, "payload": found[who]["payload"]} for who in chosen if who in found]
         if repo_report.has_owner_rules(conn, cycle_id):  # 0190: the mark says the report is technically ready
             wanted = [r["reviewee"] for r in reports]
@@ -124,7 +128,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             n = repo_report_check.mark(conn, cycle_id, email, wanted)
         except (repo_calibrate.NotClosed, repo_report_check.NotNow):
             raise HTTPException(status_code=409, detail="the cycle has no report waiting for a check") from None
-        return cycle_id, n, len(chosen) - n
+        return cycle_id, "saved=1" if unsaid else f"marked={n}&left={len(chosen) - n}"
 
     def mark_only(conn, cycle_id, reviewee, email, action, written):
         """A cycle with the rules of 0190: the mark and taking it back, from the list; no page of the report, no text."""
@@ -146,17 +150,19 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
     async def check_many(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         form = await request.form()
         chosen = list(dict.fromkeys(str(x) for x in form.getlist("reviewee")))
-        cycle_id, n, left = await run_in_threadpool(bulk, conn, email, form.get("cycle"), chosen)
-        return RedirectResponse(f"/app/results?tab=rel&cycle={cycle_id}&marked={n}&left={left}", status_code=303)
+        cycle_id, done = await run_in_threadpool(bulk, conn, email, form.get("cycle"), chosen, form.get("all") == "1")
+        return RedirectResponse(f"/app/results?tab=rel&cycle={cycle_id}&{done}", status_code=303)
 
-    @app.post("/app/reports/{cycle_id}/{reviewee}/check")
-    def check_one(cycle_id: uuid.UUID, reviewee: str, request: Request, action: str = Form(""), summary: str = Form(""),
+    @app.post(report_address.ROUTE + "/check")
+    def check_one(cycle_id: uuid.UUID, request: Request, reviewee: str = Depends(whose), action: str = Form(""), summary: str = Form(""),
                   tip_key: list[str] = Form([]), tip_text: list[str] = Form([]), tip_known: list[str] = Form([]), tip_version: str = Form(""),
                   seen: str = Form(rc.fingerprint(None)), email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         """save = the description and the recommendations; mark = the same and the mark; unmark. One's own report, an open one and
         one that is not there are the same answer. A description somebody else saved since the page was opened (`seen`) is
         not replaced: the page comes back with it and with everything that was typed."""
         hr_cycle(repo, conn, email, cycle_id, mode)
+        if repo_report.states_unsaid(conn, email, cycle_id):  # the same for every person and for an unknown address
+            raise HTTPException(status_code=403, detail="not allowed")
         if repo_report.has_owner_rules(conn, cycle_id):
             return mark_only(conn, cycle_id, reviewee, email, action, summary or tip_key)
         report = repo_report.get_unopened(conn, cycle_id, reviewee, email, False, True)
@@ -187,4 +193,4 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             raise HTTPException(status_code=400, detail=str(long)) from None
         except (repo_calibrate.NotClosed, repo_report_check.NotNow):
             raise HTTPException(status_code=409, detail="the report is not waiting for a check") from None
-        return RedirectResponse(f"/app/reports/{cycle_id}/{quote(who)}?check={action}", status_code=303)
+        return RedirectResponse(f"{report_address.here(request)}?check={action}", status_code=303)

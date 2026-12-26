@@ -415,8 +415,8 @@ def test_the_pages_of_a_waiting_list(w, web, dbname):  # noqa: F811
     mine = person.get(f"/app/nominate?cycle={cid}").text
     assert "data-list-waits" in mine and "data-approve-list" not in mine and 'action="/app/nominate/add"' in mine
     form = {"cycle": str(cid), "reviewee": w.a, "seen": [w.p1]}
-    for client in (person, stranger):
-        assert post(client, "/app/nominate/approve-list", **form).status_code == 403
+    for client, status in ((person, 403), (stranger, 404)):  # the cycle is not named to who has no list in it
+        assert post(client, "/app/nominate/approve-list", **form).status_code == status
     assert post(person, "/app/nominate/confirm", cycle=str(cid)).status_code == 409  # nothing was proposed for them
     late = post(boss, "/app/nominate/decide", cycle=str(cid), reviewee=w.a, reviewer=w.p1, action="approve")
     assert late.status_code == 400 and "погоджують цілим" in late.text

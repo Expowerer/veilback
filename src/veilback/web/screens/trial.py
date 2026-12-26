@@ -62,7 +62,7 @@ def register(app, repo, get_conn, signed_in_email, templates, master_key, connec
             request.state.trial = True
             stage, counts = stage_of(conn, cycle)
             rows = [{**r, "name": tr(trial.NAMES.get(r["reviewer"], "")) or tr("Ви")} for r in repo_trial.people(conn, cycle["id"])]
-            ctx.update(stage=stage, people=rows, reviewee=counts["reviewee"] or email.lower(),
+            ctx.update(stage=stage, people=rows, link_key=counts["link_key"],
                        launching=launch_jobs.is_running(cycle["id"]), failed=launch_jobs.failure(cycle["id"]),
                        own_done=any(r["role"] == "self" and r["done"] for r in rows),
                        others_open=any(r["role"] != "self" and not r["done"] for r in rows))

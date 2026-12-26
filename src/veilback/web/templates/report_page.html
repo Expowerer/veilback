@@ -40,7 +40,7 @@
 {% if shared_until %}<span class="chip">Доступ для вас до {{ shared_until.strftime("%d.%m.%Y") }}</span>
 {% elif not report.released_at or not asks_ack %}{% elif report.acknowledged_at %}<span class="chip ok" id="ack-status">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% elif report.reviewee_left %}<span class="chip" id="ack-status">Не працює в компанії</span>{% else %}<span class="chip" id="ack-status">Очікує ознайомлення</span>{% endif %}
 {% if own %}<span class="chip">Ваш звіт</span>{% elif not comments_allowed and "comments" in blocks %}<span class="chip">Без коментарів</span>{% endif %}</div>
-<div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint">{% if can_export %}{% if not report.owner_rules %}<a class="btn sm" id="export-csv" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/export.csv">Завантажити CSV</a> {% endif %}<a class="btn sm" id="export-print" href="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/print{% if by_author %}?comments=author{% endif %}">Версія для друку</a> <button class="btn sm" type="button" data-print>Друк або PDF</button>{% endif %}</span></div>
+<div class="tabs"><button class="on" type="button">Звіт</button><span class="right row noprint">{% if can_export %}{% if not report.owner_rules %}<a class="btn sm" id="export-csv" href="/app/reports/{{ report.cycle_id }}/{{ report.link_key }}/export.csv">Завантажити CSV</a> {% endif %}<a class="btn sm" id="export-print" href="/app/reports/{{ report.cycle_id }}/{{ report.link_key }}/print{% if by_author %}?comments=author{% endif %}">Версія для друку</a> <button class="btn sm" type="button" data-print>Друк або PDF</button>{% endif %}</span></div>
 {% if not can_export and not shared_until and report.released_at %}<p class="muted small" id="no-export">Завантажити чи надрукувати цей звіт не можна: так налаштовано рівень доступу циклу.</p>{% endif %}
 
 {% if acted_note %}<div class="note bad" id="acted-note">{{ acted_note }}</div>{% endif %}
@@ -148,9 +148,9 @@
 {% if own and asks_ack %}
 <div class="card row"><div><b>Ознайомлення зі звітом</b>{% if report.acknowledged_before and not report.acknowledged_at %}<div class="small" id="ack-again">Звіт оновлено після публікації: перегляньте його й підтвердьте ознайомлення ще раз.</div>{% endif %}<div class="muted small">Натисніть, коли прочитали звіт. Керівник і HR побачать лише факт і дату. Ознайомлення не означає, що ви згодні з оцінками.</div></div>
 {% if report.acknowledged_at %}<span class="chip ok right">Ознайомлено {{ report.acknowledged_at.strftime("%d.%m.%Y") }}</span>
-{% else %}<form method="post" action="/app/reports/{{ report.cycle_id }}/{{ report.reviewee | urlencode }}/ack" class="right"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Підтвердити ознайомлення</button></form>{% endif %}</div>
+{% else %}<form method="post" action="/app/reports/{{ report.cycle_id }}/{{ report.link_key }}/ack" class="right"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn primary" type="submit">Підтвердити ознайомлення</button></form>{% endif %}</div>
 {% endif %}
-{% if share %}{% set base = "/app/reports/" ~ report.cycle_id ~ "/" ~ (report.reviewee | urlencode) ~ "/share" %}
+{% if share %}{% set base = "/app/reports/" ~ report.cycle_id ~ "/" ~ report.link_key ~ "/share" %}
 <div class="card noprint" id="share">
 {% if share.can_share or share.shares %}<b>Поділитися звітом</b>
 <div class="muted small">Людина, якій ви відкриєте доступ, бачить лише оцінки, без коментарів, і не може передати чи експортувати звіт. Доступ закінчується сам через 90 днів.{% if not own %} Працівника повідомлять, що ви поділилися його звітом.{% endif %}</div>

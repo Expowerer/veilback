@@ -119,6 +119,21 @@ def save_draft(conn, cycle_id, summaries_for_hr: bool) -> None:
                  (bool(summaries_for_hr), cycle_id))
 
 
+NO_KEY = ("Цикл збирає коментарі, а для сервісу ШІ не задано ключ: узагальнити їх буде нічим, і звіти не відкриються. Попросіть "
+          "того, хто обслуговує сервер, задати ключ, або вимкніть «Вільний текст (коментарі)» в налаштуваннях циклу.")
+
+
+def key_missing(conn, cycle: Mapping[str, Any]) -> bool:
+    """This draft needs summaries, and the process that opens the reports said in the last minutes that it has no AI key
+    (0242). No word from it, or an old one, does not stop the launch: the opening checks again."""
+    if conn is None or not (cycle.get("free_text") and cycle.get("ai_paraphrase")):
+        return False
+    if conn.execute("SELECT 1 FROM ai_service_status WHERE NOT ready AND last_seen > now() - interval '10 minutes'").fetchone() is None:
+        return False
+    return bool(_fields(conn.execute("SELECT question_id, competency, scored FROM cycle_question WHERE cycle_id = %s",
+                                     (cycle["id"],)).fetchall()))
+
+
 def launch_note(conn, cycle: Mapping[str, Any]) -> dict | None:
     """What the launch page says about a draft with free text; None = nothing to say."""
     if cycle.get("status") != "draft" or cycle.get("kind", "360") != "360" or conn is None:

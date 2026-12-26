@@ -3,7 +3,8 @@
 Two cadences, one job: `--directory` (hourly) reads the active people from Zoho People through the host's
 read-only directory source and replaces `directory` and the `directory_mismatch` list; `--grants` (every <= 5 min) copies the
 `surveys_*` rows of the host's grants store (read-only). No flag runs both. Each replace-all is
-ONE transaction, so web never sees a half-copied state."""
+ONE transaction of its own: web never sees a half-copied state, and a failed read of the grants leaves the new directory
+in place, so whoever left loses access all the same."""
 import os
 import sys
 
@@ -122,7 +123,8 @@ def main(argv=None) -> int:
     do_directory, do_grants = args.directory or not args.grants, args.grants or not args.directory
     # Optional allow-list of company email domains (comma separated); off-domain records count as test profiles.
     domains = [d for d in os.environ.get("SURVEYS_DIRECTORY_EMAIL_DOMAINS", "").split(",") if d.strip()]
-    with db_guard.connect(os.environ["SURVEYS_SYNC_DATABASE_URL"], row_factory=dict_row) as surveys_conn:
+    # autocommit: without it the first SELECT opens one transaction around both copies
+    with db_guard.connect(os.environ["SURVEYS_SYNC_DATABASE_URL"], row_factory=dict_row, autocommit=True) as surveys_conn:
         who = surveys_conn.execute("SELECT current_user AS u").fetchone()["u"]
         if who != "surveys_sync":
             raise RuntimeError(f"directory sync must connect as surveys_sync, not {who!r}")

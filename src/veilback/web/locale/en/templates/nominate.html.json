@@ -39,7 +39,10 @@
  "Після запуску це не змінюється.": "This does not change after the launch.",
  "Це можна змінити лише до запуску.": "It can be changed only before the launch.",
  "Хто затверджує список": "Who approves the list",
- "Ви затверджуєте списки колег у цьому циклі. Ваш власний список затверджує адміністратор.": "You approve the peer lists in this cycle. Your own list is approved by an administrator.",
+ "Ваш власний список затверджує адміністратор.": "Your own list is approved by an administrator.",
+ "Ваш власний список затверджує інший адміністратор циклу або HR.": "Your own list is approved by another administrator of the cycle or by HR.",
+ "Керівника в довіднику не знайдено: колег у ваш список додає інший адміністратор циклу.": "No manager was found in the directory: another administrator of the cycle adds the peers to your list.",
+ "Керівника в довіднику не знайдено: ваш список затверджує інший адміністратор циклу або HR.": "No manager was found in the directory: your list is approved by another administrator of the cycle or by HR.",
  "Призначена людина": "Appointed person",
  "перевіряє список": "is checking the list",
  "список затверджено": "list approved",
@@ -73,5 +76,9 @@
  "Серед отримувачів другий керівник.": "The second manager is among the recipients.",
  "Цикл уже запущено: погоджений список колег зафіксовано, до нього нікого додати чи затвердити не можна. Виняток: забуту людину адміністратор може додати до дедлайну. Групі, до якої додали людину, потрібно на одну відповідь більше, щоб зʼявитися у звіті, тому прихована група так не відкриється.": "The cycle is already launched: an approved list of peers is fixed, nobody can be added to it or approved. One exception: an admin can add a forgotten person until the deadline. The group a person is added to needs one more answer to appear in the report, so a hidden group cannot be opened this way.",
  "Незатверджені пропозиції участі не беруть.": "Proposals that are not approved take no part.",
- "Колега в такому списку, також доданий адміністратором, лишається пропозицією: форму він отримає, коли список погоджено цілим.": "A peer in such a list, also one added by an administrator, stays a proposal: the form goes out when the whole list is approved."
+ "Колега в такому списку, також доданий адміністратором, лишається пропозицією: форму він отримає, коли список погоджено цілим.": "A peer in such a list, also one added by an administrator, stays a proposal: the form goes out when the whole list is approved.",
+ "Списки з позначкою «чекає на погодження» ще можна погодити до дедлайну.": "Lists marked «waiting for approval» can still be approved until the deadline.",
+ "У цьому циклі колег для оцінки призначає адміністратор. Ви лише погоджуєте списки, які на це чекають.": "In this cycle an administrator assigns the peers. You only approve the lists that wait for it.",
+ "Колеги, які вас оцінять": "The peers who will review you",
+ "Ви затверджуєте списки колег у цьому циклі.": "You approve the peer lists in this cycle."
 }

@@ -76,7 +76,7 @@ def test_open_texts_need_ten_writers_and_are_cleaned_and_shuffled():
 
 def test_length_of_service_is_a_band_and_a_place_is_read_from_the_record():
     cases = {"23-Dec-2025": "до 1 року", "22-Dec-2025": "1-3 роки", "2023-12-23": "1-3 роки", "22.12.2023": "3-5 років",
-             "22/12/2021": "понад 5 років", "23-Dec-2026": None, "soon": None, "": None, None: None}
+             "22/12/2021": "понад 5 років", "24-12-2025": "до 1 року", "22-12-2025": "1-3 роки", "23-Dec-2026": None, "soon": None, "": None, None: None}
     assert {k: tenure_band(k, TODAY) for k in cases} == cases
     base = {"Employeestatus": "Active", "Zoho_ID": 1, "EmailID": "A@x.test"}
     assert build_places([{**base, "LocationName": " Lviv ", "Dateofjoining": "01-Feb-2020"}], today=TODAY) == {

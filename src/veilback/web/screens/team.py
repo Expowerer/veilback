@@ -9,7 +9,7 @@ from fastapi import Depends, Request
 
 from veilback.core import cycle_compare
 from veilback.i18n import tr
-from veilback.web import repo_nominate, repo_team, repo_team_report, repo_viewlog
+from veilback.web import repo_nominate, repo_team, repo_team_report, repo_viewlog, report_address
 from veilback.web.screens.nominate import admin_picks, is_approver, preparing
 from veilback.web.screens.report import _cell, total_cell
 from veilback.web.screens import one_to_one, shell
@@ -52,7 +52,7 @@ def report_row(r: dict) -> dict:
     out["by_hand"] = calibrated is not None  # a value changed by hand is never shown unmarked
     out["ack"] = date_label(r["acknowledged_at"]) if r["acknowledged_at"] else None
     out["ack_asked"] = r.get("ack_enabled", True) and out["released_on"] is not None
-    out["link"] = f"/app/reports/{r['cycle_id']}/{r.get('reviewee') or r['email']}"
+    out["link"] = report_address.path(r["cycle_id"], r["link_key"])
     return out
 
 

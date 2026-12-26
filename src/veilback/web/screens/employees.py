@@ -25,6 +25,7 @@ REFUSED = {
     "person": "Такої людини в довіднику немає.",
     "manager": "Такого керівника в довіднику немає.",
     "self": "Людина не може бути власним керівником.",
+    "own_row": "Свого керівника не змінюють самі: це має зробити інший адміністратор.",
     "own": "Себе не можна записати керівником людини: це має зробити інший адміністратор.",
     "loop": "Обрана людина сама підпорядковується цьому співробітнику. Спершу змініть її керівника.",
     "address": "Вкажіть робочу пошту, наприклад name@company.com.",
@@ -56,11 +57,14 @@ def synced_at(conn) -> str | None:
 def register(app, repo, get_conn, signed_in_email):
     def show(request, conn, scopes, status_code=200, error=None, form=None):
         rows = [{**r, "tenure": r["tenure_band"] and tr(r["tenure_band"]), "chip": (ACCESS[r["access"]][0], tr(ACCESS[r["access"]][1]))} for r in repo_directory.people(conn)]
+        me = request.session["email"]
         edit = ((form or {}).get("person") or "").strip().lower()
+        if repo_directory.is_own_row(edit, me):  # 0241: no form for one's own manager
+            edit, error, status_code = "", error or "own_row", 409
         saved = SAVED.get(request.query_params.get("saved"))
         return templates.TemplateResponse(request, "employees.html", {
             "csrf": csrf_token(request), "people": rows, "left": repo_directory.left(conn), "synced": synced_at(conn),
-            "can_edit": ADMIN in scopes, "editing": next((r for r in rows if r["work_email"] == edit), None),
+            "can_edit": ADMIN in scopes, "me": me.lower(), "editing": next((r for r in rows if r["work_email"] == edit), None),
             "error": tr(REFUSED[error]) if error else None, "saved": tr(saved) if saved else None, "form": form or {},
             "left_chip": tr(ACCESS["left"][1]),
             "mismatches": [{**r, "why": tr(REASONS.get(r["reason"], r["reason"]))} for r in repo_directory.mismatches(conn)
@@ -99,8 +103,8 @@ def register(app, repo, get_conn, signed_in_email):
 
     @app.post("/app/admin/employees/manager/undo")
     async def undo(request: Request, conn=Depends(admin)):
-        return await change(request, conn, "undone", lambda f, me: "ok" if repo_directory.undo_correction(
-            conn, f.get("person", ""), me) else "person")
+        return await change(request, conn, "undone", lambda f, me: "own_row" if repo_directory.is_own_row(
+            f.get("person", ""), me) else "ok" if repo_directory.undo_correction(conn, f.get("person", ""), me) else "person")
 
     @app.post("/app/admin/employees/add")
     async def add(request: Request, conn=Depends(admin)):

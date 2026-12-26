@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 
 from veilback.core import trial
 from veilback.i18n import tr
+from veilback.web.security import SAFE_METHODS
 
 ADMIN = "surveys_admin"
 HR = "surveys_hr"
@@ -27,7 +28,7 @@ _C = "/app/admin/cycles/{cycle_id}"
 _M = "/app/admin/manage/{cycle_id}"
 _W = "/app/pulse/waves/{cycle_id}"
 _P = "/app/admin/progress/{cycle_id}"
-_R = "/app/reports/{cycle_id}/{reviewee}"
+_R = "/app/reports/{cycle_id}/{report_key}"
 ROUTES = {
     **{_C + tail: MINE for tail in (
         "", "/archive", "/preview", "/participants", "/guest", "/close", "/notify-closed", "/launch", "/copy", "/copied",
@@ -147,7 +148,7 @@ def _uuid(value):
 async def referenced(request: Request) -> tuple[list, list]:
     """(cycle ids, series ids) this request names, in the path, the query or a form."""
     cycles = [request.path_params.get("cycle_id"), *(request.query_params.get(f) for f in _FIELDS)]
-    if request.method == "POST" and "form" in request.headers.get("content-type", ""):
+    if request.method not in SAFE_METHODS:  # the framework says what a form is, as for the route itself, never a header
         form = await request.form()
         cycles += [form.get(f) for f in _FIELDS]
     series = [request.path_params.get("series_id")]

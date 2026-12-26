@@ -1,5 +1,8 @@
 {
+ "Запуск триває": "The launch is in progress",
+ "Система створює ключі. Нічого робити не потрібно.": "The system is making the keys. There is nothing to do.",
  "Відкрити результати": "Open the results",
+ "Налаштуйте сервіс ШІ або вимкніть коментарі": "Set up the AI service or turn comments off",
  "Запускати можна, але списків колег чекає на погодження: {n}": "You can launch, but peer lists still waiting for approval: {n}",
  "Запускати можна, але людей, у кого менше 3 колег: {n}": "You can launch, but people with fewer than 3 peers: {n}",
  "Запускати можна, але дедлайну немає": "You can launch, but there is no deadline",
@@ -89,7 +92,7 @@
  "Затвердіть вибір ще раз": "Approve the choice again",
  "Захищений звіт отримує лише сама людина та її прямий керівник.": "A protected report goes only to the person and their direct manager.",
  "Змініть дедлайн": "Change the deadline",
- "Його перевіряє інша людина з HR зі списку цього циклу. Вам тут робити нічого.": "Another person of the HR list of this cycle checks it. There is nothing for you to do here.",
+ "Його перевіряє інша людина з HR. Вам тут робити нічого.": "Another person from HR checks it. There is nothing for you to do here.",
  "Колеги з непогоджених списків ще не отримали форм.": "The peers of the lists that are not approved have not received forms yet.",
  "Лишився тільки ваш звіт": "Only your own report is left",
  "Людини, яка затвердила вибір, уже немає в довіднику.": "The person who approved the choice is no longer in the directory.",
@@ -100,5 +103,6 @@
  "Той, хто затверджує, не заповнює сторінку доступу й не запускає цикл.": "The approving person neither fills the access page nor launches the cycle.",
  "Воно потребує компетенції, в якій є питання зі шкалою, та увімкненого перефразування коментарів ШІ; інакше приберіть його: його не буде в жодній формі.": "It needs a competency that has a scale question and the AI paraphrasing of comments switched on; otherwise remove it: no form shows it.",
  "Є відкрите питання, якого не побачить жодна форма: воно потребує компетенції з питанням зі шкалою та увімкненого перефразування ШІ, інакше приберіть його.": "There is an open question that no form will show: it needs a competency with a scale question and the AI paraphrasing on, otherwise remove it.",
- "Дедлайн минув: продовжте його або закрийте збір.": "The deadline has passed: extend it or close the collection."
+ "Дедлайн минув: продовжте його або закрийте збір.": "The deadline has passed: extend it or close the collection.",
+ "Стан бачить лише HR зі списку циклу": "Only HR on the cycle’s list sees the state"
 }

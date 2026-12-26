@@ -17,7 +17,7 @@ class Changed(Exception):
 def list_states(conn, cycle_id, email) -> list[dict]:
     """Every report of a cycle with the check step: name, state columns, `own` (it is about the reader)."""
     return conn.execute(
-        """SELECT r.reviewee, COALESCE(p.display_name, d.display_name, r.reviewee) AS name, r.checked_at, r.released_at,
+        """SELECT r.reviewee, r.link_key, COALESCE(p.display_name, d.display_name, r.reviewee) AS name, r.checked_at, r.released_at,
                   r.summary IS NOT NULL AS described, c.owner_rules, hr_sees_scores(%s, r.cycle_id, r.reviewee) AS sees_scores, """ + ACKNOWLEDGED + """ AS acknowledged_at,
                   COALESCE(r.reviewee_person = """ + ME + """, false) OR lower(r.reviewee) = lower(%s) AS own,
                   COALESCE((SELECT w.display_name FROM directory w WHERE lower(w.work_email) = lower(r.checked_by)
@@ -41,6 +41,13 @@ def another_hr(conn, email) -> bool:
     """Somebody else has the HR right: they can check the report about this person of HR."""
     return conn.execute("SELECT EXISTS (SELECT 1 FROM directory_grant g JOIN directory d ON d.person_key = g.person_key "
                         "WHERE g.scope = 'surveys_hr' AND lower(d.work_email) <> lower(%s)) AS yes", (email,)).fetchone()["yes"]
+
+
+def alone_with_own(conn, cycle_id, email) -> bool:
+    """This person of HR is reviewed in the cycle and nobody else has the HR right. Read from the forms, never from the
+    reports: it does not tell whether there is a report about them."""
+    return not another_hr(conn, email) and conn.execute(
+        "SELECT 1 FROM participant WHERE cycle_id = %s AND lower(reviewee) = lower(%s) LIMIT 1", (cycle_id, email)).fetchone() is not None
 
 
 def _write(conn, cycle_id, actor, sql, params, action, detail) -> int:

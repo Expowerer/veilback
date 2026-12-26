@@ -247,7 +247,10 @@ def test_the_file_of_a_new_cycle_is_the_department_map_without_names(team):  # n
 
 @needs_db
 def test_analytics_wait_for_every_report_and_say_how_many_are_missing(team):  # noqa: F811
-    cycle(team, "zzWAIT", same(*FOUR), checked=("p1",), new_rules=True)
+    cid = cycle(team, "zzWAIT", same(*FOUR), checked=("p1",), new_rules=True)
+    with team.db.transaction():  # the number is for the HR list only
+        team.db.execute("SET LOCAL session_replication_role = replica")
+        team.db.execute("INSERT INTO cycle_hr_viewer (cycle_id, person_key) VALUES (%s, 'k-hr')", (cid,))
     hr = browsers(app_of(team), "hr")["hr"]
     page = hr.get("/app/heatmap").text
     assert 'id="not-opened"' in page and "ще не відкрито звітів: 4." in page and "Person p" not in page

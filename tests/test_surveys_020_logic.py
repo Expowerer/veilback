@@ -142,7 +142,7 @@ def test_without_a_manager_nobody_is_asked_for_the_meeting(env):
     assert 'id="one-to-one"' not in people["ann"].get(url).text
     assert post(people["ann"], url + "/meeting-confirm").status_code == 403
     page = people["hr"].get(f"/app/results?tab=rel&cycle={cid}").text
-    assert "Немає керівника" in page.split("<td>Ann")[1].split("</tr>")[0]
+    assert "Нікому провести 1-2-1" in page.split("<td>Ann")[1].split("</tr>")[0]
     assert "1-2-1 ще не підтверджено: 1." in page  # Bob: the meeting took place, his confirmation still counts
     assert post(people["bob"], f"/app/reports/{cid}/{BOB}/meeting-confirm").status_code == 303
 
@@ -154,6 +154,8 @@ def test_the_only_person_of_hr_is_told_what_to_ask_for(env):
     env.db.execute("INSERT INTO directory_grant (email, scope, person_key) VALUES (%s, 'surveys_hr', 'k-ann')", (ANN,))
     ann = browsers(app_of(env), "ann")["ann"]
     url = f"/app/results?tab=rel&cycle={cid}"
+    if env.new_rules:  # off the HR list
+        assert "Звіт про себе перевіряє інша людина з HR" in ann.get(url).text
     assert 'id="ask-for-hr"' in ann.get(url).text
     env.db.execute("INSERT INTO directory_grant (email, scope, person_key) VALUES (%s, 'surveys_hr', 'k-eve')", (mail("eve"),))
     assert 'id="ask-for-hr"' not in ann.get(url).text
