@@ -45,7 +45,7 @@ from psycopg import conninfo, errors
 if __name__ == "__main__":  # run as a file: repo root on sys.path first
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from veilback.core import db_guard, protocol, window_sign  # noqa: E402
+from veilback.core import db_guard, protocol, schema_check, window_sign  # noqa: E402
 from veilback.core.run_mode import ENV_REAL_CYCLES, REAL, RunModeError, run_mode  # noqa: E402
 from veilback.jobs import aggregate_destroy as job  # noqa: E402
 from veilback.jobs import apply_migrations, lifecycle, unlock_worker  # noqa: E402
@@ -74,7 +74,12 @@ class Refused(RuntimeError):
 def ai_ready(env: Mapping[str, str]) -> bool:
     """This process could summarise the comments of a cycle: a key it may use in this mode, or the sample provider."""
     try:
-        return unlock_worker.paraphraser_from_env(env, False).client is not None
+        try:
+            return unlock_worker.paraphraser_from_env(env, False).client is not None
+        except RunModeError:  # a real installation is ready when its key may serve summaries (0333)
+            if run_mode(env) != REAL:
+                raise
+            return unlock_worker.paraphraser_from_env(env, False, summaries_only=True).client is not None
     except (RunModeError, ValueError):  # a key this mode refuses, a bad provider setting
         return False
 
@@ -139,6 +144,7 @@ def connect(env: Mapping[str, str]):
         if role != job.ROLE:
             raise Refused(f"the unlock service must run as {job.ROLE}")
         protocol.check_db(conn)
+        schema_check.check(conn)
     except BaseException:
         conn.close()
         raise
@@ -252,7 +258,13 @@ class Service:
         self._serve()
 
     def _run_real_steps(self) -> None:
-        """Nothing here closes, cancels or abandons a cycle. The heartbeat row is for the opening page's alarm."""
+        """Nothing here closes or cancels a cycle, and it abandons only what two people stopped (0350). The heartbeat
+        row is for the opening page's alarm."""
+        try:
+            for cycle_id in lifecycle.carry_out_cancellations(self.conn):
+                log(f"cycle {cycle_id}: stopped, answers destroyed")
+        except Exception as exc:
+            self._failed("stopped cycles", exc)
         check_registered(self.conn, self.signing_key)  # a re-registered key stops this process (Refused)
         self.conn.execute("INSERT INTO unlock_service_status (version) VALUES (%s) ON CONFLICT (one) DO UPDATE "
                           "SET version = excluded.version, last_seen = now()", (unlock_worker.image_identity(self.env),))
@@ -327,8 +339,10 @@ class Service:
             self._note(f"window {window_id}", "served by another worker")
             return
         try:
+            how = job.ai_for_cycle(self.conn, cycle_id, self.env)
             paraphraser = unlock_worker.paraphraser_from_env(
-                self.env, job.real_data_for(self.conn, cycle_id, self.env))
+                self.env, job.real_data_for(self.conn, cycle_id, self.env),
+                **how)
             if self.real:  # before the holders are asked: without the report key the run would only spend their shares
                 report_seal.job_public_key(self.conn)
             private_raw, _ = unlock_worker.start(self.conn, window_id, unlock_worker.image_identity(self.env),

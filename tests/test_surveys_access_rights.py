@@ -335,7 +335,9 @@ LETTERS = {
     **{a: ("closed",) for a in (C + "/close", P + "/waves/{cycle_id}/close")},
     **{a: ("choose_peers", "approve_list") for a in ("/app/admin/cycles", C, "/app/nominate/open")},
     **{"/app/nominate/" + x: ("approve_list",) for x in ("add", "decide", "confirm", "approve-list")},
-    "/app/results/release": ("report_released", "report_received", "one_to_one"),
+    "/app/nominate/late-add": ("late_wait",),
+    "/app/form-changes/ask": ("form_change_wait",),
+    "/app/results/release": ("report_released", "report_received", "one_to_one", "follow_up"),
     R + "/check": ("one_to_one",), "/app/results/check": ("one_to_one",),
     R + "/share": ("report_shared",),
 }
@@ -345,17 +347,22 @@ QUEUED = frozenset({C + "/add-people", C + "/people", C + "/guest", "/app/admin/
 # these lead to no letter. Named one by one: a new allowed address fails the test until somebody has decided about it.
 # The letter about an unlock window goes for real cycles only, and nobody acts where a real cycle was ever launched (0216).
 SILENT = frozenset({
+    "/app/nominate/pick", "/app/nominate/late-decide",  # an approval queues only what 0218 already drops
     act_as.STOP, "/app/logout", "/app/cycles/{cycle_id}/ballots", "/app/cycles/{cycle_id}/done",
     act_as.FORM + "/decline", act_as.FORM + "/take-back", P + "/answer/{cycle_id}/ballot",
-    *(R + x for x in ("/ack", "/meeting-link", "/meeting-confirm", "/share/{share_id}/withdraw", "/recommendations")),
+    *(R + x for x in ("/ack", "/meeting-link", "/meeting-confirm", "/share/{share_id}/withdraw", "/recommendations",
+                        "/followup-tips")),
     "/app/results/calibrate", "/app/heatmap/potential",
     *(C + x for x in ("/archive", "/participants", "/copy", "/questions/preview", "/questions/add", "/questions/from",
-                      "/guest-revoke", "/report-blocks", "/report-topics")),
+                      "/guest-revoke", "/report-blocks", "/report-topics", "/team-intro")),
     *("/app/admin/templates" + x for x in ("", "/{template_id}/use", "/{template_id}/delete")),
-    *("/app/admin/manage/{cycle_id}" + x for x in ("/rename", "/deadline", "/cancel", "/delete", "/delete-finished")),
+    *("/app/admin/manage/{cycle_id}" + x for x in ("/rename", "/deadline", "/cancel", "/delete", "/delete-finished",
+                                                   "/report-access")),
     "/app/admin/manage/series/{series_id}/delete",
     *("/app/admin/groups" + x for x in ("", "/{group_id}", "/{group_id}/delete")),
-    *("/app/admin/competencies" + x for x in ("", "/{link_id}/remove", "/{link_id}/restore")),
+    *("/app/admin/competencies" + x for x in ("", "/{link_id}/remove", "/{link_id}/restore", "/description",
+                                              "/description/{item_id}", "/description/{item_id}/remove")),
+    *("/app/library" + x for x in ("", "/{item_id}", "/{item_id}/remove")),
     *("/app/admin/recommendations" + x for x in ("", "/{item_id}", "/{item_id}/step")),
     "/app/admin/support/done", "/app/admin/support/search",
     *("/app/admin/progress/{cycle_id}" + x for x in ("/fake-fill", "/fake-fill-others")),
@@ -367,7 +374,11 @@ SILENT = frozenset({
 def test_every_address_allowed_while_acting_is_silent_about_its_letters():
     named = [set(LETTERS), set(QUEUED), set(SILENT)]
     assert set().union(*named) == set(act_as.ALLOWED) and sum(map(len, named)) == len(act_as.ALLOWED)
-    sql = (pathlib.Path(veilback.__file__).parent / "migrations" / "0218_acted_mail.sql").read_text(encoding="utf-8")
+    migrations = pathlib.Path(veilback.__file__).parent / "migrations"
+    sql = "".join((migrations / name).read_text(encoding="utf-8")
+                  for name in ("0218_acted_mail.sql", "0260_late_peer_requests.sql",
+                                "0328_form_changes.sql",
+                                "0296_report_followup_reminder.sql"))
     silenced = {k for group in re.findall(r"acted_mail_mark\(('[^)]*')\)", sql) for k in re.findall(r"'(\w+)'", group)}
     assert {k for kinds in LETTERS.values() for k in kinds} == silenced <= set(notify.KINDS)
 

@@ -66,6 +66,8 @@ def people(admin):
                       (email, email.split("@")[0], key))
         if scope:
             grant(admin, email, scope)
+        if scope == "surveys_admin":
+            grant(admin, email, "surveys_pulse")
 
 
 def grant(admin, email, scope="surveys_admin"):
@@ -157,7 +159,7 @@ def test_another_administrators_cycle_is_like_one_that_does_not_exist(conns):  #
     wave = str(repo_pulse.draft_wave(web, sid, "TEST wave of Bea", date(2099, 1, 5), actor=BEA))
     repo = FakeRepo()
     repo.people |= {BEA}
-    repo.scopes = {ADA: {"surveys_admin"}}
+    repo.scopes = {ADA: {"surveys_admin", "surveys_pulse"}}
     walked = 0
     for app in apps(web, repo):
         if app.state.run_mode == "test":

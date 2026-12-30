@@ -3,7 +3,7 @@ row and needs it `closed`; the database repeats the order of the steps and refus
 Audit `detail` is a count, never a name or the text."""
 from veilback.core.report_check import fingerprint
 from veilback.web import report_seal, repo_calibrate
-from veilback.web.repo_report import ACKNOWLEDGED, BEFORE_OPENING, ME, OPEN_REPORT
+from veilback.web.repo_report import ACKNOWLEDGED, BEFORE_OPENING, CYCLE_OPEN, ME, OPEN_REPORT
 
 
 class NotNow(Exception):
@@ -18,14 +18,14 @@ def list_states(conn, cycle_id, email) -> list[dict]:
     """Every report of a cycle with the check step: name, state columns, `own` (it is about the reader)."""
     return conn.execute(
         """SELECT r.reviewee, r.link_key, COALESCE(p.display_name, d.display_name, r.reviewee) AS name, r.checked_at, r.released_at,
-                  r.summary IS NOT NULL AS described, c.owner_rules, hr_sees_scores(%s, r.cycle_id, r.reviewee) AS sees_scores, """ + ACKNOWLEDGED + """ AS acknowledged_at,
+                  r.summary IS NOT NULL AS described, c.owner_rules, r.access_closed_at IS NOT NULL AS closed, hr_sees_scores(%s, r.cycle_id, r.reviewee) AS sees_scores, """ + ACKNOWLEDGED + """ AS acknowledged_at,
                   COALESCE(r.reviewee_person = """ + ME + """, false) OR lower(r.reviewee) = lower(%s) AS own,
                   COALESCE((SELECT w.display_name FROM directory w WHERE lower(w.work_email) = lower(r.checked_by)
                              ORDER BY w.work_email LIMIT 1), r.checked_by) AS checked_by
              FROM report r JOIN cycle c ON c.id = r.cycle_id
              LEFT JOIN directory p ON p.person_key = r.reviewee_person
              LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
-            WHERE r.cycle_id = %s AND c.report_check AND """ + OPEN_REPORT + " ORDER BY name, r.reviewee",
+            WHERE r.cycle_id = %s AND c.report_check AND """ + CYCLE_OPEN + " ORDER BY name, r.reviewee",
         (email, email, email, cycle_id)).fetchall()
 
 

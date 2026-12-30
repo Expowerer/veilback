@@ -14,7 +14,7 @@ def list_cycles(conn):
 
 
 def get_cycle(conn, cycle_id):
-    return conn.execute("SELECT id, name, status, launched_at, closes_at, archived_at, owner_rules, real_run, test_keys, EXISTS (SELECT 1 FROM cycle_cancel_request q "
+    return conn.execute("SELECT id, name, status, launched_at, closes_at, access_closed_at, owner_rules, real_run, test_keys, EXISTS (SELECT 1 FROM cycle_cancel_request q "
                         "WHERE q.cycle_id = cycle.id) AS cancelling FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
 
 

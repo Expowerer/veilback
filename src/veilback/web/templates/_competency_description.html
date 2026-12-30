@@ -1,0 +1,4 @@
+{# The description HR keeps for a competency (0290). Takes one variable, `competency`: its name. Nothing when HR has
+   written none. It is a <div>: inside a table, put it in a cell. #}
+{% set info = competency_info(competency) if competency_info is defined else none %}
+{% if info %}<div class="small muted competency-description">{% for line in (info.description_en if lang() == "en" and info.description_en else info.description_uk).splitlines() %}<div>{{ line }}</div>{% endfor %}</div>{% endif %}

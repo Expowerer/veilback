@@ -24,9 +24,9 @@ class NotAggregated(Exception):
 
 
 def lock_closed(conn, cycle_id, statuses=("closed",)):
-    row = conn.execute("SELECT name, status, real_run, archived_at, report_check FROM cycle WHERE id = %s FOR UPDATE",
+    row = conn.execute("SELECT name, status, real_run, access_closed_at, report_check FROM cycle WHERE id = %s FOR UPDATE",
                        (cycle_id,)).fetchone()
-    if row is None or row["status"] not in statuses or row["archived_at"]:  # archived: no write on its reports
+    if row is None or row["status"] not in statuses or row["access_closed_at"]:  # closed access: no write on its reports
         raise NotClosed()
     return row
 
@@ -38,7 +38,7 @@ def audit(conn, cycle_id, action, actor, detail):
 
 def get_cycle(conn, cycle_id):
     return conn.execute("SELECT id, name, status, kind, owner_rules, real_run, report_check, EXISTS (SELECT 1 FROM cycle_cancel_request q "
-                        "WHERE q.cycle_id = cycle.id) AS cancelling FROM cycle WHERE id = %s AND archived_at IS NULL",
+                        "WHERE q.cycle_id = cycle.id) AS cancelling FROM cycle WHERE id = %s AND access_closed_at IS NULL",
                         (cycle_id,)).fetchone()
 
 

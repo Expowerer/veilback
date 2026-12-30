@@ -23,8 +23,10 @@ class Translated(dict):
 
 
 # cycle.status -> (chip class, label)
-STATUS = Translated({"draft": ("", "Чернетка"), "launched": ("brand", "Активний"), "closed": ("ok", "Збір завершено"),
-                     "released": ("ok", "Опубліковано"), "abandoned": ("bad", "Скасовано")})
+# One colour (one css class, `.chip.st-*` in surveys.css) and one word per status; no two statuses share either.
+STATUS = Translated({"draft": ("st-draft", "Чернетка"), "launched": ("st-launched", "Триває збір"),
+                     "closed": ("st-closed", "Збір завершено"), "released": ("st-released", "Звіти відкрито"),
+                     "abandoned": ("st-abandoned", "Скасовано")})
 SCALES = Translated({"nps11": "шкала 0-10", "agree5": "шкала 1-5"})
 THRESHOLDS = Translated({"k_total": "мінімум відповідей на хвилю", "k_seg": "мінімум відповідей у підрозділі",
                          "k_theme": "мінімум відповідей для теми", "k_delta": "мінімальна різниця для порівняння хвиль"})
@@ -98,9 +100,9 @@ def status_chip(status) -> tuple[str, str]:
 def cycle_chip(cycle) -> tuple[str, str]:
     """The status of a 360 cycle; a draft open for choosing peers (0083) is a stage of its own."""
     if cycle["status"] == "draft" and cycle.get("peers_open") and cycle.get("reviewer_mode") != "admin":
-        return "brand", tr("Вибір колег")
+        return "st-peers", tr("Вибір колег")
     if cycle["status"] in ("launched", "closed") and (cycle.get("cancelling") or cycle.get("cancel_reason")):
-        return "bad", tr("Скасовується")
+        return "st-cancelling", tr("Скасовується")
     return status_chip(cycle["status"])
 
 

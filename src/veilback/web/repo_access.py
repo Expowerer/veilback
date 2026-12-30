@@ -1,5 +1,7 @@
 """SQL of «Хто бачить звіти» (cycles with the rules of 0190-0192). Runs as `surveys_web`; every write is for a draft, and
 the database refuses it after the launch. People are kept by person key."""
+import psycopg
+
 from veilback.web.holders import system_people
 from veilback.web.repo_cycles import _audit, _is_draft
 
@@ -109,6 +111,37 @@ def _lock_draft(conn, cycle_id) -> bool:
     return _is_draft(conn, cycle_id)
 
 
+def _may_be_listed(conn, cycle_id, keys) -> bool:
+    return set(keys) <= {p["key"] for p in hr_people(conn, cycle_id) if p["holds"]}
+
+
+def _write_hr_list(conn, cycle_id, keys, actor) -> None:
+    old = [r["person_key"] for r in conn.execute(
+        "SELECT person_key FROM cycle_hr_viewer WHERE cycle_id = %s ORDER BY person_key", (cycle_id,)).fetchall()]
+    # a row that stays keeps who put it there
+    conn.execute("DELETE FROM cycle_hr_viewer WHERE cycle_id = %s AND NOT person_key = ANY(%s)", (cycle_id, keys))
+    for key in keys:  # a change of the list clears the approval (0217)
+        if key not in old:
+            conn.execute("INSERT INTO cycle_hr_viewer (cycle_id, person_key, added_by) VALUES (%s, %s, %s)",
+                         (cycle_id, key, actor))
+    _journal(conn, cycle_id, actor, "HR list of the reports", old, keys)
+
+
+def _approver_now(conn, cycle_id) -> str | None:
+    return conn.execute("SELECT access_confirmed_person AS k FROM cycle WHERE id = %s", (cycle_id,)).fetchone()["k"]
+
+
+def _write_approval(conn, cycle_id, approver, before, actor) -> None:
+    conn.execute("UPDATE cycle SET access_confirmed_by = (SELECT display_name FROM directory WHERE person_key = %s "
+                 "ORDER BY work_email LIMIT 1), access_confirmed_person = %s, access_confirmed_actor = %s, "
+                 "access_confirmed_at = now() WHERE id = %s", (approver, approver, actor, cycle_id))
+    _journal(conn, cycle_id, actor, "approver of the access choice", [before] if before else [], [approver])
+
+
+def _approver_ok(conn, approver, actor) -> bool:
+    return approver in {d["key"] for d in directory(conn)} and approver != person_of(conn, actor)
+
+
 def save_hr_list(conn, cycle_id, keys, approver, actor) -> str:
     """The list and who approved it (a person key of the directory, never the actor's own), in one step.
     'ok' | 'not_draft' | 'noright' (somebody without the HR right) | 'name' (no such approver, or the actor)."""
@@ -116,28 +149,135 @@ def save_hr_list(conn, cycle_id, keys, approver, actor) -> str:
     with conn.transaction():
         if not _lock_draft(conn, cycle_id):
             return "not_draft"
-        allowed = {p["key"] for p in hr_people(conn, cycle_id) if p["holds"]}
-        if not set(keys) <= allowed:
+        if not _may_be_listed(conn, cycle_id, keys):
             return "noright"
-        name = {d["key"]: d["name"] for d in directory(conn)}.get(approver)
-        if name is None or approver == person_of(conn, actor):
+        if not _approver_ok(conn, approver, actor):
             return "name"
-        old = [r["person_key"] for r in conn.execute(
-            "SELECT person_key FROM cycle_hr_viewer WHERE cycle_id = %s ORDER BY person_key", (cycle_id,)).fetchall()]
-        before = conn.execute("SELECT access_confirmed_person AS k FROM cycle WHERE id = %s", (cycle_id,)).fetchone()["k"]
-        # a row that stays keeps who put it there
-        conn.execute("DELETE FROM cycle_hr_viewer WHERE cycle_id = %s AND NOT person_key = ANY(%s)", (cycle_id, keys))
-        # a change of the list clears the approval (0217): it is written anew below, in the same step
-        for key in keys:
-            if key not in old:
-                conn.execute("INSERT INTO cycle_hr_viewer (cycle_id, person_key, added_by) VALUES (%s, %s, %s)",
-                             (cycle_id, key, actor))
-        conn.execute("UPDATE cycle SET access_confirmed_by = (SELECT display_name FROM directory WHERE person_key = %s "
-                     "ORDER BY work_email LIMIT 1), access_confirmed_person = %s, access_confirmed_actor = %s, "
-                     "access_confirmed_at = now() WHERE id = %s", (approver, approver, actor, cycle_id))
-        _journal(conn, cycle_id, actor, "HR list of the reports", old, keys)
-        _journal(conn, cycle_id, actor, "approver of the access choice", [before] if before else [], [approver])
+        before = _approver_now(conn, cycle_id)  # a change of the list clears it
+        _write_hr_list(conn, cycle_id, keys, actor)
+        _write_approval(conn, cycle_id, approver, before, actor)
     return "ok"
+
+
+def save_hr_choice(conn, cycle_id, keys, actor) -> str:
+    """The list alone, not approved: 'ok' | 'not_draft' | 'noright'. An empty list = nobody of HR."""
+    keys = sorted(set(keys))
+    with conn.transaction():
+        if not _lock_draft(conn, cycle_id):
+            return "not_draft"
+        if not _may_be_listed(conn, cycle_id, keys):
+            return "noright"
+        _write_hr_list(conn, cycle_id, keys, actor)
+    return "ok"
+
+
+def approve(conn, cycle_id, approver, actor) -> str:
+    """The approval alone, of what is stored now. 'ok' | 'not_draft' | 'name' (no such approver, or the actor) |
+    'same' (the approver filled the page in)."""
+    with conn.transaction():
+        if not _lock_draft(conn, cycle_id):
+            return "not_draft"
+        if not _approver_ok(conn, approver, actor):
+            return "name"
+        if approver in filled_by(conn, cycle_id):
+            return "same"
+        _write_approval(conn, cycle_id, approver, _approver_now(conn, cycle_id), actor)
+    return "ok"
+
+
+def hr_decided(conn, cycle_id) -> bool:
+    """A list of HR, or «nobody of HR», was saved in this cycle (the journal is what tells an empty list apart)."""
+    return conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM cycle_hr_viewer WHERE cycle_id = %(c)s) OR EXISTS (SELECT 1 FROM cycle_audit "
+        "WHERE cycle_id = %(c)s AND detail LIKE 'HR list of the reports:%%') AS yes", {"c": cycle_id}).fetchone()["yes"]
+
+
+_CHANGES = (("hr", ("HR list of the reports:",)),
+            ("recipients", ("named recipients about ", "report recipients")),
+            ("protected", ("protected people added by hand:",)),
+            ("managers", ("manager changed", "manager removed", "second manager")),
+            ("people", ("generated:", "reviewed person removed", "reviewer removed (manager")))
+
+
+def cancelled_by(conn, cycle_id) -> dict:
+    """What was written after the last approval: {what: [codes of _CHANGES], who, at}; `what` empty = the journal
+    does not tell."""
+    rows = conn.execute(
+        "SELECT a.actor, a.detail, a.at, (SELECT min(d.display_name) FROM directory d "
+        "WHERE lower(d.work_email) = lower(a.actor)) AS name FROM cycle_audit a WHERE a.cycle_id = %(c)s AND a.id > "
+        "(SELECT max(id) FROM cycle_audit WHERE cycle_id = %(c)s AND detail LIKE 'approver of the access choice:%%') "
+        "ORDER BY a.id", {"c": cycle_id}).fetchall()
+    what, last = [], None
+    for r in rows:
+        code = next((c for c, starts in _CHANGES if r["detail"].startswith(starts)), None)
+        if code:
+            last = r
+            if code not in what:
+                what.append(code)
+    return {"what": what, "who": last and (last["name"] or last["actor"]), "at": last and last["at"]}
+
+
+def visible(person) -> dict:
+    """The boxes of one recipient row as the page ticks them (a box it greys out is not ticked)."""
+    first = bool(person["first"] and person["manager"])
+    other = bool(person["other"] and person["second"] and not person["protected"])
+    named = [] if person["protected"] else list(person["named"])
+    nobody = bool(person["decided"] and not (person["first"] or person["other"] or person["named"]))
+    return {"first": first, "other": other, "named": named, "nobody": nobody}
+
+
+def _same(a, b) -> bool:
+    return ((a["first"], a["other"], a["nobody"], sorted(a["named"]))
+            == (b["first"], b["other"], b["nobody"], sorted(b["named"])))
+
+
+def _hidden(person) -> bool:
+    """Something is stored that the page cannot show: saving the row drops it."""
+    seen = visible(person)
+    return person["decided"] and not (bool(person["first"]) == seen["first"] and bool(person["other"]) == seen["other"]
+                                      and sorted(person["named"]) == sorted(seen["named"]))
+
+
+def save_page(conn, cycle_id, sent, actor) -> dict:
+    """The whole access page in one step: {} = saved, else {field: code} and nothing is written. `sent` = {rows:
+    [{reviewee, was, now}], hr: {was, now} | None, protect: [keys], unprotect: [keys], managers: bool}. Only what differs
+    from `was` (what the page showed) is written, so an untouched field neither clears the approval nor undoes what
+    somebody else saved meanwhile."""
+    errors = {}
+    with conn.transaction() as whole:
+        if not _lock_draft(conn, cycle_id):
+            return {"page": "not_draft"}
+        before = {p["reviewee"]: p for p in recipients(conn, cycle_id)}
+        for key in sent["unprotect"]:
+            set_protected(conn, cycle_id, key, False, actor)
+        for key in sent["protect"]:
+            if (code := set_protected(conn, cycle_id, key, True, actor)) != "ok":
+                errors["protect"] = code
+        hr = sent["hr"]
+        if hr and hr["now"] != hr["was"]:
+            keys, nobody = hr["now"]["keys"], hr["now"]["nobody"]
+            if nobody == bool(keys):
+                errors["hr"] = "hr"
+            elif (code := save_hr_choice(conn, cycle_id, keys, actor)) != "ok":
+                errors["hr"] = code
+        # read once for the whole page: reading them for every row made a company-sized save take minutes
+        read = ({p["reviewee"]: p for p in recipients(conn, cycle_id)}, {d["key"] for d in directory(conn)},
+                person_of(conn, actor))
+        for row in sent["rows"]:
+            person, now = before.get(row["reviewee"]), row["now"]
+            if person is None:
+                continue  # not in the cycle any more
+            if sent["managers"] and person["manager"]:
+                now = {**now, "first": True, "nobody": False}
+            empty = not (now["first"] or now["other"] or now["named"] or now["nobody"])
+            if _same(now, row["was"]) and (empty or not _hidden(person)):
+                continue
+            code = decide(conn, cycle_id, row["reviewee"], now["first"], now["other"], now["named"], now["nobody"], actor, read)
+            if code != "ok":
+                errors[f"row:{row['reviewee']}"] = code
+        if errors:
+            raise psycopg.Rollback(whole)
+    return errors
 
 
 def set_protected(conn, cycle_id, key, on: bool, actor) -> str:
@@ -176,25 +316,26 @@ def managers_for_everybody(conn, cycle_id, actor) -> str:
     return "ok"
 
 
-def decide(conn, cycle_id, reviewee, first: bool, other: bool, named, nobody: bool, actor) -> str:
+def decide(conn, cycle_id, reviewee, first: bool, other: bool, named, nobody: bool, actor, read=None) -> str:
     """The recipients of one person. 'ok' | 'not_draft' | 'bad' (nothing or a contradiction chosen, an unknown person,
     a manager the cycle does not have) | 'protected' | 'self' (the actor names themself)."""
     named = sorted(set(named))
     with conn.transaction():
         if not _lock_draft(conn, cycle_id):
             return "not_draft"
-        person = next((p for p in recipients(conn, cycle_id) if p["reviewee"] == reviewee), None)
+        people, keys, actor_key = read or ({p["reviewee"]: p for p in recipients(conn, cycle_id)},
+                                           {d["key"] for d in directory(conn)}, person_of(conn, actor))
+        person = people.get(reviewee)
         if person is None or nobody == bool(first or other or named):
             return "bad"
         if (first and not person["manager"]) or (other and not person["second"]):
             return "bad"
         if person["protected"] and (other or named):
             return "protected"
-        known = {d["key"] for d in directory(conn)} - {person["key"]}
-        if not set(named) <= known:
+        if not set(named) <= keys - {person["key"]}:
             return "bad"
         new = [key for key in named if key not in person["named"]]  # a row that stays keeps who put it there
-        if person_of(conn, actor) in new:
+        if actor_key in new:
             return "self"
         _store_choice(conn, cycle_id, reviewee, first, other)
         conn.execute("DELETE FROM report_recipient_named WHERE cycle_id = %s AND reviewee = %s AND NOT person_key = ANY(%s)",

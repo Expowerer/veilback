@@ -1,17 +1,21 @@
 {
+ "Мій звіт": "My report",
  "Звіти 360°": "360 reports",
- "Опубліковані звіти, які ви маєте право бачити.": "Published reports you have the right to see.",
+ "Звіти, які вам відкрито.": "Reports open to you.",
+ "Звіти інших людей, відкриті вам": "Other people’s reports open to you",
  "Працівник": "Employee",
  "Цикл": "Cycle",
- "Опубліковано": "Published",
- "Ознайомлення": "Acknowledgement",
  "не працює в компанії": "no longer with the company",
- "ознайомлено": "acknowledged",
- "очікує ознайомлення": "awaiting acknowledgement",
- "Опублікованих звітів для вас немає.": "There are no published reports for you.",
  "Спільні зі мною": "Shared with me",
  "Тільки оцінки, без коментарів.": "Scores only, no comments.",
  "Хто відкрив": "Who opened it",
  "Діє до": "Valid until",
- "працівнику ще не відкрито": "not open to the employee yet"
+ "працівнику ще не відкрито": "not open to the employee yet",
+ "Прочитано": "Read",
+ "прочитано": "read",
+ "ще не прочитано": "not read yet",
+ "Відкрито": "Opened",
+ "Вам ще не відкрили звіт про вас.": "No report about you has been opened yet.",
+ "Відкритих для вас звітів немає.": "There are no reports open to you.",
+ "HR тимчасово закрив доступ до вашого звіту.": "HR has paused access to your report."
 }

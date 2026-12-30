@@ -13,11 +13,13 @@ from veilback.i18n import tr
 REPEAT_MINUTES = 10
 PAGE, SHARED, CALIBRATION, TEAM, NINEBOX = "page", "shared link", "calibration table", "team list", "9-box"
 COMPARISON = "comparison"  # an earlier report shown next to the one that was opened
+OWN_SHARE = "own share"  # a report its person opened to this reader (0300)
 TEAM_REPORT, HEATMAP = "team report", "heat map"  # the scores of many named people on one page
 ASSISTANT = "assistant"  # read by the viewer's own assistant (screens/assistant.py): replaces the screen's own name
 SCREENS = {PAGE: "Звіт", SHARED: "Звіт за посиланням", CALIBRATION: "Таблиця оцінок", TEAM: "Моя команда",
            NINEBOX: "9-box", COMPARISON: "Порівняння з попереднім циклом",
-           TEAM_REPORT: "Звіт команди", HEATMAP: "Теплова карта за людьми", ASSISTANT: "Асистент"}
+           TEAM_REPORT: "Звіт команди", HEATMAP: "Теплова карта за людьми", ASSISTANT: "Асистент",
+           OWN_SHARE: "Звіт, відкритий самим працівником"}
 SHOWN = 100  # the newest lines HR sees
 
 

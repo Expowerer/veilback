@@ -22,6 +22,7 @@ from veilback.web.security import csrf_token
 JS_DIR = answer_form.STATIC / "js"
 # announce_code.js is loaded by the landing and the reviews page, whose routes belong to other modules
 templates.env.globals["announce_js_sri"] = answer_form._sri((JS_DIR / "announce_code.js").read_bytes())
+templates.env.globals["own_shared_js_sri"] = answer_form._sri((JS_DIR / "own_shared.js").read_bytes())  # _own_shared_note.html
 
 
 def list_seats(conn, email):

@@ -8,11 +8,12 @@ from datetime import datetime, timezone
 from fastapi import Depends, Request
 
 from veilback.core import cycle_compare
+from veilback.core.rule_switches import is_on
 from veilback.i18n import tr
 from veilback.web import repo_nominate, repo_team, repo_team_report, repo_viewlog, report_address
 from veilback.web.screens.nominate import admin_picks, is_approver, preparing
 from veilback.web.screens.report import _cell, total_cell
-from veilback.web.screens import one_to_one, shell
+from veilback.web.screens import form_changes, one_to_one, shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -98,10 +99,13 @@ def register(app, get_conn, signed_in_email, test_mode, trepo=repo_team, nrepo=r
         reports = [report_row(p) for p in people]
         names = {r["cycle"] for r in reports if r["cycle"]}  # each report is the person's latest, so cycles can differ
         reports_cycle = names.pop() if len(names) == 1 else None
-        team_reports = bool(conn) and getattr(request.app.state, "team_reports", False)
+        every = getattr(request.app.state, "team_reports", False)
+        team_reports = bool(conn) and every is not False
         return templates.TemplateResponse(request, "team.html", {
             "csrf": csrf_token(request), "meetings": one_to_one.team_rows(conn, email, datetime.now(timezone.utc)) if conn else [],
             "reports": reports, "manual": getattr(request.app.state, "manual_scores", False), "pending": pending, "waiting": waiting, "cycle": cycle,
-            "team_cycles": repo_team_report.cycles(conn, email) if team_reports else [], "team_reports": team_reports,
+            "team_cycles": repo_team_report.cycles(conn, email, every is True) if team_reports else [], "team_reports": team_reports,
             "team_need": cycle_compare.NEW_MIN_PEOPLE, "direct": sum(r["direct"] for r in reports), "reports_cycle": reports_cycle, "approver": approver, "approver_mode": approver_mode,
-            "switcher": led if len(led) > 1 else [], "cycle_id": str(cycle["id"]) if cycle else None, "nominations_cycle": (cycle or {}).get("name"), "count": len(people), "test_mode": test_mode})
+            "switcher": led if len(led) > 1 else [], "cycle_id": str(cycle["id"]) if cycle else None, "nominations_cycle": (cycle or {}).get("name"), "count": len(people), "test_mode": test_mode,
+            "removing": bool(cycle and conn is not None and cycle["status"] == "launched" and is_on(conn, cycle["id"], "form_changes")),
+            "changes_wait": form_changes.waiting_count(conn, cycle["id"], me) if cycle and cycle["status"] == "launched" else 0})

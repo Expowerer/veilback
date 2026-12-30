@@ -117,9 +117,9 @@ def test_receipt_list_refuses_outsiders_and_real_cycles(monkeypatch):  # rules: 
 def test_landing_shows_the_check_with_the_audit_label_in_test_mode(monkeypatch):  # rules: T1, T7
     c = client(monkeypatch)
     html = c.get("/app/").text
-    assert 'id="rc"' in html and "аудит безпеки ще не пройдено" in html
-    assert "Що це доводить:" in html and "Чого не доводить:" in html and "не може показати саму відповідь" in html  # T1: the honest wording
-    assert "вашу відповідь збережено" not in html and "Пакет відповідей може бути втрачено" in html and "дозвіл прийнято" in html  # GL#107.2
+    assert 'id="rc"' in html and ">тестовий режим</span>" in html
+    assert "Вона показує, що вашу участь враховано" in html and "Що зараховано саме вашу відповідь, перевірити не можна" in html  # T1: the honest wording
+    assert "вашу відповідь збережено" not in html and "звʼязку між вами й відповіддю немає" in html  # GL#107.2
     assert re.search(r'<script type="module" src="/app/static/js/receipt.js" integrity="sha384-', html)
 
 
@@ -146,5 +146,5 @@ def test_receipt_dev_flag_serves_every_cycle_name_with_real_sign_in(monkeypatch,
 def test_receipt_js_texts_do_not_claim_the_answer_is_saved():  # GL#107.2
     js = (pathlib.Path(__file__).resolve().parent.parent / "src/veilback/web/static/js/receipt.js").read_text(encoding="utf-8")
     assert "відповідь збережено" not in js and "відповідей збережено" not in js
-    assert "дозвіл враховано в підрахунку" in js and "Це не доводить, що саму відповідь зараховано" in js
-    assert "пакет відповідей втрачено" in js
+    assert "Вашу участь враховано" in js and "саму відповідь зараховано" not in js
+    assert "Вашої участі серед врахованих не знайдено" in js

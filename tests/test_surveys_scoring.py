@@ -211,12 +211,12 @@ def test_the_report_and_its_csv_show_scores_levels_weights_and_the_median():
     assert (v["total"]["average"]["text"], v["median"], v["team"]) == ("3.34", "3.00", False)
     assert all("team" not in r for r in [*v["rows"], v["total"]])
     page = report.templates.get_template("_score_note.html").render(view=v)
-    assert "3.00" in page and "Керівник — 1" in page
+    assert "3.00" in page and "Ваги груп" not in page  # the weights are under the page's «Докладніше»
     rows = csv_of(p, names, assigned={"self": 1, "manager": 1, "peer": 3}, team=others)
-    head = next(r for r in rows if r and r[0] == "Тема")
-    assert head[:3] == ["Тема", "Середнє", "Рівень"]
+    head = next(r for r in rows if r and r[0] == "Компетенція")
+    assert head[:3] == ["Компетенція", "Середнє", "Рівень"]
     assert ["Загалом", "3,34", "середній"] == next(r for r in rows if r and r[0] == "Загалом")[:3]
-    assert ["Медіана відділу", "3,00"] in rows and ["Ваги груп", "Керівник: 1", "Колеги: 1", "Підлеглі: 1"] in rows
+    assert ["Типова оцінка у відділі", "3,00"] in rows and ["Ваги груп", "Керівник: 1", "Колеги: 1", "Підлеглі: 1"] in rows
 
 
 def test_the_results_table_the_team_page_and_the_nine_box_show_the_same_total():
@@ -260,7 +260,7 @@ def test_cycles_of_different_formulas_or_weights_are_not_compared():
     for a, b in ((now, old), (old, now), (now, payload(ONE, rules=scoring.Rules(2, 1, 1)))):
         got = view(a, previous=earlier(b))["trend"]
         assert got["differs"] and got["sections"] == []
-    assert any("різними правилами" in str(r) for r in csv_of(now, previous=earlier(old)))
+    assert any("по-різному" in str(r) for r in csv_of(now, previous=earlier(old)))
     levels = scoring.Rules(1, 1, 1, 2.0, 3.0)  # other limits of the levels do not change a figure
     assert not view(now, previous=earlier(payload(ONE, rules=levels)))["trend"]["differs"]
 
@@ -302,7 +302,8 @@ def test_the_whole_page_the_print_view_and_the_file_render_with_the_new_scores(m
     page = client.get(url)
     assert page.status_code == 200 and '<span class="chip s5">4.34 · високий</span>' in page.text
     assert 'id="score-note"' in page.text and '<span class="chip ">3.67</span>' in page.text
+    assert "Ваги груп: Керівник — 1" in page.text
     assert "4.34 · високий" in client.get(url + "/print").text
     assert next(r for r in read_csv(client.get(url + "/export.csv")) if r and r[0] == "Загалом")[1:3] == ["4,34", "високий"]
     client.cookies.set("sv-lang", "en", path="/app")
-    assert "4.34 · high" in client.get(url).text and "Weights: Manager — 1; Peers — 1; Direct reports — 1." in client.get(url).text
+    assert "4.34 · high" in client.get(url).text and "Group weights: Manager — 1; Peers — 1; Direct reports — 1." in client.get(url).text

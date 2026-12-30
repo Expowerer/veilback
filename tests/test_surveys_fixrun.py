@@ -1,5 +1,5 @@
 """The defects of the three-person walk (0.1.6): the HR's own peer list, the right cycle of two, a launch with nobody or
-with unfinished lists, «Позначити виконаним». The database tests need VEILBACK_TEST_PG_ADMIN_URL."""
+with unfinished lists, «Прибрати зі списку». The database tests need VEILBACK_TEST_PG_ADMIN_URL."""
 import contextlib
 import uuid
 from datetime import date
@@ -147,7 +147,7 @@ def test_a_form_is_marked_done_by_its_person_only_after_the_permission_to_send_w
     person(admin, boss)
     cid = cycle(admin, "TEST done " + uuid.uuid4().hex, status="launched", rows=[(boss, me, "report")])
     client = signed_in(web, me)
-    assert "Позначити виконаним" not in client.get("/app/").text
+    assert "Прибрати зі списку" not in client.get("/app/").text
     data = {"csrf": token(client), "reviewee": boss, "role": "report"}
     assert client.post(f"/app/cycles/{cid}/done", data=data).status_code == 403
     assert not repo_web.mark_done(web, cid, me, boss, "report")
@@ -155,7 +155,7 @@ def test_a_form_is_marked_done_by_its_person_only_after_the_permission_to_send_w
     admin.execute("INSERT INTO issuance (cycle_id, reviewer, reviewee, role, blinded_hash) VALUES (%s, %s, %s, 'report', %s)",
                   (cid, me, boss, b"h" * 32))
     page = client.get("/app/").text
-    assert "Позначити виконаним" in page and "Відповідь воно не надсилає" in page and "required>" in page
+    assert "Прибрати зі списку" in page and "після цього надіслати її вже не можна" in page and "required>" in page
     assert client.post(f"/app/cycles/{cid}/done", data=data).status_code == 303
     assert admin.execute("SELECT done FROM participant WHERE cycle_id = %s", (cid,)).fetchone()[0]
 
@@ -205,7 +205,7 @@ def test_a_double_click_creates_one_cycle_one_series_and_one_wave(conns):  # noq
     admin, web, _ = conns
     fresh_sync(admin)
     me = "twice@x.test"
-    person(admin, me, scopes=("surveys_admin",))
+    person(admin, me, scopes=("surveys_admin", "surveys_pulse"))
     client = signed_in(web, me)
     csrf, name = token(client), "Двічі " + uuid.uuid4().hex
     first, second = (client.post("/app/admin/cycles", data={"csrf": csrf, "name": name}) for _ in range(2))
@@ -350,8 +350,8 @@ def test_the_pages_speak_ukrainian_and_name_people(conns):  # noqa: F811
         cid = cycle(admin, "TEST words " + uuid.uuid4().hex, status="launched", rows=[(ann, me, "peer"), (ann, ann, "self")])
         client = signed_in(web, me)
         page = client.get(f"/app/admin/cycles/{cid}/launch").text
-        assert ">Активний</span>" in page and ">launched<" not in page
-        assert "Відповіді колег і підлеглих показують лише групою." in client.get("/app/").text
+        assert ">Триває збір</span>" in page and ">launched<" not in page
+        assert "Відповіді колег і підлеглих показуємо лише разом." in client.get("/app/").text
 
         admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
         admin.execute("INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s)", (cid, ann, sealed(admin, cid, ann, {})))

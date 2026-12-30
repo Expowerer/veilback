@@ -77,13 +77,13 @@ def test_banner_on_every_html_page_and_css_served(monkeypatch):
     c = make_client(monkeypatch)
     for path in ("/app/", "/app/login"):
         r = c.get(path)
-        assert "ТЕСТОВИЙ РЕЖИМ: реальні оцінювання не збираються" in r.text and "/app/test-mode.css" in r.text
+        assert "Тестова версія: усі дані вигадані" in r.text and "/app/test-mode.css" in r.text
     assert "text/css" in c.get("/app/test-mode.css").headers["content-type"]
 
 
 def test_no_banner_outside_test_mode(monkeypatch):
     c = make_client(monkeypatch, test_mode=False)
-    assert "ТЕСТОВИЙ РЕЖИМ" not in c.get("/app/").text
+    assert "Тестова версія" not in c.get("/app/").text
     assert c.get("/app/test-mode.css").status_code in (404, 405)
 
 

@@ -1,5 +1,6 @@
 """Who sees a report in a cycle launched with the rules of 0190 (migrations 0191-0194): the HR list, the chosen recipients,
 protected reports, and every refused way in. Real Postgres, the web as `surveys_web`."""
+import re
 import uuid
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -130,6 +131,12 @@ def test_who_reads_from_the_built_report_to_the_opened_one(env):  # noqa: F811
     state = env.db.execute("SELECT * FROM report WHERE cycle_id = %s AND reviewee = %s", (cid, ANN)).fetchone()
     assert state["released_at"] and state["access_manager_person"] == "k-mgr"
     assert reads(people, cid) == {**nothing, "ann": "full", "mgr": "full", "hr": "totals"}
+    # «Мій звіт» never shows another person's report, though the full list does
+    assert listed in people["mgr"].get("/app/reports").text
+    mine = people["mgr"].get("/app/reports?mine=1").text
+    assert listed not in mine and 'id="other-reports"' in mine and 'href="/app/reports?mine=1"' in mine
+    assert listed not in people["hr"].get("/app/reports?mine=1").text
+    assert listed in people["ann"].get("/app/reports?mine=1").text
     for who in ("ann", "mgr"):
         assert people[who].get(url(cid) + "/print").status_code == 200, who
         shown = people[who].get(url(cid)).text
@@ -245,7 +252,11 @@ def test_the_launch_needs_every_decision_and_fixes_it(env):  # noqa: F811
     assert post(adm["adm"], path, action="hr", viewer="k-eve", approver="k-exec").headers["location"].endswith("m=noright")
     assert "з правом HR" in adm["adm"].get(path + "?m=noright").text
     assert post(adm["adm"], path, action="hr", approver="k-exec").headers["location"].endswith("m=hr")
-    assert post(adm["adm"], path, action="hr", nobody="1", approver="k-exec").headers["location"].endswith("m=ok")
+    # nothing else may be open: with four reports undecided nothing is saved, the list included
+    assert post(adm["adm"], path, action="hr", nobody="1", approver="k-exec").headers["location"].endswith("m=unsettled")
+    assert "хто з HR" in refusal()
+    with env.web() as conn:  # an approval given before a later change: the launch still asks for the recipients
+        assert repo_access.save_hr_list(conn, cid, [], "k-exec", mail("adm")) == "ok"
     assert "у 4:" in refusal()
     page = adm["adm"].get(path).text
     assert 'value="1" checked> Прямий керівник' not in page and "zzLOOSE" in page  # nothing ticked beforehand
@@ -338,7 +349,9 @@ def test_nobody_names_themself_or_approves_their_own_choice(env):  # noqa: F811
     assert post(adm, path, action="decide", reviewee=ANN, named="k-adm").headers["location"].endswith("m=self")
     assert post(adm, path, action="hr", nobody="1", approver="k-adm").headers["location"].endswith("m=name")
     page = adm.get(path).text
-    for lists in page.split('name="named"')[1:] + [page.split('name="approver"')[1]]:  # not offered
+    approval = adm.get(f"/app/admin/cycles/{cid}/launch").text  # the approver is chosen on the launch checklist
+    assert page.count('name="named_') == 4
+    for lists in page.split('name="named_')[1:] + [approval.split('name="approver"')[1]]:  # not offered
         assert 'value="k-adm"' not in lists.split("</select>")[0]
     with env.web() as conn:
         refused(conn, "INSERT INTO report_recipient_named (cycle_id, reviewee, person_key, added_by) "
@@ -364,7 +377,8 @@ def test_the_actor_on_the_hr_list_is_marked_and_the_journal_keeps_the_keys(env):
     people = browsers(app_of(env), "adm", "boss")
     path = f"/app/admin/cycles/{cid}/access"
     assert "це ви" in people["adm"].get(path).text
-    for data in ({"action": "hr", "viewer": ["k-adm", "k-hr"], "approver": "k-exec"},
+    for data in ({"action": "managers"},  # every report has a recipient: the one-request approval asks for that
+                 {"action": "hr", "viewer": ["k-adm", "k-hr"], "approver": "k-exec"},
                  {"action": "hr", "viewer": "k-adm", "approver": "k-eve"},
                  {"action": "decide", "reviewee": ANN, "named": ["k-eve", "k-exec"]},
                  {"action": "decide", "reviewee": ANN, "named": "k-eve"},
@@ -439,7 +453,7 @@ def test_a_system_person_is_not_offered_for_the_hr_list(env, monkeypatch):  # no
     monkeypatch.setenv("SURVEYS_SYSTEM_PEOPLE", mail("hr").upper())
     cid = draft(env)
     adm = browsers(app_of(env), "adm")["adm"]
-    assert 'name="viewer" value="k-hr"' not in adm.get(f"/app/admin/cycles/{cid}/access").text
+    assert not re.search(r'value="k-hr"[^>]*>Бачить', adm.get(f"/app/admin/cycles/{cid}/access").text)
     with env.web() as conn:
         assert repo_access.save_hr_list(conn, cid, ["k-hr"], "k-exec", mail("adm")) == "noright"
 

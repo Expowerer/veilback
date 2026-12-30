@@ -15,11 +15,11 @@ from starlette.concurrency import run_in_threadpool
 
 from veilback.i18n import tr
 from veilback.web.settings import share_links_on
-from veilback.web import cycle_access, cycle_frame, repo_act_as, report_seal, repo_calibrate, repo_report, repo_viewlog, repo_report_check
+from veilback.web import cycle_access, cycle_frame, repo_act_as, report_files, report_seal, repo_calibrate, repo_report, repo_viewlog, repo_report_check, repo_team_report
 from veilback.web.labels import status_chip
 from veilback.web.screens.cycle_export import available as export_available
 from veilback.web.screens.heatmap import HEAT_SCOPES
-from veilback.web.screens import report_check
+from veilback.web.screens import report_access, report_check, report_followup
 from veilback.web.screens.report import _cell, access_levels, total_cell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
@@ -44,7 +44,7 @@ def latest_cycle(conn, cycle_id=None):
     """The chosen (or most recent) closed/released cycle that has aggregated reports, or None."""
     return conn.execute(
         """SELECT c.id, c.name, c.status, c.owner_rules, c.real_run, c.report_access_level, c.manager_report_view, c.hr_sees_comments, c.report_check, c.ack_enabled FROM cycle c
-            WHERE c.status IN ('closed', 'released') AND c.archived_at IS NULL AND c.trial_owner IS NULL
+            WHERE c.status IN ('closed', 'released') AND c.access_closed_at IS NULL AND c.trial_owner IS NULL
               AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
               AND (%s::uuid IS NULL OR c.id = %s::uuid)
             ORDER BY c.launched_at DESC NULLS LAST, c.id LIMIT 1""", (cycle_id, cycle_id)).fetchone()
@@ -54,7 +54,7 @@ def result_cycles(conn):
     """Every cycle `latest_cycle` can return (closed/released with aggregated reports), newest first: the switcher."""
     return conn.execute(
         """SELECT c.id, c.name, c.status FROM cycle c
-            WHERE c.status IN ('closed', 'released') AND c.archived_at IS NULL AND c.trial_owner IS NULL
+            WHERE c.status IN ('closed', 'released') AND c.access_closed_at IS NULL AND c.trial_owner IS NULL
               AND EXISTS (SELECT 1 FROM report r WHERE r.cycle_id = c.id)
             ORDER BY c.launched_at DESC NULLS LAST, c.id""").fetchall()
 
@@ -268,7 +268,7 @@ def _calc_value(payload):
 def write_off(scopes, cycle, mode):
     """V1/V6: why the calibrate/release controls are off (None = on). V6 is the same `step_refusal` the POST routes use."""
     if WRITE_SCOPE not in scopes:
-        return tr("лише HR (surveys_hr)")
+        return tr("лише HR")
     if refusal := step_refusal(cycle, mode):
         return tr(refusal)
     if cycle.get("status") != "closed":
@@ -276,13 +276,19 @@ def write_off(scopes, cycle, mode):
     return None
 
 
-def access_card(cycle, share_links=False):
+def access_card(cycle, share_links=False, hr_opened=False):
     """The read-only card of the results tab: the cycle's access level (set in the draft, locked at launch) and the two
-    older settings it narrows. A value outside the known three is shown as the narrowest one, as `report.access` treats it."""
+    older settings it narrows. A value outside the known three is shown as the narrowest one, as `report.access` treats it.
+    `hr_opened` = a report its person opened to HR shows the comment summaries (both switches of the cycle)."""
     level = cycle.get("report_access_level", "share")
     levels = access_levels(share_links)
     title, text = levels.get(level) or levels["view"]
-    return {"title": tr(title), "text": tr(text),
+    text = tr(text)
+    if cycle.get("owner_rules"):  # 0300
+        text += " " + tr("Людина, про яку звіт, може на обмежений час відкрити свій звіт одному фахівцю HR або своєму керівникові.")
+    if hr_opened:
+        text += " " + tr("Фахівець HR, якому відкрили звіт, бачить і узагальнення коментарів.")
+    return {"title": tr(title), "text": text,
             "manager": tr("повний") if cycle.get("manager_report_view") == "full" else tr("стислий"),
             "hr_comments": cycle.get("hr_sees_comments") is True,
             "older_settings": not cycle.get("owner_rules")}  # 0190: who reads is chosen on the access page instead
@@ -308,8 +314,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         if not tabs:
             raise HTTPException(status_code=403, detail="not allowed")
         if cycle and conn is not None and not cycle_access.administers(conn, email, cycle):
-            row = conn.execute("SELECT status, archived_at FROM cycle WHERE id = %s", (cycle,)).fetchone()
-            if row is None or row["status"] == "draft" or row["archived_at"]:  # somebody else's draft is as unknown as none
+            row = conn.execute("SELECT status, access_closed_at FROM cycle WHERE id = %s", (cycle,)).fetchone()
+            if row is None or row["status"] == "draft" or row["access_closed_at"]:  # somebody else's draft is as unknown as none
                 raise HTTPException(status_code=404)
         limit = cycle_access.limited(scopes, cycle_access.HR_EXEC_TOO)
         listed = cycle_access.only(conn, email, scopes, result_cycles(conn), cycle_access.HR_EXEC_TOO)
@@ -368,7 +374,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                "write_off": None if not real else write_off(scopes, found, mode),
                "cal_off": None if not real else cal_write_off(scopes, found, mode),
                "recalibrating": bool(found and found.get("status") == "released"),
-               "access": access_card(found, share_links_on(request)) if found else None,
+               "access": access_card(found, share_links_on(request), report_files.hr_full_comments(conn, found["id"])) if found else None,
+               "team_intro_link": bool(found) and tab == "rel" and repo_team_report.may_edit_intro(
+                   conn, email, scopes, found["id"], getattr(request.app.state, "team_reports", False)),
                "saved": request.query_params.get("saved"), "opened_all": request.query_params.get("all") == "1", "heat_link": bool(scopes & HEAT_SCOPES),
                "check": report_check.cycle_list(conn, found, reports, email, WRITE_SCOPE in scopes, datetime.now(timezone.utc))
                if found and found.get("report_check") and tab == "rel" and not unsaid else None,
@@ -377,7 +385,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                "ack_asked": bool(found and found.get("ack_enabled")),
                "marked": _number(request.query_params.get("marked")), "left_unmarked": _number(request.query_params.get("left")),
                "openings": [dict(o, at=o["at"].astimezone(KYIV)) for o in repo_viewlog.openings(conn, found["id"])] if found and tab == "rel" and WRITE_SCOPE in scopes and not unsaid else None,
-               "acted_note": repo_act_as.note(conn, found["id"]) if found else None, "error": error}
+               "acted_note": repo_act_as.note(conn, found["id"]) if found else None, "error": error,
+               "published": report_access.card(conn, found["id"], email) if found and tab == "rel" and not unsaid
+               and WRITE_SCOPE in scopes and not step_refusal(found, mode) and not viewing_as(request) else None}
         return templates.TemplateResponse(request, "results.html", ctx, status_code=status)
 
     @app.get("/app/results")
@@ -455,6 +465,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
             raise HTTPException(status_code=409, detail="the report is already released, or who opens it was fixed at launch")
         return back(cycle_id, "rel")
 
+    report_access.register(app, get_conn, signed_in_email, repo, mode)  # 0310
+
     @app.post("/app/results/release")
     async def release(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         form = await request.form()
@@ -471,7 +483,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
                 return templates.TemplateResponse(request, "release_confirm.html", {
                     "csrf": csrf_token(request), "cycle_id": cycle_id, "n": None if unsaid else n, "checked_first": target["report_check"]})
         try:
-            await run_in_threadpool(repo_calibrate.release, conn, cycle_id, email, reviewee)
+            await run_in_threadpool(report_followup.release, conn, cycle_id, email, reviewee, report_check.figures_of)  # + 0296
         except repo_calibrate.NotChecked:  # before NotClosed, its base class
             raise HTTPException(status_code=409, detail="the report is not checked yet")
         except repo_calibrate.NotClosed:

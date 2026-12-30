@@ -10,7 +10,7 @@ from veilback.core import cycle_stage
 from veilback.core.notify import KYIV
 from veilback.core.run_mode import REAL
 from veilback.i18n import tr
-from veilback.web import access, comment_summaries, cycle_access, holders, launch_jobs, repo_cycles, repo_nominate, repo_report
+from veilback.web import access, comment_summaries, cycle_access, holders, launch_jobs, repo_cycles, repo_nominate, repo_report, repo_rules
 from veilback.web.labels import cycle_chip
 
 ADMIN, HR = cycle_access.ADMIN, cycle_access.HR
@@ -18,7 +18,7 @@ ACCESS_ROUTE = "/app/admin/cycles/{cycle_id}/access"  # the decisions page; link
 
 STAGE_TITLES = {"preparation": "Підготовка", "collecting": "Збір відповідей", "opening": "Відкриття результатів",
                 "check": "Перевірка HR", "open": "Звіти відкрито"}
-TAB_TITLES = {"people": "Люди", "questions": "Питання", "rules": "Правила", "progress": "Хід", "reports": "Звіти"}
+TAB_TITLES = {"questions": "Питання", "people": "Люди", "rules": "Налаштування", "progress": "Прогрес", "reports": "Звіти"}
 
 # code -> (title, sentence, button)
 ACTIONS = {
@@ -45,6 +45,8 @@ ACTIONS = {
     "real_text": ("Вимкніть вільний текст", "Справжній цикл з коментарями чи відкритими питаннями поки не запускається.",
                   "До налаштувань"),
     "no_ai_key": ("Налаштуйте сервіс ШІ або вимкніть коментарі", comment_summaries.NO_KEY, "До налаштувань"),
+    "rules_unconfirmed": ("Підтвердіть правила анонімності",
+                          "Увімкнене правило не підтверджене: справжній цикл не запуститься.", "До правил"),
     "launch": ("Перевірте налаштування й запускайте", "Після запуску налаштування й питання заблоковано.",
                "Перейти до запуску"),
     "launching": ("Запуск триває", "Система створює ключі. Нічого робити не потрібно.", None),
@@ -53,7 +55,7 @@ ACTIONS = {
     "open_deadline": ("Запускати можна, але дедлайну немає", "", "Вказати дедлайн"),
     "wait": ("Триває збір відповідей", "Дочекайтеся дедлайну. Нагадування надходять самі.", "Переглянути хід"),
     "lists": ("Погодьте списки колег", "Колеги з непогоджених списків ще не отримали форм.", "Переглянути списки"),
-    "close": ("Закрийте збір", "Дедлайн минув. Кнопка «Закрити цикл» є на вкладці «Хід».", "Закрити цикл"),
+    "close": ("Закрийте збір", "Дедлайн минув. Закрийте цикл на вкладці «Прогрес».", "Закрити цикл"),
     "close_any_time": ("Закрийте збір, коли будете готові", "Дедлайну немає: цикл закриває адміністратор.",
                        "До закриття збору"),
     "open_results": ("Відкрийте результати", "Збір завершено. Результати відкривають тримачі ключа.",
@@ -64,7 +66,8 @@ ACTIONS = {
     "check_other": ("Лишився тільки ваш звіт",
                     "Його перевіряє інша людина з HR. Вам тут робити нічого.", None),
     "done": ("Дій у циклі не лишилося", "Далі розмови 1-2-1 і план розвитку.", "Переглянути звіти"),
-    "archived": ("Цикл в архіві", "Звіти закрито для всіх, доки цикл не відновлять.", None),
+    "archived": ("Цикл в архіві", "Його прибрано зі списку циклів. Доступ до звітів не змінено.", None),
+    "access_closed": ("Доступ до звітів закрито", "Звіти закрито для всіх, доки доступ не повернуть.", None),
     "cancelling": ("Цикл скасовується", "Відповіді буде знищено непрочитаними.", None),
     "abandoned": ("Цикл скасовано", "Звітів не буде.", None),
 }
@@ -85,8 +88,9 @@ def hrefs(cid) -> dict:
     rel = f"/app/results?tab=rel&cycle={cid}"
     decisions = {c: f"{base}/access" for c in ("access", "access_cleared", "approver_gone", "approver_same", "undecided",
                                                "protected")}
-    return {**decisions, "open_question": f"{base}?step=f", "deadline_passed": f"{base}?step=s#closes_at",
-            "real_text": f"{base}?step=s", "no_ai_key": f"{base}?step=s", "questions": f"{base}?step=f", "people": f"{base}/people", "two_managers": f"{base}/people",
+    cancelled = {c: f"{base}/launch#approval" for c in ("access_cleared", "approver_gone", "approver_same")}
+    return {**decisions, **cancelled, "open_question": f"{base}?step=f", "deadline_passed": f"{base}?step=s#closes_at",
+            "real_text": f"{base}?step=s", "no_ai_key": f"{base}?step=s", "rules_unconfirmed": "/app/system#anonymity-rules", "questions": f"{base}?step=f", "people": f"{base}/people", "two_managers": f"{base}/people",
             "no_forms": f"{base}/people", "launch": f"{base}/launch",
             "wait": f"/app/admin/progress/{cid}", "lists": f"/app/nominate?cycle={cid}", "close": f"/app/admin/progress/{cid}#close",
             "close_any_time": f"{base}#close", "open_results": f"/app/unlock?cycle={cid}",
@@ -127,11 +131,15 @@ def around_access(request) -> dict | None:
 def unshown_questions(conn, cycle) -> int:
     """Open questions of a draft that no role's form would show (`comment_summaries.shown_roles`)."""
     rows = repo_cycles.list_questions(conn, cycle["id"])
+    cycle = {**cycle, "comments_rule": repo_rules.summaries_on(conn, cycle["id"])}
     return sum(1 for roles in comment_summaries.shown_roles(cycle, rows).values() if not roles)
 
 
 def deadline_state(closes, now=None) -> str:
     return "none" if closes is None else "passed" if closes <= (now or datetime.now(timezone.utc)) else "ahead"
+
+
+REAL_AI_TITLE = "Увімкніть ШІ для коментарів"
 
 
 def blockers(conn, cycle, ready: dict, access_page: bool, mode=None, actor=None, now=None) -> tuple:
@@ -141,8 +149,10 @@ def blockers(conn, cycle, ready: dict, access_page: bool, mode=None, actor=None,
         questions=holders.question_count(conn, cycle["id"]), open_questions=unshown_questions(conn, cycle),
         people=ready["rows"], two_managers=bool(ready.get("two_managers")), no_forms=bool(ready.get("no_forms")),
         deadline=deadline_state(cycle.get("closes_at"), now), access=obstacle and obstacle[0],
-        real_text=mode == REAL and bool(cycle.get("free_text") or cycle.get("ai_paraphrase")),
-        no_ai_key=comment_summaries.key_missing(conn, cycle))
+        real_text=mode == REAL and bool(cycle.get("free_text") or cycle.get("ai_paraphrase"))
+        and not (cycle.get("free_text") and cycle.get("ai_paraphrase") and repo_rules.summaries_on(conn, cycle["id"])),
+        no_ai_key=comment_summaries.key_missing(conn, cycle),
+        rules_unconfirmed=mode == REAL and bool(repo_rules.unconfirmed(conn)))
 
 
 def draft_facts(conn, cycle, access_page: bool, mode=None, actor=None) -> dict:
@@ -161,7 +171,7 @@ def read(conn, cycle_id) -> dict | None:
     cycle = conn.execute(
         """SELECT id, name, status, kind, closes_at, reviewer_mode, peers_open, owner_rules, report_check, test_keys,
                   free_text, ai_paraphrase,
-                  access_confirmed_at, archived_at,
+                  access_confirmed_at, archived_at, access_closed_at,
                   EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = cycle.id) AS cancelling
              FROM cycle WHERE id = %s AND kind = '360'""", (cycle_id,)).fetchone()
     if cycle is None:
@@ -172,7 +182,7 @@ def read(conn, cycle_id) -> dict | None:
             """SELECT count(*)::integer AS n,
                       count(*) FILTER (WHERE r.checked_at IS NULL AND r.released_at IS NULL)::integer AS unchecked,
                       count(*) FILTER (WHERE r.released_at IS NULL)::integer AS unopened
-                 FROM report r WHERE r.cycle_id = %s AND """ + repo_report.OPEN_REPORT, (cycle_id,)).fetchone()
+                 FROM report r WHERE r.cycle_id = %s AND """ + repo_report.CYCLE_OPEN, (cycle_id,)).fetchone()
     return cycle
 
 
@@ -181,6 +191,7 @@ def facts(conn, cycle, admin: bool, hr: bool, access_page: bool, now=None, mode=
     reports = cycle.get("reports") or {}
     return cycle_stage.Facts(
         status=status, cancelling=bool(cycle.get("cancelling")), archived=bool(cycle.get("archived_at")),
+        access_closed=bool(cycle.get("access_closed_at")),
         **(draft_facts(conn, cycle, access_page, mode, actor) if conn is not None and status == "draft" else {}),
         launching=status == "draft" and launch_jobs.is_running(cycle["id"]),
         lists_wait=conn is not None and status == "launched" and bool(repo_nominate.unapproved_lists(conn, cycle["id"])),
@@ -269,26 +280,37 @@ def build(request, conn, cycle, tab: str | None = None) -> dict | None:
     if not admin and (not hr or cycle["status"] == "draft"):  # a draft is its administrators' alone (`hidden_draft`)
         return None
     f = facts(conn, cycle, admin, hr, has_access_page(request.app), **reading(request, conn))
-    if not admin and tab == "rules":  # HR extends the deadline on the manage page: no «Правила» for this reader
+    if not admin and tab == "rules":  # HR extends the deadline on the manage page: no «Налаштування» for this reader
         tab = "progress"
     index = cycle_stage.stage_index(f.status, f.has_reports)
     if f.cancelling:
         index = None
     links = tab_hrefs(cycle["id"])
     step = next_step(cycle, f)
+    # the summaries rule is on for this draft: what is missing is the AI option, not another way round the text
+    ai_off = conn is not None and "real_text" in f.missing and repo_rules.summaries_on(conn, cycle["id"])
+    titles = {"real_text": REAL_AI_TITLE} if ai_off else {}
+    if ai_off and step["code"] == "real_text":
+        step.update(title=tr(REAL_AI_TITLE), sentence=tr(holders.REAL_NO_AI))
     if step["href"] and leads_here(request, cycle["id"], step["href"]):
         step.update(href=None, button=None)
     if step["launch"] and leads_here(request, cycle["id"], step["launch"]):  # the launch page has its own main button
         step.update(launch=None, plain=True)
     closes = cycle.get("closes_at")
-    return {"id": cycle["id"], "name": cycle["name"], "admin": admin,
+    missing = [{"code": c, "title": tr(titles.get(c, ACTIONS[c][0])), "href": hrefs(cycle["id"])[c]} for c in f.missing]
+    checklist, cancelled = [m for m in missing if m["code"] not in access.CODES], None
+    if conn is not None and f.status == "draft" and has_access_page(request.app):  # every access line, not the first only
+        checklist += access.open_items(conn, cycle["id"], cycle_access.reader(request))
+        cancelled = next((access.cleared_text(conn, cycle["id"]) for m in missing if m["code"] == "access_cleared"), None)
+    listed = bool(checklist) and step["code"] != "launching"  # the head then shows the checklist, with no main button
+    return {"head_primary": bool(step["href"]) and not step["plain"] and not listed,
+            "id": cycle["id"], "name": cycle["name"], "admin": admin,
             "chip": cycle_chip(cycle), "archived": bool(cycle.get("archived_at")),
             "deadline": tr("Дедлайн {when}", when=closes.astimezone(KYIV).strftime("%d.%m.%Y")) if closes else None,
             "stage": index,
             "stages": [{"title": stage_name(i, check_off(cycle)),
                         "state": "" if index is None else "done" if i < index else "now" if i == index else "later"}
                        for i in range(len(cycle_stage.STAGES))],
-            "next": step, "missing": [
-                {"code": c, "title": tr(ACTIONS[c][0]), "href": hrefs(cycle["id"])[c]} for c in f.missing],
+            "next": step, "missing": missing, "checklist": checklist, "cancelled": cancelled,
             "tab": tab, "tabs": [{"key": t, "title": tr(TAB_TITLES[t]), "href": links[t] if opens else None}
                                  for t, opens in cycle_stage.tabs(admin, hr, f.status)]}

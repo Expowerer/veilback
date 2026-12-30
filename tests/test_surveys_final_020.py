@@ -67,6 +67,7 @@ def test_the_launch_blocker_counts_the_open_questions_the_editor_warns_about(mon
             {"scored": False, "competency": "", "roles": ["peer", "self"]},
             {"scored": False, "competency": "Teamwork", "roles": ["self"]}]
     monkeypatch.setattr(cycle_frame.repo_cycles, "list_questions", lambda conn, cid: rows)
+    monkeypatch.setattr(cycle_frame.repo_rules, "summaries_on", lambda conn, cid: False)
     assert cycle_frame.unshown_questions(None, cycle) == 2 == len(comment_summaries.dropped(cycle, rows))
     assert cycle_frame.unshown_questions(None, {**cycle, "free_text": False}) == 3
 

@@ -1,0 +1,6 @@
+{% if follow.owner_rules or editable %}<div id="follow-settings">
+<div class="field"><label><input type="checkbox" name="tips_in_report" value="1" {{ "checked" if follow.tips_in_report }} {{ "disabled" if not editable }}> Рекомендації у звіті</label>
+<span class="muted small">Чернетка із затвердженої бібліотеки для тем із балом 3,0 або нижче. Безпосередній керівник перевіряє її після відкриття звіту, і лише тоді її бачить працівник. HR чужих рекомендацій не бачить.</span></div>
+<div class="field"><label><input type="checkbox" name="low_reminder" value="1" {{ "checked" if follow.low_reminder }} {{ "disabled" if not editable }}> Нагадувати керівнику до підтвердження 1-2-1, якщо видимий середній бал 3,0 або нижчий</label>
+<label class="small">Як часто нагадувати <select name="low_reminder_days" {{ "disabled" if not editable }}><option value="3">кожні 3 робочі дні</option><option value="7" {{ "selected" if follow.low_reminder_days == 7 }}>раз на тиждень</option></select></label>
+<span class="muted small">Не більше чотирьох листів. Якщо ввімкнено рекомендації, нагадування триває й доти, доки їх не збережено. У листі немає ні імен, ні балів, ні причини.</span></div></div>{% endif %}

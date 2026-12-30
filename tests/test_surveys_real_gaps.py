@@ -251,10 +251,9 @@ def test_draft_and_key_pages_say_test_only_outside_real_mode(conns, mode, settin
     app = app_for(web, **settings)
     setup = signed_in(app, boss).get(f"/app/admin/cycles/{cid}").text
     key_page = signed_in(app, keeper).get("/app/holder/key").text
-    assert "є точкою довіри" in key_page
+    assert "Ключ тримача" in key_page
     if mode == "real":
         for text in (setup, key_page):
-            assert not [s for s in ("лише тестові", "тестових циклів", "тест ·", "аудит безпеки") if s in text]
+            assert not [s for s in ("лише тестові", "тестових циклів", "тест ·", "аудит безпеки", ">тестовий режим</span>") if s in text]
     else:
-        assert "На dev відповіді тестові" in setup
-        assert "тест · аудит безпеки ще не пройдено" in key_page and "Лише для тестових циклів." in key_page
+        assert ">тестовий режим</span>" in key_page and "Лише для тестових циклів." in key_page

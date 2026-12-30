@@ -1,9 +1,9 @@
-{# Receipt check (RULES T). Included by the landing page and the own-report page; rendered only when the view passes receipt_rh; receipt_real = real run mode, no test label. #}
+{# Receipt check (RULES T). Included by the landing page, folded to one line; rendered only when the view passes receipt_rh; receipt_real = real run mode, no test label. #}
 {% if receipt_rh %}
-<div class="card" id="rc" data-rh="{{ receipt_rh }}"><h2>Перевірити квитанцію моєї відповіді{% if not receipt_real %} <span class="chip warn">тест · аудит безпеки ще не пройдено</span>{% endif %}</h2>
-<div class="row"><button class="btn primary" type="button" id="rc-check">Перевірити квитанцію</button></div>
-<p class="muted small mt8">З іншого пристрою перевірити не можна: доказ зберігається лише в цьому браузері. Браузер завантажує весь список квитанцій циклу й порівнює сам, сервер не знає, яку саме ви перевіряєте.</p>
+<details class="card" id="rc" data-rh="{{ receipt_rh }}"><summary><b>Перевірити, чи враховано мою участь</b>{% if not receipt_real %} <span class="chip warn">тестовий режим</span>{% endif %}</summary>
+<div class="row"><button class="btn primary" type="button" id="rc-check">Перевірити</button></div>
+<p class="muted small mt8">Перевірка працює лише в браузері, з якого ви надсилали відповідь. Після успішної перевірки повторити її не можна.</p>
 <div id="rc-result" aria-live="polite"></div>
-<p class="muted small"><b>Що це доводить:</b> ваш дозвіл прийнято, і його враховано в підрахунку. Відповідь спершу потрапляє в буфер, а в підрахунок іде разом з усім пакетом. <b>Чого не доводить:</b> що саму відповідь зараховано. Квитанція є і для відхиленої чи заміненої відповіді. Пакет відповідей може бути втрачено, такі випадки рахуються. Квитанція не показує, як відповідь зважено, і не може показати саму відповідь, бо звʼязку між вами й відповіддю немає навмисно. Після успішної перевірки доказ видаляється з браузера.</p>
-<script type="module" src="/app/static/js/receipt.js" integrity="{{ receipt_js_sri }}"></script></div>
+<p class="muted small">Вона показує, що вашу участь враховано. Що зараховано саме вашу відповідь, перевірити не можна: звʼязку між вами й відповіддю немає.</p>
+<script type="module" src="/app/static/js/receipt.js" integrity="{{ receipt_js_sri }}"></script></details>
 {% endif %}

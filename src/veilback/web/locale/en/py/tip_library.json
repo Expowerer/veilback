@@ -13,5 +13,11 @@
  "Текст українською обовʼязковий; у кожному тексті до {n} рядків, у рядку до {m} символів.": "The Ukrainian text is required; up to {n} lines in each text, up to {m} characters in a line.",
  "Виберіть значення зі списку.": "Choose a value from the list.",
  "Такий текст для тих самих умов уже є.": "The same text for the same conditions is already there.",
- "Поки сторінка була відкрита, цей текст змінили. Перегляньте його ще раз.": "This text was changed while the page was open. Look at it again."
+ "Поки сторінка була відкрита, цей текст змінили. Перегляньте його ще раз.": "This text was changed while the page was open. Look at it again.",
+ "Матеріали": "Materials",
+ "Вкажіть назву (до 200 символів) і компетенцію (до 100).": "Enter a name (up to 200 characters) and a competency (up to 100).",
+ "Посилання має починатися з https://, без пробілів, до 500 символів.": "The link must start with https://, have no spaces and be up to 500 characters.",
+ "Матеріал збережено.": "Material saved.",
+ "Матеріал прибрано.": "Material removed.",
+ "Цього матеріалу вже немає.": "This material is no longer there."
 }

@@ -33,7 +33,7 @@ def seeded(admin):  # noqa: F811
     for i, e in enumerate(PEOPLE, 1):
         admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES (%s, %s, %s)", (e, f"Person {i:02d}", f"pk{i}"))
     admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES ('admin@x.test', 'Boss Admin', 'pk-admin'), ('hr@x.test', 'Hera HR', 'pk-hr')")
-    admin.execute("INSERT INTO directory_grant (email, scope, person_key) VALUES ('admin@x.test', 'surveys_admin', 'pk-admin'), ('hr@x.test', 'surveys_hr', 'pk-hr')")
+    admin.execute("INSERT INTO directory_grant (email, scope, person_key) VALUES ('admin@x.test', 'surveys_admin', 'pk-admin'), ('admin@x.test', 'surveys_pulse', 'pk-admin'), ('hr@x.test', 'surveys_hr', 'pk-hr')")
     for e in PEOPLE[:3]:
         pub = os.urandom(32)
         fp = hashlib.sha256(pub).hexdigest()

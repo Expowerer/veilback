@@ -82,3 +82,24 @@ def step(conn, item_id, version: int, name: str, actor: str) -> str:
         return "ok"
     now = get(conn, item_id)
     return "ok" if now and now["version"] == version and now["state"] == after else "moved" if now else "gone"
+
+
+def materials(conn) -> list[dict]:
+    """The library of materials with links (0290)."""
+    return conn.execute("SELECT id, title, url, competency, competency_key, updated_by, updated_at "
+                        "FROM library_material ORDER BY competency_key, lower(title), id").fetchall()
+
+
+def keep_material(conn, item_id, title: str, url: str, competency: str, competency_key: str, actor: str) -> bool:
+    """Add (item_id None) or change one material. False = the one to change is not there."""
+    values = (title, url, competency, competency_key, actor)
+    if item_id is None:
+        conn.execute("INSERT INTO library_material (title, url, competency, competency_key, updated_by) "
+                     "VALUES (%s, %s, %s, %s, %s)", values)
+        return True
+    return conn.execute("UPDATE library_material SET title = %s, url = %s, competency = %s, competency_key = %s, "
+                        "updated_by = %s, updated_at = now() WHERE id = %s", (*values, item_id)).rowcount > 0
+
+
+def remove_material(conn, item_id) -> bool:
+    return conn.execute("DELETE FROM library_material WHERE id = %s", (item_id,)).rowcount > 0

@@ -1,0 +1,10 @@
+<div class="card" id="report-access"><h2>Доступ до опублікованих звітів</h2>
+<p class="muted small">Закритий звіт не бачать ні працівник, ні керівники, ні ті, кому його відкрили. Листи про нього не надсилаються. Кожна дія записується: хто, коли й чому.</p>
+<div class="tablewrap"><table>
+<tr><th>Працівник</th><th>Доступ</th><th></th></tr>
+{% for p in published %}<tr><td>{{ p.name }}</td>
+<td>{% if p.at %}<span class="chip warn">Доступ закрито</span><div class="muted small">{{ p.who }}, {{ p.at.strftime("%d.%m.%Y") }}: {{ p.reason }}</div>{% else %}<span class="chip ok">Відкрито</span>{% endif %}</td>
+<td>{% if p.own %}<span class="muted small">Звіт про вас: це робить інша людина з HR</span>{% else %}<details><summary>{% if p.at %}Відкрити знову{% else %}Закрити доступ{% endif %}</summary>
+<form method="post" action="/app/results/report-access" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ cycle_id }}"><input type="hidden" name="reviewee" value="{{ p.reviewee }}"><input type="hidden" name="action" value="{{ "open" if p.at else "close" }}">
+<label class="small">Причина <input type="text" name="reason" maxlength="500" required></label> <button class="btn sm" type="submit">{% if p.at %}Відкрити знову{% else %}Закрити доступ{% endif %}</button></form></details>{% endif %}</td></tr>
+{% endfor %}</table></div></div>

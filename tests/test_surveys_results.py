@@ -79,14 +79,14 @@ def test_no_cycle_shows_no_demo_state_even_in_test_mode(monkeypatch, msal, repo)
                       base_url="https://surveys.test", follow_redirects=False)
     sign_in(real, msal)
     text = real.get("/app/results?tab=cal").text
-    assert "Агрегованих циклів ще немає" in text and "демо-дані" not in text
+    assert "Результатів ще немає" in text and "демо-дані" not in text
     test = TestClient(create_app(dataclasses.replace(SETTINGS, test_mode=True), connect=contextlib.nullcontext, repo=repo),
                       base_url="http://localhost", follow_redirects=False)
     csrf = re.search(r'name="csrf" value="([^"]+)"', test.get("/app/login").text).group(1)
     test.post("/app/test-login", data={"email": "ann@x.test", "csrf": csrf})
     for tab in ("cal", "rel"):
         text = test.get(f"/app/results?tab={tab}").text
-        assert "Агрегованих циклів ще немає" in text and "демо-дані" not in text and "не в POC" not in text
+        assert "Результатів ще немає" in text and "демо-дані" not in text and "не в POC" not in text
 
 
 def test_access_level_is_a_read_only_card_not_radios(client, msal, repo, monkeypatch):

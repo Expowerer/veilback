@@ -240,7 +240,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
                 error = tr(NAME_TAKEN)
         if error:
             return await run_in_threadpool(partial(templates_page, request, conn, cycle, 400, error=error, name=name))
-        return RedirectResponse(TEMPLATES + "?saved=1", status_code=303)
+        return RedirectResponse(f"{TEMPLATES}?cycle={cycle_id}&saved=1", status_code=303)
 
     @app.post(TEMPLATES + "/{template_id}/use")
     async def template_use(template_id: uuid.UUID, request: Request, conn=Depends(admin)):
@@ -258,9 +258,14 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles, copies=rep
         return await run_in_threadpool(partial(templates_page, request, conn, None, 400, error=error))
 
     @app.post(TEMPLATES + "/{template_id}/delete")
-    async def template_delete(template_id: uuid.UUID, conn=Depends(admin)):
+    async def template_delete(template_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        came_from = (await request.form()).get("cycle")  # the page was opened from a cycle: stay with its way back
         await run_in_threadpool(copies.delete_template, conn, template_id)
-        return RedirectResponse(TEMPLATES, status_code=303)
+        try:
+            query = f"?cycle={uuid.UUID(str(came_from))}" if came_from else ""
+        except ValueError:
+            query = ""
+        return RedirectResponse(TEMPLATES + query, status_code=303)
 
     @app.get(PREFIX + "/questions.json")
     def export(cycle_id: uuid.UUID, conn=Depends(admin)):

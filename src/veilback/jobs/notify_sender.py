@@ -16,8 +16,9 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from veilback.core import notify as n  # noqa: E402
-from veilback.core import db_guard, wiring  # noqa: E402
+from veilback.core import db_guard, schema_check, wiring  # noqa: E402
 from veilback.core.one_to_one import another_letter, term  # noqa: E402
+from veilback.jobs import report_followup  # noqa: E402
 
 EVENT_WINDOW = timedelta(days=2)  # a launch / close / release older than this is never announced (X3)
 BATCH = 200
@@ -27,17 +28,31 @@ PARTICIPANTS_SQL = ("SELECT DISTINCT p.reviewer AS email FROM participant p WHER
                     "AND NOT EXISTS (SELECT 1 FROM external_reviewer e WHERE e.cycle_id = p.cycle_id "
                     "AND e.email = lower(p.reviewer))")
 # Reminders only: those with a form still to fill in. participant.done is read here and nowhere else in the sender.
-OPEN_SQL = PARTICIPANTS_SQL + " AND NOT p.done AND NOT p.declined"
+OPEN_SQL = PARTICIPANTS_SQL + (" AND NOT p.done AND NOT p.declined"
+                               " AND NOT form_cancelled(p.cycle_id, p.reviewee, p.reviewer, p.role)")
+# Switch `small_groups`: how many are invited in each group of colleagues or direct reports this person answers in
+GROUP_SIZES_SQL = (
+    "SELECT (SELECT count(*) FROM participant m WHERE m.cycle_id = p.cycle_id AND lower(m.reviewee) = lower(p.reviewee) "
+    "AND m.role = p.role AND m.approved) AS n FROM participant p WHERE p.cycle_id = %(c)s AND lower(p.reviewer) = %(r)s "
+    "AND p.approved AND p.role IN ('peer', 'report') AND rule_on(%(c)s, 'small_groups')")
+
+
+def _small_note(conn, row, lang) -> str:
+    found = conn.execute(GROUP_SIZES_SQL, {"c": row["cycle_id"], "r": row["recipient"].lower()}).fetchall()
+    return n.small_group_note([f["n"] for f in found], lang)
+
+
 # (rows in the cycle, open ones) of one person; 0 rows = a pulse wave's audience, which has no done flag
-OWN_FORMS_SQL = ("SELECT count(*) AS total, count(*) FILTER (WHERE approved AND NOT done AND NOT declined) AS open FROM participant "
+OWN_FORMS_SQL = ("SELECT count(*) AS total, count(*) FILTER (WHERE approved AND NOT done AND NOT declined AND NOT form_cancelled(cycle_id, reviewee, reviewer, role)) AS open FROM participant "
                  "WHERE cycle_id = %s AND lower(reviewer) = %s")
 # {} = a person key: added by hand (0151) and not in the HR system yet, so they cannot sign in and get no letter.
 BY_HAND = "EXISTS (SELECT 1 FROM manual_person h WHERE h.person_key = {} AND h.joined_at IS NULL)"
-# An archived cycle's reports are closed (0089, the same rule as `web.repo_report.OPEN_REPORT`): no mail about them is
-# sent. «Your report is available» is queued all the same, within EVENT_WINDOW of the publication, and held until the
-# cycle is restored, however late: a mail that was never queued would be lost.
-CYCLE_ARCHIVED = "SELECT 1 FROM cycle ac WHERE ac.id = {}.cycle_id AND ac.archived_at IS NOT NULL"
-REPORT_KINDS = (n.REPORT_RELEASED, n.REPORT_SHARED, n.REPORT_RECEIVED, *n.MANAGER_KINDS)
+# While access to a cycle's reports is closed (0270, the same rule as `web.repo_report.OPEN_REPORT`) no mail about them is
+# sent. The archive alone holds nothing back. «Your report is available» is queued all the same, within EVENT_WINDOW of the publication, and held until the
+# access is reopened, however late: a mail that was never queued would be lost.
+CYCLE_ACCESS_CLOSED = "SELECT 1 FROM cycle ac WHERE ac.id = {}.cycle_id AND ac.access_closed_at IS NOT NULL"
+REPORT_KINDS = (n.REPORT_RELEASED, n.REPORT_SHARED, n.REPORT_RECEIVED, *n.MANAGER_KINDS,
+                n.REPORT_SELF_SHARED)
 # A cancellation was ordered and not yet carried out (0076): the cycle reads "closed" but nobody is told it finished.
 CANCEL_ASKED = "EXISTS (SELECT 1 FROM cycle_cancel_request q WHERE q.cycle_id = {}.cycle_id)"
 # «Your report is available» goes to the PERSON recorded at release, at their address of today: nobody who left (then or
@@ -56,7 +71,11 @@ MANAGERS_SQL = ("SELECT r.cycle_id, m.person_key, lower(m.work_email) AS email, 
                 "WHERE one_to_one_leader(c.owner_rules, m.person_key, r.access_manager_person, r.access_manager2_person) "
                 "AND " + MANAGERS_SINCE + " IS NOT NULL AND NOT r.reviewee_left AND NOT " + BY_HAND.format("m.person_key") + " "
                 "AND EXISTS (SELECT 1 FROM directory h WHERE h.person_key = r.reviewee_person) "
-                "AND NOT EXISTS (" + CYCLE_ARCHIVED.format("r") + ")")
+                "AND r.access_closed_at IS NULL "  # 0310: no letter and no 1-2-1 reminder about a closed report
+                "AND NOT EXISTS (" + CYCLE_ACCESS_CLOSED.format("r") + ")")
+# 0310: the two letters to the person about their own report are held while HR has it closed, as for a closed cycle.
+OWN_CLOSED = ("EXISTS (SELECT 1 FROM report r JOIN directory d ON d.person_key = r.reviewee_person "
+              "WHERE r.cycle_id = o.cycle_id AND lower(d.work_email) = o.recipient AND r.access_closed_at IS NOT NULL)")
 LATE_WINDOW = timedelta(days=7)  # the one reminder goes out in the week after the term, else never (mail switched on later)
 # 0102: an open unlock window of a real cycle: its key holders at their address of today, and whoever opened it.
 WINDOWS_SQL = ("SELECT w.id, w.cycle_id, w.opened_by FROM unlock_window w JOIN cycle c ON c.id = w.cycle_id "
@@ -136,6 +155,19 @@ def _queue_added(conn, now) -> int:
             queued += _queue(conn, n.LAUNCHED, req["cycle_id"], [req["recipient"]],
                              f"added-{n.slot_label(today)}" if last else n.ONE_SHOT_SLOT)
         conn.execute("UPDATE notify_added SET processed_at = now() WHERE id = %s", (req["id"],))
+    return queued
+
+
+def _queue_stopped(conn, now) -> int:
+    """0350: one letter to the people invited to a cycle two people stopped. Every other letter of it that still waits is
+    dropped: it would invite to, or remind of, something that is over."""
+    conn.execute("DELETE FROM notify_outbox o WHERE o.status = 'pending' AND o.kind <> %s AND EXISTS (SELECT 1 FROM "
+                 "cycle_stop_request s WHERE s.cycle_id = o.cycle_id AND s.confirmed_at IS NOT NULL)", (n.CYCLE_STOPPED,))
+    queued = 0
+    for row in conn.execute("SELECT cycle_id FROM cycle_stop_request WHERE confirmed_at > %s", (now - EVENT_WINDOW,)).fetchall():
+        people = [r["email"] for r in
+                  conn.execute("SELECT cycle_stop_invited(%s) AS email", (row["cycle_id"],)).fetchall()]
+        queued += _queue(conn, n.CYCLE_STOPPED, row["cycle_id"], people, n.ONE_SHOT_SLOT)
     return queued
 
 
@@ -236,18 +268,24 @@ def _queue_lists(conn, now) -> tuple[int, int]:
                          n.ONE_SHOT_SLOT if r["stage"] == "draft" else "launched")
     for r in conn.execute("SELECT cycle_id, email FROM peer_approval_waiting(true)").fetchall():
         approved += _queue(conn, n.APPROVE_LIST, r["cycle_id"], [r["email"]], n.slot_label(n.today_kyiv(now)))
+    for r in conn.execute("SELECT cycle_id, email FROM late_peer_waiting()").fetchall():  # 0260
+        _queue(conn, n.LATE_WAIT, r["cycle_id"], [r["email"]], n.slot_label(n.today_kyiv(now)))
+    for r in conn.execute("SELECT cycle_id, email, day FROM form_change_waiting()").fetchall():  # 0328
+        _queue(conn, n.FORM_CHANGE_WAIT, r["cycle_id"], [r["email"]], n.slot_label(r["day"]))
+    for r in conn.execute("SELECT cycle_id, email, day FROM form_reopened_waiting()").fetchall():  # 0328
+        _queue(conn, n.FORM_REOPENED, r["cycle_id"], [r["email"]], n.slot_label(r["day"]))
+    for r in conn.execute("SELECT cycle_id, email, day FROM cycle_stop_waiting()").fetchall():  # 0350
+        _queue(conn, n.CYCLE_STOP_WAIT, r["cycle_id"], [r["email"]], n.slot_label(r["day"]))
     return chosen, approved
 
 
 def _queue_low(conn, c, now) -> int:
-    """The letter to managers on a day the share of sent forms was counted (0203) and found low. It reads the stored word,
-    the same one the progress page shows: nothing is counted here."""
+    """The letter to the managers whose own team had sent 40 % of its forms or fewer at one of the two counts of 0203. It
+    reads the list stored at the count (0321): nothing is counted here."""
     today = n.today_kyiv(now)
-    if not n.slot_is_due(n.slot_label(today), now) or conn.execute(
-            "SELECT 1 FROM fill_moment WHERE cycle_id = %s AND day = %s AND moment <> 'final' AND range = 'low' LIMIT 1",
-            (c["id"], today)).fetchone() is None:
+    if not n.slot_is_due(n.slot_label(today), now):
         return 0
-    people = [r["email"] for r in conn.execute("SELECT email FROM low_participation_managers(%s)", (c["id"],)).fetchall()]
+    people = [r["email"] for r in conn.execute("SELECT email FROM low_participation_managers(%s, %s)", (c["id"], today)).fetchall()]
     return _queue(conn, n.LOW_PARTICIPATION, c["id"], people, n.slot_label(today))
 
 
@@ -304,6 +342,7 @@ def queue_events(conn, now, share_links=False) -> dict[str, int]:
         if c["status"] in ("closed", "released") and not c.get("cancelling") and closes and timedelta(0) <= now - closes <= EVENT_WINDOW:
             out[n.CLOSED] += _queue(conn, n.CLOSED, cid, _all_participants(conn, cid), n.ONE_SHOT_SLOT)
     out[n.LAUNCHED] += _queue_added(conn, now)  # after the launch mails, so nobody gets both
+    out[n.CYCLE_STOPPED] += _queue_stopped(conn, now)
     out[n.REOPENED] += _queue_reopened(conn, now)
     out[n.CHOOSE_PEERS], out[n.APPROVE_LIST] = _queue_lists(conn, now)
     # X10: HR's «Надіслати повідомлення про завершення» for a hand-closed cycle (or one without closes_at). Same key
@@ -320,6 +359,7 @@ def queue_events(conn, now, share_links=False) -> dict[str, int]:
         out[n.REPORT_RELEASED] += _queue(conn, n.REPORT_RELEASED, row["cycle_id"], row["people"],
                                          row["released_at"].astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S"))
     _queue_one_to_one(conn, now, out)
+    out[n.FOLLOW_UP] += report_followup.queue(conn, now, _queue)  # 0296
     for row in conn.execute("SELECT cycle_id, email, released_at FROM named_report_recipients(%s)",
                             (now - EVENT_WINDOW,)).fetchall():
         out[n.REPORT_RECEIVED] += _queue(conn, n.REPORT_RECEIVED, row["cycle_id"], [row["email"]],
@@ -328,10 +368,13 @@ def queue_events(conn, now, share_links=False) -> dict[str, int]:
                             "AND launched_at > %s", (now - EVENT_WINDOW,)).fetchall():
         if email := conn.execute("SELECT access_facts(%s) ->> 'approver_email' AS e", (row["id"],)).fetchone()["e"]:
             out[n.ACCESS_APPROVAL] += _queue(conn, n.ACCESS_APPROVAL, row["id"], [email], n.ONE_SHOT_SLOT)
+    for row in conn.execute(SELF_SHARED_SQL + " WHERE l.created_at > %s", (now - EVENT_WINDOW,)).fetchall():  # 0300
+        out[n.REPORT_SELF_SHARED] += _queue(conn, n.REPORT_SELF_SHARED, row["cycle_id"], [row["email"]],
+                                            row["created_at"].astimezone(timezone.utc).strftime("%Y%m%dT%H%M%S"))
     # the manager shared a report: its person is told, at most once per cycle and Kyiv day, never whom it was shared with
     for row in conn.execute("SELECT cycle_id, reviewee, created_at FROM report_share "
                             "WHERE relation = 'manager' AND created_at > %s AND %s "
-                            "AND NOT EXISTS (" + CYCLE_ARCHIVED.format("report_share") + ")",
+                            "AND NOT EXISTS (" + CYCLE_ACCESS_CLOSED.format("report_share") + ")",
                             (now - EVENT_WINDOW, bool(share_links))).fetchall():
         out[n.REPORT_SHARED] += _queue(conn, n.REPORT_SHARED, row["cycle_id"], [row["reviewee"]],
                                        n.slot_label(n.today_kyiv(row["created_at"])))
@@ -399,7 +442,7 @@ def _letter_parts(conn, now, recipient) -> tuple[list, list, list, list, str]:
     A row whose person has finished, whose deadline passed or whose admin right ended is deleted: no trace in the queue."""
     ids, own, admin, low, lang = [], {}, {}, {}, "uk"
     for r in conn.execute(
-            "SELECT o.id, o.kind, o.slot, o.attempts, o.cycle_id, c.name, c.closes_at, c.owner_rules, c.forms_together, " + LANG_SQL + " AS lang "
+            "SELECT o.id, o.kind, o.slot, o.attempts, o.cycle_id, c.name, c.closes_at, c.owner_rules, c.forms_together, c.kind AS cycle_kind, " + LANG_SQL + " AS lang "
             "FROM notify_outbox o JOIN cycle c ON c.id = o.cycle_id WHERE o.status = 'pending' AND o.recipient = %s "
             "AND o.kind = ANY(%s) ORDER BY c.closes_at NULLS LAST, c.name, o.id", (recipient, list(n.LETTER_KINDS))).fetchall():
         passed = r["closes_at"] is not None and r["closes_at"] <= now
@@ -424,7 +467,8 @@ def _letter_parts(conn, now, recipient) -> tuple[list, list, list, list, str]:
             keep = not (forms["total"] and not forms["open"]) and not late and not (passed and r.get("owner_rules"))
             if keep:
                 own.setdefault(r["cycle_id"], {"kind": r["kind"], "name": r["name"], "open_forms": forms["open"] or None,
-                                               "deadline": deadline, "passed": passed})
+                                               "deadline": deadline, "passed": passed,
+                                               "pulse": r.get("cycle_kind") == "pulse"})
         if keep:
             ids.append(r)
         else:
@@ -480,14 +524,50 @@ def send_letters(conn, now, cfg, send, notifier) -> None:
                 conn.execute("DELETE FROM reminder_letter WHERE recipient = %s AND day = %s", (recipient, today))
 
 
+SELF_SHARED_SQL = ("SELECT l.cycle_id, l.created_at, lower(d.work_email) AS email FROM report_self_share_live l "
+                   "JOIN directory d ON d.person_key = l.recipient_person")
+
+
 def _still_due(conn, row, now) -> bool:
     """The letters of 0203-0205, read again before they go: the list was entered or approved meanwhile, the deadline
     passed, the named recipient or the person left."""
     kind, key = row["kind"], (row["cycle_id"], row["recipient"])
     sql = {n.CHOOSE_PEERS: ("SELECT 1 FROM peer_choice_waiting() WHERE cycle_id = %s AND email = %s", key),
            n.APPROVE_LIST: ("SELECT 1 FROM peer_approval_waiting(false) WHERE cycle_id = %s AND email = %s", key),
-           n.REPORT_RECEIVED: ("SELECT 1 FROM named_report_recipients('-infinity') WHERE cycle_id = %s AND email = %s", key)}
+           n.FORM_CHANGE_WAIT: ("SELECT 1 FROM form_change_waiting() WHERE cycle_id = %s AND email = %s", key),
+           n.FORM_REOPENED: ("SELECT 1 FROM form_reopened_waiting() WHERE cycle_id = %s AND email = %s", key),
+           n.CYCLE_STOP_WAIT: ("SELECT 1 FROM cycle_stop_waiting() WHERE cycle_id = %s AND email = %s", key),
+           n.REPORT_RECEIVED: ("SELECT 1 FROM named_report_recipients('-infinity') WHERE cycle_id = %s AND email = %s", key),
+           n.REPORT_SELF_SHARED: ("SELECT 1 FROM (" + SELF_SHARED_SQL + ") x WHERE cycle_id = %s AND email = %s", key)}
     return kind not in sql or conn.execute(sql[kind][0] + " LIMIT 1", sql[kind][1]).fetchone() is not None
+
+
+def send_problems(conn, cfg, send, notifier, counts) -> None:
+    """0311: what people wrote about a problem with a report. The text goes from the database with the letter, or after
+    five failed tries; the row stays two days for the limit."""
+    for r in conn.execute("SELECT p.id, p.sender, p.recipient, p.body, p.attempts, c.name FROM report_problem p "
+                          "JOIN cycle c ON c.id = p.cycle_id WHERE p.status = 'pending' ORDER BY p.id LIMIT %s",
+                          (BATCH,)).fetchall():
+        subject, text = n.render_problem(r["name"], r["sender"], r["body"])
+        payload = _payload("problem_report", r["recipient"], subject, text, r["name"], cfg["link"])
+        try:
+            outcome = send(cfg["webhook_url"], payload, mode=cfg["mode"], allowlist=cfg["allowlist"],
+                           shared_secret=cfg["secret"], dev_env=cfg["dev_env"])
+        except notifier.blocked_errors:
+            counts["blocked"] += 1
+            continue
+        except notifier.send_errors as e:
+            status = "failed" if r["attempts"] + 1 >= 5 else "pending"
+            conn.execute("UPDATE report_problem SET status = %s, attempts = attempts + 1, "
+                         "body = CASE WHEN %s = 'pending' THEN body END WHERE id = %s", (status, status, r["id"]))
+            counts["failed" if status == "failed" else "retry"] += 1
+            print(f"notify_sender: send failed kind=problem_report try={r['attempts'] + 1}: {type(e).__name__}")
+            continue
+        if outcome.status in ("sent", "dropped_dev"):
+            conn.execute("UPDATE report_problem SET status = %s, attempts = attempts + 1, body = NULL WHERE id = %s",
+                         (outcome.status, r["id"]))
+        counts[outcome.status] = counts.get(outcome.status, 0) + 1
+    conn.execute("DELETE FROM report_problem WHERE status <> 'pending' AND at < now() - interval '2 days'")
 
 
 def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
@@ -497,7 +577,7 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
     counts = {"sent": 0, "dropped_dev": 0, "failed": 0, "retry": 0, "blocked": 0}
     rows = conn.execute(
         "SELECT o.id, o.cycle_id, o.kind, o.recipient, o.slot, o.attempts, o.secret, c.name, c.real_run, c.closes_at, "
-        "c.owner_rules, c.forms_together, c.status AS cycle_status, "
+        "c.owner_rules, c.forms_together, c.status AS cycle_status, c.kind AS cycle_kind, "
         "EXISTS (SELECT 1 FROM participant m WHERE m.cycle_id = o.cycle_id AND m.role = 'manager2') AS two_managers, "
         "c.owner_rules AND c.ack_enabled AS ask_confirm, "
         + LANG_SQL + " AS lang FROM notify_outbox o "
@@ -506,10 +586,11 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
         "AND (o.kind <> %s OR (c.status = 'launched' AND EXISTS (SELECT 1 FROM participant g WHERE g.cycle_id = o.cycle_id "
         "AND lower(g.reviewer) = o.recipient AND g.approved))) "
         "AND (o.kind <> ALL(%s) OR NOT c.real_run) "
-        "AND (o.kind <> ALL(%s) OR c.archived_at IS NULL) "
+        "AND (o.kind <> ALL(%s) OR c.access_closed_at IS NULL) "
+        "AND (o.kind <> ALL(%s) OR NOT " + OWN_CLOSED + ") "
         "AND o.kind <> ALL(%s) "  # reminders: send_letters
         "ORDER BY (o.kind = %s) DESC, o.id LIMIT %s",  # codes first: they expire
-        (n.GUEST_INVITE, list(n.GUEST_KINDS), list(REPORT_KINDS), list(n.LETTER_KINDS), n.GUEST_CODE,
+        (n.GUEST_INVITE, list(n.GUEST_KINDS), list(REPORT_KINDS), [n.REPORT_RELEASED, n.REPORT_SHARED], list(n.LETTER_KINDS), n.GUEST_CODE,
          BATCH)).fetchall()
     for r in rows:
         link = cfg["link"]
@@ -521,41 +602,69 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
                 (r["cycle_id"], r["recipient"])).fetchone() is None:
             conn.execute("DELETE FROM notify_outbox WHERE id = %s", (r["id"],))
             continue
-        if r["kind"] in REPORT_KINDS and conn.execute(  # archived since this pass began: held, like the others
-                "SELECT 1 FROM cycle c WHERE c.id = %s AND c.archived_at IS NOT NULL", (r["cycle_id"],)).fetchone():
+        if r["kind"] in REPORT_KINDS and conn.execute(  # closed since this pass began: held, like the others
+                "SELECT 1 FROM cycle c WHERE c.id = %s AND c.access_closed_at IS NOT NULL", (r["cycle_id"],)).fetchone():
             continue
         if not _still_due(conn, r, now):
             conn.execute("DELETE FROM notify_outbox WHERE id = %s", (r["id"],))
             continue
         if r["kind"] in (n.CHOOSE_PEERS, n.APPROVE_LIST):
             link = guest_link(link, None) + f"nominate?cycle={r['cycle_id']}"
+        if r["kind"] == n.FORM_CHANGE_WAIT:
+            link = guest_link(link, None) + f"form-changes?cycle={r['cycle_id']}"
+        if r["kind"] == n.FORM_REOPENED:
+            link = guest_link(link, None) + "reviews"
+        if r["kind"] == n.CYCLE_STOP_WAIT:
+            link = guest_link(link, None) + "cycle-stop"
         if r["kind"] in n.MANAGER_KINDS:
             if not _still_for_manager(conn, r, now):
                 conn.execute("DELETE FROM notify_outbox WHERE id = %s", (r["id"],))
                 continue
             link = guest_link(link, None) + "team#one-to-one"
+        if r["kind"] == n.FOLLOW_UP:
+            if not report_followup.still_waits(conn, r["cycle_id"], r["recipient"]):
+                conn.execute("DELETE FROM notify_outbox WHERE id = %s", (r["id"],))
+                continue
+            link = guest_link(link, None) + "team#one-to-one"
+        if r["kind"] == n.LATE_WAIT:
+            if not conn.execute("SELECT 1 FROM late_peer_waiting() WHERE cycle_id = %s AND email = %s",
+                                (r["cycle_id"], r["recipient"])).fetchone():  # decided meanwhile
+                conn.execute("DELETE FROM notify_outbox WHERE id = %s", (r["id"],))
+                continue
+            link = guest_link(link, None) + f"nominate?cycle={r['cycle_id']}"
         if r["kind"] == n.LISTS_WAIT:
             if r["recipient"] not in _deciders(conn, r["cycle_id"]):  # approved meanwhile, or not theirs any more
                 conn.execute("DELETE FROM notify_outbox WHERE id = %s", (r["id"],))
                 continue
             link = guest_link(link, None) + f"nominate?cycle={r['cycle_id']}"
+        if r["kind"] == n.REPORT_SELF_SHARED:
+            link = guest_link(link, None) + "reports"
         if r["kind"] == n.REOPENED:  # read again now: sent again already, or the deadline passed
             forms = conn.execute(OWN_FORMS_SQL, (r["cycle_id"], r["recipient"])).fetchone()
             if (forms["total"] and not forms["open"]) or (r["closes_at"] is not None and r["closes_at"] <= now):
                 conn.execute("DELETE FROM notify_outbox WHERE id = %s", (r["id"],))
                 continue
             link = forms_link(link)
+        comments = None
+        if r["kind"] in (n.LAUNCHED, n.GUEST_INVITE):  # 0333: told before anybody writes
+            found = conn.execute("SELECT summary, kept_until FROM comment_notice(%s)", (r["cycle_id"],)).fetchone()
+            comments = found and (found["summary"], found["kept_until"])
         if r["kind"] in n.GUEST_KINDS:
             link = guest_link(link, r["secret"] if r["kind"] == n.GUEST_INVITE else None)
             subject, text = n.render_guest(r["kind"], r["name"], link, r["secret"])
+            if r["kind"] == n.GUEST_INVITE:  # one mail in two languages
+                text += n.comments_note(comments) + n.comments_note(comments, "en")
+                text += _small_note(conn, r, "uk") + _small_note(conn, r, "en")
         else:
             ahead = r["kind"] == n.LAUNCHED and r["closes_at"] is not None and r["closes_at"] > now
-            subject, text = n.render(r["kind"], r["name"], link, r["real_run"], cfg.get("announce_place", ""),
+            subject, text = n.render(r["kind"], r["name"], link, r["real_run"], cfg.get("announce_place", ""), comments=comments,
                                      deadline=r["closes_at"] if ahead else None, lang=r["lang"] or "uk", two_managers=r["two_managers"],
                                      later=n.is_later(r["kind"], r["slot"]), owner_rules=r.get("owner_rules", False),
-                                     confirm=r["ask_confirm"], forms_link=forms_link(cfg["link"]),
+                                     confirm=r["ask_confirm"], forms_link=forms_link(cfg["link"]), pulse=r.get("cycle_kind") == "pulse",
                                      # a draft gets the new rules when it is launched, so its letters speak of them
                                      together=bool(r["forms_together"] and (r["owner_rules"] or r["cycle_status"] == "draft")))
+            if r["kind"] == n.LAUNCHED:  # told before the first question, in the letter too
+                text += _small_note(conn, r, r["lang"] or "uk")
             if r["kind"] == n.ACCESS_APPROVAL:
                 facts = conn.execute("SELECT access_facts(%s) AS f", (r["cycle_id"],)).fetchone()["f"]
                 text = f"{text}\n\n{n.access_lines(facts, r['lang'] or 'uk')}"
@@ -580,6 +689,7 @@ def send_pending(conn, now, cfg, send=None) -> dict[str, int]:
             conn.execute("UPDATE notify_outbox SET status = 'dropped_dev', secret = NULL WHERE id = %s", (r["id"],))
         counts[outcome.status] = counts.get(outcome.status, 0) + 1
     send_letters(conn, now, cfg, send, notifier)
+    send_problems(conn, cfg, send, notifier, counts)
     # a re-issue mail leaves no row once it is sent, dropped or given up: nobody later reads whose form was opened again
     conn.execute("DELETE FROM notify_outbox WHERE kind = %s AND status <> 'pending'", (n.REOPENED,))
     return counts
@@ -635,6 +745,7 @@ def main() -> int:
     if cfg["mode"] == "off":
         if os.environ.get("SURVEYS_NOTIFY_DATABASE_URL"):  # the daily warning does not depend on mail
             with db_guard.connect(os.environ["SURVEYS_NOTIFY_DATABASE_URL"], autocommit=True) as conn:
+                schema_check.check(conn)
                 refresh_warnings(conn)
         print("notify_sender: mode off, nothing queued, nothing sent")
         return 0
@@ -642,6 +753,7 @@ def main() -> int:
         who = conn.execute("SELECT current_user AS u").fetchone()["u"]
         if who != "surveys_notify":
             raise RuntimeError(f"the notify sender must connect as surveys_notify, not {who!r}")
+        schema_check.check(conn)
         db_name = conn.execute("SELECT current_database() AS d").fetchone()["d"]
         if mode_for_database(cfg["mode"], db_name) != cfg["mode"]:
             print(f"notify_sender: mode live refused on database {db_name!r} (only {PROD_DB_NAME!r}); using allowlist")

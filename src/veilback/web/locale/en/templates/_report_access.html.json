@@ -1,0 +1,12 @@
+{
+ "Доступ до опублікованих звітів": "Access to published reports",
+ "Закритий звіт не бачать ні працівник, ні керівники, ні ті, кому його відкрили. Листи про нього не надсилаються. Кожна дія записується: хто, коли й чому.": "A closed report is not seen by the employee, the managers or anyone it was opened to. No letters about it are sent. Every step is logged: who, when and why.",
+ "Працівник": "Employee",
+ "Доступ": "Access",
+ "Доступ закрито": "Access closed",
+ "Відкрито": "Open",
+ "Звіт про вас: це робить інша людина з HR": "A report about you: another person from HR does this",
+ "Відкрити знову": "Open again",
+ "Закрити доступ": "Close access",
+ "Причина": "Reason"
+}

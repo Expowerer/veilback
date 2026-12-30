@@ -62,7 +62,7 @@ def client(monkeypatch, email, team, test_mode=False):
 def test_r2_manager_sees_averages_and_links_only_for_released_reports(monkeypatch):  # rule: R2
     r = client(monkeypatch, "mgr@x.test", TEAM).get("/app/team")
     assert r.status_code == 200
-    assert "4.3" in r.text and "Опубліковано 15 грудня" in r.text and "Ознайомлено 16 грудня" in r.text
+    assert "4.3" in r.text and "Відкрито 15 грудня" in r.text and "Прочитано 16 грудня" in r.text
     assert r.text.count("Звіту для вас поки немає") == 1  # one text whatever the reason
     assert r.text.count("Відкрити звіт") == 2 and f"/app/reports/{CID}/key-of-Оксана" in r.text and "oksana@x.test" not in r.text
     assert SECRET not in r.text  # R2: comments never reach this page
@@ -99,7 +99,7 @@ def test_a_launched_cycle_has_no_decide_buttons_and_says_why(monkeypatch):
 
 def test_no_fake_shared_work_column_even_in_test_mode(monkeypatch):
     r = client(monkeypatch, "mgr@x.test", TEAM, test_mode=True).get("/app/team")
-    assert r.status_code == 200 and "ТЕСТОВИЙ РЕЖИМ" in r.text
+    assert r.status_code == 200 and "Тестова версія" in r.text
     assert "демо-дані" not in r.text and "Спільна робота" not in r.text and "Олена Ткачук" in r.text
 
 
@@ -128,7 +128,7 @@ def test_each_section_is_labelled_with_its_own_cycle(monkeypatch):
     other = [{**p, "cycle_name": "TEST H1 2026"} for p in TEAM]
     monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: {"id": CID, "name": "TEST H2 2026"})
     text = client(monkeypatch, "mgr@x.test", other).get("/app/team").text
-    assert "Звіти команди · TEST H1 2026" in text and "Колеги на затвердження · TEST H2 2026" in text
+    assert "Звіти команди · TEST H1 2026" in text and "Колеги на погодження · TEST H2 2026" in text
 
 
 def test_approver_mode_pending_lists_go_to_the_approver_not_the_manager(monkeypatch):
@@ -143,7 +143,7 @@ def test_approver_mode_pending_lists_go_to_the_approver_not_the_manager(monkeypa
         return c.get("/app/team").text
 
     manager = open_team("mgr@x.test", TEAM)
-    assert 'action="/app/nominate/decide"' not in manager and "затверджує призначена людина" in manager
+    assert 'action="/app/nominate/decide"' not in manager and "погоджує призначена людина" in manager
     approver = open_team("eve@x.test", TEAM)  # no direct reports of her own
     assert approver.count('action="/app/nominate/decide"') == 2 and "Олена Ткачук" in approver
     assert "Відкрити звіт" not in approver
@@ -160,4 +160,4 @@ def test_a_manager_who_adds_the_peers_is_told_so_and_can_switch_cycles(monkeypat
     assert 'id="manager-adds"' in page and f'href="/app/nominate?cycle={one["id"]}"' in page
     assert f'href="/app/team?cycle={two["id"]}"' in page and "TEST two · Вибір колег" in page
     page = c.get(f"/app/team?cycle={two['id']}").text
-    assert 'id="manager-adds"' not in page and "Номінацій, що чекають рішення, немає" in page
+    assert 'id="manager-adds"' not in page and "Немає колег, яких треба погодити" in page

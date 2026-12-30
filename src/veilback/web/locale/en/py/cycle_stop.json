@@ -1,0 +1,16 @@
+{
+ "Зупинка опитування": "Stop a survey",
+ "У вас немає на це права. Нічого не змінено.": "You have no right to do this. Nothing changed.",
+ "Цей цикл уже не можна зупинити. Нічого не змінено.": "This cycle cannot be stopped any more. Nothing changed.",
+ "Дедлайн уже минув: зупинити цикл не можна. Нічого не змінено.": "The deadline has passed: the cycle cannot be stopped. Nothing changed.",
+ "Прохання вже є, воно чекає на підтвердження.": "There is a request already, it waits for confirmation.",
+ "Стан уже змінився. Нічого не змінено.": "The state has changed already. Nothing changed.",
+ "Підтвердити має інша людина. Нічого не змінено.": "Another person has to confirm. Nothing changed.",
+ "Позначте, що розумієте: це незворотно. Нічого не змінено.": "Tick that you understand this cannot be undone. Nothing changed.",
+ "Прохання записано. Скажіть людині, яка має його підтвердити.": "The request is recorded. Tell the person who has to confirm it.",
+ "Опитування зупинено. Відповіді буде знищено непрочитаними.": "The survey is stopped. The answers will be destroyed unread.",
+ "Прохання прибрано, опитування триває.": "The request is taken back, the survey goes on.",
+ "Ця людина не може читати: вона має право HR чи адміністратора опитувань або в цьому циклі відповідала, кого оцінювали чи була керівником.": "This person cannot read: they hold the HR or the survey administrator right, or in this cycle they answered, were reviewed or were a manager.",
+ "Вкажіть коротшу назву копії. Нічого не створено.": "Give the copy a shorter name. Nothing was created.",
+ "Копію створено як чернетку. Налаштувати й запустити її має адміністратор опитувань: нехай забере її собі.": "The copy is created as a draft. A survey administrator has to set it up and launch it: they take it over."
+}

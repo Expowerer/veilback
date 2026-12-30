@@ -1,4 +1,4 @@
-"""«Оцінки у звітах» on the System page: the weights of the reviewer groups and the limits of the levels, one setting for
+"""«Налаштування оцінювання»: the weights of the reviewer groups and the limits of the levels, one setting for
 the installation. A `surveys_admin` sees it; changing it needs the separate right `surveys_scores` as well, so that
 running cycles alone never changes how they are scored. A cycle takes the values that
 hold at its launch (database trigger, migration 0130); a later change never reaches a launched cycle."""
@@ -12,10 +12,13 @@ from fastapi.responses import RedirectResponse
 from veilback.core import scoring
 from veilback.i18n import tr
 from veilback.web import repo_scores
+from veilback.web.screens.shell import templates
+from veilback.web.security import csrf_token
 
 SCOPE = "surveys_admin"
 CHANGE_SCOPE = "surveys_scores"
-PATH = "/app/system/scores"
+PATH = "/app/system/scores"  # where the form posts
+PAGE = "/app/admin/scoring"
 FIELDS = ("manager", "peer", "report", "medium", "high")
 BAD_WEIGHTS = "Вага має бути цілим числом від 0 до 10, і принаймні одна вага більша за 0."
 BAD_LEVELS = "Межі рівнів: числа від 1 до 5, не більше двох знаків після коми, «високий» починається вище за «середній»."
@@ -47,8 +50,17 @@ def context(conn, request, error=None, entered=None) -> dict:
             "may_change": CHANGE_SCOPE in getattr(request.state, "scopes", ())}
 
 
-def register(app, repo, get_conn, signed_in_email, show):
-    """`show(request, conn, scores, status)` renders the System page around this section."""
+def register(app, repo, get_conn, signed_in_email):
+    def show(request, conn, scores, status=200):
+        return templates.TemplateResponse(request, "scoring_settings.html",
+                                          {"scores": scores, "csrf": csrf_token(request)}, status_code=status)
+
+    @app.get(PAGE)
+    def page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        if SCOPE not in repo.get_scopes(conn, email):
+            raise HTTPException(status_code=403, detail="not allowed")
+        return show(request, conn, context(conn, request))
+
     @app.post(PATH)
     async def save(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         if not {SCOPE, CHANGE_SCOPE} <= set(repo.get_scopes(conn, email)):
@@ -61,6 +73,6 @@ def register(app, repo, get_conn, signed_in_email, show):
             except ValueError as error:
                 return show(request, conn, context(conn, request, str(error), form), 400)
             saved = repo_scores.save(conn, rules, email)
-            return RedirectResponse(f"/app/system?scores={'saved' if saved else 'same'}#scores", status_code=303)
+            return RedirectResponse(f"{PAGE}?scores={'saved' if saved else 'same'}#scores", status_code=303)
 
         return await run_in_threadpool(act)

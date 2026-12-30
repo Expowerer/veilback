@@ -10,5 +10,6 @@
 {% endfor %}
 <tr class="total"><td>Загалом</td><td>{% if total.shown %}<span class="chip {{ total.cls }}">{{ total.text }}</span>{% else %}<span class="muted">замало відповідей</span>{% endif %}</td><td>{{ total.level if total.shown and total.level else "—" }}</td></tr>
 </table></div>
-<p class="muted small">{% if summaries %}HR зі списку циклу бачить ці цифри та узагальнення коментарів.{% else %}HR зі списку циклу бачить лише ці цифри.{% endif %} Кожне відкриття записується в журнал.</p></div>
+<p class="muted small">{% if summaries %}HR зі списку циклу бачить ці цифри та узагальнення коментарів.{% else %}HR зі списку циклу бачить лише ці цифри.{% endif %} Кожне відкриття записується в журнал.</p></div>{% if file_base %}<div class="row noprint" id="hr-files"><a class="btn sm" id="export-csv" href="{{ file_base }}/export.csv">Завантажити CSV</a><a class="btn sm" id="export-print" href="{{ file_base }}/print">Версія для друку</a><span class="muted small">У файлі лише ці оцінки. Працівник бачить, хто і коли зробив файл.</span></div>{% endif %}
+{% if problem %}{% include "_report_problem.html" %}{% endif %}
 {% endblock %}

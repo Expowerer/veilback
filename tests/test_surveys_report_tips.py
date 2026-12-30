@@ -153,7 +153,7 @@ def test_hr_gets_a_draft_or_the_mark_and_the_report_keeps_its_own_copy(env):
     page = hr.get(url).text
     panel = page.split('id="tips-fields"')[1].split("</form>")[0]
     assert LIBRARY in panel and "Чернетка з бібліотеки" in panel and panel.count("Немає відповідного тексту") == 1
-    assert "zzPEER" in panel and "Дві теми з найнижчим середнім" not in page and 'id="tips"' not in page
+    assert "zzPEER" in panel and "Поради для двох компетенцій із найнижчою оцінкою" not in page and 'id="tips"' not in page
     assert stored(env, cid) is None  # looking writes nothing
     assert hr_saves(env, hr, cid, "save", focus=OWN).status_code == 303
     raw = env.db.execute("SELECT * FROM report_recommendation").fetchone()
@@ -282,7 +282,7 @@ def test_an_older_cycle_and_a_report_without_the_block(env):
     people = browsers(app_of(env), "hr", "mgr")
     release(people["hr"], old, ANN)
     page = people["mgr"].get(f"/app/reports/{old}/{ANN}").text
-    assert "Дві теми з найнижчим середнім" in page and "tips-edit" not in page and "zzLIBRARY" not in page
+    assert "Поради для двох компетенцій із найнижчою оцінкою" in page and "tips-edit" not in page and "zzLIBRARY" not in page
     assert manager_saves(env, people["mgr"], old, team=OWN).status_code == 403
     assert "Поради для розвитку" in people["mgr"].get(f"/app/reports/{old}/{ANN}/export.csv").text
     cid = low_cycle(env)
@@ -330,14 +330,15 @@ def test_the_database_decides_who_writes(env):
 
 
 @needs_db
-def test_an_archived_cycle_is_closed_and_deleting_it_takes_the_texts(env):
+def test_closed_access_refuses_the_texts_and_deleting_the_cycle_takes_them(env):
     cid = low_cycle(env)
     people = browsers(app_of(env), "hr", "mgr")
     assert hr_saves(env, people["hr"], cid, team=OWN).status_code == 303
     bulk(people["hr"], cid, *map(mail, ("bob", "cat", "dan")))
     with as_owner(env) as db:  # before the opening: the database itself does not allow it
-        db.execute("ALTER TABLE cycle DROP CONSTRAINT cycle_check")
-        db.execute("UPDATE cycle SET archived_at = now() WHERE id = %s", (cid,))
+        db.execute("ALTER TABLE cycle DROP CONSTRAINT cycle_access_closed_finished")
+        db.execute("UPDATE cycle SET access_closed_at = now(), access_closed_by = '', access_closed_reason = 'x' "
+                   "WHERE id = %s", (cid,))
     assert manager_saves(env, people["mgr"], cid, team=CHANGED).status_code == 403
     assert hr_saves(env, people["hr"], cid).status_code == 404
     with env.web() as conn:
@@ -345,7 +346,8 @@ def test_an_archived_cycle_is_closed_and_deleting_it_takes_the_texts(env):
         for who, as_ in (("mgr", "manager"), ("hr", "hr")):
             assert repo_report_tips.save(conn, mail(who), as_, cid, ANN, 1, []) == "refused"
     with as_owner(env) as db:
-        db.execute("UPDATE cycle SET archived_at = NULL WHERE id = %s", (cid,))
+        db.execute("UPDATE cycle SET access_closed_at = NULL, access_closed_by = NULL, access_closed_reason = NULL "
+                   "WHERE id = %s", (cid,))
     assert release(people["hr"], cid).status_code == 303
     name = env.db.execute("SELECT name FROM cycle WHERE id = %s", (cid,)).fetchone()["name"]
     with env.web() as conn:

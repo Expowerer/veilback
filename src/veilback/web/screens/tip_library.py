@@ -6,13 +6,16 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
+from veilback.core import competency_map
 from veilback.core import tip_library as lib
 from veilback.i18n import tr
+from veilback.web import repo_competency_map, repo_report
 from veilback.web import repo_tip_library as store
 from veilback.web.screens.shell import templates
 
 SCOPE = "surveys_hr"
 PATH = "/app/admin/recommendations"
+LIBRARY = "/app/library"  # materials with links (0290): HR writes, everybody who has a report reads
 STATE_TITLES = {"draft": "Чернетка", "approved": "Затверджено", "retired": "Не використовується"}
 ROLE_TITLES = {"any": "Будь-хто", "employee": "Співробітник", "manager": "Керівник"}
 GROUP_TITLES = {"any": "Будь-хто", "manager": "Керівник", "peer": "Колеги", "report": "Підлеглі"}
@@ -135,3 +138,59 @@ def register(app, repo, get_conn, signed_in_email):
         version = _version(form)
         return await run_in_threadpool(lambda: answer(
             request, conn, item_id, store.step(conn, item_id, version, name, request.session["email"])))
+
+    def hr(conn, email) -> bool:
+        return SCOPE in repo.get_scopes(conn, email)
+
+    def library(request, conn, email, error=None, typed=None):
+        edits = hr(conn, email)
+        reads = edits or bool(repo_report.list_visible(conn, email, False))
+        items = store.materials(conn) if reads else []
+        groups = {}
+        for i in items:
+            groups.setdefault(i["competency_key"], (i["competency"], []))[1].append(i)
+        names = []
+        if edits:
+            spelled = {**{k: d["name"] for k, d in repo_competency_map.descriptions(conn).items()},
+                       **repo_competency_map.forms(conn)[0]}
+            names = [spelled[k] for k in sorted(spelled)]
+        saved = request.query_params.get("saved")
+        return templates.TemplateResponse(request, "library.html", {
+            "edits": edits, "reads": reads, "groups": list(groups.values()), "names": names, "error": error,
+            "typed": typed, "saved": tr("Матеріал прибрано.") if saved == "removed" else
+            tr("Матеріал збережено.") if saved == "1" else None}, status_code=400 if error else 200)
+
+    def keep(request, conn, item_id, form):
+        email = request.session["email"]
+        typed = {k: str(form.get(k) or "").strip() for k in ("title", "url", "competency")}
+        typed["id"] = str(item_id) if item_id else None
+        title, competency = " ".join(typed["title"].split()), competency_map.clean(typed["competency"])
+        if not (0 < len(title) <= 200 and 0 < len(competency) <= 100):
+            return library(request, conn, email, tr("Вкажіть назву (до 200 символів) і компетенцію (до 100)."), typed)
+        url = competency_map.https_url(typed["url"])
+        if url is None:
+            return library(request, conn, email, tr("Посилання має починатися з https://, без пробілів, до 500 символів."),
+                           typed)
+        if not store.keep_material(conn, item_id, title, url, competency, competency_map.key(competency), email):
+            return library(request, conn, email, tr("Цього матеріалу вже немає."), typed)
+        return RedirectResponse(f"{LIBRARY}?saved=1", status_code=303)
+
+    @app.get(LIBRARY)
+    def read_library(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        return library(request, conn, email)
+
+    @app.post(LIBRARY)
+    async def add_material(request: Request, conn=Depends(allowed)):
+        form = await request.form()
+        return await run_in_threadpool(lambda: keep(request, conn, None, form))
+
+    @app.post(LIBRARY + "/{item_id}")
+    async def change_material(item_id: uuid.UUID, request: Request, conn=Depends(allowed)):
+        form = await request.form()
+        return await run_in_threadpool(lambda: keep(request, conn, item_id, form))
+
+    @app.post(LIBRARY + "/{item_id}/remove")
+    def drop_material(item_id: uuid.UUID, request: Request, conn=Depends(allowed)):
+        if not store.remove_material(conn, item_id):
+            return library(request, conn, request.session["email"], tr("Цього матеріалу вже немає."))
+        return RedirectResponse(f"{LIBRARY}?saved=removed", status_code=303)

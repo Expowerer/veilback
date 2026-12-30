@@ -66,12 +66,11 @@
  "Такого рядка вже немає.": "That row no longer exists.",
  "Без відділу": "No department",
  "Нікого не позначено.": "Nobody is ticked.",
- "Оберіть керівника блоку.": "Choose the head of the branch.",
  "Позначте хоча б один відділ.": "Tick at least one department.",
  "Список задовгий: додайте його частинами.": "The list is too long: add it in parts.",
  "немає: нікого не призначено": "none: nobody is assigned",
  "покажеться, якщо буде відповідь (окрема відповідь)": "will be shown if there is an answer (shown separately)",
- " (запрошених з-поза компанії: {outside}, тому поріг {min_k} + {outside})": " (invited from outside the company: {outside}, so the threshold is {min_k} + {outside})",
+ " (запрошених ззовні: {outside}, тому потрібно на стільки ж відповідей більше)": " (invited from outside: {outside}, so that many more answers are needed)",
  "буде приховано: призначено {assigned}, потрібно щонайменше {need}{why}": "will be hidden: {assigned} assigned, at least {need} needed{why}",
  "покажеться, якщо відповість щонайменше {need} із {assigned}{why}": "will be shown if at least {need} of {assigned} answer{why}",
  "Завеликий обсяг: до {kb} КБ.": "Too large: up to {kb} KB.",
@@ -194,6 +193,5 @@
  "Не вдалося: себе не можна призначити керівником людини, якщо довідник цього не каже.": "Failed: you cannot make yourself the manager of a person when the directory does not say so.",
  "Себе не можна записати керівником людини: це має зробити інший адміністратор.": "You cannot record yourself as somebody's manager: another administrator has to do it.",
  "Створити цикл може лише людина, яка є в довіднику. Вашого запису там немає.": "Only a person who is in the directory can create a cycle. There is no record of you there.",
- "Списки або керівників змінено після того, як було обрано, хто затверджує. Оберіть цю людину ще раз і збережіть список HR: сторінка «Хто бачить звіти».": "The lists or the managers were changed after the approver was chosen. Choose that person again and save the HR list: the page “Who sees the reports”.",
- "Затвердити вибір не може ні той, хто заповнював сторінку «Хто бачить звіти», ні той, хто запускає цикл. Оберіть іншу людину на цій сторінці.": "Neither the person who filled in the page “Who sees the reports” nor the person who launches the cycle can approve the choice. Choose another person on that page."
+ "Додатковий погоджувач має бути людиною з довідника.": "The additional approver must be a person of the directory."
 }

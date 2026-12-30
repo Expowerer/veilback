@@ -1,5 +1,78 @@
 # Changelog
 
+## v0.1.23 (2026-12-30)
+
+**Before upgrading:** back up the database. Stop the scheduled jobs (the notification sender first: the old one fails
+once the migrations are in) and keep them stopped until the new version is installed. Look at the drafts of real
+cycles: a draft with two key holders from HR is now refused at launch. Going back to an earlier version is not supported: older code on an upgraded database shows again the reports that HR or an administrator closed. To go back, restore the database backup made before the upgrade together with the old code.
+The new web app and jobs refuse to start on a database that lacks one of their migrations (a newer database is
+accepted). Then apply the new migrations 0260, 0270, 0271, 0280, 0285, 0290, 0295, 0296, 0300, 0305, 0310, 0311,
+0312, 0315, 0320, 0321, 0325, 0326, 0328, 0330, 0333, 0334, 0340 and 0350, then start the new services. Who is to administer pulse
+waves needs the new right `surveys_pulse` from the grants source (whoever holds `surveys_admin` at the upgrade keeps
+both). For job titles the directory source supplies `Designation`. The team report of managers is on for new cycles
+unless `SURVEYS_TEAM_REPORTS=0`. To turn on any of the new rule switches for a real cycle, give one person the right
+`surveys_security`; comment summaries of a real cycle also need `SURVEYS_OPENROUTER_API_KEY` for the job that opens the
+reports.
+
+- New rule switches, on «Система» → «Правила анонімності», all off by default, fixed for a cycle at its launch; a real
+  cycle also needs the confirmation of the security owner. Migration 0325.
+- Switch «Коментарі підсумком»: a real cycle may collect comments; its report shows one AI summary per competency and
+  the manager's comment as written, signed. Switch «Порівняння з оригіналами» (pilot): the originals behind the summaries
+  are kept without names until a date chosen in the draft, and named readers compare them with the summaries. New
+  migrations 0333 and 0334.
+- New, both off by default (switches «Файли» and «Повний звіт для HR»): CSV and print of what the reader sees, also
+  several reports in one file; HR reads the comment summaries of a report its person opened to them. Migration 0330.
+- Switch «Changes after launch» (off by default): until the deadline a colleague can be taken off a launched list or a
+  wrong form cancelled, with a reason, asked by one person and confirmed by the reviewee's manager or HR. The answer on
+  screen and in the journal is the same whether the form had been answered; a sent answer stays counted. A confirmed
+  removal can be taken back until the deadline, again by two people. New migration 0328.
+- **New:** a running real cycle started by mistake can be stopped for good: HR of its list asks, another of that list or
+  the security owner confirms, the answers are destroyed unread. HR of the list may then copy it. New migration 0350;
+  without the unlock service and the unlock worker, schedule `lifecycle --cancellations`.
+- The originals of the pilot comparison can never be read by anybody with the HR right or anybody who took part.
+- The launch page and the anonymity page say that at most one key holder of a real cycle may be from HR.
+- New rule switch «Малі групи» (off by default): scores of groups with one or two answers are shown and counted,
+  comments are not; everybody is told before answering. A group from which a form was cancelled after the launch keeps
+  the ordinary threshold of 3. Migration 0326.
+- **Changed:** the person a report is about no longer sees the median of the department on it (screen, print, file).
+- **Changed:** the team report of managers is on for new cycles and for drafts prepared before the upgrade (such a
+  draft also gets the HR link to the 1-2-1 summary and the 3-day reminder without anyone choosing); `SURVEYS_TEAM_REPORTS=0` turns it off,
+  `1` also offers it for earlier cycles. New migration 0315.
+- New in the team report: an introduction text (HR or the administrator of the cycle), a table by type of review, people
+  sorted by total, colours within one column, a note about empty cells.
+
+- **Changed:** the repeated reminder to a manager after a low score starts at an average of 3.0 or lower (was: below 3.0)
+  and goes every 3 working days or once a week, chosen in the draft; a cycle already launched stays weekly. Migration 0320.
+- **Changed:** the letter about few filled forms goes only to a manager whose own team sent 40% of its forms or fewer, not
+  to every manager. Teams of fewer than 5 people get none. Migration 0321.
+- HR closes one published report with a reason and opens it again; every step is logged. While closed nobody reads it.
+- «Повідомити про проблему» on the report page mails the support address of `SURVEYS_SUPPORT_CONTACT`.
+- **Changed**, cycles with the current rules: the HR list of a cycle sees which reports have a topic of 3.0 or lower, that
+  recommendations were written (date, no text) and the link to the 1-2-1 summary.
+- While one report is closed, summaries by department keep counting it: its scores cannot be worked out by subtraction.
+- HR sees the link to the 1-2-1 summary in cycles launched after the upgrade; managers of earlier ones were told otherwise.
+  New migration 0312.
+- **New**, for cycles with the current rules: a person can open their own report to one HR person of the cycle's HR list or
+  to their direct manager, for a limited time, and take it back. New migration 0300.
+- **New**, two cycle settings, off by default and fixed at launch: recommendations in the report that the direct manager
+  confirms, and a weekly reminder to that manager after a low score. New migrations 0295 and 0296.
+- **New:** competencies with descriptions and a library of materials with links (migration 0290).
+- **New:** colleagues can be added to a launched list until the deadline, after an approval (migration 0260); who is
+  reviewed can be chosen by role, several colleagues at once.
+- **Changed:** Pulse is administered by its own right (migration 0285).
+- **Changed:** archiving, closing the access to reports and deleting are three separate actions; a cycle in the archive at
+  the upgrade stays closed. New cycles are listed first. New migrations 0270 and 0271.
+- **Changed:** how forms are sent is one setting of the installation, on «Система», for an administrator who also holds
+  `surveys_scores` (migration 0305).
+- **Changed:** setup pages save once, a launch checklist ends in one approval; the tabs are Questions, People, Settings; one
+  word and colour per status; after a save the person stays in place.
+- **Changed:** the report starts with the summary; texts for employees, managers, HR and key holders are in plain words.
+- **Changed:** empty comments («все ок») are left out of reports; a job title is shown on the employees page (migration
+  0280).
+- **Changed:** in test and dev mode the everyday pages carry the short sign «тестовий режим»; «тест · аудит безпеки ще не
+  пройдено» stands on the page about anonymity, which also says the small-group rule in one plain sentence.
+- **Fixed:** «Мій звіт» lists only the reader's own reports.
+
 ## v0.1.22 (2026-12-26)
 
 The service is the same as v0.1.21; only tests changed. Three tests of v0.1.21 failed with an older framework version or on a

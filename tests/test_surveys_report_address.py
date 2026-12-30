@@ -106,7 +106,7 @@ def test_the_menu_knows_the_own_report_without_an_address(env):  # noqa: F811
     ann = browsers(app_of(env), "ann")["ann"]
     for who, label in ((ANN, "Мій звіт"), (BOB, "Звіти 360°")):
         page = ann.get(report_addresses.path(env.db, cid, who)).text
-        links = re.findall(r'<a ([^>]*href="/app/reports"[^>]*)>(.*?)</a>', page.split("</nav>")[0] + page.split("<main")[0], re.S)
+        links = re.findall(r'<a ([^>]*href="/app/reports(?:\?mine=1)?"[^>]*)>(.*?)</a>', page.split("</nav>")[0] + page.split("<main")[0], re.S)
         current = {re.sub(r"<[^>]+>|\s+", " ", text).strip() for attrs, text in links if "on" in re.findall(r'class="([^"]*)"', attrs + ' class=""')[0].split()}
         assert current == {label}
 

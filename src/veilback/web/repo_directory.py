@@ -23,7 +23,7 @@ def people(conn):
     """Everybody in the directory. `access`: 'joined' | 'new' | 'listed' (= not said, see ASKED); `by_hand` = added here and not in the HR system
     yet; `corrected` = the manager was changed here, `source_manager` = who the HR system names."""
     return conn.execute(
-        """SELECT d.display_name, lower(d.work_email) AS work_email, d.department, d.location, d.tenure_band,
+        """SELECT d.display_name, lower(d.work_email) AS work_email, d.department, d.job_title,
                   coalesce(m.display_name, d.manager_email) AS manager, lower(d.manager_email) AS manager_email,
                   h.person_key IS NOT NULL AND h.joined_at IS NULL AS by_hand, h.joined_at IS NOT NULL AS was_by_hand,
                   x.person_key IS NOT NULL AS corrected, coalesce(sm.display_name, x.source_manager) AS source_manager,

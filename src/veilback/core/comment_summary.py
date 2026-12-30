@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping
 
-from veilback.core.aggregate import normalize_comment
+from veilback.core.aggregate import is_empty_comment, normalize_comment
 
 MIN_AUTHORS = 3
 SOURCE_ROLES = ("peer", "report")
@@ -53,7 +53,7 @@ def texts_per_author(answers: Iterable[Any], questions: Mapping[str, str]) -> di
         for a in submission.answers:
             where = questions.get(a.question_id)
             text = normalize_comment(a.comment or "")
-            if where and any(c.isalpha() for c in text):
+            if where and any(c.isalpha() for c in text) and not is_empty_comment(text):
                 own.setdefault(where, []).append(text)
                 if sum(any(c.isalpha() for c in word) for word in text.split()) >= MIN_WORDS:
                     long_enough.add(where)
@@ -62,6 +62,22 @@ def texts_per_author(answers: Iterable[Any], questions: Mapping[str, str]) -> di
                 continue
             out.setdefault(where, []).append("\n".join(parts))
     return out
+
+
+def signed_texts(answers: Iterable[Any], questions: Mapping[str, str],
+                 assigned: Mapping[str, int]) -> dict[str, dict[str, str]]:
+    """competency key -> role -> what the one manager of that role wrote there, as written: a manager is not anonymous.
+    A role held by more than one person is not taken. `assigned` = role -> forms given out."""
+    out: dict[str, dict[str, list[str]]] = {}
+    for submission in answers:
+        if submission.role not in ("manager", "manager2") or assigned.get(submission.role) != 1:
+            continue
+        for a in submission.answers:
+            where = questions.get(a.question_id)
+            text = normalize_comment(a.comment or "")
+            if where and any(c.isalpha() for c in text) and not is_empty_comment(text):
+                out.setdefault(where, {}).setdefault(submission.role, []).append(text)
+    return {where: {role: "\n".join(parts) for role, parts in roles.items()} for where, roles in out.items()}
 
 
 def eligible(texts: Mapping[str, list[str]], need: int, given: int) -> dict[str, list[str]]:

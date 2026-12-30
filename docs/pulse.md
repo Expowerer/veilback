@@ -133,11 +133,11 @@ In test mode a wave's name must start with `TEST`.
 |---|---|---|
 | «Пульс-форма», `/app/pulse` | every signed-in person | only their own open waves, and whether their ballot was taken |
 | wave form, `/app/pulse/answer/<id>` | people in the wave's frozen audience | the questions (each may be left «Без відповіді»), sent encrypted from the browser |
-| «Пульс: конструктор», `/app/pulse/new` | `surveys_admin` | the list of series; a new series from the catalogue: «eNPS» or «Пульс місяця» (eNPS + 3 agreement questions) |
-| «Пульс: результати», `/app/pulse/results` | `surveys_admin`, `surveys_hr` | the same list; open a series |
-| series page | `surveys_admin`, `surveys_hr` | its waves and the trend; the admin drafts a wave (name, closing date at least 3 workdays ahead). One open wave per series |
-| wave page | `surveys_admin`, `surveys_hr` | the questions, counts, key-set code and holder fingerprints; the admin launches and closes |
-| wave results and CSV | `surveys_admin`, `surveys_hr` | only after close and aggregation; hidden cells stay hidden in both; each export is audited |
+| «Пульс: конструктор», `/app/pulse/new` | `surveys_pulse` | the list of series; a new series from the catalogue: «eNPS» or «Пульс місяця» (eNPS + 3 agreement questions) |
+| «Пульс: результати», `/app/pulse/results` | `surveys_pulse`, `surveys_hr` | the same list; open a series |
+| series page | `surveys_pulse`, `surveys_hr` | its waves and the trend; the admin drafts a wave (name, closing date at least 3 workdays ahead). One open wave per series |
+| wave page | `surveys_pulse`, `surveys_hr` | the questions, counts, key-set code and holder fingerprints; the admin launches and closes |
+| wave results and CSV | `surveys_pulse`, `surveys_hr` | only after close and aggregation; hidden cells stay hidden in both; each export is audited |
 
 - «Кого опитати» [Whom to ask] is chosen with the draft: the whole company, departments, or a pasted list of people. At least
   10 people are needed at launch. A small audience mostly shows totals only, because groups under 5 stay hidden.

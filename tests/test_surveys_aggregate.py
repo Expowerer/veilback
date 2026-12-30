@@ -162,9 +162,9 @@ def test_comments_shuffled_per_question_and_empty_dropped():
 
 # rule: A6
 def test_comments_normalised_before_anything_else():
-    ans = [A("peer", "q1", 4, c) for c in (chr(0x200B), "ok\xa0 ", "a \t\n b", "ok", "   ", "x" + chr(0x200B) + "y")]
+    ans = [A("peer", "q1", 4, c) for c in (chr(0x200B), "hi\xa0 ", "a \t\n b", "hi", "   ", "x" + chr(0x200B) + "y")]
     got = run(ans).questions[0].comments["peer"]
-    assert sorted(got) == ["a b", "ok", "ok", "xy"]  # zero-width-only and blank dropped, NBSP folded
+    assert sorted(got) == ["a b", "hi", "hi", "xy"]  # zero-width-only and blank dropped, NBSP folded
 
 
 # rule: A6
@@ -271,3 +271,11 @@ def test_a3_self_and_a_lone_manager_stay_single_answers_and_two_managers_stay_hi
 def test_an_answer_from_a_group_that_was_not_asked_is_an_input_error():
     with pytest.raises(ValueError, match="not asked"):
         aggregate_report([A("peer", "q1", 3)], questions=["q1"], k=3, manager_count=1, question_roles={"q1": ["self"]})
+
+
+# rule: B4
+def test_an_empty_comment_is_not_shown_and_counts_as_none():
+    fillers = ["Все ок.", "немає", "-", "OK!", "...", "ок)"]
+    r = run([A("peer", "q1", 4, c) for c in fillers + ["все ок, але бракує тестів", "Ні", "5/5"]])
+    assert sorted(r.questions[0].comments["peer"]) == ["5/5", "Ні", "все ок, але бракує тестів"]
+    assert r.questions[0].groups["peer"].n == 9  # the score rules do not move

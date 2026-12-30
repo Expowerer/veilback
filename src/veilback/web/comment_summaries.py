@@ -5,6 +5,7 @@ report payload; nothing here can change them.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Any, Mapping, Sequence
 
 from veilback.core import comment_summary as cs
@@ -29,7 +30,9 @@ def form_questions(cycle: Mapping[str, Any], role: str, questions: Sequence[Mapp
     Nothing else is collected: no field, and an open question without one is left out."""
     if not fields_apply(cycle):
         return list(questions), False
-    read = _fields(questions) if key_role(role) in cs.SOURCE_ROLES and cycle.get("ai_paraphrase") else {}
+    # with the summaries rule (0333) a manager writes too: shown signed, as written
+    writes = key_role(role) in cs.SOURCE_ROLES or bool(cycle.get("comments_rule")) and role in ("manager", "manager2")
+    read = _fields(questions) if writes and cycle.get("ai_paraphrase") else {}
     out = [{**q, "has_comment": q.get("question_id") in read} for q in questions]
     return [q for q in out if q["has_comment"] or q.get("scored") is not False], True
 
@@ -83,8 +86,8 @@ def dropped(cycle: Mapping[str, Any], rows: Sequence[Mapping[str, Any]]) -> dict
 def settings(conn, cycle_id) -> dict | None:
     if conn is None:
         return None
-    return conn.execute("SELECT owner_rules, free_text, ai_paraphrase, summaries_for_hr, status, kind FROM cycle "
-                        "WHERE id = %s", (cycle_id,)).fetchone()
+    return conn.execute("SELECT owner_rules, free_text, ai_paraphrase, summaries_for_hr, status, kind, originals_until, "
+                        "rule_on(id, 'comments_summary') AS comments_rule FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
 
 
 def may_read(cycle: Mapping[str, Any], *, own: bool, recipient: bool, is_hr: bool) -> bool:
@@ -102,6 +105,11 @@ def report_view(payload: Any, questions: Sequence[Mapping[str, Any]]) -> dict[st
         got = stored.get(where) if isinstance(stored.get(where), dict) else {}
         text = got.get("text") if isinstance(got.get("text"), str) else ""
         out[where] = {"text": text or None, "src": got.get("src"), "none": tr(NONE_LINE)}
+    signed = payload.get("signed_comments") if isinstance(payload, dict) else None
+    for where, roles in (signed if isinstance(signed, dict) else {}).items():
+        if where in out:
+            out[where]["signed"] = [{"second": role == "manager2", "text": roles[role]}
+                                    for role in ("manager", "manager2") if roles.get(role)]
     return out
 
 
@@ -113,10 +121,48 @@ def for_report(conn, cycle: Mapping[str, Any], report: Mapping[str, Any], questi
     return report_view(report.get("payload"), questions)
 
 
-def save_draft(conn, cycle_id, summaries_for_hr: bool) -> None:
+def save_draft(conn, cycle_id, summaries_for_hr: bool, originals: str | None = None) -> None:
+    """`originals` = the date box of the pilot comparison: None = the page had none (stored value stays)."""
     if conn is not None:
         conn.execute("UPDATE cycle SET summaries_for_hr = %s WHERE id = %s AND status = 'draft'",
                  (bool(summaries_for_hr), cycle_id))
+        if originals is not None:
+            conn.execute("UPDATE cycle SET originals_until = %s WHERE id = %s AND status = 'draft'",
+                         (parse_date(originals), cycle_id))
+
+
+ORIGINALS_DATE = "Дата видалення оригіналів: після дедлайну, не пізніше ніж за рік."
+ORIGINALS_NEEDS = ("Оригінали зберігаються лише разом із підсумком ШІ: увімкніть коментарі та «ШІ переписує "
+                   "коментарі» або приберіть дату.")
+
+
+def parse_date(text: str | None) -> date | None:
+    try:
+        return date.fromisoformat((text or "").strip())
+    except ValueError:
+        return None
+
+
+def originals_problem(text: str | None, free_text: bool, ai: bool, closes=None, today: date | None = None) -> str | None:
+    """Why the date of the pilot comparison cannot be stored; None = fine (also: none given)."""
+    if not (text or "").strip():
+        return None
+    if not (free_text and ai):
+        return ORIGINALS_NEEDS
+    until, today = parse_date(text), today or date.today()
+    if until is None or not today < until <= today + timedelta(days=366) or (closes and until <= closes.date()):
+        return ORIGINALS_DATE
+    return None
+
+
+def launch_problem(conn, cycle_id) -> str | None:
+    """The same for a draft about to be launched; the database checks it again (0333)."""
+    row = conn.execute(
+        """SELECT originals_until, free_text, ai_paraphrase, closes_at, rule_on(id, 'comments_compare') AS compare,
+                  rule_on(id, 'comments_summary') AS summary FROM cycle WHERE id = %s""", (cycle_id,)).fetchone()
+    if not row or not (row["originals_until"] and row["compare"] and row["summary"]):
+        return None
+    return originals_problem(row["originals_until"].isoformat(), row["free_text"], row["ai_paraphrase"], row["closes_at"])
 
 
 NO_KEY = ("Цикл збирає коментарі, а для сервісу ШІ не задано ключ: узагальнити їх буде нічим, і звіти не відкриються. Попросіть "
@@ -145,4 +191,7 @@ def launch_note(conn, cycle: Mapping[str, Any]) -> dict | None:
                              "WHERE cycle_id = %s ORDER BY position", (cycle["id"],)).fetchall()
     read = _fields(questions)
     return {"ai": row["ai_paraphrase"], "for_hr": row["summaries_for_hr"],
+            "signed": row.get("comments_rule"),
+            "kept_until": row.get("originals_until") if row.get("comments_rule") and conn.execute(
+                "SELECT rule_on(%s, 'comments_compare') AS yes", (cycle["id"],)).fetchone()["yes"] else None,
             "left_out": [q["title"] or q["text"] for q in questions if q["question_id"] not in read]}

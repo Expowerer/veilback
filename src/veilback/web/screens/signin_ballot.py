@@ -1,4 +1,4 @@
-"""The "Вхід і участь" screen (approved mock signin.html): step 1 = how this person is signed in, step 2 = the state
+"""The "Моя участь" screen (approved mock signin.html): the state
 of their anonymous ballot per open form. Read-only: it never issues a ballot and touches no crypto (RULES B, D1, F4, F6,
 L1). Server state = the `issuance` row per own assignment (ids only, B8); browser state (a stored, not yet sent
 ballot attempt, F6) is shown by `static/js/signin_ballot.js`, because the server must not know it."""
@@ -19,6 +19,7 @@ def list_ballot_rows(conn, email):
     """Own open assignments of launched cycles with `issued` = an issuance row exists (D1: one ballot per row)."""
     return conn.execute(
         """SELECT c.id AS cycle_id, c.name AS cycle_name, p.reviewee, p.role, p.done, p.declined, c.closes_at, c.owner_rules,
+                  form_cancelled(p.cycle_id, p.reviewee, p.reviewer, p.role) AS cancelled,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
                   (i.cycle_id IS NOT NULL) AS issued
              FROM participant p JOIN cycle c ON c.id = p.cycle_id
@@ -40,7 +41,7 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool, dev_lau
     @app.get("/app/signin")
     def signin_ballot(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         viewing = getattr(request.state, "view_as", None)  # «view as» shows a declined form like an unanswered one
-        rows = [r for r in list_ballot_rows(conn, email) if viewing or not r.get("declined")]
+        rows = [r for r in list_ballot_rows(conn, email) if (viewing or not r.get("declined")) and not (r.get("cancelled") and not r["done"])]
         ids = link_code_cycle_ids([r["cycle_id"] for r in rows if not r["done"]],
                                   {str(r["cycle_id"]): r["cycle_name"] for r in rows}, test_mode, dev_launch)
         codes = cycle_codes(conn, email, ids) if ids else None

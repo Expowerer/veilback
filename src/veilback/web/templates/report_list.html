@@ -1,17 +1,19 @@
 {% extends "report_base.html" %}
 {% block body %}
-<div class="pagehead"><div><h1>Звіти 360°</h1><div class="muted">Опубліковані звіти, які ви маєте право бачити.</div></div><div class="right row"></div></div>
+<div class="pagehead"><div>{% if mine %}<h1>Мій звіт</h1>{% else %}<h1>Звіти 360°</h1><div class="muted">Звіти, які вам відкрито.</div>{% endif %}</div><div class="right row">{% if others %}<a class="btn sm" id="other-reports" href="/app/reports">Звіти інших людей, відкриті вам</a>{% endif %}</div></div>
+{% if paused %}<div class="note warn" id="own-paused">HR тимчасово закрив доступ до вашого звіту.</div>{% endif %}
 {% include "_removed_reports.html" %}
 <div class="card"><div class="tablewrap"><table>
-<tr><th>Працівник</th><th>Цикл</th><th>Опубліковано</th><th>Ознайомлення</th></tr>
+<tr><th>Працівник</th><th>Цикл</th><th>Відкрито</th><th>Прочитано</th></tr>
 {% for r in reports %}
 <tr><td><div class="row"><span class="avatar">{{ r.reviewee_name|initials }}</span><a href="/app/reports/{{ r.cycle_id }}/{{ r.link_key }}"><b>{{ r.reviewee_name }}</b></a></div></td>
 <td>{{ r.cycle_name }}</td><td>{% if r.released_at %}{{ r.released_at.strftime("%d.%m.%Y") }}{% else %}<span class="chip">працівнику ще не відкрито</span>{% endif %}</td>
-<td>{% if not r.released_at or (r.ack_enabled is defined and not r.ack_enabled) %}-{% elif r.acknowledged_at %}<span class="chip ok">ознайомлено {{ r.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% elif r.reviewee_left %}<span class="chip">не працює в компанії</span>{% else %}<span class="chip">очікує ознайомлення</span>{% endif %}</td></tr>
-{% else %}<tr><td colspan="4" class="muted">Опублікованих звітів для вас немає.</td></tr>{% endfor %}
+<td>{% if not r.released_at or (r.ack_enabled is defined and not r.ack_enabled) %}-{% elif r.acknowledged_at %}<span class="chip ok">прочитано {{ r.acknowledged_at.strftime("%d.%m.%Y") }}</span>{% elif r.reviewee_left %}<span class="chip">не працює в компанії</span>{% else %}<span class="chip">ще не прочитано</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">{% if mine %}Вам ще не відкрили звіт про вас.{% else %}Відкритих для вас звітів немає.{% endif %}</td></tr>{% endfor %}
 </table></div></div>
 {% if shared %}<div class="card" id="shared-with-me"><h2>Спільні зі мною</h2><div class="muted small">Тільки оцінки, без коментарів.</div><div class="tablewrap"><table>
 <tr><th>Працівник</th><th>Цикл</th><th>Хто відкрив</th><th>Діє до</th></tr>
 {% for s in shared %}<tr><td><a href="/app/shared/{{ s.id }}"><b>{{ s.reviewee_name }}</b></a></td><td>{{ s.cycle_name }}</td><td>{{ s.giver_name }}</td><td>{{ s.expires_at.strftime("%d.%m.%Y") }}</td></tr>
 {% endfor %}</table></div></div>{% endif %}
+{% include "_own_shared_list.html" %}{% if file_lists %}{% include "_report_file_lists.html" %}{% endif %}
 {% endblock %}

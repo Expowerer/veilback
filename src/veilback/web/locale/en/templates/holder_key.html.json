@@ -2,9 +2,8 @@
  "Ключ тримача ·": "Holder key ·",
  "Ключ тримача": "Holder key",
  "Одноразова реєстрація: ключ діє для всіх наступних циклів, де вас призначено.": "One-time registration: the key works for all later cycles where you are appointed.",
- "Код цієї сторінки є точкою довіри: скрипт лише з власних файлів, без сторонніх бібліотек.": "The code of this page is a point of trust: scripts come only from its own files, no third-party libraries.",
- "тест · аудит безпеки ще не пройдено": "test · security audit not passed yet",
- "Лише для тестових циклів. Код цієї сторінки є точкою довіри: скрипт лише з власних файлів, без сторонніх бібліотек.": "Only for test cycles. The code of this page is a point of trust: scripts come only from its own files, no third-party libraries.",
+ "тестовий режим": "test mode",
+ "Лише для тестових циклів.": "For test cycles only.",
  "Поточний стан": "Current state",
  "активний": "active",
  "відбиток": "fingerprint",
@@ -27,7 +26,7 @@
  "поточний ключ": "current key",
  "старий файл, збережіть": "old file, keep it",
  "1 · Створити ключ": "1 · Create a key",
- "Пара ключів створюється у вашому браузері. На сервер іде лише публічна частина. Приватна частина шифрується вашою парольною фразою й завантажується файлом; ніде не зберігається. Тримайте файл офлайн або в особистому менеджері паролів, не в пошті чи чаті. Якщо втратите два файли одного циклу, результати цього циклу неможливо буде відкрити.": "The key pair is created in your browser. Only the public part goes to the server. The private part is encrypted with your passphrase and downloaded as a file; it is not stored anywhere. Keep the file offline or in a personal password manager, not in mail or chat. If two files of one cycle are lost, the results of that cycle cannot be opened.",
+ "Ви створюєте файл ключа й парольну фразу до нього. Портал не зберігає ні файл, ні фразу. Зберігайте файл у себе, не в пошті чи чаті. Якщо загублено два файли з трьох, результати вже не відкрити.": "You create a key file and a passphrase for it. The portal keeps neither the file nor the passphrase. Keep the file yourself, not in e-mail or chat. If two of the three files are lost, the results cannot be opened.",
  "Парольна фраза (мінімум 12 символів)": "Passphrase (at least 12 characters)",
  "Повторіть парольну фразу": "Repeat the passphrase",
  "Створити ключ і завантажити файл": "Create the key and download the file",
@@ -38,6 +37,6 @@
  "Перевірити файл": "Check the file",
  "Витік або втрата файлу": "Leaked or lost file",
  "Повідомте про витік: усі ваші ключі буде відкликано, зареєструйте новий. Відкриті цикли, зафіксовані на цей ключ, буде позначено для HR та інших тримачів; два звіти про витік у одному циклі залишають його без відкриття результатів, відповіді знищують нечитаними.": "Report a leak: all your keys will be revoked, register a new one. Open cycles fixed to that key will be flagged for HR and the other key holders; two leak reports in one cycle leave it without opening the results, and the answers are destroyed unread.",
- "Повідомити про витік": "Report a leak",
- "Так, відкликати всі мої ключі: скасувати це не можна": "Yes, revoke all my keys: this cannot be undone"
+ "Так, відкликати всі мої ключі: скасувати це не можна": "Yes, revoke all my keys: this cannot be undone",
+ "Повідомити про витік": "Report a leak"
 }

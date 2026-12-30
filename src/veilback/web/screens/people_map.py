@@ -27,21 +27,31 @@ def figures(payload, form) -> dict:
     for s in view["sections"]:
         columns += ([(s["name"], s["name"], s["head"]["average"])] if s["name"]
                     else [(r["short"], None, r["average"]) for r in s["rows"]])
-    return {"total": view["total"]["average"], "columns": columns}
+    return {"total": view["total"]["average"], "columns": columns, "groups": view["total"]["cells"],
+            "titles": view["group_titles"]}
 
 
 def value(cell) -> float | None:
     return cell["mean"] if cell["shown"] else None
 
 
-def people_map(people, form) -> dict:
-    """`people` = [{"name", "payload", "calibrated", "link"}] -> {"head", "rows", "legend"} for `_people_map.html`."""
+def people_map(people, form, by_column=False) -> dict:
+    """`people` = [{"name", "payload", "calibrated", "link"}] -> {"head", "rows", "legend"} for `_people_map.html`.
+    `by_column` = each column (the total too) has its own colours, else one scale for the whole map."""
     head, rows = [], []
     for p in people:
         got = figures(p["payload"], form)
         head = [title for title, _, _ in got["columns"]]
         rows.append({"name": p["name"], "link": p["link"], "total": got["total"], "cal": calibrated_view(p.get("calibrated")),
                      "cells": [{"text": c["text"], "mean": c["mean"]} if c["shown"] else None for _, _, c in got["columns"]],
-                     "columns": got["columns"]})
-    colour([c for r in rows for c in r["cells"]])
+                     "columns": got["columns"], "groups": got["groups"], "titles": got["titles"]})
+    if by_column:
+        for i in range(len(head)):
+            colour([r["cells"][i] for r in rows])
+        totals = [{"mean": r["total"]["mean"]} if r["total"]["shown"] else None for r in rows]
+        colour(totals)
+        for r, heat in zip(rows, totals):
+            r["heat"] = heat and heat["cls"]
+    else:
+        colour([c for r in rows for c in r["cells"]])
     return {"head": head, "rows": rows, "legend": legend()}

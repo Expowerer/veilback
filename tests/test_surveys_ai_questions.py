@@ -73,7 +73,7 @@ def test_proposals_are_unsaved_failures_keep_the_typed_rows_and_the_day_has_a_li
     fake.answer = GOOD
     assert "Пояснює рішення" in client.post(url, data=data).text
     same = client.post(url, data={**data, "q_text": ["Пояснює рішення зрозуміло.", "Тримає домовленості."]})
-    assert 'id="ai-note"' in same.text and same.text.count('value="Тримає домовленості."') == 1  # nothing added twice
+    assert 'id="ai-note"' in same.text and same.text.count('>Тримає домовленості.</textarea>') == 1  # nothing added twice
     over = client.post(url, data=data)
     assert 'id="ai-note"' in over.text and "Пояснює рішення" not in over.text and len(fake.sent) == 5
     assert admin.execute("SELECT used FROM ai_question_day").fetchone()[0] == ai_questions.DAILY_LIMIT

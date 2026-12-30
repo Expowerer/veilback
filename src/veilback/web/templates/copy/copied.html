@@ -7,10 +7,10 @@
 {% if proposed %}<p>Колег із минулого циклу запропоновано для людей: {{ proposed }}. Це пропозиція: люди самі перевіряють і підтверджують свій список.</p>{% endif %}
 {% if managers %}<div class="note warn" id="not-carried">Керівники не такі, як у тому циклі:
 <ul>{% for m in managers %}<li>{{ m.reviewee }} ({{ {"manager": "Керівник", "manager2": "Другий керівник"}[m.role] }}): {% if m.reason == "removed" %}у тому циклі керівника прибрали вручну, тут його теж немає{% else %}було {{ m.was }}, тепер {{ m.now or "нікого" }}. {% if m.reason == "self" %}Ви самі стали б керівником цієї людини.{% elif m.reason == "conflict" %}Зміну вручну не вдалося застосувати: не дозволяють сьогоднішні звʼязки цих людей.{% else %}Позначки про зміну вручну немає, тому взято довідник.{% endif %}{% endif %}</li>{% endfor %}</ul>
-Перевірте керівників на кроці «Учасники».</div>{% endif %}
+Перевірте керівників на вкладці «Люди».</div>{% endif %}
 {% if left.people %}<div class="note warn" id="left-people">Не перенесено, бо цих людей немає в довіднику: {{ left.people|join(", ") }}.</div>{% endif %}
 {% if left.reviewers %}<div class="note warn" id="left-reviewers">Пропущені рецензенти (немає в довіднику):
 <ul>{% for r in left.reviewers %}<li>{{ r.reviewer }} → {{ r.reviewee }} ({{ {"manager": "Керівник", "manager2": "Другий керівник", "report": "Підлеглі", "peer": "Колеги", "self": "Самооцінка"}[r.role] }}){% if r.outside %}, запрошений з-поза компанії: запросіть знову{% endif %}</li>{% endfor %}</ul></div>{% endif %}
-{% if approver_gone %}<div class="note warn">Людини, яка затверджувала колег, уже немає в довіднику, тому колег тепер призначає адміністратор. Змініть це на вкладці «Правила», якщо треба.</div>{% endif %}
+{% if approver_gone %}<div class="note warn">Людини, яка затверджувала колег, уже немає в довіднику, тому колег тепер призначає адміністратор. Змініть це на вкладці «Налаштування», якщо треба.</div>{% endif %}
 <a class="btn primary" href="/app/admin/cycles/{{ cycle.id }}">Відкрити чернетку</a></div>
 {% endblock %}

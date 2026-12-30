@@ -1,10 +1,11 @@
 {% if cycle.status == "draft" %}<div class="card" id="access-confirm"><h2>Хто бачить звіти</h2>
 {% if access %}
-{% if access.cleared %}<div class="note warn" id="access-cleared-launch">Затвердження скасовано після зміни списків, керівників чи отримувачів, <a href="/app/admin/cycles/{{ cycle.id }}/access">затвердіть ще раз</a>.</div>
-{% elif not access.confirmed.at %}<div class="note warn" id="access-open">Ще не вирішено, хто з HR побачить оцінки. Без цього цикл не запуститься.</div>
+{% if access.cleared %}<div class="note warn" id="access-cleared-launch">{{ access.cleared }}</div>
+{% elif not access.confirmed.at and not access.hr_decided %}<div class="note warn" id="access-open">Ще не вирішено, хто з HR побачить оцінки. Без цього цикл не запуститься.</div>
+{% elif not access.confirmed.at %}<div class="note warn" id="access-unapproved">Вибір ще не затверджено. Без цього цикл не запуститься. Нижче те, що буде затверджено.</div>
 {% else %}<p>Затвердив вибір: {{ access.confirmed.by }}. Після запуску ця людина отримає лист із тим, що нижче.</p>{% endif %}
 <h3>HR, хто бачить оцінки</h3>
-<ul id="access-facts-hr">{% for h in access.facts.hr %}<li>{{ h.name }}{% if h.key == access.me %} <span class="chip warn">ви самі в цьому списку</span>{% elif h.self %} <span class="chip warn">у списку за власним вибором</span>{% endif %}</li>{% else %}<li>{{ "ніхто" if access.confirmed.at else "ще не вирішено" }}</li>{% endfor %}</ul>
+<ul id="access-facts-hr">{% for h in access.facts.hr %}<li>{{ h.name }}{% if h.key == access.me %} <span class="chip warn">ви самі в цьому списку</span>{% elif h.self %} <span class="chip warn">у списку за власним вибором</span>{% endif %}</li>{% else %}<li>{{ "ніхто" if access.confirmed.at or access.hr_decided else "ще не вирішено" }}</li>{% endfor %}</ul>
 <h3>Інші названі отримувачі</h3>
 <ul id="access-facts-named">{% for r in access.facts.named %}<li>{{ r.name }}: звітів {{ r.n }}{% if r.about %} (про: {{ r.about }}){% endif %}</li>{% else %}<li>нікого</li>{% endfor %}</ul>
 {% if access.facts.exceptions %}<div class="note warn" id="access-exceptions">Винятки: рядок керівника захищеної людини веде не її керівник із довідника.<ul>{% for e in access.facts.exceptions %}<li>{{ e.person }}: {{ e.manager }}</li>{% endfor %}</ul></div>{% endif %}
@@ -13,4 +14,10 @@
 {% if access.undecided %}<div class="note warn" id="access-undecided">Людей без рішення, хто отримає звіт: {{ access.undecided }}.</div>{% endif %}
 {% if access.unseen %}<div class="note warn" id="access-unseen">HR зі списку не побачить оцінок питань без компетенції: {{ access.unseen|join("; ") }}</div>{% endif %}
 {% endif %}
-<p><a class="btn" href="/app/admin/cycles/{{ cycle.id }}/access">Налаштувати, хто бачить звіти</a></p></div>{% endif %}
+<p><a class="btn" data-window href="/app/admin/cycles/{{ cycle.id }}/access">Налаштувати, хто бачить звіти</a></p>
+<div id="approval">{% if approval_note %}<div class="note bad" role="alert">{{ approval_note }}</div>{% endif %}
+{% if access and access.to_approve %}<form method="post" action="/app/admin/cycles/{{ cycle.id }}/access"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="approver">Хто затвердив цей вибір (власник компанії)</label><select id="approver" name="approver" required><option value="">Виберіть людину</option>{% for d in access.directory if d.key != access.me and d.key not in access.filled %}<option value="{{ d.key }}" {{ "selected" if d.key == access.confirmed.person }}>{{ d.name }}</option>{% endfor %}</select>
+<p class="muted small">Ця людина отримає лист із цим вибором. Себе вказати не можна.</p><details class="more muted small"><summary>Докладніше</summary>Ця людина не може ні заповнювати сторінку доступу, ні запускати цикл. Якщо потім змінити списки чи керівників, затвердити треба ще раз.</details></div>
+<button class="btn primary" type="submit" name="action" value="approve"{% if not access.settled %} disabled{% endif %}>Затвердити вибір</button>
+{% if not access.settled %}<p class="muted small" id="approval-later">Затвердити можна, коли вибрано HR і отримувачів кожного звіту.</p>{% endif %}</form>{% endif %}</div></div>{% endif %}

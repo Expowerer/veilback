@@ -16,7 +16,7 @@ pytestmark = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_UR
 CHOOSE, MANAGER = "Оберіть колег, які вас оцінять", "Керівника в довіднику не знайдено"
 CHANGE = "ще можна змінити й погодити до дедлайну"
 APPROVE = "ще можна погодити до дедлайну"
-CANNOT = "пропонувати й затверджувати їх тут не можна"
+CANNOT = "пропонувати й погоджувати їх тут не можна"
 
 
 def right(w, who, scope):
@@ -72,7 +72,7 @@ def test_the_approver_and_an_empty_page_say_one_thing(w, dbname):  # noqa: F811
     cid = w.cycle(mode="approver", approver=w.z, people=("a",))
     app = app_on(dbname)
     page = signed(app, w.z).get(f"/app/nominate?cycle={cid}").text
-    assert "Ви затверджуєте списки колег у цьому циклі." in page and CHOOSE not in page and "Ваш власний список" not in page
+    assert "Ви погоджуєте списки колег у цьому циклі." in page and CHOOSE not in page and "Ваш власний список" not in page
     alone = owned(w, w.cycle(people=()))
     page = signed(app, w.hr).get(f"/app/nominate?cycle={alone}").text
     assert page.count("Вас немає серед учасників цього циклу") == 1 and CHOOSE not in page

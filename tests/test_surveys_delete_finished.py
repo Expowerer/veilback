@@ -199,8 +199,25 @@ def test_a_test_deployment_does_not_delete_a_real_cycle(env):  # noqa: F811
         env.db.execute("SET LOCAL session_replication_role = replica")
         env.db.execute("UPDATE cycle SET real_run = true WHERE id = %s", (cid,))
     adm = browsers(app_of(env), "adm")["adm"]
-    assert "delete-finished" not in adm.get(f"/app/admin/manage/{cid}").text
+    page = adm.get(f"/app/admin/manage/{cid}").text
+    assert "delete-finished" not in page and f"/app/admin/manage/{cid}/report-access" in page  # closing is for real ones too
     assert post(adm, f"/app/admin/manage/{cid}/delete-finished", confirm_name=name_of(env, cid)).status_code == 409
+
+
+@pytest.mark.parametrize("mode", [True, False])
+def test_a_real_cycle_is_never_deleted(env, mode):  # noqa: F811
+    cid = archived(env)
+    with env.db.transaction():
+        env.db.execute("SET LOCAL session_replication_role = replica")
+        env.db.execute("UPDATE cycle SET real_run = true WHERE id = %s", (cid,))
+    before, name = rows(env, cid), name_of(env, cid)
+    with env.web() as conn:
+        assert repo_manage.delete_finished(conn, cid, "adm@x.test", name) == "real"
+    with pytest.raises(psycopg.errors.RaiseException, match="only an archived cycle"):
+        with env.db.transaction():  # even with the ticket of the function
+            env.db.execute("INSERT INTO cycle_delete_ticket VALUES (pg_current_xact_id(), %s)", (cid,))
+            env.db.execute("DELETE FROM cycle WHERE id = %s", (cid,))
+    assert rows(env, cid) == before
 
 
 @both_rules

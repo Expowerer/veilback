@@ -79,7 +79,8 @@ answered. The report keeps the total and the topic scores also as fractions, enc
 no page, file or log shows them. A cycle that only the self review is left of says «not enough data»: no zero, no level.
 
 **Median of the department.** In these cycles a report has no team column; next to the total stands the median of the
-totals of the other people of the department. It needs at least 4 others in these cycles (3 in older ones), and, as in
+totals of the other people of the department. The person the report is about
+does not get it: not on their own report, in print or in a file. It needs at least 4 others in these cycles (3 in older ones), and, as in
 «Team average in a report», never one or two of them unknown to the reader.
 
 What it does not prevent:
@@ -113,6 +114,15 @@ is for that list only, after the answers are destroyed.
 
 The file of such a cycle is an anonymous summary: the department map as the screen shows it, with no names, no number of
 reports per department and no figure of one person. An assistant answers only about the person's own report.
+
+## A report the person opens themself
+
+In cycles launched from 0.1.20 on the person a report is about may open it, for a limited time (90 days at most), to one HR
+person of the cycle's HR list or to their direct manager, and take it back at any time. Nobody else can do this for them, and
+the reader cannot pass it on or take a file. The reader sees this report only: no comments as written, no team average, no
+earlier cycle; an HR person also sees the summaries of comments when the cycle shows those to HR. The report of an HR person
+or of a protected person can go to the direct manager only. Every opening is logged and shown to the person. Figures made of
+several reports count whoever was ever given one of them this way.
 
 ## Cycle CSV, summary and calibration hints
 
@@ -150,7 +160,10 @@ What it does not prevent:
 
 ## Team score and comparison of two cycles
 
-The team report is off unless the installation turns it on (`SURVEYS_TEAM_REPORTS=1`). The team score is the mean of
+The team report is offered for cycles created from migration 0315 on (`SURVEYS_TEAM_REPORTS=1`: every cycle; `0`: off).
+Its table by type of review takes each cell from the total row of the person's own report: a hidden group is an empty
+cell, is in no total and in no average, so nothing on the page changes with what is hidden. Participation counts are not
+shown: beside the counts of the shown groups they would give the number of answers of a hidden group by subtraction. The team score is the mean of
 the totals of a manager's direct reports, from 3 people up; in cycles launched with the new rules from 4 published
 reports, with their median, made of the exact totals, and the comparison needs 4 people who are in both cycles. The comparison with the
 earlier cycle uses only people who are in the team in both cycles, and only competencies both reports have.
@@ -244,9 +257,11 @@ whether that person has answered or not.
 
 **Cycles launched from 0.1.20 on.** The range is counted only twice during collection (halfway, 3 days before the
 deadline) over a base fixed at the first count, with one border of 40%. That count also fixes both days and whether
-there are too few people for any word; a later extension adds no count, and a form HR marked as done leaves the base; the letter to managers about few forms reads the
-same stored word. That letter is judged for the whole cycle and goes to every manager with people in it, because a figure
-of one team would point at persons; somebody who gets another letter of the daily run that day finds it inside that one. A form given out after the first count moves nothing. A form given out before it counts like any other:
+there are too few people for any word; a later extension adds no count, and a form HR marked as done leaves the base; the letter to managers about few forms is judged at
+the same two moments for each manager's own direct reports, over the forms given to them to fill in. It reads only whether
+a form was sent, which nothing links to an answer; only the list of managers to write to is stored, with no figure. A team
+with fewer than five people who have a form gets no letter, nor does one where a person holds more than 40% of the forms:
+there the letter itself would say who has not sent. Somebody who gets another letter of the daily run that day finds it inside that one. A form given out after the first count moves nothing. A form given out before it counts like any other:
 whoever chose to give it out could not look at a range before and after. After the close, and only once the answers are
 destroyed, the HR list of the cycle may read by name whether a person sent all their forms (never how many, about whom or
 when; not for a person who was given one or two forms about other people, not under 10 people; logged). Who is left out
@@ -378,6 +393,98 @@ the others. When the AI service fails or the cost cap cannot cover the cycle, no
 back and can be repeated. Outside AI is refused for real cycles today, so a real cycle with free text or open questions does not
 launch. Only test data can show a comment word for word.
 
+## Anonymity rules that can be switched on
+
+Some rules can be changed by a switch: «Система» → «Правила анонімності» [System, Anonymity rules]. Every switch is off
+by default, and the rest of this page describes the product with all of them off.
+
+| Switch | What it changes for people |
+|---|---|
+| «Малі групи» [Small groups] | the report shows scores of groups with 1–2 answers; everyone who answers is warned |
+| «Зміни після запуску» [Changes after launch] | a person can be removed from a cycle and a wrong form cancelled; an answer already sent stays counted |
+| «Файли» [Files] | everyone can save as CSV or print what they see on the screen |
+| «Повний звіт для HR» [Full report for HR] | if a person opened their report to HR, HR sees all of it, with comments; authors know this in advance |
+| «Коментарі підсумком» [Comments as a summary] | a real cycle's report shows an overall summary of the comments |
+| «Коментарі як написано» [Comments as written] | a real cycle's report shows comments in the words they were written; the author may be recognised |
+
+A switch whose feature is not built yet shows «Ще не готово» [Not ready yet] and cannot be turned on.
+This is so for «Коментарі як написано» only.
+
+With «Файли» on, in a cycle at the level that allows export, a reader may save as CSV or print what their page shows: one
+report, or several reports of one cycle once all of them are open (never for a reader of one report). HR on the list gets
+the total and the competency scores only. A file says who made it and when, is logged, and the person sees it on their
+report. A saved file stays with its owner after any access ends, and several files can be set side by side. No file is
+made while viewing or acting as somebody else.
+
+With «Повний звіт для HR» on, the HR person a person opened their report to also reads the summaries of the comments,
+while the access lasts, and with «Файли» on may save or print that page. The people who write comments are told so
+before they answer. The direct manager a report is opened to gets neither comments nor a file.
+
+### Small groups
+
+With «Малі групи» on, the rest of this page changes for that cycle as follows.
+
+- The score of a group of colleagues or direct reports is shown and counts in the topic score and the total from one
+  answer. One single colleague has their own line, never merged with the manager's.
+- Comments do not change: a summary still needs three authors, and a comment is never shown from a smaller group.
+- Everybody is told before the first question and in the invitation: the only person in a role that their rating will be
+  visible, a group of two that it can be guessed, a larger group that scores are shown also when one or two answer.
+- The number of answers is not kept in the report.
+- There is no list by name of who sent all forms: next to a shown score it would say who is behind it.
+- An earlier cycle under the other rule is not compared: the page says the scores were counted differently.
+- With «Зміни після запуску» also on, a group from which a form was cancelled or a colleague removed gets the ordinary
+  rule again (three answers or more, plus the usual additions), whether that form had been sent or not. Who is left to
+  answer was chosen after the launch: a group cut down to one person would otherwise appear only if that person
+  answered. Such a group, with fewer answers, is neither shown nor counted, and reads «hidden», never «no answer». A
+  person who answered is told so before answering, on the form.
+
+What can still be learned. The reader of a report who knows who was asked learns the answer of a single colleague, and,
+from two answers, the other one if one of the two tells theirs; question averages ending only in ,00 or ,50 suggest
+that two people answered. «No answer» in a group says nobody of it answered. A person invited as an outside reviewer,
+or somebody who says they did not answer, narrows the rest down further.
+
+The lock:
+
+- The system administrator turns a switch on or off.
+- A test cycle uses a switch that is on. A real cycle also needs the confirmation of the security owner (the right
+  `surveys_security`), who is never the person that turned it on and holds neither `surveys_admin` nor `surveys_hr`.
+  Without it the launch is refused, by the web application and by the database.
+- A confirmation is for one version of the rule's text and one turning on. A changed text, or turning the switch off and
+  on again, asks for a new one.
+- The launch writes the state of all switches into the cycle. Nothing done on the page later changes a launched cycle.
+- Every action is logged with who and when; the log can only be added to.
+
+A limit: the database functions take the name of the person from the web application, as all functions here do. Whoever
+controls the web server could forge a confirmation; the log and the security owner's own record make that visible, not
+impossible.
+
+One rule has no switch: a real cycle is not launched with more than one key holder from HR.
+
+### Changes after launch
+
+With this switch a colleague or a direct report can be taken off a launched list, or a wrong form cancelled, until the
+deadline. One person asks and gives a reason (the reviewee's manager, HR, or the person who approves that list), another
+one confirms (the reviewee's manager or HR). The reviewed person does neither, and an administrator of the cycle has no
+right as such. A confirmed removal can be taken back until the deadline, again by two people: the form then works as
+before, its owner gets one letter that it is open again, the same whether they had answered, and the group keeps the
+ordinary threshold. Nothing in this step reads whether the form was sent, begun or declined:
+
+- The person who cancels, the journal and the list show the same for every form. No letter goes to the form's owner;
+  those who can confirm get one letter that a request waits.
+- An answer already sent stays counted. A form not yet sent gets no new permit, no second access and no reminder; its
+  owner reads one sentence. A form already open in a browser with its permit can still be sent, and is counted.
+- The counts do not move: the cancelled form stays in the base of the participation range, of the warning about too few
+  answers, of the letter about few forms and of the group threshold. In the list by name after the close it is left out.
+- The report of a group that lost a form keeps no number of answers and no agreement band: forms given out, minus the
+  cancelled one, set beside the number would say whether that person answered. A person with a cancelled form gets a
+  report even when nobody answered, so that the report's existence says nothing. For a summary of the comments the
+  cancelled forms do not count as given out.
+
+What can still be learned: a group keeps the number of answers it needs, so after a cancellation it may stay out of the
+report; who sees that it is in the report learns that enough of the others answered, as without a cancellation. If HR had
+given a second access, the person took the new permit and did not send, and the form was then cancelled, the group may
+stay hidden where it would be shown had the first answer been there.
+
 ## One summary of the comments per competency
 
 A cycle launched with free text shows no single comment to anybody: not rewritten ones, and not the signed comments of
@@ -413,6 +520,30 @@ it may be repeated. Until the repeat the cycle stays closed and the encrypted an
 spent permits stay as they were; the key shares confirmed in that window are deleted, so two holders confirm again in a
 new window. A service that stays down keeps the encrypted answers for as long; the operator can switch the service off, and
 the opening then goes on without summaries.
+
+## Comments in a real cycle, and the pilot comparison
+
+Both are anonymity rules (above), off until switched on and, for a real cycle, confirmed by the security owner.
+
+**Comments as a summary.** A real cycle may then collect comments. They go to the outside AI service only to make one
+summary per competency (the rules of the section above), through OpenRouter with zero data retention; without that the
+reports do not open and nothing is destroyed. The comment of a manager is shown as written, signed.
+
+**Comparison with originals.** A pilot: the cycle names a deletion date (within a year) in its draft. After the count,
+the original comments of colleagues and direct reports behind each stored summary, and the summaries, are kept in a
+store of their own until that date. Each text is sealed to the report key, has a random identifier and nothing else: no
+author, person, group, question, score, time or order, and nothing that pairs an original with its summary. Nothing is
+kept unless at least 3 people of the cycle got a summary. Only people named by the security owner for that cycle read
+it (never anybody with the administrator or the HR right, and nobody who in that cycle answered, was reviewed or
+was a manager); every opening is recorded; which text is the
+original shows after the reader marks it. The retention job deletes the texts after the date, the security owner earlier
+by hand; the totals of the marks and the record of openings stay.
+
+What can still be learned: a comment can be recognised by its content and style, above all by a reader who wrote one of
+them; a reader who also sees a report can match its summary and guess whom the originals on that subject are about; the
+two kinds are usually told apart by how they read. Whoever runs the server, with the report key and the database, reads
+the texts. Database backups and not-yet-vacuumed pages hold them after deletion, until the backups expire; after a
+restore, a deletion made by hand has to be repeated (the retention job repeats the dated one).
 
 ## What the AI rewrite does
 

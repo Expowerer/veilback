@@ -7,8 +7,8 @@ For a role-by-role summary see [roles.md](roles.md).
 
 ## 1. The scopes
 
-The engine knows six scopes (`surveys_scores` is described below): `surveys_admin`, `surveys_hr`, `surveys_exec`, `surveys_key_holder`,
-`surveys_ninebox`. The grants sync drops any other name, and the database accepts only names starting with
+The engine knows eight scopes (`surveys_scores` and `surveys_security` are described below): `surveys_admin`, `surveys_pulse`,
+`surveys_hr`, `surveys_exec`, `surveys_key_holder`, `surveys_ninebox`. The grants sync drops any other name, and the database accepts only names starting with
 `surveys_`.
 
 Employees and managers need no scope. Being in the directory copy is enough to sign in, answer forms,
@@ -30,8 +30,11 @@ Refusals:
 | | «Відкриття результатів» [Opening results]: open / cancel a window | 403 |
 | | «Результати циклу» [Cycle results]: the publication tab, read-only (also `surveys_hr`) | the tab is not shown |
 | | «Обрати колег для оцінки»: every list; adds and approves peers for anyone; the only role that writes peers in admin-picks mode | sees own list and direct reports' lists only |
-| | «Система» [System], and the score weights and levels there | 403 |
-| `surveys_scores` (beside `surveys_admin`) | «Система»: change the score weights and levels | read only; saving is 403 |
+| | «Система» [System], and «Налаштування оцінювання» [Scoring settings] | 403 |
+| `surveys_scores` (beside `surveys_admin`) | «Налаштування оцінювання»: change the score weights and levels | read only; saving is 403 |
+| `surveys_scores` (beside `surveys_admin`), also | «Система» → «Правила анонімності»: turn a rule switch on or off | not shown; 403 |
+| `surveys_security` (nobody has it by default; not beside `surveys_admin` or `surveys_hr`) | «Система» → «Правила анонімності»: confirm or refuse a switched-on rule for real cycles, never one the same person turned on | a real cycle with such a rule does not launch |
+| `surveys_pulse` | «Пульс: конструктор» [Pulse: builder]: series, waves, launch and close; «Пульс: результати» (also `surveys_hr`); opening, changing and deleting the person's own pulse waves | 403; a 360 administrator does not see another person's pulse wave at all |
 | `surveys_hr` | «Звіти 360°» [360 reports]: every published report | sees own and direct reports' reports only |
 | | «Результати циклу»: calibration tab, calibrate, publish, name the manager for access | the calibration tab is 403; publish buttons say «лише HR (surveys_hr)» [HR only] |
 | | «Допомога учасникам» [Participant support]: mark done, re-issue a ballot | 403 |
@@ -48,9 +51,14 @@ Refusals:
 
 The UI names the scopes as follows:
 
-- «Акаунт» [Account]: «HR-адмін» (`surveys_admin`), «Звіти HR» (`surveys_hr`), «Тримач ключа»
+- «Акаунт» [Account]: «Безпека правил» (`surveys_security`), «HR-адмін» (`surveys_admin`), «Пульс-адмін» (`surveys_pulse`), «Звіти HR» (`surveys_hr`), «Тримач ключа»
   (`surveys_key_holder`), «Керівництво (CEO)» (`surveys_exec`).
-- Test sign-in and view-as: «Адмін циклів», «HR», «Керівництво», «Тримач ключа», «9-box».
+- Test sign-in and view-as: «Адмін циклів», «Пульс-адмін», «HR», «Керівництво», «Тримач ключа», «9-box».
+
+The 360 and the pulse rights are apart (migration 0285): `surveys_admin` opens nothing of the pulse
+administration and `surveys_pulse` nothing of the 360 administration. Who held `surveys_admin` when an existing
+database was upgraded keeps both, for as long as they hold `surveys_admin`; to end the pulse right of such a
+person earlier, delete their row from `pulse_admin_carried`. Neither right goes together with a key holder's seat.
 
 ## 2. Where grants come from
 

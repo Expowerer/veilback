@@ -10,9 +10,11 @@ from fastapi.responses import RedirectResponse
 from veilback.core import report_check as rc
 from veilback.core.cycle_kind import step_refusal
 from veilback.core.notify import KYIV, today_kyiv
+from veilback.core.one_to_one import clean_link
 from veilback.core.run_mode import mode_for
 from veilback.i18n import tr
-from veilback.web import repo_calibrate, repo_one_to_one, repo_report, repo_report_check, repo_report_tips, report_address
+from veilback.web import (repo_calibrate, repo_one_to_one, repo_report, repo_report_check, repo_report_followup,
+                          repo_report_tips, report_address)
 from veilback.web.screens import report_tips
 from veilback.web.screens.one_to_one import with_term
 from veilback.web.screens.report import HR_SCOPE, build_view
@@ -61,7 +63,7 @@ def _changed(row):
 def waits_for(meeting, opened: bool) -> str | None:
     """Whose step is next: the manager's link, HR opening the report, the person's confirmation. None = all done, or
     'nobody': no recipient of the report holds the meeting."""
-    if not meeting["link_at"]:  # whether there is a link; with the new rules HR never gets the link itself
+    if not meeting["link_at"]:
         return "manager" if meeting["managers"] else "nobody"
     return None if meeting["confirmed_at"] else "person" if opened else "opening"
 
@@ -72,21 +74,34 @@ def cycle_list(conn, cycle, reports, email, is_hr: bool, now) -> dict:
     owner = repo_report.has_owner_rules(conn, cycle["id"])
     # with the rules of 0190 the list is names and states only: nothing made from an answer or written about a person
     marks = is_hr and not owner
-    low = low_reports(conn, cycle["id"], reports) if marks else {}
+    # SHR-7: with the new rules only the HR list of the cycle sees which reports have a low topic, and only for the
+    # reports whose scores it may read (never one's own, never a protected one); the list stays in the order of names
+    seen = {r["reviewee"] for r in rows if r["sees_scores"]} if is_hr and owner else set()
+    if is_hr and owner and repo_report.on_hr_list(conn, email, cycle["id"]):
+        low = low_reports(conn, cycle["id"], [r for r in reports if r["reviewee"] in seen])
+    else:
+        low = low_reports(conn, cycle["id"], reports) if marks else {}
     meetings = repo_one_to_one.for_cycle(conn, cycle["id"]) if is_hr else {}
     tips = repo_report_tips.for_list(conn, cycle["id"]) if marks else {}
+    written = repo_report_followup.written(conn, cycle["id"]) if is_hr and owner else {}  # REP-12: the day, never the text
     today = today_kyiv(now)
     out = []
     for r in rows:
         state = rc.state(r)
+        closed = r["closed"]
         words = OWNER_STATES if owner else STATES
         # before the opening nobody has been told who receives the report: no word about a meeting yet
-        meeting = None if r["own"] or (owner and r["released_at"] is None) else meetings.get(r["reviewee"])
+        meeting = None if closed or r["own"] or (owner and r["released_at"] is None) else meetings.get(r["reviewee"])
         if meeting:
             done = bool(meeting["link_at"] and meeting["confirmed_at"])
-            meeting = with_term({**meeting, "done": done, "waits": waits_for(meeting, r["released_at"] is not None)}, today)
+            # FUP-2: with the new rules the link goes to HR only for a report whose scores it may read
+            link = meeting["link"] if (not owner or r["sees_scores"]) else None
+            meeting = with_term({**meeting, "link": clean_link(link), "done": done,
+                                 "waits": waits_for(meeting, r["released_at"] is not None)}, today)
         out.append({"reviewee": r["reviewee"], "link_key": r["link_key"], "name": r["name"], "own": r["own"], "state": state,
-                    "chip": (words[state][0], tr(words[state][1])), "described": r["described"] and marks,
+                    "chip": ("warn", tr("Доступ закрито")) if closed else (words[state][0], tr(words[state][1])), "closed": closed,
+                    "written": None if r["own"] or r["reviewee"] not in written else written[r["reviewee"]].astimezone(KYIV),
+                    "described": r["described"] and marks,
                     "waits_ack": owner and state == rc.OPENED and cycle.get("ack_enabled"),
                     "sees": owner and r["sees_scores"],
                     "tips": not r["own"] and r["reviewee"] in tips, "tips_changed": None if r["own"] else _changed(tips.get(r["reviewee"])),

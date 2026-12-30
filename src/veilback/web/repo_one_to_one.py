@@ -27,6 +27,11 @@ def cycle_rules(conn, cycle_id) -> bool:
     return bool(row and row["owner_rules"])
 
 
+def hr_reads_link(conn, cycle_id) -> bool:
+    row = conn.execute("SELECT hr_meeting_link FROM cycle WHERE id = %s", (cycle_id,)).fetchone()
+    return bool(row and row["hr_meeting_link"])
+
+
 def has_manager(conn, cycle_id, reviewee) -> bool:
     """A manager of this report who can hold the meeting (0205): without one there is none."""
     return conn.execute(
@@ -61,10 +66,10 @@ def for_manager(conn, email) -> list[dict]:
 
 def for_cycle(conn, cycle_id) -> dict:
     """For HR: reviewee -> managers, the day of the letter (the later one of two managers), link and confirmation, for every
-    checked report. `managers` None = no manager of the report can hold the meeting. With the new rules: every opened report,
-    and never the link itself, only `link_at` (whether there is one)."""
+    checked report. `managers` None = no manager of the report can hold the meeting. With the new rules: every opened
+    report. The link itself is None in a cycle whose managers were told that HR does not see it (0312)."""
     rows = conn.execute(
-        """SELECT r.reviewee, CASE WHEN c.owner_rules THEN NULL ELSE o.link END AS link, o.link_at, o.confirmed_at,
+        """SELECT r.reviewee, CASE WHEN c.hr_meeting_link THEN o.link END AS link, o.link_at, o.confirmed_at,
                   """ + SINCE + """ AS checked_at, max(n.sent_on) AS sent_on,
                   string_agg(m.display_name, ', ' ORDER BY m.display_name) AS managers
              FROM report r JOIN cycle c ON c.id = r.cycle_id
@@ -74,6 +79,6 @@ def for_cycle(conn, cycle_id) -> dict:
              LEFT JOIN one_to_one_notice n ON n.cycle_id = r.cycle_id AND n.person_key = m.person_key
             WHERE r.cycle_id = %s AND c.report_check AND """ + SINCE + """ IS NOT NULL AND NOT r.reviewee_left
               AND """
-        + STILL_HERE + " AND " + OPEN_REPORT + " GROUP BY r.reviewee, r.checked_at, r.released_at, c.owner_rules, o.link, "
+        + STILL_HERE + " AND " + OPEN_REPORT + " GROUP BY r.reviewee, r.checked_at, r.released_at, c.owner_rules, c.hr_meeting_link, o.link, "
         "o.link_at, o.confirmed_at", (cycle_id,)).fetchall()
     return {r["reviewee"]: r for r in rows}

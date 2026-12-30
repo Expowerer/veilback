@@ -33,7 +33,7 @@ PICKER = 'name="holder1"'  # the holder picker's first select
 def make_app(web, enabled):
     class Repo:
         def get_scopes(self, conn, email):
-            return {ADMIN: {"surveys_admin"}, HR: {"surveys_hr"}}.get(email, set())
+            return {ADMIN: {"surveys_admin", "surveys_pulse"}, HR: {"surveys_hr"}}.get(email, set())
 
     def me(request: Request, conn=None):  # pulse_admin calls it as (request, conn)
         if not request.headers.get("x-user"):
@@ -64,6 +64,8 @@ def seed_cycle(admin, name):
         admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING",
                       (e, e.split("@")[0], "pk-" + e))
     an_admin.make(admin, ADMIN)
+    admin.execute("INSERT INTO directory_grant (email, scope, person_key) SELECT email, 'surveys_pulse', person_key "
+                  "FROM directory_grant WHERE email = %s AND scope = 'surveys_admin' ON CONFLICT DO NOTHING", (ADMIN,))
     cid = admin.execute("INSERT INTO cycle (name, closes_at) VALUES (%s, now() + interval '30 days') RETURNING id",
                         (name,)).fetchone()[0]  # 0.1.20: a 360 cycle is not launched without a deadline
     admin.execute("INSERT INTO cycle_question (cycle_id, position, question_id) VALUES (%s, 1, 'q1')", (cid,))
@@ -87,7 +89,7 @@ def test_with_the_setting_on_nothing_asks_for_holders_from_setup_to_results(conn
     client = make_app(web, enabled=True)
     cid = seed_cycle(admin, "TEST walk")
     pages = {"setup": client.get(f"/app/admin/cycles/{cid}", headers=as_(ADMIN)).text}
-    assert "запуск із тестовими ключами (без тримачів)" in pages["setup"] and PICKER not in pages["setup"]
+    assert PICKER not in pages["setup"]
     draft_page = client.get(f"/app/admin/cycles/{cid}/launch", headers=as_(ADMIN)).text
     assert draft_page.index('id="test-keys-card"') < draft_page.index('<details class="card" id="real-holders">') < draft_page.index(PICKER)
     assert testkeys.NO_ANONYMITY in draft_page
@@ -205,7 +207,6 @@ def test_with_the_setting_off_every_step_still_demands_holders(conns):  # noqa: 
     admin, web, agg = conns
     client = make_app(web, enabled=False)
     cid = seed_cycle(admin, "TEST off")
-    assert "Тримачі ключа обираються на наступному кроці" in client.get(f"/app/admin/cycles/{cid}", headers=as_(ADMIN)).text
     page = client.get(f"/app/admin/cycles/{cid}/launch", headers=as_(ADMIN)).text
     assert PICKER in page and 'id="test-keys-card"' not in page and "Потрібно щонайменше 3" in page
     r = client.post(f"/app/admin/cycles/{cid}/launch", data={"test_keys": "1"}, headers=as_(ADMIN))

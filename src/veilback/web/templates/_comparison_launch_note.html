@@ -1,0 +1,2 @@
+{# The launch page of a draft with the summaries rule: the signed comment and the pilot comparison (0333). #}
+<div class="note" id="signed-launch">Коментар керівника потрапляє у звіт дослівно, з підписом.</div>{% if summary_note.kept_until %}<div class="note warn" id="kept-launch">Пілот: коментарі колег і підлеглих як написано зберігатимуться без імен до {{ summary_note.kept_until.strftime("%d.%m.%Y") }}. Читати їх зможуть лише люди, яких назве відповідальний за безпеку. Якщо висновки матимуть менше ніж 3 людини, оригінали не зберігаються.</div>{% endif %}

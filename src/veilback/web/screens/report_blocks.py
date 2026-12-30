@@ -11,7 +11,7 @@ from fastapi.responses import RedirectResponse
 from veilback.i18n import tr
 from veilback.core.report_blocks import ALWAYS, BLOCKS, chosen, comments_unread, from_form
 from veilback.core import competency
-from veilback.web import cycle_frame, repo_cycles
+from veilback.web import cycle_frame, repo_cycles, repo_report_followup
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -48,7 +48,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
             "saved": request.query_params.get("saved") == "1", "always": ALWAYS, "count": len(BLOCKS),
             "blocks": [{"key": b, "title": tr(TITLES[b]), "on": b in shown, "place": i + 1} for i, b in enumerate(order)],
             "topics": topics, "topics_form": report_repo.topics_form(questions), "topics_error": topics_error,
-            "topic_names": [name for name, _ in competency.arrange(questions) if name]},
+            "topic_names": [name for name, _ in competency.arrange(questions) if name],
+            "follow": repo_report_followup.settings(conn, cycle_id)},
             status_code=409 if topics_error else 200)
 
     @app.get(PATH)
@@ -75,4 +76,6 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         if not await run_in_threadpool(report_repo.set_report_blocks, conn, cycle_id, from_form(form),
                                        form.get("ack") == "1"):
             raise HTTPException(status_code=409, detail="the cycle is not a draft")
+        await run_in_threadpool(repo_report_followup.save_settings, conn, cycle_id, form.get("tips_in_report") == "1",
+                                form.get("low_reminder") == "1", 7 if form.get("low_reminder_days") == "7" else 3)
         return RedirectResponse(f"/app/admin/cycles/{cycle_id}/report-blocks?saved=1", status_code=303)

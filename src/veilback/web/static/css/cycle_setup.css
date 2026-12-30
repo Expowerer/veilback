@@ -5,8 +5,10 @@ label.switch{cursor:pointer}
 
 /* step «Форми» */
 table.questions td{vertical-align:top}
-table.questions tr.q-bad input[name=q_text]{border-color:var(--bad)}
+table.questions tr.q-bad textarea[name=q_text]{border-color:var(--bad)}
 table.questions select{min-width:13em}
+table.questions td:nth-child(2){width:100%}
+textarea.q-long{display:block;width:100%;field-sizing:content} /* grows with the text; elsewhere `rows` of the server shows it in full */
 details.add-q>summary{list-style:none;cursor:pointer}
 details.add-q[open]>.row{margin-top:6px}
 @media(max-width:760px){ /* one card per question: nothing is cut and the page does not scroll sideways */
@@ -15,7 +17,7 @@ details.add-q[open]>.row{margin-top:6px}
   table.questions tr{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:10px}
   table.questions td{border:0;padding:3px 0}
   table.questions td.q-no{font-weight:700}table.questions td.q-no::before{content:"№ "}
-  table.questions select,table.questions input[type=text]{width:100%;min-width:0;max-width:100%}
+  table.questions select,table.questions input[type=text],table.questions textarea{width:100%;min-width:0;max-width:100%}
   table.questions label{display:inline-block;margin-right:8px}
   table.questions td.acts{white-space:normal}
 }

@@ -16,18 +16,19 @@ from veilback.web.screens.shell import templates
 PATH = "/app/admin/cycles/{cycle_id}/reports"
 STATES = {"waiting": ("", "Чекає на відкриття"), "checking": ("warn", "На перевірці"), "checked": ("brand", "Перевірено"),
           "ready": ("brand", "Готовий, не відкрито"), "opened": ("ok", "Відкрито"), "read": ("ok", "Прочитано"),
-          "none": ("", "Звіту немає"), "unsaid": ("", "Стан бачить лише HR зі списку циклу")}
+          "closed": ("warn", "Доступ закрито"), "none": ("", "Звіту немає"), "unsaid": ("", "Стан бачить лише HR зі списку циклу")}
 
 
 def people(conn, cycle_id, email) -> list:
     """Everybody under review with the state columns of their report, if there is one."""
     return conn.execute(
         """WITH rated AS (SELECT DISTINCT lower(reviewee) AS reviewee FROM participant WHERE cycle_id = %s AND approved),
-                rep AS (SELECT r.reviewee, r.link_key, r.reviewee_person, r.checked_at, r.released_at, """ + repo_report.ACKNOWLEDGED + """ AS acknowledged_at
-                          FROM report r WHERE r.cycle_id = %s AND """ + repo_report.OPEN_REPORT + """)
+                rep AS (SELECT r.reviewee, r.link_key, r.reviewee_person, r.checked_at, r.released_at, """ + repo_report.ACKNOWLEDGED + """ AS acknowledged_at,
+                               r.access_closed_at IS NOT NULL AS closed
+                          FROM report r WHERE r.cycle_id = %s AND """ + repo_report.CYCLE_OPEN + """)
            SELECT coalesce(rep.reviewee, rated.reviewee) AS reviewee,
                   coalesce(p.display_name, d.display_name, rep.reviewee, rated.reviewee) AS name, rep.link_key,
-                  rep.reviewee IS NOT NULL AS has_row, rated.reviewee IS NOT NULL AS asked, rep.checked_at, rep.released_at, rep.acknowledged_at,
+                  rep.reviewee IS NOT NULL AS has_row, rated.reviewee IS NOT NULL AS asked, rep.checked_at, rep.released_at, rep.acknowledged_at, rep.closed,
                   coalesce(rep.reviewee_person = """ + repo_report.ME + """, false)
                       OR coalesce(lower(rep.reviewee), rated.reviewee) = lower(%s) AS own
              FROM rated FULL JOIN rep ON lower(rep.reviewee) = rated.reviewee
@@ -74,10 +75,12 @@ def listing(conn, cycle: dict, email: str, hr: bool) -> dict:
             if not hr:
                 continue
             state = "none"
+        elif r["closed"]:
+            state = "closed"
         rows.append({"reviewee": r["reviewee"], "link_key": r["link_key"], "name": r["name"], "own": r["own"], "state": state,
                      "chip": (STATES[state][0], tr(STATES[state][1])),
                      # the report page decides who reads; HR gets the way to it once it exists
-                     "link": hr and r["has_row"] and not (r["own"] and r["released_at"] is None)
+                     "link": hr and r["has_row"] and state != "closed" and not (r["own"] and r["released_at"] is None)
                      and may_read(conn, cycle, r["reviewee"], email, r["own"])})
     present = [(key, tr(label), sum(x["state"] == key for x in rows)) for key, (_, label) in STATES.items()]
     return {"rows": rows, "states": [s for s in present if s[2]], "unsaid": unsaid}

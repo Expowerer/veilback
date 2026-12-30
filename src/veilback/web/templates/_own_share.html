@@ -1,0 +1,23 @@
+{# The person's own report: opening it to one more reader (0300). #}
+{% set base = "/app/reports/" ~ report.cycle_id ~ "/" ~ report.link_key ~ "/own-share" %}
+<div class="card noprint" id="own-share"><b>Відкрити мій звіт</b>
+<p class="muted small m0">{% if own_share.hr_full and not own_share.protected %}Ви можете на час відкрити цей звіт одній людині. Порівняння з командою й попереднім циклом вона не побачить.{% if own_share.hr_full_comments %} Фахівець HR побачить увесь звіт, разом з узагальненнями коментарів. Керівник коментарів не побачить.{% else %} Вона побачить оцінки, радар і поради.{% endif %}{% if own_share.hr_files %} Фахівець HR зможе зберегти те, що бачить, файлом або надрукувати, доки доступ діє, і ви це побачите. Збережений файл залишиться в нього й після того, як ви заберете доступ. Керівник файлу зробити не зможе.{% else %} Завантажити, надрукувати чи передати звіт далі вона не зможе.{% endif %}{% else %}Ви можете на час відкрити цей звіт одній людині. Вона побачить те саме, що й ви: оцінки, радар і поради. Коментарів вона не побачить, порівняння з командою й попереднім циклом теж. Завантажити, надрукувати чи передати звіт далі вона не зможе.{% endif %}</p>
+{% if own_share.hr_comments and not own_share.hr_full and not own_share.protected %}<p class="muted small m0" id="own-share-hr">Людині з HR буде видно також узагальнення коментарів: так налаштовано цей цикл.</p>{% endif %}
+{% if own_share.message %}<div class="note" id="own-share-message">{{ own_share.message }}</div>{% endif %}
+{% if own_share.shares %}<div class="tablewrap"><table id="own-share-list">
+<tr><th>Хто має доступ</th><th>Діє до</th><th>Коли відкривали</th><th></th></tr>
+{% for s in own_share.shares %}<tr><td>{{ s.name or "Людини вже немає в довіднику" }}<div class="muted small">{% if s.kind == "manager" %}Керівник{% else %}HR{% endif %}</div></td>
+<td>{% if s.live %}{{ s.until_day.strftime("%d.%m.%Y") }}{% elif s.withdrawn %}<span class="muted">Забрано {{ s.ended_at.strftime("%d.%m.%Y") }}</span>{% elif s.until_day < own_share.today %}<span class="muted">Закінчився {{ s.until_day.strftime("%d.%m.%Y") }}</span>{% else %}<span class="muted">Не діє</span>{% endif %}</td>
+<td>{% for at in s.opened %}<div>{{ at }}</div>{% else %}<span class="muted">Ще не відкривали</span>{% endfor %}</td>
+<td>{% if s.live and own_share.can %}<form method="post" action="{{ base }}/{{ s.id }}/withdraw"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Забрати доступ</button></form>{% endif %}</td></tr>
+{% endfor %}</table></div>{% endif %}
+{% if own_share.can %}
+{% if own_share.protected %}<div class="note" id="own-share-protected">Ваш звіт захищений, тому відкрити його можна лише вашому безпосередньому керівнику. Колегам з HR відкрити його не можна.</div>{% endif %}
+{% if own_share.people %}<form method="post" action="{{ base }}" class="row mt8"><input type="hidden" name="csrf" value="{{ csrf }}">
+<label for="own-share-to">Кому</label><select id="own-share-to" name="recipient" required><option value="">Виберіть людину</option>
+{% for p in own_share.people %}<option value="{{ p.email }}">{{ p.name }}, {% if p.kind == "manager" %}мій керівник{% else %}HR{% endif %}</option>{% endfor %}</select>
+<label for="own-share-until">До якої дати включно</label><input type="date" id="own-share-until" name="until" required value="{{ own_share.suggested }}" min="{{ own_share.first }}" max="{{ own_share.last }}">
+<button class="btn primary" type="submit">Відкрити доступ</button></form>
+{% else %}<p class="muted" id="own-share-nobody">Зараз немає людини, якій можна відкрити звіт.</p>{% endif %}
+{% endif %}
+</div>

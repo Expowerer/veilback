@@ -12,5 +12,6 @@
  "Жодну форму про цю людину ще не надіслано.": "No form about this person has been sent yet.",
  "Колег у списку немає: після погодження підуть лише інші форми про цю людину, а група «Колеги» у звіті не покажеться.": "There are no colleagues on the list: after the approval only the other forms about this person go out, and the group Colleagues is not shown in the report.",
  "Усі форми про цю людину підуть одночасно. Після цього список змінити не можна.": "All forms about this person go out at once. After that the list cannot be changed.",
- "Погодити: без колег": "Approve: no colleagues"
+ "Погодити: без колег": "Approve: no colleagues",
+ "У списку менше трьох колег. Продовжити можна: оцінки будуть у звіті, і їх легко вгадати. Колег про це попередять.": "Fewer than three colleagues are on the list. You can go on: their ratings will be in the report and are easy to guess. The colleagues will be told."
 }

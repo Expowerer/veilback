@@ -1,0 +1,3 @@
+{# What a manager is told before the first question in a cycle with the summaries rule (0333): signed, as written. #}
+{% if questions|selectattr("has_comment")|list %}<div class="note" id="af-signed">Ваш коментар покажемо дослівно як слова керівника. Не пишіть, що вам казали інші. Його прочитають людина, яку ви оцінюєте, і отримувачі її звіту{% if review.summaries_for_hr %}, а також HR{% endif %}.{% if review.hr_full_report and not review.summaries_for_hr %} Якщо людина, яку ви оцінюєте, сама відкриє звіт фахівцю HR, той теж прочитає ваш коментар дослівно.{% endif %}</div>
+{% else %}<div class="note" id="af-no-comments">У цій формі немає полів для коментарів.</div>{% endif %}

@@ -23,7 +23,7 @@ from veilback.web.screens import cycle_setup, pulse, receipt, report_check, resu
 from sealed import sealed
 
 ADM, HR = {"x-user": "admin@x.test"}, {"x-user": "hr@x.test"}
-TEST_LABELS = ("аудит безпеки ще не пройдено", "естові цикли", "естових циклів", "естового циклу")
+TEST_LABELS = ("аудит безпеки ще не пройдено", ">тестовий режим</span>", "естові цикли", "естових циклів", "естового циклу")
 
 
 class Repo:
@@ -147,7 +147,7 @@ def test_test_keys_never_unlock_a_real_cycle_and_the_label_stays_in_test_mode(co
     for mode in ("real", "test"):
         client = make_app(web, mode, test_keys=True)
         assert client.post(f"/app/unlock/{cid}/test-keys", headers=ADM).status_code == 409
-    assert "аудит безпеки ще не пройдено" in client.get("/app/unlock", headers=ADM).text
+    assert ">тестовий режим</span>" in client.get("/app/unlock", headers=ADM).text
 
 
 def test_lists_follow_the_step_rule_and_real_mode_never_lists_a_pulse_wave():

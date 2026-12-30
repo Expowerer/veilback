@@ -7,15 +7,16 @@
 <div class="pagehead"><div>{% if not sample %}<div class="crumb"><a href="/app/admin/cycles/{{ cycle.id }}">{{ cycle.name }}</a> ›</div>{% endif %}
   <h1>Попередній перегляд форми</h1>
   <div class="muted">Так форму побачить рецензент. Відповіді з перегляду нікуди не надсилаються й не зберігаються.</div></div><div class="right row"></div></div>
-{% if not sample %}<nav class="row wrap" id="preview-roles" aria-label="Роль рецензента">{% for code, label in role_titles.items() %}<a class="btn sm{{ ' primary' if code == role }}" href="/app/admin/cycles/{{ cycle.id }}/preview?role={{ code }}">{{ label }}</a>{% endfor %}</nav>{% endif %}
+{% if not sample %}<div class="preview-bar"><a class="btn sm" id="preview-back" href="/app/admin/cycles/{{ cycle.id }}?step=f">← До питань</a>
+<nav class="row" id="preview-roles" aria-label="Роль рецензента">{% for code, label in role_titles.items() %}<a class="btn sm{{ ' primary' if code == role }}" href="/app/admin/cycles/{{ cycle.id }}/preview?role={{ code }}"{% if code == role %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav></div>{% endif %}
 <div id="af">
   <div class="card">
     <h2>{{ title }}</h2>
-    <p class="muted">{{ send.who(role, k_min) }}</p>
+    <p class="muted">{{ send.who(role, k_min, review.small_groups) }}</p>
     <p class="muted">Ви оцінюєте: імʼя людини{{ send.rated(role) }}.</p>
     {% if closes %}<div class="note">Дедлайн {{ closes }}.</div>{% endif %}
     <div class="small muted">{{ level_text }}</div>
-    <div class="small muted">{% if r4.readers %}{{ r4.readers }}{% else %}Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }};{% endif %} групи менші за {{ k_min }} людей приховані.</div>
+    <div class="small muted">{% if r4.readers %}{{ r4.readers }}{% if r4.opens %} {{ r4.opens }}{% endif %}{% else %}Керівник бачитиме {{ r4.manager }}, HR: {{ r4.hr }};{% endif %} {% if review.small_groups %}Оцінки груп з 1–2 відповідями видно у звіті.{% else %}групи менші за {{ k_min }} людей приховані.{% endif %}</div>
     {% if cycle.intro %}<div class="intro" id="af-intro">{{ cycle.intro }}</div>{% endif %}
     {% set for_reviewer = true %}{% include "_score_rules.html" %}
     {% if left_out %}<div class="note warn" id="preview-left-out">У формі цієї ролі не буде відкритих питань, бо їхні тексти не збираються: {{ left_out|join("; ") }}.</div>{% endif %}

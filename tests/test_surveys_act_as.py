@@ -289,7 +289,7 @@ REFUSED_POSTS = [("/app/holder/key", {}), ("/app/holder/key/challenge", {}), ("/
                  ("/app/holder/key/revoke", {}), ("/app/holder/code/{id}/announced", {}), ("/app/unlock/{id}/share", {}),
                  ("/app/results/access", {}), ("/app/admin/employees/manager", {}), ("/app/admin/employees/add", {}),
                  ("/app/account/language", {"lang": "en"}), ("/app/account/assistant", {"action": "create"}), ("/app/assistant", {}),
-                 ("/app/system/scores", {}), ("/app/test-login", {"email": BOB}), ("/app/act-as", {"person": BOB}),
+                 ("/app/system/scores", {}), ("/app/system/send-mode", {}), ("/app/test-login", {"email": BOB}), ("/app/act-as", {"person": BOB}),
                  ("/app/admin/progress/{id}/remind", {}), ("/app/admin/cycles/{id}/notify-closed", {}),
                  ("/app/admin/cycles/{id}/guest-invite", {}), ("/app/guest/i/enter", {})]
 

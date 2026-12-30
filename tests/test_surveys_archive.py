@@ -1,5 +1,5 @@
-"""An archived cycle's reports are closed (0089, 0109): for every reader, published -> readable, archived -> the answer
-of a cycle that does not exist, restored -> the same again. Real Postgres as `surveys_web` (VEILBACK_TEST_PG_DSN); the
+"""Archive, closed access and delete are separate (0270). Closed access: for every reader, published -> readable, closed
+-> the answer of a cycle that does not exist, reopened -> the same again. The archive alone changes no report. Real Postgres as `surveys_web` (VEILBACK_TEST_PG_DSN); the
 last test needs no database."""
 import ast
 import contextlib
@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from veilback.core import notify as n
 from veilback.jobs import notify_sender
-from veilback.web import repo_calibrate, repo_cycles, repo_heatmap, repo_report
+from veilback.web import repo_calibrate, repo_cycles, repo_heatmap, repo_manage, repo_report
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
 from test_surveys_assistant import PG, both_rules, call, csrf_of, env, mail, rules, session  # noqa: F401 (env is a fixture)
@@ -31,6 +31,11 @@ def app_of(env):
 def archive(env, cid, on=True):
     with env.web() as conn:
         assert repo_cycles.set_archived(conn, cid, "adm@x.test", on)
+
+
+def close(env, cid, on=True):
+    with env.web() as conn:
+        assert repo_manage.set_access_closed(conn, cid, "adm@x.test", on, "why" if on else "") == "ok"
 
 
 def post(client, path, **data):
@@ -89,7 +94,7 @@ def test_every_page_and_file_answers_as_for_an_unknown_cycle_while_archived(env)
         if before[who, path][0] == 200 and differs:
             shown.append((who, path))
     assert shown == [r for r in READERS if not env.new_rules or r in NEW_READERS]
-    archive(env, cid)
+    close(env, cid)
     for who, path in READERS:
         unknown = uuid.uuid4()
         got = answer(people[who].get(path.format(c=cid)), cid)
@@ -98,7 +103,7 @@ def test_every_page_and_file_answers_as_for_an_unknown_cycle_while_archived(env)
             assert got == answer(people["eve"].get(path.format(c=cid)), cid) and got[0] == 403, (who, path)
         else:
             assert got == answer(people[who].get(path.format(c=unknown)), unknown), (who, path)
-    archive(env, cid, False)
+    close(env, cid, False)
     for who, path in shown:
         got = answer(people[who].get(path.format(c=cid)), cid)
         assert got[0] == 200, (who, path)
@@ -122,9 +127,9 @@ def test_the_lists_leave_an_archived_cycle_out(env):
 
     there = mentions()
     assert there == [not (env.new_rules and who == "eve") for who, _ in lists]
-    archive(env, cid)
+    close(env, cid)
     assert mentions() == [False] * len(lists)
-    archive(env, cid, False)
+    close(env, cid, False)
     assert mentions() == there
 
 
@@ -153,7 +158,7 @@ def test_no_write_reaches_an_archived_report_and_the_shared_link_waits(env):
                 post(hr, "/app/results/access", cycle=str(c), reviewee=ANN, manager=mail("boss")).status_code,
                 post(hr, "/app/heatmap/potential", cycle=str(c), person="k-ann", potential="high").status_code]
 
-    archive(env, cid)
+    close(env, cid)
     held = snapshot(env)
     assert eve.get(f"/app/shared/{share}").status_code == eve.get("/app/shared/999999").status_code == 403
     assert post(ann, f"{report}/share/{share}/withdraw").status_code \
@@ -178,7 +183,7 @@ def test_no_write_reaches_an_archived_report_and_the_shared_link_waits(env):
         assert sql("SELECT report_share_withdraw(%s, %s)", ANN, share) is False
         assert sql("SELECT report_share_open(%s, %s, NULL)", mail("eve"), share) is False
         assert sql("SELECT count(*) FROM report_share_ended(%s, %s, %s)", *args) == 0
-    archive(env, cid, False)
+    close(env, cid, False)
     assert eve.get(f"/app/shared/{share}").status_code == 200
     assert writes(cid)[:2] == [303, 303]
     assert post(ann, f"{report}/share/{share}/withdraw").status_code == 303
@@ -199,9 +204,9 @@ def test_the_queries_that_read_results_give_nothing_themselves(env):
 
     with env.web() as conn:
         assert all(read(conn))
-        archive(env, cid)
+        close(env, cid)
         assert not any(read(conn))
-        archive(env, cid, False)
+        close(env, cid, False)
         assert all(read(conn))
 
 
@@ -214,11 +219,11 @@ def test_a_later_report_takes_no_figures_from_an_archived_cycle(env):
     url = f"/app/reports/{new}/{ANN}"
     files = [url] if env.new_rules else [url, url + "/export.csv"]  # a new cycle gives no file with a person's scores
     assert all(name in ann.get(x).text for x in files)
-    archive(env, old)
+    close(env, old)
     assert not any(name in ann.get(x).text for x in files)
     with env.web() as conn:
         assert repo_report.earlier_report(conn, new, ANN, ANN, False) is None
-    archive(env, old, False)
+    close(env, old, False)
     assert name in ann.get(url).text
 
 
@@ -240,12 +245,12 @@ def test_the_assistant_answers_as_for_an_unknown_cycle(env):
     # in a new cycle an assistant answers only about the person's own report
     there = [True] + [False] * 5 + [True, False] if env.new_rules else [True] * 8
     assert read() == there
-    archive(env, cid)
+    close(env, cid)
     assert read() == [False] * 8
     for who, tool, args in one:
         unknown = {**args, "cycle": str(uuid.uuid4())}
         assert call(app, keys[who], tool, **args)[1] == call(app, keys[who], tool, **unknown)[1], tool
-    archive(env, cid, False)
+    close(env, cid, False)
     assert read() == there
 
 
@@ -276,12 +281,12 @@ def test_report_mail_is_held_while_archived_and_goes_out_once_after_the_restore(
         return env.db.execute("SELECT count(*) AS n FROM notify_outbox WHERE kind = 'report_released' "
                               "AND status = 'pending'").fetchone()["n"]
 
-    archive(env, cid)  # before the sender ever ran
+    close(env, cid)  # before the sender ever ran
     assert queue(timedelta(days=3)) == 0  # published long ago (an upgrade, mail switched on): never announced
     assert queue() == 4
     env.db.execute("DELETE FROM notify_outbox WHERE kind <> 'report_released'")
     assert send() == 0 and waiting() == 4
-    archive(env, cid, False)
+    close(env, cid, False)
     assert queue(timedelta(days=3)) == 0 and send() == 4  # restored after the two days
     assert queue() == 0 and send() == 0
 
@@ -294,7 +299,7 @@ def test_a_report_mail_is_held_when_the_archive_click_comes_during_the_pass(env,
 
     def send(url, payload, **kw):
         if not sent:
-            archive(env, cid)
+            close(env, cid)
         sent.append(payload)
         return SimpleNamespace(status="sent")
 
@@ -310,24 +315,121 @@ def test_a_report_mail_is_held_when_the_archive_click_comes_during_the_pass(env,
     assert len(sent) == 1 and left.fetchone()["n"] == 3
 
 
+@needs_db
+@both_rules
+def test_the_archive_alone_changes_nothing_about_reports(env):
+    cid = env.cycle("released")
+    people = browsers(app_of(env), "adm", "ann", "mgr", "hr", "exec")
+
+    def pages():
+        return [(who, path, people[who].get(path.format(c=cid)).status_code) for who, path in READERS]
+
+    before = pages()
+    archive(env, cid)
+    assert pages() == before and before[0][2] == 200
+    with env.web() as conn:
+        assert repo_report.get_report(conn, cid, ANN)
+    assert str(cid) in people["ann"].get("/app/reports").text
+    assert str(cid) not in people["adm"].get("/app/admin/cycles").text  # only the list of cycles
+    assert str(cid) in people["adm"].get("/app/admin/cycles?view=archive").text
+    archive(env, cid, False)
+    assert str(cid) in people["adm"].get("/app/admin/cycles").text and pages() == before
+
+
+@needs_db
+def test_closing_the_access_needs_a_reason_is_logged_and_is_for_an_administrator(env):
+    cid = env.cycle("released")
+    people = browsers(app_of(env), "adm", "hr", "ann")
+    url = f"/app/admin/manage/{cid}/report-access"
+    for who in ("hr", "ann"):
+        assert post(people[who], url, action="close", reason="x").status_code == 403
+    adm, ann = people["adm"], people["ann"]
+    assert post(adm, url, action="close", reason="  ").status_code == 400
+    assert post(adm, url, action="close", reason="complaint 7").status_code == 303
+    assert post(adm, url, action="close", reason="again").status_code == 409
+    assert ann.get(f"/app/reports/{cid}/{ANN}").status_code == 403
+    assert "complaint 7" in adm.get(f"/app/admin/manage/{cid}").text
+    assert post(adm, url, action="open").status_code == 303
+    assert ann.get(f"/app/reports/{cid}/{ANN}").status_code == 200
+    log = env.db.execute("SELECT action, actor, detail, at FROM cycle_change WHERE cycle_id = %s ORDER BY id", (cid,)).fetchall()
+    assert [(r["action"], r["actor"], r["detail"]) for r in log] == [
+        ("close_access", "adm@x.test", "complaint 7"), ("open_access", "adm@x.test", "")]
+    assert all(r["at"] for r in log)
+    with env.web() as conn:  # only a finished cycle
+        assert repo_manage.set_access_closed(conn, env.cycle("closed"), "adm@x.test", True, "x") == "status"
+
+
+@needs_db
+def test_the_list_shows_new_cycles_first(env):
+    old, new = env.cycle("released"), env.cycle("draft")
+    env.db.execute("UPDATE cycle SET created_at = now() - interval '1 day' WHERE id = %s", (old,))
+    env.db.execute("UPDATE cycle SET name = 'ZZZ, the last name' WHERE id = %s", (new,))
+    with env.web() as conn:
+        assert [r["id"] for r in repo_cycles.list_cycles(conn)] == [new, old]
+
+
+@needs_db
+def test_the_upgrade_keeps_an_archived_cycle_closed(monkeypatch):
+    import psycopg
+    from psycopg.conninfo import make_conninfo
+
+    from veilback.core import protocol
+    from veilback.jobs import apply_migrations
+
+    name = "vb_upg_" + uuid.uuid4().hex[:8]
+    files = sorted((f for f in apply_migrations.MIGRATIONS.iterdir() if f.name.endswith(".sql")), key=lambda f: f.name)
+    with psycopg.connect(PG, autocommit=True) as admin:
+        admin.execute(f'CREATE DATABASE "{name}"')
+    try:
+        with psycopg.connect(make_conninfo(PG, dbname=name), autocommit=True) as db:
+            def apply(some):
+                for f in some:
+                    with db.transaction():
+                        db.execute("SELECT set_config('surveys.protocol_namespace', %s, true)", (protocol.namespace(),))
+                        db.execute(f.read_text(encoding="utf-8"))
+
+            apply(f for f in files if f.name < "0270")
+            with db.transaction():
+                db.execute("SET LOCAL session_replication_role = replica")
+                kept, listed = [db.execute("INSERT INTO cycle (name, status, launched_at, archived_at) VALUES "
+                                           "(%s, 'released', now(), %s) RETURNING id", (n_, at)).fetchone()[0]
+                                for n_, at in (("TEST old", datetime.now(timezone.utc)), ("TEST open", None))]
+            apply(f for f in files if f.name >= "0270")
+            got = {r[0]: r[1:] for r in db.execute("SELECT id, access_closed_at = archived_at, access_closed_by, "
+                                                   "access_closed_reason IS NOT NULL, created_at IS NOT NULL FROM cycle")}
+            assert got[kept] == (True, "", True, True) and got[listed] == (None, None, False, True)
+            assert db.execute("SELECT cycle_id, action FROM cycle_change").fetchall() == [(kept, "close_access")]
+            # no rule of the database about access still reads the archive
+            left = {r[0] for r in db.execute("SELECT proname FROM pg_proc WHERE pronamespace = 'public'::regnamespace "
+                                             "AND prosrc LIKE '%archived_at%'")}
+            assert left == {"set_cycle_archived", "delete_finished_cycle", "cycle_delete_guard", "peer_choice_waiting",
+                            "peer_approval_waiting"}
+            assert "archived_at" not in db.execute("SELECT pg_get_viewdef('report_share_live'::regclass)").fetchone()[0]
+    finally:
+        with psycopg.connect(PG, autocommit=True) as admin:
+            admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+
+
 SRC = Path(__file__).resolve().parent.parent / "src" / "veilback"
 # a query of the `report` table (not report_share / _version / _potential ...)
 READS = re.compile(r"\b(?:FROM|JOIN|UPDATE)\s+report\b")
-CLOSED = re.compile(r"OPEN_REPORT|CYCLE_ARCHIVED|archived_at|\b_OPEN\b")  # _OPEN = repo_assistant, has archived_at
+CLOSED = re.compile(r"OPEN_REPORT|\bCYCLE_OPEN\b|CYCLE_ACCESS_CLOSED|access_closed_at|\b_OPEN\b")  # _OPEN = repo_assistant, has the column
 NEEDS_NO_RULE = {  # (file, function or module constant): why
     ("jobs/retention_purge.py", "_REPORT_AGED"): "the purge must find archived cycles",
-    ("jobs/notify_sender.py", "RELEASED_SQL"): "queued while archived, held by send_pending until the cycle is restored",
+    ("jobs/notify_sender.py", "RELEASED_SQL"): "queued while closed, held by send_pending until reopened",
     ("web/holders.py", "OPEN_CYCLE"): "whether a report exists, of a launched or closed cycle",
     ("web/repo_unlock.py", None): "whether a report exists, of a launched or closed cycle",
+    ("web/repo_report.py", "removed_reports"): "only whether a report exists at all; reads no result",
     ("web/repo_receipt.py", "has_reports"): "receipts are not affected",
     ("web/repo_viewlog.py", "record"): "writes the log line of a report that was already read",
     ("web/repo_viewlog.py", "openings"): "the log; shown only for a cycle results.latest_cycle returned",
-    ("web/repo_calibrate.py", "save_calibration"): "under lock_closed, which refuses an archived cycle",
-    ("web/repo_calibrate.py", "release"): "under lock_closed, which refuses an archived cycle",
-    ("web/repo_report_check.py", "_write"): "under lock_closed, which refuses an archived cycle",
+    ("web/repo_calibrate.py", "save_calibration"): "under lock_closed, which refuses closed access",
+    ("web/repo_calibrate.py", "release"): "under lock_closed, which refuses closed access",
+    ("web/repo_report_check.py", "_write"): "under lock_closed, which refuses closed access",
     ("web/screens/results.py", "load_unanswered"): "names without a report, of a cycle latest_cycle returned",
-    ("web/repo_share.py", "section"): "through report_share_live, which leaves archived cycles out (0109)",
-    ("web/repo_share.py", "shared_with_me"): "through report_share_live, which leaves archived cycles out (0109)",
+    ("web/repo_share.py", "section"): "through report_share_live, which leaves closed cycles out (0109, 0270)",
+    ("web/repo_share.py", "shared_with_me"): "through report_share_live, which leaves closed cycles out (0109, 0270)",
+    ("web/report_files.py", "made"): "who took a file, on the person's own report that was already read; reads no result",
 }
 
 

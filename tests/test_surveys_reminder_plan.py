@@ -401,7 +401,7 @@ def test_the_group_size_and_who_reads_that_the_group_will_be_missing(admin, dbna
     assert note(one, who["a"], who["p0"], "peer")
     assert not note(one, who["a"], who["m"], "manager") and not note(one, who["a"], who["a"], "self")
     two, who2 = seed(admin, peers=2)
-    assert not note(two, who2["a"], who2["p0"], "peer")
+    assert note(two, who2["a"], who2["p0"], "peer")  # under three the score never appears, so two are told too
     lone, who3 = seed(admin, peers=0, launch=False)
     admin.execute("INSERT INTO participant (cycle_id, reviewee, reviewer, role, approved) VALUES (%s, %s, %s, 'report', true)",
                   (lone, who3["a"], who3["b"]))

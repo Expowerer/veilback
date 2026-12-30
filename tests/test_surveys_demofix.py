@@ -40,6 +40,7 @@ for (const serverUnsaved of [false, true]) {
   global.document = { readyState: "complete", documentElement: el({}), getElementById() { return warn; },
     querySelector() { return setup; },
     querySelectorAll(s) { return s === "form[data-needs-saved]" ? [other] : s === "a[data-needs-saved]" ? [link] : []; } };
+  warn.showModal = () => { warn.hidden = false; };
   eval(fs.readFileSync(process.argv[2], "utf8"));
   const run = (target, type) => { let held = false; warn.hidden = true;
     target.on[type]({ preventDefault() { held = true; } }); return [held, !warn.hidden]; };
@@ -73,10 +74,10 @@ def test_setup_page_marks_every_action_that_would_drop_typed_text(client, msal, 
     assert any("/guest" in f for f in other) and sum("/people#" in f for f in other) >= 5  # step «Учасники»
     assert all("data-needs-saved" in f for f in other)
     assert re.search(r'<a[^>]*data-needs-saved[^>]*/launch"', page)
-    assert "data-setup-form>" in page and 'id="unsaved-warn" role="alert" hidden' in page
+    assert "data-setup-form>" in page and '<dialog class="window" id="unsaved-warn"' in page
     assert re.search(r'form="setup-form" name="action" value="save"', page)
     added = client.post(f"/app/admin/cycles/{cid}", data={"csrf": token, "name": "c1", "q_text": "Typed", "action": "add"})
-    assert "data-setup-form data-unsaved>" in added.text and 'value="Typed"' in added.text
+    assert "data-setup-form data-unsaved>" in added.text and '>Typed</textarea>' in added.text
 
 
 def test_guest_button_says_why_it_is_off(client, msal, cycles):
@@ -114,7 +115,7 @@ def test_results_switcher_lists_cycles_and_tabs_keep_the_choice(client, msal, mo
     monkeypatch.setattr(results, "result_cycles", lambda conn: [])
     monkeypatch.setattr(results, "latest_cycle", lambda conn, c=None: None)
     empty = client.get("/app/results?tab=rel").text
-    assert "Агрегованих циклів ще немає" in empty and "сирі відповіді знищено</div>" not in empty
+    assert "Результатів ще немає" in empty and "лишилися тільки оцінки.</div>" not in empty
 
 
 def test_unlock_counts_confirmations_only_while_the_window_is_open(unlock_env, monkeypatch):

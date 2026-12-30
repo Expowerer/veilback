@@ -12,8 +12,6 @@
  "Відділ": "Department",
  "Керівник": "Manager",
  "Людей ще немає.": "No people yet.",
- "Локація": "Location",
- "Стаж": "Length of service",
  "Людей додають, змінюють і звільняють у кадровій системі.": "People are added, changed and removed in the HR system.",
  "Тут можна виправити керівника або додати людину вручну: наступні оновлення цього не зітруть, а в кадрову систему воно не потрапить.": "Here you can correct a manager or add a person by hand: later updates will not erase it, and it does not go to the HR system.",
  "Доступ": "Access",
@@ -25,5 +23,6 @@
  "Змінити": "Change",
  "Колишні співробітники (": "Former employees (",
  "«У довіднику»: чи входила людина в сервіс, навмисно не сказано. Так буде для всіх, поки триває хоч один цикл, і завжди для тих, кого вже просили відповісти: інакше сторінка назвала б тих, хто не відповів.": "«In the directory»: whether the person has signed in is left out on purpose. It is so for everybody while any cycle is running, and always for people who were already asked to answer: otherwise the page would name those who have not answered.",
- "Змінити керівника:": "Change the manager:"
+ "Змінити керівника:": "Change the manager:",
+ "Посада": "Job title"
 }

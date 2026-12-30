@@ -4,7 +4,7 @@
 {% if frame %}{% include "_cycle_head.html" %}{% endif %}
 <h2 class="page-title">Блоки звіту{% if not frame %}: {{ cycle.name }}{% endif %}</h2>
 <p class="muted">Які блоки показує звіт цього циклу: на екрані, у версії для друку та у файлі CSV. Порядок діє на екрані та в друці, у CSV він сталий. Оцінки не змінюються. Порівняння оцінок є у звіті завжди. Після запуску не змінюється.</p>
-{% if saved %}<div class="note" id="saved">Збережено.</div>{% endif %}
+{% if saved %}<div class="note ok" id="saved" data-toast>Збережено.</div>{% endif %}
 {% if unread %}<div class="note warn" id="comments-unread">Блок «Відгуки» вимкнено, а форма просить коментарі або відкриті відповіді: цих текстів ніхто не прочитає.</div>{% endif %}
 <div class="card">
 <form method="post" action="/app/admin/cycles/{{ cycle_id }}/report-blocks">
@@ -17,6 +17,7 @@
 {% endfor %}
 </table></div>
 <div class="field"><label><input type="checkbox" name="ack" value="1" {{ "checked" if ack }} {{ "disabled" if not editable }}> Просити працівника підтвердити ознайомлення зі звітом</label></div>
+{% include "_report_followup_settings.html" %}
 {% if editable %}<button class="btn primary" type="submit">Зберегти</button>{% endif %}
 </form>
 </div>

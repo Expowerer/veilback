@@ -1,0 +1,2 @@
+{# The managers' own comments on one competency, signed, as written (0333). #}
+<tr class="signed-comment"><td colspan="20">{% for c in summary.signed %}<div><b>{% if c.second %}Коментар другого керівника{% else %}Коментар керівника{% endif %}</b></div><p class="m0">{{ c.text }}</p>{% endfor %}</td></tr>

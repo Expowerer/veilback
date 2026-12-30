@@ -3,7 +3,6 @@
  "демо-дані": "demo data",
  "Керівництво ›": "Leadership ›",
  "Лише цикл, опублікований повністю": "Only a cycle that is published in full",
- "; дані агреговано, сирі відповіді знищено": "; data is aggregated, raw answers are destroyed",
  "Цикл": "Cycle",
  "Цикл:": "Cycle:",
  "9-box: результат і потенціал": "9-box: result and potential",
@@ -64,7 +63,6 @@
  "Люди": "People",
  "Люди й теми": "People and topics",
  "Рядки з іменами бачить лише HR, бо може відкрити кожен із цих звітів. Перегляд записано в журнал.": "Only HR sees rows with names, because HR may open every one of these reports. The view is in the audit log.",
- "Пороги результату: високий від 4,0; середній від 3,5 до 4,0; низький нижче 3,5. Потенціал (низький, середній, високий) задає HR вручну. Це сталі межі самої сітки 9-box. У звітах людей слова «низький», «середній» і «високий» рахуються за іншими межами, тими, що були задані під час запуску циклу, тому та сама оцінка може називатися по-різному.": "Result thresholds: high from 4.0; medium from 3.5 to below 4.0; low below 3.5. Potential (low, medium, high) is set by HR by hand. These are fixed limits of the 9-box itself. In people’s reports the words “low”, “medium” and “high” follow other limits, the ones set when the cycle was launched, so the same score may be named differently.",
  "Цикл «": "Cycle «",
  "ще не відкрито звітів:": "reports not opened yet:",
  "ще не всі звіти відкрито": "not all reports are opened yet",
@@ -75,5 +73,9 @@
  "Компетенції": "Competencies",
  "Що входить у підсумок": "What the summary covers",
  "Теплова карта ·": "Heat map ·",
- "Теплова карта": "Heat map"
+ "Теплова карта": "Heat map",
+ "; окремих відповідей уже немає": "; there are no separate answers any more",
+ "Результат: високий від 4,0, середній від 3,5. Потенціал задає HR.": "Result: high from 4.0, medium from 3.5. HR sets the potential.",
+ "Докладніше": "Details",
+ "Це сталі межі самої сітки 9-box. У звітах людей слова «низький», «середній» і «високий» рахуються за іншими межами, тими, що були задані під час запуску циклу, тому та сама оцінка може називатися по-різному.": "These are fixed limits of the 9-box itself. In people’s reports the words “low”, “medium” and “high” follow other limits, the ones set when the cycle was launched, so the same score may be named differently."
 }

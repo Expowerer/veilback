@@ -5,13 +5,13 @@ with what HR and the administrator did, never with one person's answer. The text
 from typing import NamedTuple
 
 STAGES = ("preparation", "collecting", "opening", "check", "open")
-TABS = ("people", "questions", "rules", "progress", "reports")
+TABS = ("questions", "people", "rules", "progress", "reports")
 ADMIN_TABS = TABS                          # the administrator of this cycle
 HR_TABS = ("progress", "reports")          # HR without the administrator right
 AFTER_LAUNCH = ("progress", "reports")     # nothing to show for a draft
 # everything that stops the launch of a draft, in the order it is told (`launch_blockers` decides which apply)
 DECISIONS = ("questions", "open_question", "people", "two_managers", "no_forms", "deadline", "deadline_passed", "access",
-             "access_cleared", "approver_gone", "approver_same", "undecided", "protected", "real_text", "no_ai_key")
+             "access_cleared", "approver_gone", "approver_same", "undecided", "protected", "real_text", "no_ai_key", "rules_unconfirmed")
 
 
 class Facts(NamedTuple):
@@ -20,6 +20,7 @@ class Facts(NamedTuple):
     status: str
     cancelling: bool = False
     archived: bool = False
+    access_closed: bool = False
     missing: tuple = ()
     lists_wait: bool = False
     deadline: str = "none"  # none | ahead | passed
@@ -54,13 +55,14 @@ def stage_index(status: str, has_reports: bool = False) -> int | None:
 
 def launch_blockers(*, questions: int, open_questions: int, people: int, two_managers: bool, no_forms: bool,
                     deadline: str, access: str | None = None, real_text: bool = False,
-                    no_ai_key: bool = False) -> tuple[str, ...]:
+                    no_ai_key: bool = False, rules_unconfirmed: bool = False) -> tuple[str, ...]:
     """May this draft be launched, and what is missing: () = yes. The one rule for the next action, the launch page and
     the refusal. `open_questions` = questions no form would show; `access` = the code of what is open about who reads
     the reports (web/access), None = nothing."""
     found = {"questions": not questions, "open_question": bool(open_questions), "people": not people,
              "two_managers": two_managers, "no_forms": no_forms, "deadline": deadline == "none",
              "deadline_passed": deadline == "passed", "real_text": real_text, "no_ai_key": no_ai_key,
+             "rules_unconfirmed": rules_unconfirmed,
              **({access: True} if access else {})}
     return tuple(code for code in DECISIONS if found.get(code))
 
@@ -76,6 +78,8 @@ def next_action(f: Facts) -> Action:
         may = f.admin if who == "admin" else f.hr if who == "hr" else f.admin or f.hr
         return Action(code, may, who)
 
+    if f.access_closed:
+        return Action("access_closed", False, None)
     if f.archived:
         return Action("archived", False, None)
     if f.status == "abandoned":

@@ -1,0 +1,4 @@
+{# The deadline as a day and a time typed with digits (Kyiv wall time), read by `cycle_setup.closes_raw_of`. #}
+{% set day, sep, time = (closes_value or "").partition("T") %}<input id="{{ field_id }}" type="date" name="closes_at" value="{{ day }}"{% if field_required %} required{% endif %}>
+<label class="small" for="{{ field_id }}-time">Час цифрами, наприклад 18:00</label>
+<input id="{{ field_id }}-time" type="text" name="closes_time" value="{{ time }}" inputmode="numeric" maxlength="5" placeholder="18:00" autocomplete="off"{% if field_required %} required{% endif %}>

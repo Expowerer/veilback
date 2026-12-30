@@ -305,6 +305,8 @@ def test_a_pulse_wave_opens_with_one_press(dev, tmp_path):
     for e in [walk.ADMIN, *(f"w{i}@x.test" for i in range(12))]:
         admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES (%s, %s, %s)", (e, e, "pk-" + e))
     an_admin.make(admin, walk.ADMIN)
+    admin.execute("INSERT INTO directory_grant (email, scope, person_key) SELECT email, 'surveys_pulse', person_key "
+                  "FROM directory_grant WHERE email = %s AND scope = 'surveys_admin'", (walk.ADMIN,))
     sid = repo_pulse.create_series(web, "S", "enps", walk.ADMIN)
     cid = str(repo_pulse.draft_wave(web, sid, "wave", date(2099, 1, 5), actor=walk.ADMIN))
     testkeys.launch_wave(web, cid, walk.ADMIN, MASTER, 1024, repo_pulse.launch_wave)
@@ -335,7 +337,7 @@ def test_real_mode_keeps_the_operator_step_and_the_service_leaves_a_real_cycle_a
     unlock_screen.register(app, Repo(), lambda: web, lambda: walk.ADMIN, False, test_keys=True, master_key=MASTER)  # real mode
     client = TestClient(app, follow_redirects=False)
     page = client.get("/app/unlock").text
-    assert "Очікує службового кроку" in page and "http-equiv" not in page and "Відкрити результати</button>" not in page
+    assert "Результати ще готуються" in page and "http-equiv" not in page and "Відкрити результати</button>" not in page
     assert client.post(f"/app/unlock/{cid}/test-keys").status_code == 409
     env = env_for(role_url("surveys_aggregate"))
     with unlock_service.connect(env) as conn:

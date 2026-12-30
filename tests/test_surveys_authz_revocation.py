@@ -79,7 +79,7 @@ def test_privileged_screen_follows_the_age_of_both_copies(msal, ages, refused):
     r = c.get("/app/screen/hr")
     assert (r.status_code == 503) is refused
     if refused:
-        assert "синхронізован" in r.json()["detail"]
+        assert "Зараз цю дію виконати не можна" in r.json()["detail"]
 
 
 def test_ballot_flow_and_ordinary_pages_stay_open_when_copies_are_stale(msal):

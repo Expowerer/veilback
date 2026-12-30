@@ -33,7 +33,7 @@ def register(app, repo, get_conn, signed_in_email, holders=holders_repo, master_
 
     def holder(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         scopes = repo.get_scopes(conn, email)
-        if SCOPE not in scopes or ADMIN_SCOPE in scopes:  # U3: a surveys_admin cannot register a holder key
+        if SCOPE not in scopes or {ADMIN_SCOPE, "surveys_pulse"} & scopes:  # U3: a surveys_admin cannot register a holder key
             raise HTTPException(status_code=403, detail="not allowed")
         return conn
 

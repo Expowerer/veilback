@@ -1,0 +1,10 @@
+{
+ "Доступ відкрито. Людина отримає лист без оцінок.": "Access opened. The person will get a letter without scores.",
+ "Ця людина вже має доступ. Щоб змінити дату, заберіть доступ і відкрийте знову.": "This person already has access. To change the date, take the access back and open it again.",
+ "Цій людині не можна відкрити звіт. Виберіть людину зі списку.": "The report cannot be opened to this person. Choose a person from the list.",
+ "Ваш звіт захищений: колегам з HR його відкрити не можна. Його бачите ви та ваш безпосередній керівник.": "Your report is protected: it cannot be opened to colleagues from HR. You and your direct manager see it.",
+ "Вкажіть дату від сьогодні й не далі ніж за 90 днів.": "Give a date from today and at most 90 days ahead.",
+ "Цей доступ не діє": "This access does not work",
+ "Доступ закінчився, його забрали або вам його не відкривали.": "The access has ended, was taken back, or was never opened to you.",
+ "Звіт, відкритий самим працівником": "Report opened by the employee"
+}

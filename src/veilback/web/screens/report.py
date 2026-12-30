@@ -16,9 +16,8 @@ from veilback.core.tips import tips
 from veilback.core.team_average import MIN_OTHERS, team_average, team_median
 from veilback.i18n import tr
 from veilback.web.settings import share_links_on
-from veilback.web import comment_summaries, cycle_access, repo_act_as, repo_heatmap, repo_report, repo_share, repo_viewlog, report_address, testkeys, repo_competency_map
-from veilback.web.screens import one_to_one, report_tips
-from veilback.web.screens.receipt import receipt_context
+from veilback.web import comment_summaries, cycle_access, repo_act_as, repo_heatmap, repo_report, repo_share, repo_viewlog, report_address, report_files, testkeys, repo_competency_map
+from veilback.web.screens import one_to_one, report_followup, report_problem, report_tips
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -39,7 +38,7 @@ SHORT_LEN = 60
 
 ACCESS_LEVELS = {  # cycle.report_access_level (migration 0050, lane S): title + what it does to the report view
     "view": ("Лише перегляд у порталі", "Керівник і HR бачать оцінки, але не коментарі, навіть якщо налаштування циклу їх дозволяють. "
-                     "Працівник бачить свій звіт повністю. Передати, завантажити чи надрукувати звіт не може ніхто."),
+                     "Працівник бачить свій звіт повністю. Дати посилання на звіт, завантажити чи надрукувати його не може ніхто."),
     "share": ("Перегляд і передавання", "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. "
                      "Звіт можна передати, але не можна завантажити чи надрукувати."),
     "full": ("Перегляд, передавання й експорт", "Діють налаштування циклу: який звіт бачить керівник і чи бачить HR коментарі. "
@@ -99,6 +98,8 @@ def _cell(raw, group, rules=None):
             return {"shown": False, "short": True}
         if raw.get("none") is True:  # only groups with weight 0 were asked: no score, and nothing is hidden
             return {"shown": False, "none": True}
+        if raw.get("silent") is True:  # a cycle with small groups: nobody of this group answered
+            return {"shown": False, "silent": True}
         return {"shown": False, "asked": False} if raw.get("asked") is False else {"shown": False}
     n = raw.get("n")
     band = raw.get("band")
@@ -146,6 +147,21 @@ def _hidden_by_rule(cell) -> bool:
                 or any(cell.get(flag) for flag in ("short", "none", "silent")))
 
 
+def why(cell, group=None):
+    """Why a cell has no figure, in words; None for a shown one. It only spells out what the score table says."""
+    if cell["shown"]:
+        return None
+    if cell.get("asked") is False:
+        return tr("ці питання цій групі не ставили")
+    if cell.get("short"):
+        return tr("недостатньо даних")
+    if cell.get("none"):
+        return tr("оцінки немає") if group is None else tr("у цій групі нікого немає")
+    if cell.get("silent"):
+        return tr("немає відповіді")
+    return tr("приховано: замало відповідей, щоб показати анонімно")
+
+
 def radar(rows, sections=(), titles=None):
     """A8: one axis per competency when the form has three or more named ones (their figures are the table's
     competency row), else one per question. A series per group from SHOWN cells only (scale 0-5), plus the «others»
@@ -159,8 +175,29 @@ def radar(rows, sections=(), titles=None):
         return None
     lines = [(g, (titles or {}).get(g) or tr(GROUP_TITLES[g]), [_mean(figures["cells"][g]) for _, _, figures in axes])
              for g in axes[0][2]["cells"]]
-    lines.append(("avg", tr("Інші разом"), [_mean(figures["average"]) for _, _, figures in axes]))
+    lines.append(("avg", tr("Середнє"), [_mean(figures["average"]) for _, _, figures in axes]))
     return draw_radar([(full, name) for full, name, _ in axes], lines, by_competency)
+
+
+def radar_notes(view) -> dict:
+    """What stands beside the chart of `radar`, from the same figures: the groups without a single point, each with its
+    reason; whether some line lacks a point; and every figure or reason as a table for a screen reader. Made for the
+    page only: the view itself stays as it was."""
+    named = [s for s in view["sections"] if s["name"]]
+    axes = ([(s["name"], s["head"]) for s in named] if view["radar"]["by_competency"]
+            else [(f"{r['n']}. {r['short']}", r) for r in view["rows"]])
+    lines = [(g, view["group_titles"][g], [figures["cells"][g] for _, figures in axes]) for g in axes[0][1]["cells"]]
+    lines.append(("avg", tr("Середнє"), [figures["average"] for _, figures in axes]))
+    absent, partial, columns = [], False, []
+    for key, title, cells in lines:
+        reasons = [why(c, None if key == "avg" else key) for c in cells]
+        columns.append([reason or cell["text"] for cell, reason in zip(cells, reasons)])
+        if all(reasons):
+            absent.append((title, reasons[0] if len(set(reasons)) == 1 else tr("немає жодної цифри")))
+        elif any(reasons):
+            partial = True
+    return {"absent": absent, "partial": partial, "heads": [title for _, title, _ in lines],
+            "rows": [(name, [column[i] for column in columns]) for i, (name, _) in enumerate(axes)]}
 
 
 def draw_radar(axes, lines, by_competency=True):
@@ -331,7 +368,7 @@ def _exact_topics(payload) -> dict:
             if "exact" in t.get("average", {})}
 
 
-def comparison(sections, previous, rules=None, exact_now=None):
+def comparison(sections, previous, rules=None, exact_now=None, small=False):
     """The «compared with an earlier cycle» block: the average column of both reports, question by question (same
     text), and per competency over the questions both show. `previous` = {cycle_name, released_at, payload,
     questions=[rows of get_questions]} or None. Scores made by another formula or with other weights are not compared:
@@ -342,7 +379,8 @@ def comparison(sections, previous, rules=None, exact_now=None):
     base = {"cycle_name": previous["cycle_name"], "released_at": previous["released_at"], "differs": False,
             "gone": [], "total": None}
     old = scoring.of_report(previous["payload"])
-    if (rules is None) != (old is None) or rules and rules.key != old.key:
+    if ((rules is None) != (old is None) or rules and rules.key != old.key
+            or small != bool((previous["payload"] or {}).get("small_groups"))):  # another rule for small groups
         return {**base, "differs": True, "sections": []}
     places = scoring.PLACES if rules else 1
     topics = rules and _topics_compared(sections, [
@@ -484,7 +522,9 @@ def build_view(payload, questions, include_comments, assigned=None, meta=None, t
                                           for row in [*rows, totals, *(s["head"] for s in sections if s["name"])]
                                           for c in (row["average"], *(row["cells"][g] for g in groups))) else {}),
             "sections": sections, "grouped": grouped,
-            "trend": comparison(sections, previous, rules, _exact_topics(payload)),
+            "trend": comparison(sections, previous, rules, _exact_topics(payload), bool(payload.get("small_groups"))),
+            **({"small_groups": True} if payload.get("small_groups") else {}),
+            **({"firm_groups": True} if payload.get("firm_groups") else {}),
             "tips": development_tips(sections, places), **({"scoring": score_note(rules), "median": median, "median_few": median_few} if rules else {}),
             "has_diff": any(r["diff"] is not None for r in rows), "group_n": group_n, "mixed_roles": mixed_roles, "rows": rows, "total": totals, "team": any_team,
             "by_author": by_author, "no_answers": [q for q in comments if not q["blocks"]],
@@ -499,6 +539,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         return report_repo.manager_names(conn, cycle_id, report["reviewee"])
 
     whose = report_address.reviewee(get_conn, signed_in_email)
+    templates.env.globals.update(report_why=why, radar_notes=radar_notes)  # the report page's summary and radar
+    app.state.report_repo, app.state.scopes_of = report_repo, repo.get_scopes  # for the files of several reports (0330)
 
     def page(request, name, status_code=200, **ctx):
         return templates.TemplateResponse(request, name, {"csrf": csrf_token(request), **ctx}, status_code=status_code)
@@ -510,11 +552,25 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         reports = report_repo.list_visible(conn, email, is_hr)
         if own_only:
             reports = [r for r in reports if report_repo.is_reviewee(conn, email, r["cycle_id"], r["reviewee"])]
-        scopes = set() if own_only else repo.get_scopes(conn, email)
+        # «Мій звіт» is about the reader alone: nobody else's report, shared or listed, ever shows there
+        mine = request.query_params.get("mine") == "1"
+        request.state.own_report = mine
+        others = False
+        if mine:
+            everything = len(reports)
+            reports = [r for r in reports if report_repo.is_reviewee(conn, email, r["cycle_id"], r["reviewee"])]
+            others = not own_only and (everything > len(reports)
+                                       or bool(share_links_on(request) and repo_share.shared_with_me(conn, email)))
+        scopes = set() if own_only or mine else repo.get_scopes(conn, email)
         removed = [r for r in repo_report.removed_reports(conn) if not r["archived_at"]] if scopes & {HR_SCOPE, "surveys_admin"} else []
         removed = cycle_access.only(conn, email, scopes, removed, cycle_access.HR_TOO)
-        return page(request, "report_list.html", reports=reports, removed=removed, can_archive="surveys_admin" in scopes,
-                    shared=[] if own_only or not share_links_on(request) else repo_share.shared_with_me(conn, email))
+        own_shared = app.state.own_shared_list(conn, request, email)  # 0300
+        others = others or (mine and not own_only and bool(own_shared))
+        lists = getattr(app.state, "file_lists", None)
+        paused = conn is not None and repo_report.own_paused(conn, email)
+        return page(request, "report_list.html", paused=paused, file_lists=[] if mine or not lists else lists(conn, request, email), own_shared=[] if mine else own_shared, reports=reports, removed=removed, can_archive="surveys_admin" in scopes,
+                    mine=mine, others=others,
+                    shared=[] if own_only or mine or not share_links_on(request) else repo_share.shared_with_me(conn, email))
 
     @app.post(report_address.ROUTE + "/ack")
     def report_ack(cycle_id: uuid.UUID, request: Request, reviewee: str = Depends(whose), email: str = Depends(signed_in_email),
@@ -585,9 +641,11 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         if owner and not report["free_text"]:  # no text was asked for: no block of comments and no word about it
             blocks = [b for b in blocks if b != "comments"]
         comments = right["comments"] and "comments" in blocks
+        layout = blocks  # where each part stands; the summaries take the place of the comments
         summaries, rules_of_cycle = {}, comment_summaries.settings(conn, cycle_id)
+        files = owner and report_files.files_on(conn, cycle_id)  # 0330: a file holds what the page shows
         if rules_of_cycle and comment_summary.on(rules_of_cycle):  # no single comment, one summary per competency
-            in_a_file = (getattr(request.state, "for_export", False)
+            in_a_file = (getattr(request.state, "for_export", False) and not files
                          or getattr(request.state, "view_via", None) == repo_viewlog.ASSISTANT)
             if "comments" in blocks and not in_a_file:
                 summaries = comment_summaries.for_report(conn, rules_of_cycle, report, form, own=own, recipient=manager,
@@ -597,6 +655,8 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                     and report_repo.earlier_report(conn, cycle_id, report["reviewee"], email, HR_SCOPE in scopes)) or None
         # the CSV and the printed page carry figures of the earlier cycle only if that cycle allows export too
         may_export = bool(previous) and previous.get("report_access_level") == "full"
+        if may_export and files and report_repo.has_owner_rules(conn, previous["cycle_id"]):  # that cycle allows files too
+            may_export = report_files.files_on(conn, previous["cycle_id"])
         if previous and not may_export and getattr(request.state, "for_export", False):
             previous = None
         if previous:
@@ -607,25 +667,31 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
         view = build_view(report["payload"], questions, comments,
                           report_repo.assigned_roles(conn, cycle_id, report["reviewee"]),
                           {q["question_id"]: q for q in form},
+                          # SCR-3: no median of the department on one's own report (print and file included)
+                          None if own and scoring.of_report(report["payload"]) else
                           report_repo.team_reports(conn, cycle_id, report["reviewee"], email, HR_SCOPE in scopes),
                           previous, names=_manager_names(conn, cycle_id, report))
-        if view.get("exact_rules") and view.get("median") is None and conn is not None:  # it waits for every report
+        if not own and view.get("exact_rules") and view.get("median") is None and conn is not None:  # it waits for every report
             waiting = repo_heatmap.waiting_for(conn, email, cycle_id)
             view["median_waits"], view["median_left"] = bool(waiting), waiting[0]["missing"] if waiting else None
         if view["trend"] and not view["trend"]["differs"]:  # 0096: the earlier report is opened too
             repo_viewlog.record(conn, request, email, previous["cycle_id"], [previous["reviewee"]], repo_viewlog.COMPARISON)
-        return page(request, "report_page.html", status_code, typed=typed, summary_seen=fingerprint(report.get("summary")),
-                    report=report, opened=report["released_at"] is not None,
+        own_share = app.state.own_share(conn, request, email, report) if own and owner else None  # 0300
+        files_made = report_files.made(conn, cycle_id, report["audit_ref"]) if files and own else []
+        files_csv = files and not repo_viewlog.actor_of(request, email)[1]
+        return page(request, "report_page.html", status_code, own_share=own_share, files_new=files, files_csv=files_csv,
+                    files_made=files_made, typed=typed, summary_seen=fingerprint(report.get("summary")),
+                    report=report, opened=report["released_at"] is not None, layout=layout,
                     check=is_hr and not own and report["released_at"] is None, check_note=request.query_params.get("check"),
                     meeting=one_to_one.report_panel(conn, email, report, is_hr and not own), comments_allowed=comments, blocks=blocks, cal=cal,
                     summaries=summaries,
-                    no_previous=("trend" in blocks and not previous and not getattr(request.state, "no_comparison", False)
-                                 and not getattr(request.state, "for_export", False)),
                     trend_printable=may_export,
+                    followup=report_followup.panel(conn, email, report, view),  # 0295
                     recs=report_tips.panel(conn, email, report, view, is_hr and not own, typed_tips), tips_saved=request.query_params.get("tips") == "saved",
                     no_anonymity=tr(testkeys.NO_ANONYMITY) if testkeys.is_flagged(conn, cycle_id) else None,  # test keys (0057)
                     acted_note=repo_act_as.note(conn, cycle_id),  # 0216
-                    own=own, **receipt_context(request, email),
+                    own=own, back_cycle=cycle_id if is_hr and not own else None,
+                    problem=report_problem.panel(request, report["cycle_id"], report.get("link_key"), is_hr and not own),
                     by_author=request.query_params.get("comments") == "author",
                     share=repo_share.section(conn, email, cycle_id, report["reviewee"])
                     if share_links_on(request) and (own or manager) and not owner else None,
@@ -633,8 +699,10 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
 
     def hr_scores(request, conn, email, cycle_id, report, status_code):
         """What a person on the HR list sees: the total, each competency and the level word. Nothing else is put into the
-        page's context. Never a file: the export and the assistant are refused here."""
-        if getattr(request.state, "for_export", False) or getattr(request.state, "view_via", None):
+        page's context. A file of it only under the switch of 0330, and without the comment summaries; never the assistant."""
+        files = report_files.files_on(conn, cycle_id)
+        in_a_file = getattr(request.state, "for_export", False)
+        if in_a_file and not files or getattr(request.state, "view_via", None):
             raise HTTPException(status_code=403, detail="not allowed")
         repo_viewlog.record(conn, request, email, cycle_id, [report["reviewee"]], repo_viewlog.PAGE)
         form = report_repo.get_questions(conn, cycle_id)
@@ -642,12 +710,19 @@ def register(app, repo, report_repo, get_conn, signed_in_email):
                           {q["question_id"]: q for q in form})
         summaries, rules = {}, comment_summaries.settings(conn, cycle_id)
         # the summaries of the comments, only when the cycle said before its launch that HR reads them
-        if rules and comment_summary.on(rules) and report["free_text"] and "comments" in chosen(report.get("report_blocks")):
+        if (rules and comment_summary.on(rules) and report["free_text"] and "comments" in chosen(report.get("report_blocks"))
+                and not in_a_file):  # without the person's own consent a file of HR holds scores only
             summaries = comment_summaries.for_report(conn, rules, report, form, own=False, recipient=False, is_hr=True)
-        return page(request, "hr_scores.html", status_code, person=report["reviewee_name"], cycle_name=report["cycle_name"],
+        may = (files and report.get("report_access_level") == "full" and report.get("released_at") is not None
+               and not repo_viewlog.actor_of(request, email)[1])
+        return page(request, "hr_scores.html", status_code, files_new=files,
+                    problem=report_problem.panel(request, report["cycle_id"], report.get("link_key"), True),
+                    file_of={k: report.get(k) for k in ("report_access_level", "released_at", "audit_ref", "owner_rules")},
+                    file_base=f"/app/reports/{cycle_id}/{report['link_key']}" if may else "", person=report["reviewee_name"], cycle_name=report["cycle_name"],
                     total=view["total"]["average"], acted_note=repo_act_as.note(conn, cycle_id), summaries=summaries,
                     topics=[(s["name"], s["head"]["average"]) for s in view["sections"] if s["name"]])
 
+    report_problem.register(app, get_conn, signed_in_email)  # 0311
     app.state.report_page = show  # the check of a report (screens/report_check.py) answers with the same page
 
     @app.post(report_address.ROUTE + "/share")

@@ -34,9 +34,9 @@ Screen: «Цикли» [Cycles], `/app/admin/cycles`.
 2. Press «Створити цикл» [Create cycle]. The cycle opens on its page with status «Чернетка»
    [Draft].
 
-The page of a cycle has the stage line, one next action and the tabs «Люди» [People], «Питання» [Questions],
-«Правила» [Rules], «Хід» [Progress] and «Звіти» [Reports]; the last two open after the launch. Changes in «Питання» and
-«Правила» are kept when you press «Зберегти» [Save]. «Люди» saves each action at once, but only when nothing is waiting
+The page of a cycle has the stage line, one next action and the tabs «Питання» [Questions], «Люди» [People],
+«Налаштування» [Settings], «Хід» [Progress] and «Звіти» [Reports]; the last two open after the launch. Changes in «Питання» and
+«Налаштування» are kept when you press «Зберегти» [Save]. «Люди» saves each action at once, but only when nothing is waiting
 to be saved: otherwise the page asks you to press «Зберегти» first.
 
 Intro text (optional, up to 4000 characters): the purpose of the survey, instructions and how the feedback will be
@@ -54,7 +54,7 @@ cannot be changed after launch.
    report, the rest follow under «Інші питання» [Other questions]. **Required** («Обовʼязкове»): a reviewer cannot send
    without a score or «Не можу оцінити» [cannot rate], or, for an open question, without text. A comment box beside a
    score stays optional. Only the reviewer's browser checks this: the server cannot read an answer.
-3. Comments and open questions need free text (the «Правила» tab). If it is off, the page offers to switch it on with one press.
+3. Comments and open questions need free text (the «Налаштування» tab). If it is off, the page offers to switch it on with one press.
 4. «Додати з попереднього циклу» [Add from a previous cycle] and «Вставити списком» [Paste a list] bring in ready questions.
    Both save the draft first.
 5. Up to 60 questions. An empty question or a rule that is not met is marked in its row, and nothing is saved until it is
@@ -95,7 +95,8 @@ three names. Each one can also take people out of the choice.
    directory manager and a review by each direct report. Nobody is added twice, and managers you changed stay.
 3. In the table below, tick people to remove them, or change one person's manager for this cycle only. The directory
    itself is not changed. A changed row shows «змінено для цього циклу» [changed for this cycle].
-4. The table marks a group that stays below 3 people. Its figures will be hidden in the report.
+4. The table marks a group that stays below 3 people. Its figures will be hidden in the report (with the rule
+   «Малі групи» the scores of colleagues and direct reports are shown, and can be guessed).
 
 **A second manager.** A person may have two managers. The directory holds one, who stays the «Керівник» [manager]. Under
 «Змінити» [Change] in the person's row choose «Другий керівник» [second manager] and press «Зберегти другого керівника і
@@ -193,7 +194,7 @@ whether the person has signed in: for everybody while any cycle or pulse wave is
 once asked to answer, since «never signed in» would name them as not having answered. The mismatch list leaves
 them out of «never signed in» by the same rule. The state is as of the last refresh.
 
-## 4. Settings (the «Правила» tab)
+## 4. Settings (the «Налаштування» tab)
 
 | Setting | Values | Default | Notes |
 |---|---|---|---|
@@ -211,12 +212,16 @@ them out of «never signed in» by the same rule. The state is as of the last re
 All settings, questions and participants are locked at launch, and the database enforces the lock. The form
 shows respondents what the manager and HR will see.
 
+### Anonymity rules (switches)
+
+«Система» → «Правила анонімності» [System, Anonymity rules] lists the rules that can be switched on; what each changes is in [anonymity.md](anonymity.md#anonymity-rules-that-can-be-switched-on). Turning one on or off needs `surveys_admin` and `surveys_scores`. For a real cycle, a person with `surveys_security` then presses «Підтверджую» [I confirm] on the same page. The launch page lists the rules the cycle will start with. If a rule that is on is not confirmed, a real launch is refused and names it: ask for the confirmation or turn the rule off. A launched cycle keeps what it started with. Also for a real cycle: at most one of the three key holders may hold `surveys_hr`.
+
 ### Forms that go out together and form types
 
-«Усі форми про людину разом» [All forms about a person together] is on by default: the self, manager and direct-report
+How forms are sent is one setting of the installation, «Система» → «Як надсилаються форми» [System, How forms are sent]; only an administrator who also holds the right `surveys_scores` sees and changes it, and every change is logged (`send_mode_log`). A cycle keeps the value it was created with. «Усе разом після погодження» [Everything together after approval] is the default: the self, manager and direct-report
 forms about a person wait until their list of colleagues is approved, by the manager named in the cycle, by HR, or (in
 admin-picks mode) by an administrator or HR. Nobody approves their own list while they have a manager, in the directory or in the cycle. An empty list may
-be approved. A role that no question is asked for gets no form; the launch page names it. «Додати підлеглого» adds a
+be approved. With the other value, the self, manager and direct-report forms go out at the launch and only colleagues wait. The launch page says which way the cycle sends. A role that no question is asked for gets no form; the launch page names it. «Додати підлеглого» adds a
 direct report by hand.
 
 **Comment summaries.** In a cycle launched with free text no single comment is shown. With the outside AI on as well, a
@@ -244,7 +249,8 @@ lists before launch.
 
   Limits in this mode:
   - fewer than 3 only shows a «менше 3 колег» [fewer than 3 peers] warning;
-  - a peer group below the anonymity threshold of 3 is hidden in the report;
+  - a peer group below the anonymity threshold of 3 is hidden in the report (with the rule «Малі групи» its scores
+    are shown);
   - a peer may not be that person's manager or direct report in the cycle.
 
 **The last cycle's peers are proposed.** When you add a person to a draft, their list gets the approved peers of their last
@@ -279,13 +285,24 @@ out at the launch. The peers of one person get theirs together, when the whole l
 - nobody approves their own list, an administrator with a manager included: the approver or another administrator does.
   An administrator without a manager may, except where a named person approves.
 
-A list with fewer than 3 peers gives a warning and can go on: the group is then not shown in the report. Who put the list
+A list with fewer than 3 peers gives a warning and can go on: the group is then not shown in the report (with the rule
+«Малі групи» its scores are shown and can be guessed; the warning says so). Who put the list
 together and who approved it (manager, named approver or administrator) is stored and shown. Cycles launched before 0.1.20 keep their
 behaviour: undecided proposals take no part in them.
 
 Once its forms went out, a list is fixed (one narrow exception below): nobody can add, approve or remove a peer, and the
 database refuses it too. The reason: a late addition could open a group that was to stay hidden while only one or two of its
 people are unknown. See «Peers approved after the launch» in [anonymity.md](anonymity.md).
+
+### Removing a colleague, and undoing it
+
+With the rule «Зміни після запуску» [Changes after launch] on for the cycle, a colleague or a direct report can be
+taken off a launched list, or a wrong form cancelled, until the deadline. One person asks with a reason (the reviewee's
+manager, HR of the cycle's list, or the person who approves the list) and another confirms (the manager, HR of the
+list, or the additional approver). The reviewed person does neither, and an administrator of the cycle has no right
+as such. A confirmed removal can be taken back until the deadline, again by two people; the form then works as
+before, and the group keeps the ordinary threshold of 3. What is and is not shown:
+[anonymity.md](anonymity.md#changes-after-launch).
 
 ### Somebody was forgotten: «Додати людей» [Add people]
 
@@ -310,7 +327,7 @@ choose the manager again, then add the other person as the second manager.
 
 ## 5. Key holders and launch
 
-Screen: «Запустити цикл» [Launch cycle] on the «Правила» tab, the next action of the cycle, or `/app/admin/cycles/<id>/launch`.
+Screen: «Запустити цикл» [Launch cycle] on the «Налаштування» tab, the next action of the cycle, or `/app/admin/cycles/<id>/launch`.
 
 A 360 cycle is not launched without a deadline. Addresses in `SURVEYS_SYSTEM_PEOPLE` are not offered as key holders.
 
@@ -383,14 +400,15 @@ participants: generate them first.
 
 Changing them needs the separate right `surveys_scores` beside `surveys_admin`. The upgrade grants it to nobody: until the host grants it, the values are read only.
 
-«Система», section «Оцінки у звітах» [Scores in reports]: one setting for the installation. Weights of manager, peers
+«Налаштування оцінювання» [Scoring settings], a button on the list of cycles, section «Оцінки у звітах» [Scores in reports]: one setting for the installation. Weights of manager, peers
 and direct reports are whole numbers from 0 to 10, not all 0 (1 : 1 : 1 at first); levels start at 3.01 (medium) and 4.00
 (high). A cycle takes the values that hold at the moment of its launch, the launch page shows them, and nothing changes
 them afterwards. The page names who made the last change. How a score is made: [hr-guide.md](hr-guide.md#scores).
 
 Cycles launched with the new rules count exactly (only the shown figure is rounded), have no list of people by score,
 leave the reports of HR staff out of every summary and offer HR an anonymous summary file (department averages, from 4
-people) in place of the CSV of the cycle. The team report of managers is off unless `SURVEYS_TEAM_REPORTS=1`.
+people) in place of the CSV of the cycle. The team report of managers is offered for cycles created from this version on (`SURVEYS_TEAM_REPORTS=1`: all, `0`: none);
+its introduction text is under «Вступ до звіту команди» on the cycle's settings page.
 
 ### The cycle code
 
@@ -428,7 +446,7 @@ It never blocks the launch.
 - What a reminder does today: it creates a queued request. Mail goes out only if the operator runs the
   notification sender with a mode other than `off` and a configured notifier. With the default `off`,
   nothing is sent. The sender also mails all participants at launch (for a real cycle, after «Код оголошено»), and people with an open form on the days of the cycle's reminder schedule, if a deadline is set.
-- Reminder schedule: the «Правила» tab. A new cycle starts with four: the middle of the cycle, 3 days before
+- Reminder schedule: the «Налаштування» tab. A new cycle starts with four: the middle of the cycle, 3 days before
   the deadline, the deadline day, and the next working day (only while the cycle is still open). You can change the list
   of days before the deadline (0 is the deadline day; up to 6 values from 0 to 30) and switch the other two off. It is set
   while the cycle is a draft and copied with the cycle; cycles and drafts made before 0.1.20 keep what they had. Each mail
@@ -455,9 +473,14 @@ It never blocks the launch.
   after the close: «40% або менше» or «Понад 40%». The base is the forms given out before the first count; declined ones
   are left out. No range with fewer than 10 people or one person holding more than a quarter of the forms. A moved deadline
   never repeats a count.
-- On such a day, at 40% or less, every manager with people in the cycle gets one short letter at 10:00 without names or
-  numbers. It is judged for the whole cycle, because a figure of one team would point at persons; somebody who gets a
-  reminder or another letter of the daily run that day finds it inside that one. The box in the reminder settings of the draft turns it off.
+- On such a day a manager whose own team (direct reports) has sent 40% or less of the forms given to them to fill in gets
+  one short letter at 10:00 without names or numbers; declined, cancelled and not yet given out forms do not count. A team
+  with fewer than 5 people who have a form, or where one person holds more than 40% of the forms, gets none: there the
+  letter itself would say who has not sent. Somebody who gets a reminder or another letter of the daily run that day finds
+  it inside that one. The box in the reminder settings of the draft turns it off.
+- The repeated reminder after a low score (setting «Нагадувати керівнику…» on the report blocks page, off by default)
+  starts when a shown competency average is 3.0 or lower and goes every 3 working days (Monday to Friday; public holidays
+  are not known to the app) or once a week, four letters at most, until the steps are done.
 - «Choose your colleagues» goes once to each person while the choice is open and their list is empty; «approve the list»
   to whoever approves, an hour after the last change, at most once a day. A draft whose choice was opened before the
   upgrade sends nothing until it is closed and opened again.
@@ -480,7 +503,7 @@ form is not opened again. For a person whose answer did not get through, HR can 
 «Допомога учасникам»: once, only before the deadline and only while the form has not arrived. The person fills it in
 anew, and that group then needs one answer more to be shown.
 
-1. Open the cycle in «Цикли». When it is «Активний», a «Закрити цикл» [Close cycle] card appears below the
+1. Open the cycle in «Цикли». When it is «Триває збір», a «Закрити цикл» [Close cycle] card appears below the
    builder.
 2. Press it. The cycle becomes «Завершено» and its signing private keys are deleted. No new ballot can be
    issued. A form that is still open shows «Цикл закрито» [Cycle closed].
@@ -531,7 +554,8 @@ If anything fails, nothing changes, the shares are deleted, and the window shows
 
 Report rules:
 
-- a peer or direct-report group with fewer than 3 answers is hidden;
+- a peer or direct-report group with fewer than 3 answers is hidden (with the rule «Малі групи» only its comments, except
+  for a group from which a form was cancelled after the launch: that one is hidden in full, as without the rule);
 - the threshold rises by one for each ballot HR re-issued for that group;
 - the self review and a single assigned manager are shown on their own.
 
@@ -550,13 +574,25 @@ In test and dev mode a launched or closed cycle whose results are not open yet c
   ([operator-guide.md](operator-guide.md#a-real-cycle-whose-holders-are-gone)).
 
 The answers are destroyed unread. The counts are published with the reason, and the trust page shows
-«Цикл залишено: …» [Cycle abandoned]. A cycle that is still launched cannot be abandoned, and nothing can be
+«Цикл залишено: …» [Cycle abandoned]. A cycle that is still launched cannot be abandoned this way, and nothing can be
 undone.
+
+### Stopping a running real cycle
+
+A real cycle launched by mistake is stopped on «Зупинка опитування» [Stop a survey], before its deadline, by two
+people. HR of the cycle's HR list asks, with a reason, and types the cycle's name. Another HR person of that list or
+the holder of `surveys_security` confirms; never the person who asked, and nobody while viewing as somebody else. The
+people who can confirm get one letter. Until the confirmation the cycle runs as before and the request can be taken
+back. After it the cycle closes, nothing of it can be opened, the answers are destroyed unread, no number of answers
+is published, and the invited people get one letter. It cannot be undone.
+
+To start again, copy the stopped cycle: its administrator with «Копіювати цикл», or HR of its list on the same page.
+A copy made by HR is a draft without an administrator: an administrator takes it over to set it up and launch it.
 
 In «Додати людей», «Які форми створити» [Which forms to create] chooses what «Додати до циклу» makes for the people you add: self review, manager, direct reports (all ticked by default). Peers are chosen separately. Without the self review the person is still reviewed, but gets no form about themselves.
 
 To give such a person a self form later, while the cycle is a draft: remove them with «Прибрати з оцінюваних»
-[Remove from the reviewed] (this also removes their manager, peers and reports) and add them again with the self
+[Remove from the reviewed] (done at once, with «Повернути» [Bring back] beside the news; this also removes their manager, peers and reports) and add them again with the self
 review ticked. After launch it cannot be done. A person added after launch gets no self form if the cycle has no
 self forms at all.
 
@@ -570,7 +606,7 @@ self forms at all.
 | «Змінити дедлайн» [Move the deadline] | test and dev, launched | to a future moment; people see the new date |
 | «Відсунути дедлайн» [Move the deadline later] | real mode, a launched real 360 cycle | only later, not before tomorrow (Kyiv) and at most 180 days ahead, type the name to confirm; audited. People see the new date, reminders follow it, sent answers stay (kept browser copies: see the note below the table). The cycle still closes only by hand |
 | «Видалити чернетку» [Delete the draft] | every run mode, a draft | type the name to confirm; cannot be undone |
-| «Видалити назавжди» [Delete for good] | every run mode (a real cycle: real mode only), a published or cancelled 360 cycle **in the archive** | the page lists what is destroyed; type the name to confirm; cannot be undone. Reports, participants, questions, receipts, counts and whatever is left of answers and keys go; the audit rows stay for their usual period, with who deleted the cycle and when. Backups are not touched |
+| «Видалити назавжди» [Delete for good] | every run mode, a published or cancelled test cycle (dry run) **in the archive**; a real cycle is never deleted | the page lists what is destroyed; type the name to confirm; cannot be undone. Reports, participants, questions, receipts, counts and whatever is left of answers and keys go; the audit rows stay for their usual period, with who deleted the cycle and when. Backups are not touched |
 | «Скасувати цикл» [Cancel the cycle] | test and dev, launched or closed, results not open | type the name and give a reason. The unlock service destroys the answers unread; only the counts stay |
 
 Kept browser copies after a deadline move: a copy takes the new date the next time its owner opens a portal page,
@@ -579,15 +615,22 @@ and that answer can no longer be changed from there.
 
 A closed cycle cannot be reopened: its signing keys are gone. Copy it instead.
 
+Archive, closing the access to reports and deleting are three separate actions.
+
 Archive: a published or cancelled cycle can be moved to «Архів» from the cycle list and brought back with
-«Відновити». The list asks for a confirmation first: **while a cycle is archived its reports are closed to everybody**,
-the reviewed person, their manager, the people a report was shared with, HR and executives included. No report page,
-list, export, print view, shared link, heat map, 9-box, calibration table or assistant gives them, and each answers as
-for a report that is not there; the comparison with an earlier cycle and the team average take no figures from it;
-mail saying a report is available is held and goes out after the restore, however late. «Відновити» gives everything
-back as it was: nothing is deleted and no access or sharing setting is changed (a shared link's 90 days keep running meanwhile). Not affected: receipts, the audit
-journal, the log of report openings (kept; the results page shows a cycle's openings again once it is restored),
-retention, and copying the cycle. The list can be filtered by cycle type.
+«Відновити». It only leaves the list of cycles: its reports stay readable for those who may read them, and links, mail
+and report checks work as before. The list can be filtered by cycle type and shows new cycles first.
+
+Close access: on the cycle's «Змінити або скасувати» page, «Доступ до звітів», an administrator closes a published or
+cancelled cycle's reports with a reason, in every run mode, and can give the access back. Both are logged with who and
+when. **While access is closed the reports are closed to everybody**, the reviewed person, their manager, the people a
+report was shared with, HR and executives included. No report page, list, export, print view, shared link, heat map,
+9-box, calibration table or assistant gives them, and each answers as for a report that is not there; the comparison
+with an earlier cycle and the team average take no figures from it; mail saying a report is available is held and goes
+out after the access is back, however late. Giving it back restores everything as it was: nothing is deleted and no
+access or sharing setting is changed (a shared link's 90 days keep running meanwhile). Not affected: receipts, the
+audit journal, the log of report openings, retention, and copying the cycle. A cycle that was in the archive before
+this split stays closed after the upgrade, until an administrator gives the access back.
 
 ## What an ordinary participant sees
 

@@ -13,7 +13,7 @@ COPIED = {
     "cycle": ("manager_report_view", "ai_paraphrase", "free_text", "reviewer_mode",
               "report_access_level", "cycle_type", "peer_approver", "intro",
               "reminder_days", "reminder_middle", "reminder_after", "reminder_admins", "report_blocks", "ack_enabled",
-              "forms_together", "low_letter"),
+              "low_letter", "late_approver"),
     "cycle_question": ("position", "question_id", "text", "has_comment", "roles", "title", "note", "text_self", "text_manager",
                        "text_report", "scored", "competency", "required"),
     "participant": ("reviewee", "reviewer", "role", "approved", "nominated_by"),
@@ -24,8 +24,11 @@ NOT_COPIED = {
               "launched_at", "closes_at", "test_keys", "real_run",
               "share_announced",  # a new draft: true by default (0079)
               "peers_open",  # a new draft starts closed to people (0083)
-              "archived_at",
+              "team_report", "team_intro",  # 0315: the new draft has the report on and no text
+              "hr_meeting_link",  # a new draft: true by default (0312)
+              "archived_at", "access_closed_at", "access_closed_by", "access_closed_reason", "created_at",
               "trial_owner", "trial_started",  # a copy is never a trial (0231)
+              "forms_together",  # a new cycle takes the installation's setting (0305)
               "recipients_fixed",  # set by the launch (0104)
               "report_check",  # set by the launch (0120)
               "self_cannot_rate",  # set by the launch (0141)
@@ -34,7 +37,9 @@ NOT_COPIED = {
               "access_confirmed_by", "access_confirmed_at", "access_confirmed_person", "access_confirmed_actor",  # approved for each cycle anew (0190)
               "hr_sees_comments",  # starts off in a copy
               "assistant_access",  # opened by a decision for each cycle: a copy starts off
-              "summaries_for_hr"),  # a permission of HR, given for each cycle anew (0210)
+              "originals_until",  # a pilot comparison is chosen for each cycle anew (0333)
+              "summaries_for_hr",  # a permission of HR, given for each cycle anew (0210)
+              "tips_in_report", "low_reminder", "low_reminder_days"),  # switched on for each cycle anew: a copy starts off (0295)
     "cycle_question": ("cycle_id",),
     "participant": ("declined", "cycle_id", "done",
                     "set_by"),  # who wrote a manager row (0217): only on a row set by hand, in a copy the copier
@@ -66,7 +71,8 @@ def copy_cycle(conn, source_id, name, people, actor, max_peers, ai_allowed, real
                        c.report_access_level, c.cycle_type,
                        CASE WHEN c.reviewer_mode = 'approver' AND {_APPROVER_HERE} THEN c.peer_approver END,
                        c.intro, c.reminder_days, c.reminder_middle, c.reminder_after, c.reminder_admins,
-                       c.report_blocks, c.ack_enabled, c.forms_together, c.low_letter,
+                       c.report_blocks, c.ack_enabled, c.low_letter,
+                       (SELECT c.late_approver FROM directory d WHERE lower(d.work_email) = c.late_approver),
                        (SELECT person_key FROM directory WHERE lower(work_email) = lower(%(actor)s))
                   FROM cycle c WHERE c.id = %(src)s
                 RETURNING id, reviewer_mode""", {"name": name, "ai": bool(ai_allowed), "src": source_id, "actor": actor}).fetchone()
@@ -94,6 +100,7 @@ def _source_rows(conn, source_id, with_peers):
              LEFT JOIN directory r ON lower(r.work_email) = lower(p.reviewer)
              LEFT JOIN directory n ON lower(n.work_email) = lower(p.nominated_by)
             WHERE p.cycle_id = %s AND (p.role <> 'peer' OR (p.approved AND %s))
+              AND NOT form_cancelled(p.cycle_id, p.reviewee, p.reviewer, p.role)
               AND NOT made_up(p.reviewee) AND NOT made_up(p.reviewer)
             ORDER BY 1, 3, 2""", (source_id, with_peers)).fetchall()
 

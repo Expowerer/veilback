@@ -1,0 +1,13 @@
+{# «Правила анонімності» on the System page: the switches (0325), for the administrator and the security owner. #}
+<div class="card" id="anonymity-rules"><h2>Правила анонімності</h2>
+{% if saved == "1" %}<div class="note ok" data-toast>Збережено.</div>{% elif saved %}<div class="note">Змін немає: нічого не збережено.</div>{% endif %}
+<p class="muted">Увімкнене діє лише для циклів, запущених після цього. Запущені цикли не змінюються. У тестовому циклі правило працює одразу, а для справжнього його має підтвердити відповідальний за безпеку: не та людина, що увімкнула.</p>
+<div class="tablewrap"><table><tr><th>Правило</th><th>Що змінюється для людей</th><th>Стан</th><th></th></tr>
+{% for r in rules["items"] %}<tr id="rule-{{ r.code }}"><td><b>{{ r.name }}</b></td><td>{{ r.changes }}</td>
+<td>{% if not r.built %}<span class="chip">Ще не готово</span>{% elif not r.on %}<span class="chip">Вимкнено</span>{% elif r.confirmed %}<span class="chip ok">Увімкнено й підтверджено</span>{% elif r.refused %}<span class="chip warn">Увімкнено, не підтверджено</span>{% else %}<span class="chip warn">Увімкнено, чекає підтвердження</span>{% endif %}</td>
+<td>{% if rules.may_turn and (r.built or r.on) %}<form method="post" action="/app/system/rules/switch"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="code" value="{{ r.code }}"><input type="hidden" name="on" value="{{ "0" if r.on else "1" }}"><button class="btn" type="submit">{% if r.on %}Вимкнути{% else %}Увімкнути{% endif %}</button></form>{% endif %}
+{% if rules.may_confirm and r.on %}<form method="post" action="/app/system/rules/confirm"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="code" value="{{ r.code }}"><input type="hidden" name="version" value="{{ r.version }}">{% if not r.confirmed %}<button class="btn primary" type="submit" name="yes" value="1">Підтверджую</button> {% endif %}{% if not r.refused %}<button class="btn" type="submit" name="yes" value="0">Не підтверджую</button>{% endif %}</form>{% endif %}</td></tr>
+{% endfor %}</table></div>{% if rules.compare %}<p id="comparison-link"><a href="/app/comparison">Порівняння коментарів: читачі й видалення</a></p>{% endif %}
+{% if rules.history %}<details id="rule-history"><summary>Хто й коли змінював</summary><div class="tablewrap"><table><tr><th>Коли</th><th>Хто</th><th>Правило</th><th>Дія</th></tr>
+{% for h in rules.history %}<tr><td>{{ h.at.strftime("%d.%m.%Y %H:%M") }}</td><td>{{ h.actor }}</td><td>{{ h.name }}</td><td>{% if h.action == "on" %}увімкнено{% elif h.action == "off" %}вимкнено{% elif h.action == "confirm" %}підтверджено{% else %}не підтверджено{% endif %}</td></tr>
+{% endfor %}</table></div></details>{% endif %}</div>

@@ -46,7 +46,7 @@ def test_texts_carry_only_the_cycle_name_and_the_link():
         subject, text = n.render(kind, "Q4 360\n  review", "https://surveys.example/app")
         assert "Q4 360 review" in subject + text and "https://surveys.example/app" in text
         assert "\n" not in subject and "{" not in subject + text
-    assert "проігноруйте" in n.render(n.REMINDER_MANUAL, "c", "l")[1]  # X2: sent to everyone, so says so
+    assert "нічого не робіть" in n.render(n.REMINDER_MANUAL, "c", "l")[1]  # X2: sent to everyone, so says so
 
 
 def test_recipients_are_lowercased_deduplicated_and_junk_is_dropped():
@@ -63,3 +63,12 @@ def test_a_real_launch_mail_says_where_the_code_is_and_that_it_carries_none():
     assert "#" not in text and "k=" not in text
     assert n.render(n.CLOSED, "Q4", "l", True, "place") == n.render(n.CLOSED, "Q4", "l")  # only the launch mail
     assert n.render(n.LAUNCHED, "Q4", "l", False, "place") == n.render(n.LAUNCHED, "Q4", "l")  # test cycles: as before
+
+
+def test_a_pulse_wave_stays_a_survey_and_a_360_round_is_a_review():
+    for lang, review, survey in (("uk", "оцінювання", "опитування"), ("en", "review", "survey")):
+        for kind in (n.LAUNCHED, n.DEADLINE_NEAR, n.REMINDER_MANUAL, n.CLOSED):
+            own = " ".join(n.render(kind, "c", "l", lang=lang)).lower()
+            wave = " ".join(n.render(kind, "c", "l", lang=lang, pulse=True)).lower()
+            assert review in own and survey not in own
+            assert survey in wave and review not in wave

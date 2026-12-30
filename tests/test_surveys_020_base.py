@@ -82,16 +82,18 @@ def test_the_page_shows_the_cancel_button_again_after_some_minutes(conns, dbname
 
 # --- 3. progress page of an archived cycle
 @db
-def test_the_progress_page_says_that_the_cycle_is_archived(conns, dbname):  # noqa: F811
+def test_the_progress_page_says_that_the_access_is_closed(conns, dbname):  # noqa: F811
     admin = conns[0]
     cid, _ = cycle(admin, "released")
     c, url = client(dbname), f"/app/admin/progress/{cid}"
     page = c.get(url).text
-    assert f"/app/admin/cycles/{cid}/reports" in page and 'id="in-archive"' not in page
+    assert f"/app/admin/cycles/{cid}/reports" in page and 'id="access-closed"' not in page
     admin.execute("SELECT set_cycle_archived(%s, 'adm@x.test', true)", (cid,))
-    page = c.get(url).text
-    assert "tab=rel" not in page and 'id="in-archive"' in page and "/app/admin/cycles?view=archive" in page
-    assert "/app/admin/cycles?view=archive" not in client(dbname, scopes=("surveys_hr",)).get(url).text
+    assert 'id="access-closed"' not in c.get(url).text  # the archive alone says nothing about reports
+    admin.execute("SELECT set_cycle_access_closed(%s, 'adm@x.test', true, 'why')", (cid,))
+    page, link = c.get(url).text, f"/app/admin/manage/{cid}#report-access"
+    assert "tab=rel" not in page and 'id="access-closed"' in page and link in page
+    assert link not in client(dbname, scopes=("surveys_hr",)).get(url).text
 
 
 # --- 4. cancelling too late

@@ -35,6 +35,63 @@ def add(conn, cycle_id, reviewee, rows, new: bool, actor: str, max_peers: int, p
     return row["n"]
 
 
+def right(conn, cycle_id, reviewee, actor) -> str | None:
+    """What `actor` may do with the launched list of `reviewee` (0260): 'manager' / 'approver' / 'hr' = ask and approve,
+    'self' = ask only, None = nothing."""
+    return conn.execute("SELECT late_peer_right(%s, %s, %s) AS r", (cycle_id, reviewee, actor)).fetchone()["r"]
+
+
+def _code(conn, sql, args) -> str:
+    """The code of one of the 0260 functions; a refusal of add_reviewers_after_launch gives its reason."""
+    try:
+        with conn.transaction():
+            return conn.execute(sql, args).fetchone()["code"]
+    except psycopg.Error as e:
+        if e.sqlstate != REFUSAL_SQLSTATE:
+            raise
+        return e.diag.message_detail
+
+
+def request_peers(conn, cycle_id, reviewee, reviewers, actor: str, max_peers: int) -> str:
+    return _code(conn, "SELECT request_late_peers(%s, %s, %s::text[], %s, %s) AS code",
+                 (cycle_id, reviewee, list(reviewers), actor, max_peers))
+
+
+def approve_peers(conn, cycle_id, reviewee, reviewers, actor: str, max_peers: int) -> str:
+    return _code(conn, "SELECT approve_late_peers(%s, %s, %s::text[], %s, %s) AS code",
+                 (cycle_id, reviewee, list(reviewers), actor, max_peers))
+
+
+def withdraw_peer(conn, cycle_id, reviewee, reviewer, actor: str) -> str:
+    return _code(conn, "SELECT withdraw_late_peer(%s, %s, %s, %s) AS code", (cycle_id, reviewee, reviewer, actor))
+
+
+def requests(conn, cycle_id) -> dict:
+    """{reviewee: the requests not yet approved}. A colleague who got in another way is not listed."""
+    out = {}
+    for r in conn.execute(
+            "SELECT q.reviewee, q.reviewer, q.requested_by, COALESCE(d.display_name, q.reviewer) AS name, d.department, "
+            "COALESCE(a.display_name, q.requested_by) AS asked_name FROM late_peer_request q "
+            "LEFT JOIN directory d ON lower(d.work_email) = q.reviewer "
+            "LEFT JOIN directory a ON lower(a.work_email) = q.requested_by "
+            "WHERE q.cycle_id = %s AND NOT EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = q.cycle_id "
+            "AND lower(p.reviewee) = q.reviewee AND lower(p.reviewer) = q.reviewer) ORDER BY q.reviewee, name",
+            (cycle_id,)).fetchall():
+        out.setdefault(r["reviewee"], []).append(r)
+    return out
+
+
+def takes_late(conn, cycle_id, reviewee) -> bool:
+    """A colleague can be asked for: launched, before the deadline, not cancelled, and the list does not wait."""
+    return conn.execute(
+        "SELECT EXISTS (SELECT 1 FROM cycle c WHERE c.id = %(c)s AND c.status = 'launched' "
+        "AND (c.closes_at IS NULL OR c.closes_at > clock_timestamp()) "
+        "AND NOT EXISTS (SELECT 1 FROM cycle_cancel_request q WHERE q.cycle_id = c.id) "
+        "AND NOT EXISTS (SELECT 1 FROM peer_list l WHERE l.cycle_id = c.id AND l.reviewee = %(r)s AND l.held) "
+        "AND EXISTS (SELECT 1 FROM participant s WHERE s.cycle_id = c.id AND s.role = 'self' "
+        "AND lower(s.reviewee) = %(r)s)) AS yes", {"c": cycle_id, "r": reviewee.lower()}).fetchone()["yes"]
+
+
 def no_self_forms(conn, cycle_id) -> bool:
     """The cycle was made without self forms (its self rows are not approved): the function adds none either (0087)."""
     return conn.execute(  # a self form that waits for its list (0195) is not one that was switched off

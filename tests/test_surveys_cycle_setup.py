@@ -202,10 +202,11 @@ def test_c2_closing_time_is_kyiv_wall_time_future_only_and_optional(client, msal
     data = {"csrf": token, "name": "n", "q_text": ["Q?"], "action": "save", "closes_at": "2099-12-20T18:00"}
     assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
     assert cycles.cycles[cid]["closes_at"] == datetime(2099, 12, 20, 16, 0, tzinfo=timezone.utc)  # Kyiv winter = UTC+2
-    assert 'value="2099-12-20T18:00"' in client.get(f"/app/admin/cycles/{cid}").text
+    shown = client.get(f"/app/admin/cycles/{cid}").text
+    assert 'name="closes_at" value="2099-12-20"' in shown and 'name="closes_time" value="18:00"' in shown
     for bad in ("2020-01-01T10:00", "soon", "2099-12-20T18:00+05:00"):
         r = client.post(f"/app/admin/cycles/{cid}", data={**data, "closes_at": bad})
-        assert r.status_code == 400 and 'value="%s"' % bad in r.text
+        assert r.status_code == 400 and 'value="%s"' % bad.split("T")[0] in r.text  # what was typed stays
         assert cycles.cycles[cid]["closes_at"] == datetime(2099, 12, 20, 16, 0, tzinfo=timezone.utc)
     assert client.post(f"/app/admin/cycles/{cid}", data={**data, "closes_at": ""}).status_code == 303
     assert cycles.cycles[cid]["closes_at"] is None
@@ -245,7 +246,7 @@ def test_p3_ai_switch_saves_only_in_test_mode_and_is_disabled_otherwise(client, 
     token = sign_in(client, msal)
     data = {"csrf": token, "name": "n", "q_text": ["Q?"], "action": "save", "ai_paraphrase": "1", "free_text": "1"}
     page = client.get(f"/app/admin/cycles/{cid}").text
-    assert "Зовнішній ШІ для перефразування" in page and "Недоступно, поки не підтверджено" in page
+    assert "ШІ переписує коментарі" in page and "Недоступно, поки не підтверджено" in page
     assert re.search(r'name="ai_paraphrase"[^>]*disabled', page)
     assert client.post(f"/app/admin/cycles/{cid}", data=data).status_code == 303
     assert cycles.cycles[cid]["ai_paraphrase"] is False  # a forged field is ignored outside test mode
@@ -378,7 +379,7 @@ def test_guest_reviewer_route_is_draft_only_admin_only_directory_only(client, ms
     cycles.people = [{"work_email": "bob@x.test", "display_name": "Bob", "department": "Dev", "manager": None,
                       "manager_name": None, "directory_manager": None, "reports": 0}]
     form = client.get(f"/app/admin/cycles/{cid}").text
-    assert "Додати рецензента" in form and "Guest G" in form and "не в POC" not in form
+    assert "Додати людину, яка оцінює" in form and "Guest G" in form and "не в POC" not in form
     data = {"csrf": token, "reviewee": "Bob@x.test", "reviewer": "g@x.test"}
     assert client.post(url, data=data).headers["location"].endswith("?p=guest")
     assert cycles.calls[-1] == ("guest", "bob@x.test", "g@x.test", "ann@x.test", 50)

@@ -29,6 +29,7 @@ def report_panel(conn, email, report, is_hr: bool):
     statuses_only = new and relation is None
     hidden = relation == "reviewee" or statuses_only  # they learn only that it is there
     return {**meeting, "relation": relation, "statuses_only": statuses_only, "new_rules": new,
+            "hr_link": repo_one_to_one.hr_reads_link(conn, report["cycle_id"]),
             "has_link": bool(meeting["link_at"]), "link": None if hidden else meeting["link"]}
 
 
@@ -58,7 +59,7 @@ def register(app, get_conn, signed_in_email):
         new = repo_one_to_one.cycle_rules(conn, cycle_id)
         address = clean_link(link, https_only=new, hosts=link_hosts if new else ())
         if address is None:
-            raise HTTPException(status_code=400, detail=(tr("Потрібне посилання https:// на самарі в дозволеній системі")
+            raise HTTPException(status_code=400, detail=(tr("Потрібне посилання https:// на підсумок зустрічі в дозволеній системі")
                                                          if new else "a link starts with http:// or https://"))
         if not repo_one_to_one.add_link(conn, email, cycle_id, reviewee, address):
             raise HTTPException(status_code=403, detail="not allowed")

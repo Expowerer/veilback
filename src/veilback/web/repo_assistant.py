@@ -10,7 +10,7 @@ _ACTIVE = "revoked_at IS NULL AND expires_at > now()"
 # A cycle an assistant may read at all: switched on when it was launched, published, and the level that allows
 # download (a cycle that forbids taking the report out forbids this too).
 _OPEN = ("c.kind = '360' AND c.trial_owner IS NULL AND c.assistant_access AND c.report_access_level = 'full' "
-         "AND c.status IN ('closed', 'released') AND c.archived_at IS NULL")
+         "AND c.status IN ('closed', 'released') AND c.access_closed_at IS NULL")
 
 
 def secret_hash(secret: str) -> bytes:

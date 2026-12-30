@@ -32,7 +32,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Protocol
 
-from veilback.core.run_mode import DEV, TEST, require_mode, run_mode
+from veilback.core.run_mode import DEV, REAL, TEST, RunModeError, require_mode, run_mode
 from veilback.jobs import ai_themes
 from veilback.web.relay_batch import shuffled  # G3: Fisher-Yates driven by `secrets`
 
@@ -488,7 +488,7 @@ def build_client(api_key: str | None, openrouter_key: str | None, openrouter_mod
 def make_paraphraser(api_key: str | None, *, max_calls: int = DEFAULT_MAX_CALLS,
                      max_tokens: int = DEFAULT_MAX_TOKENS, client: Client | None = None,
                      openrouter_key: str | None = None, openrouter_model: str | None = None,
-                     real_data: bool = False, env=None) -> Paraphraser:
+                     real_data: bool = False, env=None, summaries_only: bool = False) -> Paraphraser:
     """OpenRouter when its key is set, else Anthropic. No key and no injected client = a Paraphraser that falls
     back for every comment (never fails the job). `real_data` = drop instead of quote on fallback.
     Real run mode: a configured outside-AI key is refused (RunModeError), never silently used.
@@ -507,7 +507,12 @@ def make_paraphraser(api_key: str | None, *, max_calls: int = DEFAULT_MAX_CALLS,
         api_key = None
         if require_mode((TEST, DEV), env, what="outside-AI paraphrase") == DEV and real_data:
             openrouter_key = None
-    if client is None and (openrouter_key or api_key):
+    if client is None and summaries_only and run_mode(env) == REAL and (openrouter_key or api_key):
+        # 0333: the caller says this cycle may only be summarised. Zero retention can be asked of OpenRouter alone.
+        if not openrouter_key or (env.get(ENV_ZDR) or "").strip().lower() == "off":
+            raise RunModeError(f"a real cycle's summaries need an OpenRouter key and {ENV_ZDR} not 'off'")
+        api_key = None
+    elif client is None and (openrouter_key or api_key):
         if require_mode((TEST, DEV), env, what="outside-AI paraphrase") == DEV and not chosen:
             # dev may hold live names and texts: only the sample provider, whatever key is configured
             log.warning("ai paraphrase: dev run mode uses only the sample provider, the configured key is not used")

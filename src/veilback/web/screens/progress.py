@@ -11,7 +11,7 @@ from fastapi.responses import RedirectResponse
 from veilback.i18n import tr
 from veilback.web import cycle_access, cycle_frame, dev_fake_fill, labels, launch_jobs, repo_act_as, repo_nominate, repo_progress
 from veilback.web.screens.cycle_setup import KYIV
-from veilback.web.screens import answer_form, shell
+from veilback.web.screens import answer_form, form_changes, shell
 from veilback.web.screens.holder_code import announce_state
 from veilback.web.screens.shell import templates
 
@@ -114,7 +114,9 @@ def register(app, repo, get_conn, signed_in_email, master_key=None, dev_launch=F
             "dev_fill": dev_launch and test_fill and cycle["status"] == "launched", "shares": dev_fake_fill.SHARES,
             "default_share": dev_fake_fill.DEFAULT_SHARE,
             "fill_result": dev_fake_fill.last_result(cycle_id), "by_name": by_name,
-            "frame": cycle_frame.build(request, conn, cycle, "progress"), **data})
+            "frame": cycle_frame.build(request, conn, cycle, "progress"),
+            "may_remove": cycle["status"] == "launched" and bool(cycle.get("owner_rules")) and form_changes.has_work(conn, cycle_id, email.lower()),
+            "changes_wait": form_changes.waiting_count(conn, cycle_id, email.lower()) if cycle["status"] == "launched" else 0, **data})
 
     @app.get("/app/admin/progress/{cycle_id}/participation")
     def participation(cycle_id: uuid.UUID, request: Request, email: str = Depends(signed_in_email), conn=Depends(admin)):

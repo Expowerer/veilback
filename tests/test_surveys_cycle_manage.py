@@ -83,12 +83,14 @@ def web_conn(dbname):  # a connection of its own, so two requests really run at 
         yield c
 
 
-def client(dbname, mode="dev", scopes=("surveys_admin",)):
+def client(dbname, mode="dev", scopes=("surveys_admin", "surveys_pulse")):
     repo = FakeRepo()
     repo.scopes["ann@x.test"] = set(scopes)
     if "surveys_admin" in scopes:
         with psycopg.connect(psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=dbname), autocommit=True) as owner:
             an_admin.make(owner)
+            owner.execute("INSERT INTO directory_grant (email, scope, person_key) SELECT email, 'surveys_pulse', person_key "
+                          "FROM directory_grant WHERE email = 'ann@x.test' AND scope = 'surveys_admin' ON CONFLICT DO NOTHING")
     settings = dataclasses.replace(SETTINGS, dev_test_launch=mode == "dev", test_mode=False)
     assert mode_for(settings.test_mode, settings.dev_test_launch) == mode
     app = create_app(settings, connect=lambda: web_conn(dbname), repo=repo, msal_app=FakeMsal())
@@ -391,7 +393,8 @@ def test_cancel_through_the_routes(conns, dbname):  # noqa: F811
     assert post(c, draft, "cancel", confirm_name=draft_name, reason="why").status_code == 409
     real, real_name = cycle(admin, "closed", real=True)
     page = c.get(f"/app/admin/manage/{real}").text
-    assert "команду з посібника оператора" in page and "veilback." not in page and "Скасувати цикл" not in page
+    assert 'id="real-path"' in page and "veilback." not in page and "Скасувати цикл" not in page
+    assert "про витік" not in page and 'id="stop-path"' not in page  # a closed cycle is not stopped (0350)
     assert post(c, real, "cancel", confirm_name=real_name, reason="why").status_code == 409
     ok = post(c, cid, "cancel", confirm_name=name, reason="why")
     assert ok.status_code == 303

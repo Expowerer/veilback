@@ -43,21 +43,25 @@ ALLOWED = frozenset({
     "/app/cycles/{cycle_id}/ballots", "/app/cycles/{cycle_id}/done", FORM + "/decline", FORM + "/take-back",
     PULSE + "/answer/{cycle_id}/ballot",
     # colleagues
-    *("/app/nominate/" + x for x in ("open", "add", "decide", "confirm", "approve-list")),
+    *("/app/nominate/" + x for x in ("open", "add", "decide", "confirm", "approve-list", "pick", "late-add", "late-decide")),
+    "/app/form-changes/ask",
     # reports
     *(REPORT + x for x in ("/ack", "/meeting-link", "/meeting-confirm", "/share", "/share/{share_id}/withdraw", "/check",
-                           "/recommendations")),
+                           "/recommendations", "/followup-tips")),
     "/app/results/check", "/app/results/calibrate", "/app/results/release", "/app/heatmap/potential",
     # admin and HR steps of a cycle
     "/app/admin/cycles", CYCLE,
     *(CYCLE + x for x in ("/archive", "/participants", "/guest", "/close", "/copy", "/questions/preview", "/questions/add",
                           "/questions/from", "/people", "/add-people", "/launch", "/guest-revoke", "/report-blocks",
-                          "/report-topics")),
+                          "/report-topics", "/team-intro")),
     *("/app/admin/templates" + x for x in ("", "/{template_id}/use", "/{template_id}/delete")),
-    *("/app/admin/manage/{cycle_id}" + x for x in ("/rename", "/deadline", "/cancel", "/delete", "/delete-finished")),
+    *("/app/admin/manage/{cycle_id}" + x for x in ("/rename", "/deadline", "/cancel", "/delete", "/delete-finished",
+                                            "/report-access")),
     "/app/admin/manage/series/{series_id}/delete",
     *("/app/admin/groups" + x for x in ("", "/{group_id}", "/{group_id}/delete")),
-    *("/app/admin/competencies" + x for x in ("", "/{link_id}/remove", "/{link_id}/restore")),
+    *("/app/admin/competencies" + x for x in ("", "/{link_id}/remove", "/{link_id}/restore", "/description",
+                                              "/description/{item_id}", "/description/{item_id}/remove")),
+    *("/app/library" + x for x in ("", "/{item_id}", "/{item_id}/remove")),
     *("/app/admin/recommendations" + x for x in ("", "/{item_id}", "/{item_id}/step")),
     "/app/admin/support/reissue-wave", "/app/admin/support/reissue", "/app/admin/support/done", "/app/admin/support/search",
     "/app/admin/progress/{cycle_id}/fake-fill", "/app/admin/progress/{cycle_id}/fake-fill-others",
@@ -69,13 +73,21 @@ ALLOWED = frozenset({
 REFUSED = {
     HOLDER: KEY_HOLDER, HOLDER + "/challenge": KEY_HOLDER, HOLDER + "/verify": KEY_HOLDER, HOLDER + "/revoke": KEY_HOLDER,
     "/app/holder/code/{cycle_id}/announced": KEY_HOLDER, "/app/unlock/{cycle_id}/share": KEY_HOLDER,
+    **{"/app/comparison/" + x: RIGHTS for x in ("open", "rate", "readers/add", "readers/remove", "delete")},  # 0334
     "/app/results/access": RIGHTS, CYCLE + "/access": RIGHTS,
+    **{"/app/form-changes/" + x: RIGHTS for x in ("decide", "undo/ask", "undo/decide")},  # 0328: two people; the database refuses too
+    "/app/cycle-stop/{cycle_id}/ask": RIGHTS, "/app/cycle-stop/{cycle_id}/decide": RIGHTS,  # 0350: the database too
+    "/app/cycle-stop/{cycle_id}/copy": RIGHTS,
+    "/app/results/report-access": RIGHTS, REPORT + "/problem": MAIL,  # 0310, 0311: the database refuses too
+    REPORT + "/own-share": RIGHTS, REPORT + "/own-share/{share_id}/withdraw": RIGHTS,  # 0300: the person alone
     "/app/admin/trial": OTHER, "/app/admin/trial/{cycle_id}/{step}": OTHER,
+    "/app/report-files/{cycle_id}": OTHER,  # one file of many reports: taken as oneself (what the running app did already)
     **{CYCLE + "/administrators/" + x: RIGHTS for x in ("add", "remove", "take")},
     "/app/admin/employees/manager": RIGHTS, "/app/admin/employees/manager/undo": RIGHTS,
     "/app/admin/employees/add": RIGHTS, "/app/admin/employees/remove": RIGHTS,
     "/app/account/language": SETTINGS, "/app/account/assistant": SETTINGS, "/app/assistant": SETTINGS,
-    "/app/test-login": SETTINGS, "/app/system/scores": SETTINGS,
+    "/app/test-login": SETTINGS, "/app/system/scores": SETTINGS, "/app/system/send-mode": SETTINGS,
+    "/app/system/rules/switch": SETTINGS, "/app/system/rules/confirm": SETTINGS,  # the confirmation is one's own (0325)
     "/app/admin/progress/{cycle_id}/remind": MAIL, PULSE + "/waves/{cycle_id}/remind": MAIL,
     CYCLE + "/notify-closed": MAIL, CYCLE + "/guest-invite": MAIL,
     "/app/admin/employees/edit": RIGHTS, PATH + "/search": OTHER, "/app/view-as/search": OTHER,

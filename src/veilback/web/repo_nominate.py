@@ -43,6 +43,8 @@ def open_cycles(conn, me):
                              AND (""" + WAITS.format(who="w.reviewee") + """)) AS led_wait,
                   EXISTS (SELECT 1 FROM peer_list w WHERE w.cycle_id = c.id
                              AND (""" + WAITS.format(who="w.reviewee") + """)) AS any_wait,
+                  EXISTS (SELECT 1 FROM late_peer_request q WHERE q.cycle_id = c.id AND q.requested_by <> %(me)s
+                             AND late_peer_right(c.id, q.reviewee, %(me)s) <> 'self') AS late_mine,
                   EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = c.id AND p.role = 'peer'
                            AND NOT p.approved AND lower(p.reviewee) <> %(me)s
                            AND (c.status = 'draft' OR (""" + WAITS.format(who="p.reviewee") + """))
@@ -142,6 +144,7 @@ def list_nominations(conn, cycle_id, reviewee_emails):
     return conn.execute(
         """SELECT lower(p.reviewee) AS reviewee, lower(p.reviewer) AS reviewer, p.approved, p.nominated_by,
                   COALESCE(d.display_name, p.reviewer) AS name, d.department,
+                  form_cancelled(p.cycle_id, p.reviewee, p.reviewer, p.role) AS cancelled,
                   CASE WHEN p.approved THEN NULL
                        WHEN d.work_email IS NULL AND NOT EXISTS (SELECT 1 FROM external_reviewer x
                               WHERE x.cycle_id = p.cycle_id AND x.email = lower(p.reviewer)) THEN 'gone'
@@ -264,6 +267,7 @@ def prefill(conn, cycle_id, reviewees, actor, real=False) -> int:
               AND NOT EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = s.cycle_id AND p.role = 'peer'
                                  AND lower(p.reviewee) = lower(s.reviewee))
               AND NOT EXISTS (SELECT 1 FROM external_reviewer x WHERE x.cycle_id = o.cycle_id AND x.email = lower(o.reviewer))
+              AND NOT form_cancelled(o.cycle_id, o.reviewee, o.reviewer, o.role)
               AND NOT EXISTS (SELECT 1 FROM directory b WHERE """ + RELATED + """)
               AND NOT peer_conflict(s.cycle_id, s.reviewee, d.work_email)
             ORDER BY s.reviewee, d.work_email ON CONFLICT DO NOTHING RETURNING lower(reviewee) AS reviewee""",

@@ -1,8 +1,9 @@
 """«Змінити або скасувати»: delete a draft, rename, move the deadline, cancel (360 cycles and pulse waves), delete a
-series, delete a finished cycle from the archive (0142). surveys_admin only. Rename and cancel: test and dev run modes only, never a real cycle. A draft that is not a real
+series, delete a finished test cycle from the archive (0142), close and reopen the access to the reports of a finished
+cycle (0270, every run mode, real cycles too). surveys_admin only. Rename and cancel: test and dev run modes only, never a real cycle. A draft that is not a real
 run can be deleted in every run mode (it has no answers and no keys). A launched real 360 cycle, in real mode, has one
-change: its deadline moves later (migration 0091). An archived cycle can be deleted in every run mode, a real one in real
-mode only. The SQL (0076, 0091) refuses on its own; this screen adds the run
+change: its deadline moves later (migration 0091). An archived test cycle can be deleted in every run mode, a real one
+never (0270). The SQL (0076, 0091) refuses on its own; this screen adds the run
 mode, which the database does not know."""
 import uuid
 from datetime import datetime, timezone
@@ -13,8 +14,8 @@ from fastapi.responses import RedirectResponse
 
 from veilback.core import cycle_kind, notify
 from veilback.i18n import tr
-from veilback.web import cycle_access, cycle_frame, repo_act_as, repo_manage, repo_pulse
-from veilback.web.screens.cycle_setup import closes_input, parse_closes_at
+from veilback.web import cycle_access, cycle_frame, repo_act_as, repo_manage, repo_pulse, repo_team_report
+from veilback.web.screens.cycle_setup import closes_input, closes_raw_of, parse_closes_at
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
 
@@ -40,15 +41,25 @@ REFUSALS = {
     "reason": "Вкажіть причину (до 500 символів).",
 }
 DONE = {"renamed": "Назву змінено.", "deadline": "Дедлайн змінено: учасники бачать нову дату.",
+        "access_closed": "Доступ до звітів закрито.", "access_open": "Доступ до звітів повернуто.",
         "cancel": "Скасування замовлено. Службова задача знищить відповіді непрочитаними."}
 NAME_KEEPS_TEST = "У тестовому режимі назва запущеного циклу має починатися з TEST."
+
+
+PAST_ORIGINALS = ("Дедлайн не змінено. Оригінали коментарів для порівняння зберігають лише до {date}, і цю дату не "
+                  "змінити. Оберіть дедлайн раніше за неї.")
+
+
+def originals_until(conn, cycle_id):
+    row = conn.execute("SELECT n.kept_until AS day FROM comment_notice(%s) n", (cycle_id,)).fetchone()
+    return row["day"] if row else None
 
 
 def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage, today=None):
     today = today or (lambda: notify.today_kyiv(datetime.now(timezone.utc)))
 
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        if "surveys_admin" not in repo.get_scopes(conn, email):
+        if not cycle_access.RIGHTS & repo.get_scopes(conn, email):  # which of the two counts: `cycle_access.gate`
             raise HTTPException(status_code=403, detail="not allowed")
         return conn
 
@@ -56,7 +67,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         """An administrator of this cycle; or HR, who on this screen only extends the deadline of a running cycle with
         the new rules (also an HR person who administers other cycles)."""
         scopes = repo.get_scopes(conn, email)
-        if "surveys_admin" not in scopes or ("surveys_hr" in scopes
+        if not cycle_access.RIGHTS & scopes or ("surveys_hr" in scopes
                                              and not cycle_access.administers(conn, email, cycle_id)):  # 0207
             cycle = store.get_cycle(conn, cycle_id) if "surveys_hr" in scopes else None
             if not (cycle and extends(cycle)):
@@ -67,6 +78,11 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
     def extends(cycle) -> bool:
         """The deadline of this cycle is extended by an administrator or HR (0197)."""
         return cycle["kind"] == "360" and cycle["status"] == "launched" and bool(cycle.get("owner_rules"))
+
+    def series_admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        if cycle_access.PULSE not in repo.get_scopes(conn, email):  # a series without waves has no cycle to ask about
+            raise HTTPException(status_code=403, detail="not allowed")
+        return conn
 
     def cycle_or_404(conn, cycle_id):
         cycle = store.get_cycle(conn, cycle_id)
@@ -91,9 +107,12 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         return page(request, "manage.html", status_code, error, cycle=cycle, extends=extends(cycle),
                     frame=None if cycle.get("kind") == "pulse" else cycle_frame.build(request, conn, cycle, "rules"),
                     deadline_only=getattr(request.state, "deadline_only", False),
+                    team_intro_link=repo_team_report.may_edit_intro(
+                        conn, cycle_access.reader(request), repo.get_scopes(conn, cycle_access.reader(request)), cycle_id,
+                        getattr(request.app.state, "team_reports", False)),
                     acted_note=repo_act_as.note(conn, cycle_id),
                     allowed=changeable(cycle), deletable=deletable(cycle), real_deadline=real_deadline(cycle), erase=erase_state(cycle),
-                    closes_value=closes_input(cycle["closes_at"]),
+                    closes_value=closes_input(cycle["closes_at"]), reason=getattr(request.state, "reason", ""),
                     min_close=repo_pulse.earliest_close(today(), mode == "real"))
 
     def series_page(request, conn, series_id, status_code=200, error=None):
@@ -113,7 +132,7 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
 
     def erase_state(cycle) -> str | None:
         """'ready' = may be deleted here, 'archive' = after it is archived, None = not a finished 360 cycle of this mode."""
-        if cycle["kind"] != "360" or cycle["status"] not in ("released", "abandoned") or (cycle["real_run"] and mode != "real"):
+        if cycle["kind"] != "360" or cycle["status"] not in ("released", "abandoned") or cycle["real_run"]:
             return None
         return "ready" if cycle.get("archived_at") else "archive"
 
@@ -162,7 +181,11 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
                 return await run_in_threadpool(cycle_page, request, conn, cycle_id, e.status, e.message)
             closes = parse_closes_at(f"{day.isoformat()}T23:59")
         else:
-            closes = parse_closes_at((form.get("closes_at") or "").strip())
+            closes = parse_closes_at(closes_raw_of(form))
+        kept = None if conn is None or closes is None else await run_in_threadpool(originals_until, conn, cycle_id)
+        if kept and closes.date() >= kept:  # nothing would be stored (0334), although people were told it is kept
+            return await run_in_threadpool(cycle_page, request, conn, cycle_id, 409,
+                                           tr(PAST_ORIGINALS, date=kept.strftime("%d.%m.%Y")))
         if cycle["real_run"]:  # typed confirmation; the database checks "only later, not before tomorrow"
             code = await run_in_threadpool(store.move_real_deadline, conn, cycle_id, request.session["email"], closes,
                                            (form.get("confirm_name") or "").strip())
@@ -195,6 +218,16 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         back = f"/app/pulse/series/{cycle['series_id']}" if cycle["kind"] == "pulse" else "/app/admin/cycles"
         return RedirectResponse(back, status_code=303)
 
+    @app.post(PREFIX + "/{cycle_id}/report-access")
+    async def report_access(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
+        await run_in_threadpool(cycle_or_404, conn, cycle_id)
+        form = await request.form()
+        closed = form.get("action") != "open"
+        request.state.reason = form.get("reason") or ""
+        code = await run_in_threadpool(store.set_access_closed, conn, cycle_id, request.session["email"], closed,
+                                       request.state.reason.strip())
+        return await result(request, conn, cycle_id, code, "access_closed" if closed else "access_open")
+
     @app.post(PREFIX + "/{cycle_id}/delete-finished")
     async def delete_finished(cycle_id: uuid.UUID, request: Request, conn=Depends(admin)):
         got = await act(request, conn, cycle_id, lambda cycle: erase_state(cycle) is not None)
@@ -208,11 +241,11 @@ def register(app, repo, get_conn, signed_in_email, mode: str, store=repo_manage,
         return RedirectResponse("/app/admin/cycles?view=archive&deleted=1", status_code=303)
 
     @app.get(PREFIX + "/series/{series_id}")
-    def manage_series(series_id: uuid.UUID, request: Request, conn=Depends(admin)):
+    def manage_series(series_id: uuid.UUID, request: Request, conn=Depends(series_admin)):
         return series_page(request, conn, series_id)
 
     @app.post(PREFIX + "/series/{series_id}/delete")
-    async def delete_series(series_id: uuid.UUID, request: Request, conn=Depends(admin)):
+    async def delete_series(series_id: uuid.UUID, request: Request, conn=Depends(series_admin)):
         await run_in_threadpool(series_or_404, conn, series_id)
         if mode == "real":
             return await run_in_threadpool(series_page, request, conn, series_id, 409, tr(REAL_REFUSED))

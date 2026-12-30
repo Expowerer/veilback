@@ -12,7 +12,6 @@
  "Відкрити приймання відповідей знову неможливо: ключі підпису знищено під час закриття.": "Answer collection cannot be reopened: the signing keys were destroyed at closing.",
  "Створіть нову хвилю в серії.": "Create a new wave in the series.",
  "Копіювати цикл": "Copy cycle",
- "Відповіді справжнього циклу знищуються без відкриття лише так: двоє тримачів ключа повідомляють про витік свого ключа (тоді службова задача залишає цикл і знищує відповіді), або, коли двоє тримачів вибули з довідника, оператор на сервері виконує для закритого циклу команду з посібника оператора, номер циклу": "The answers of a real cycle are destroyed without opening only like this: two key holders report that their key leaked (then a service job abandons the cycle and destroys the answers), or, when two holders have left the directory, an operator on the server runs, for a closed cycle, the command from the operator guide, with the cycle number",
  "Назва": "Name",
  "Нова назва": "New name",
  "Перейменувати": "Rename",
@@ -34,7 +33,15 @@
  "Дату можна лише відсунути, не раніше завтрашнього дня. Повернути попередню не вийде. Учасники бачать нову дату на порталі, нагадування рахуються від неї, надіслані відповіді лишаються.": "The date can only move later, and not before tomorrow. The previous date cannot be restored. Participants see the new date on the portal, reminders are counted from it, sent answers are kept.",
  "Приймання відповідей саме не закривається: цикл закриває адміністратор.": "Answers do not close by themselves: an administrator closes the cycle.",
  "Відсунути дедлайн": "Move the deadline later",
- "Перейменування та скасування з порталу для справжнього циклу і в реальному режимі недоступні. Видалити можна чернетку або завершений цикл з архіву, а в запущеному справжньому циклі можна відсунути дедлайн.": "For a real cycle, and in real mode, renaming and cancelling are not available from the portal. A draft or a finished cycle in the archive can be deleted, and in a launched real cycle the deadline can be moved later.",
  "Дедлайн спільний для всіх: його можна лише відсунути. Після нього відповіді не приймаються, а цикл закриває адміністратор.": "The deadline is the same for everybody: it can only move later. After it no answers are accepted, and an administrator closes the cycle.",
- "Адміністратори циклу": "Cycle administrators"
+ "Адміністратори циклу": "Cycle administrators",
+ "Доступ до звітів": "Access to reports",
+ "Доступ до звітів закрито": "Access to reports was closed",
+ ". Причина:": ". Reason:",
+ "Повернути доступ": "Give the access back",
+ "Звіти, поширені посилання, листи й перевірка звітів закриються для всіх, доки доступ не повернуть. Нічого не видаляється. Хто й коли закрив або повернув доступ, записується.": "Reports, shared links, mail about reports and report checks close to everybody until the access is given back. Nothing is deleted. Who closed or gave back the access, and when, is recorded.",
+ "Закрити доступ до звітів": "Close access to the reports",
+ "Вступ до звіту команди": "Introduction to the team report",
+ "Перейменувати або скасувати тут не можна. Видалити можна чернетку або завершений цикл з архіву, а в запущеному справжньому циклі можна відсунути дедлайн.": "Renaming and cancelling are not possible here. A draft or a finished cycle in the archive can be deleted, and in a launched real cycle the deadline can be moved later.",
+ "Якщо цикл запущено з помилкою, його можна зупинити назавжди. Причину пише людина HR зі списку цього циклу, а підтверджує інша людина: ще хтось із цього списку або відповідальний за безпеку. Це роблять на сторінці «Зупинка опитування» до дедлайну.": "A cycle launched with a mistake can be stopped for good. A person of the HR list of this cycle writes the reason, and another person confirms: somebody else from that list, or the security owner. It is done on the page «Stop a survey», before the deadline."
 }

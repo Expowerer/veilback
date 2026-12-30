@@ -6,7 +6,7 @@
 {% block body %}
 <div class="pagehead"><div><div class="crumb">Керівництво ›</div>
 <h1>Теплова карта{% if cycle_name %}: {{ cycle_name }}{% endif %}</h1>
-<div class="muted">Лише цикл, опублікований повністю{% if real_cycle %}; дані агреговано, сирі відповіді знищено{% endif %}</div></div><div class="right row"></div></div>
+<div class="muted">Лише цикл, опублікований повністю{% if real_cycle %}; окремих відповідей уже немає{% endif %}</div></div><div class="right row"></div></div>
 {% if cycles|length > 1 or (cycles and not cycle_id) %}<div class="row" role="group" aria-label="Цикл"><span class="muted small">Цикл:</span>{% for c in cycles %}<a class="btn sm{% if c.id == cycle_id %} primary{% endif %}" href="/app/heatmap?tab={{ tab }}&amp;cycle={{ c.id }}"{% if c.id == cycle_id %} aria-current="true"{% endif %}>{{ c.name }}</a>{% endfor %}</div>{% endif %}
 {% for w in waiting %}<p class="note warn" id="not-opened">Цикл «{{ w.name }}»: {% if w.missing is none %}ще не всі звіти відкрито{% else %}ще не відкрито звітів: {{ w.missing }}{% endif %}. Аналітика цього циклу зʼявиться, коли відкрито всі.</p>{% endfor %}
 {% if new_rules %}<p class="note" id="hr-staff-left-out">Звіти працівників HR не входять у підсумки на цій сторінці.</p>{% endif %}
@@ -18,7 +18,8 @@
 <div class="card"><h2>9-box: результат і потенціал</h2>
 {% if by_hand and not manual %}<p class="note warn" id="stored-manual">Частину результатів раніше змінено вручну: вони діють далі.</p>{% endif %}
 <p class="muted">{{ "Результат бере каліброване значення, а якщо його немає, розраховану загальну оцінку" if manual or by_hand else "Результат — це розрахована загальна оцінка" }}; потенціал задає HR. Лише цикл, опублікований повністю. Імена бачить лише HR; Керівництво бачить кількості, а клітинку, де менше ніж {{ k }} особи, приховано («замало даних»); якщо таку клітинку можна було б вирахувати з підсумків, приховано й сусідні в рядку. Людина без заданого потенціалу в сітці не враховується.</p>
-<p class="small" id="thresholds">Пороги результату: високий від 4,0; середній від 3,5 до 4,0; низький нижче 3,5. Потенціал (низький, середній, високий) задає HR вручну. Це сталі межі самої сітки 9-box. У звітах людей слова «низький», «середній» і «високий» рахуються за іншими межами, тими, що були задані під час запуску циклу, тому та сама оцінка може називатися по-різному.</p>
+<p class="small" id="thresholds">Результат: високий від 4,0, середній від 3,5. Потенціал задає HR.</p>
+<details class="more muted small"><summary>Докладніше</summary>Це сталі межі самої сітки 9-box. У звітах людей слова «низький», «середній» і «високий» рахуються за іншими межами, тими, що були задані під час запуску циклу, тому та сама оцінка може називатися по-різному.</details>
 {% if nine %}<div class="nine">
 {% for row in nine %}<div class="lab vert">{{ result_titles[loop.index0] }}</div>
 {% for c in row %}<div class="cell {{ c.tone }}"><b>{{ c.title }}</b>{% if c.hidden %}<span class="muted" title="замало даних">замало даних</span>{% else %}{{ c.n }} {{ "особа" if c.n % 10 == 1 and c.n % 100 != 11 and (lang() != "en" or c.n == 1) else "особи" if c.n % 10 in (2, 3, 4) and c.n % 100 not in (12, 13, 14) else "осіб" }}{% for name in c.names %}<br><span class="small">{{ name }}</span>{% endfor %}{% endif %}</div>{% endfor %}{% endfor %}

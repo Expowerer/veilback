@@ -175,7 +175,7 @@ def test_setup_saves_the_wordings_and_the_form_shows_the_respondents_own(conns, 
     assert refused.status_code == 400 and OPEN_NEEDS_TEXT in refused.text and 'id="open-needs-text"' in refused.text
     assert client.post(url, data={**data, "free_text": "1"}, headers=as_(ADMIN)).status_code == 303
     page = client.get(url, headers=as_(ADMIN)).text
-    assert 'value="Свій текст?"' in page and page.count('<option value="open" selected>') == 1
+    assert '>Свій текст?</textarea>' in page and page.count('<option value="open" selected>') == 1
     decided(admin, cid)
     with older_rules(admin):
         assert client.post(f"{url}/launch", data={"test_keys": "1"}, headers=as_(ADMIN)).status_code == 303
@@ -184,6 +184,43 @@ def test_setup_saves_the_wordings_and_the_form_shows_the_respondents_own(conns, 
     assert "Свій текст?" in own and "Спільне?" not in own
     assert "Спільне?" in peer and "Свій текст?" not in peer and "Подумайте" in peer
     assert 'name="s-q1"' in peer and 'name="s-q2"' not in peer and 'name="c-q2"' in peer and "Ваша відповідь" in peer
+
+
+@db
+def test_a_long_question_reads_the_same_in_the_preview_and_the_form_of_each_role(conns, monkeypatch):  # noqa: F811
+    admin, web, _ = conns
+    monkeypatch.setattr(cycle_frame, "unshown_questions", lambda conn, cycle: 0)
+    client = make_app(web, enabled=True)
+    cid = seed_cycle(admin, "TEST long question")
+    url = f"/app/admin/cycles/{cid}"
+    common = ("Колега пояснює свої рішення так, щоб їх можна було перевірити. " * 7).strip()
+    wording = {role: f"{role}: {common}"[:480].strip() for role in ("self", "manager", "report")}
+    wording["peer"] = common
+
+    def typed(text):  # pasted with line breaks, as a browser sends them
+        return text.replace(". ", ".\r\n", 2)
+
+    data = {"name": "TEST long question", "roles_form": "1", "q_text": [typed(common)], "q_title": [""], "q_note": [""],
+            **{f"q_text_{role}": [typed(wording[role])] for role in ("self", "manager", "report")},
+            "q_type": ["score"], "action": "go:preview",
+            "closes_at": f"{datetime.now() + timedelta(days=30):%Y-%m-%dT%H:%M}",
+            **{f"role_{role}": ["0"] for role in ROLES}}
+    saved = client.post(url, data=data, headers=as_(ADMIN))
+    assert saved.status_code == 303 and saved.headers["location"] == f"{url}/preview"
+    row = repo_cycles.list_questions(web, cid)[0]
+    assert row["text"] == common and row["text_self"] == wording["self"]
+    assert f">{common}</textarea>" in client.get(url, headers=as_(ADMIN)).text
+    for role in ROLES:
+        page = client.get(f"{url}/preview?role={role}", headers=as_(ADMIN)).text
+        assert f"1. {wording[role]}</legend>" in page, role
+        assert f'href="{url}?step=f"' in page
+        assert f'?role={role}" aria-current="page"' in page and page.count('aria-current="page"') >= 1
+    decided(admin, cid)
+    with older_rules(admin):
+        assert client.post(f"{url}/launch", data={"test_keys": "1"}, headers=as_(ADMIN)).status_code == 303
+    for who, role in (("ann@x.test", "self"), ("p1@x.test", "peer")):
+        href = answer_form.form_href(cid, role, "ann@x.test").rsplit("/", 1)[1]
+        assert f"1. {wording[role]}</legend>" in client.get(f"/app/reviews/a/{href}", headers=as_(who)).text, role
 
 
 def test_the_report_page_and_csv_show_wordings_and_open_answers(monkeypatch):

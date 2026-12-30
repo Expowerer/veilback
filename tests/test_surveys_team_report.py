@@ -14,9 +14,11 @@ from veilback.core.aggregate import Answer, aggregate_report
 from veilback.core.report_build import scored_payload
 from veilback.core.fifths import fifths
 from veilback.web import repo_competency_map, repo_report, repo_team_report
+from veilback.web.screens import team_report
+from veilback.web.screens.people_map import people_map
 from older_cycle import decided, older_rules
 from sealed import sealed
-from test_surveys_archive import app_of, archive, browsers, post
+from test_surveys_archive import app_of, archive, browsers, close, post
 from test_surveys_assistant import both_rules, rules, PG, call, context_of, env, mail  # noqa: F401 (env is a fixture)
 from test_surveys_scoring import csv_of, earlier, payload, view
 
@@ -62,6 +64,57 @@ def test_a_report_compares_renamed_topics_marks_the_rest_and_totals_only_the_com
     assert ["Компетенція: Dropped", "не оцінювалась"] in rows
     without = view(now, names, previous=earlier(before, old_names))["trend"]  # no link: another name is another topic
     assert without["total"]["topics"] == 1
+
+
+# ---- the table by type of review, by hand
+
+def person(name, manager, peers, me=2):
+    """One question. manager = the total while peers are hidden (< 3 answers); else (manager + mean of peers) / 2."""
+    return {"name": name, "link": "/x/" + name, "calibrated": None,
+            "payload": payload({"q1": {"self": [me], "manager": [manager], "peer": peers}})}
+
+
+def types_of(people, need=4):
+    form = [{"question_id": "q1", "text": "q1", "competency": "Work", "scored": True}]
+    ranked = sorted(people, key=team_report.by_total)
+    grid = people_map(ranked, form, by_column=True)
+    return team_report.type_table(grid, [p["payload"] for p in ranked], need)
+
+
+def crew(hidden=(1, 1)):
+    # totals: Ann (5+4)/2 = 4.50, Bob (3+3)/2 = 3.00, Cid 4.00 (peers hidden), Dan (2+5)/2 = 3.50
+    return [person("Ann", 5, [4, 4, 4]), person("Bob", 3, [2, 3, 4]), person("Cid", 4, list(hidden)),
+            person("Dan", 2, [5, 5, 5])]
+
+
+def test_the_table_by_type_sorts_by_total_and_leaves_a_hidden_group_out_of_every_figure():
+    got = types_of(crew(), need=3)
+    assert got["groups"] == ["manager", "peer", "self"]  # no direct reports anywhere; self last, before the total
+    assert [(r["name"], r["total"]["text"]) for r in got["rows"]] == [
+        ("Ann", "4.50"), ("Cid", "4.00"), ("Dan", "3.50"), ("Bob", "3.00")]
+    assert [c and c["text"] for c in got["rows"][1]["cells"]] == ["4.00", None, "2.00"]
+    assert got["means"] == ["3.50", "4.00", "2.00"]  # manager (5+4+2+3)/4; peers of the three shown only: (4+5+3)/3
+    assert types_of(crew(), need=4)["means"] == ["3.50", None, "2.00"]  # three shown figures are too few
+    for one, cell in zip(got["rows"], [r["cells"] for r in got["rows"]]):  # the cells of the person's own report
+        report_total = view(next(p for p in crew() if p["name"] == one["name"])["payload"])["total"]
+        assert [c and c["text"] for c in cell] == [report_total["cells"][g]["text"] if report_total["cells"][g]["shown"]
+                                                   else None for g in got["groups"]]
+
+
+def test_no_figure_of_the_table_moves_with_what_is_hidden():
+    """A try to work a hidden value out: any other answers of the hidden group give the same table."""
+    first = types_of(crew((1, 1)), need=3)
+    for hidden in ((5, 5), (1, 5), (3, 4)):
+        assert types_of(crew(hidden), need=3) == first
+
+
+def test_colours_are_relative_within_one_column():
+    got = types_of(crew(), need=3)
+    by_name = {r["name"]: [c and c["cls"] for c in r["cells"]] + [r["heat"]] for r in got["rows"]}
+    assert by_name["Ann"][0] == "h5" and by_name["Dan"][0] == "h1"  # manager: 5 highest, 2 lowest
+    assert by_name["Dan"][1] == "h5" and by_name["Bob"][1] == "h1"  # peers: 5 highest, 3 lowest of the same column
+    assert [by_name[n][2] for n in by_name] == ["h3"] * 4  # self is 2 for everybody: one colour, whatever the other columns
+    assert by_name["Ann"][3] == "h5" and by_name["Bob"][3] == "h1"  # the total has its own scale
 
 
 # ---- the page
@@ -153,7 +206,7 @@ def test_the_manager_sees_the_team_the_people_and_the_change_and_every_opening_i
     ctx = context_of(mgr, f"{URL}?cycle={new}")
     assert ctx["score"] == "3.92" and ctx["people"] == 4 and ctx["without"] == []  # 3.33, 4, 3.33, 5
     assert ctx["grid"]["head"] == ["Work", "Team", "Order"] and ctx["columns"] == ["4.00", "4.00", "3.75"]
-    assert [r["name"] for r in ctx["grid"]["rows"]] == ["Person " + p for p in PEOPLE]
+    assert [r["name"] for r in ctx["grid"]["rows"]] == ["Person " + p for p in ("p4", "p2", "p1", "p3")]
     if team.new_rules:  # a figure of a team needs four open reports in both cycles; the older one has three
         assert ctx["past"] is None or ctx["past"]["total"] is None
         assert logged(team, new)[mail("mgr"), "team report"] == 4
@@ -170,7 +223,7 @@ def test_the_manager_sees_the_team_the_people_and_the_change_and_every_opening_i
     assert logged(team, old) == {(mail("mgr"), "comparison"): 3}
     page = mgr.get(f"{URL}?cycle={new}").text
     assert f'href="{report_addresses.path(team.db, new, mail("p1"))}"' in page and "раніше: Tasks" in page and 'id="fifths"' in page
-    assert re.search(r'<td class="h1">1.00<div class="small">внизу</div>', page)
+    assert re.search(r'<td class="h1">1.00<div class="small">внизу</div>', page) and 'id="type-empty"' in page
     mgr.cookies.set("sv-lang", "en", path="/app")
     assert "Team score" in mgr.get(f"{URL}?cycle={new}").text
 
@@ -194,7 +247,9 @@ def test_everybody_else_gets_the_answer_of_an_unknown_cycle(team):
         text = browser.get("/app/team").text
         assert (URL in text) == (who == "mgr") and str(unchecked) not in text, who
     assert people["mgr"].get(URL).status_code == 200 and people["boss"].get(URL).status_code == 403
-    archive(team, cid)
+    archive(team, cid)  # archiving only leaves the list; closing the access is what takes the reports away (0270)
+    assert people["mgr"].get(f"{URL}?cycle={cid}").status_code == 200
+    close(team, cid)
     assert people["mgr"].get(f"{URL}?cycle={cid}").status_code == 403 and people["mgr"].get(URL).status_code == 403
     assert team.db.execute("SELECT count(*) AS n FROM cycle_audit WHERE action = 'report_view' AND actor <> %s",
                            (mail("mgr"),)).fetchone()["n"] == 0
@@ -204,7 +259,7 @@ def test_everybody_else_gets_the_answer_of_an_unknown_cycle(team):
 @needs_db
 def test_the_refusal_says_the_rule_and_no_figure_of_anybody(team):
     text = browsers(app_of(team), "eve")["eve"].get(URL).text
-    assert "щонайменше 4 опубліковані звіти" in text
+    assert "щонайменше 4 відкриті звіти" in text
 
 
 def test_a_manager_of_one_of_the_two_cycles_learns_nothing_of_the_other(team):
@@ -407,3 +462,45 @@ def test_topics_are_renamed_and_regrouped_on_the_settings_page_of_a_draft_only(t
     assert topics(launched) == {"q1": None, "q2": None}
     page = " ".join(adm.get(f"/app/admin/cycles/{launched}/report-blocks").text.split())
     assert 'aria-label="Тема: Question one" disabled' in page and "Зберегти теми" not in page
+
+
+# ---- INS-9, INS-11: the intro text, the switch
+
+@needs_db
+def test_the_intro_is_written_by_the_administrator_and_hr_and_read_by_the_manager(team):
+    cid = cycle(team, "NEW", by("mgr", *FOUR))
+    people = browsers(app_of(team), "adm", "hr", "mgr", "p1", "eve")
+    url = f"/app/admin/cycles/{cid}/team-intro"
+    for who in ("mgr", "p1", "eve"):
+        assert people[who].get(url).status_code == 404, who
+        assert post(people[who], url, text="not mine").status_code == 404, who
+    assert post(people["adm"], url, text="  Read this\r\nfirst <b>  ").status_code == 303
+    page = people["mgr"].get(f"{URL}?cycle={cid}").text
+    assert 'id="team-intro">Read this\nfirst &lt;b&gt;</div>' in page  # plain text, never markup
+    assert post(people["hr"], url, text="x" * 2001).status_code == 422
+    assert post(people["hr"], url, text="").status_code == 303
+    assert 'id="team-intro"' not in people["mgr"].get(f"{URL}?cycle={cid}").text
+
+
+@needs_db
+def test_unset_offers_new_cycles_only_and_the_switch_turns_it_off(team):
+    cid = cycle(team, "NEW", by("mgr", *FOUR))
+    app = app_of(team)
+    mgr = browsers(app, "mgr")["mgr"]
+    app.state.team_reports = None  # the installation says nothing
+    assert mgr.get(f"{URL}?cycle={cid}").status_code == 200 and URL in mgr.get("/app/team").text
+    team.db.execute("UPDATE cycle SET team_report = false WHERE id = %s", (cid,))  # a cycle from before 0315
+    assert mgr.get(f"{URL}?cycle={cid}").status_code == 403 and f"{URL}?cycle=" not in mgr.get("/app/team").text
+    app.state.team_reports = True  # "1": every cycle, as before
+    assert mgr.get(f"{URL}?cycle={cid}").status_code == 200
+    app.state.team_reports = False
+    assert mgr.get(f"{URL}?cycle={cid}").status_code == 403
+
+
+@needs_db
+def test_hr_outside_the_list_of_a_cycle_does_not_write_its_intro(team):
+    cid = cycle(team, "NEW", by("mgr", *FOUR), new_rules=True)  # the list of this cycle's HR is empty
+    people = browsers(app_of(team), "adm", "hr")
+    url = f"/app/admin/cycles/{cid}/team-intro"
+    assert people["hr"].get(url).status_code == 404 and post(people["hr"], url, text="x").status_code == 404
+    assert people["adm"].get(url).status_code == 200

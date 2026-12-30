@@ -346,7 +346,7 @@ def test_a_replaced_or_unsigned_window_key_is_an_alarm_and_the_window_closes(wor
         confirm(world, cid, HOLDERS[0])
         world.admin.execute(f"UPDATE unlock_window SET {change} WHERE cycle_id = %s AND status = 'open'", (*value, cid))
         page = card(world, cid, admin_page(world))  # before the service looks: the page checks the signature itself
-        assert "service-alarm" in page and "не підписаний службовою програмою" in page
+        assert "service-alarm" in page and "не підписаний системою" in page
         service.run_once()
         wid, status, _, _, message = window(world, cid)
         assert status == "refused" and message == unlock_service.REPLACED_MESSAGE
@@ -553,7 +553,7 @@ def test_the_opening_page_renders_in_both_languages_with_and_without_a_service_k
         return out
 
     holder, boss = pages(world.who[HOLDERS[0]]), pages(world.boss)
-    assert "Вікно підписане службовою програмою" in holder["uk"] and "The window is signed by the service" in holder["en"]
+    assert "Вікно підписане системою" in holder["uk"] and "The window is signed by the system" in holder["en"]
     assert "прибирає реєстрацію її ключа" in boss["uk"] and "removes the registration of its key" in boss["en"]
     key = world.admin.execute("SELECT public_key FROM unlock_service_key").fetchone()[0]
     service.shutdown()  # the manual way: service stopped, registration removed, a worker's unsigned key in the window
@@ -564,8 +564,8 @@ def test_the_opening_page_renders_in_both_languages_with_and_without_a_service_k
         holder, boss = pages(world.who[HOLDERS[0]]), pages(world.boss)
         assert 'class="u-code"' in holder["uk"] and "Введіть відбиток вікна, який вам передав оператор" in holder["uk"]
         assert 'class="u-code"' in holder["en"] and "Enter the window fingerprint you got from the operator" in holder["en"]
-        assert "Він друкує" not in boss["uk"] and "Службову програму розблокування запускає оператор" in boss["uk"]
-        assert "The operator starts the unlock service" in boss["en"]
+        assert "Він друкує" not in boss["uk"] and "Систему відкриття запускає оператор" in boss["uk"]
+        assert "The operator starts the opening system" in boss["en"]
     finally:
         world.admin.execute("INSERT INTO unlock_service_key (public_key) VALUES (%s)", (key,))
 

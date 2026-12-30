@@ -51,7 +51,7 @@ def pane(page: str, name: str) -> bool:
 
 
 def rows(page: str) -> list[str]:
-    return re.findall(r'<input type="text" name="q_text"[^>]*>', page)
+    return re.findall(r'<textarea class="q-long" name="q_text"[^>]*>[^<]*', page)
 
 
 def test_add_offers_three_types_stays_on_the_step_and_puts_the_cursor_in_the_new_question(step):
@@ -136,10 +136,10 @@ def test_remove_of_a_written_question_asks_once_and_enter_is_a_plain_save(step):
     assert "Видалити це питання разом із текстом?" in ask and 'value="confirm_remove:0"' in ask and len(rows(ask)) == 2
     assert len(rows(post("keep", ["A?", "B?"]).text)) == 2
     gone = post("confirm_remove:0", ["A?", "B?"]).text
-    assert 'value="B?"' in gone and 'value="A?"' not in gone and pane(gone, "f")
+    assert '>B?</textarea>' in gone and '>A?</textarea>' not in gone and pane(gone, "f")
     assert len(rows(post("remove:1", ["A?", ""]).text)) == 1  # nothing to lose: no question asked
     moved = post("down:0", ["A?", "B?"]).text
-    assert "autofocus" in rows(moved)[1] and 'value="A?"' in rows(moved)[1]
+    assert "autofocus" in rows(moved)[1] and rows(moved)[1].endswith('>A?')
     page = moved[moved.index('id="setup-form"'):]
     assert re.search(r'<button[^>]*>', page).group(0).count('value="save"') == 1  # the button Enter presses
 
@@ -193,3 +193,24 @@ def test_a_refused_add_does_not_switch_free_text_on(conns):  # noqa: F811
     item = [{"text": "a", "has_comment": True, "roles": ["self"]}]
     assert repo_copy.add_questions(web, cid, item, lambda rows: "no", True) == ("refused", "no")
     assert repo_cycles.get_cycle(web, cid)["free_text"] is False
+
+
+def test_a_long_question_is_shown_in_full_and_a_line_break_is_stored_as_a_space(step):
+    post, cid, url, cycles = step
+    long = ("Колега пояснює свої рішення так, щоб їх можна було перевірити. " * 6).strip()
+    typed = f"{long}\r\n\r\n  Другий абзац?"
+    joined = f"{long} Другий абзац?"
+    shown = post("add:score", [typed], q_text_self=["Свій\nтекст?"]).text  # not saved yet: already one line
+    assert f">{joined}</textarea>" in shown and ">Свій текст?</textarea>" in shown
+    assert f'rows="{len(joined) // 45 + 1}"' in rows(shown)[0] and 'maxlength="500"' in rows(shown)[0]
+    assert post("save", [typed], q_text_self=["Свій\nтекст?"]).status_code == 303
+    assert cycles.list_questions(None, cid)[0]["text"] == joined and cycles.stored[0]["text_self"] == "Свій текст?"
+
+
+def test_one_press_on_the_preview_button_saves_and_opens_the_preview(step):
+    post, cid, url, cycles = step
+    assert 'name="action" value="go:preview"' in post("add:score").text
+    assert post("go:preview", [""]).status_code == 400  # nothing is lost: the error stays on the questions
+    sent = post("go:preview", ["Нове питання?"])
+    assert sent.status_code == 303 and sent.headers["location"] == f"{url}/preview"
+    assert [q["text"] for q in cycles.list_questions(None, cid)] == ["Нове питання?"]

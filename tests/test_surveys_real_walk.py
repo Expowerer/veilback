@@ -34,7 +34,7 @@ PEERS = ["p1@x.test", "p2@x.test", "p3@x.test"]
 REPORTS = ["r1@x.test", "r2@x.test"]  # below the threshold of 3: their group must stay hidden
 HOLDERS = ["h1@x.test", "h2@x.test", "h3@x.test"]
 ASSIGNED = [(ANN, "self"), (BOSS, "manager"), *[(p, "peer") for p in PEERS], *[(r, "report") for r in REPORTS]]
-NOT_IN_REAL = (*TEST_LABELS, "тест ·", "лише тестові", "відповіді тестові", "ТЕСТОВИЙ РЕЖИМ", testkeys.NO_ANONYMITY)
+NOT_IN_REAL = (*TEST_LABELS, "тест ·", "лише тестові", "відповіді тестові", "Тестова версія", testkeys.NO_ANONYMITY)
 
 
 def seed_people(admin):

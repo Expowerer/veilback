@@ -4,8 +4,7 @@
 {% block head %}<script type="importmap">{{ importmap|safe }}</script><script type="module" src="/app/static/js/holder_key.js" integrity="{{ key_js_sri }}"></script>{% endblock %}
 {% block body %}
 <div class="pagehead"><div><h1>Ключ тримача</h1><div class="muted">Одноразова реєстрація: ключ діє для всіх наступних циклів, де вас призначено.</div></div></div>
-{% if request.app.state.run_mode == 'real' %}<div class="note warn">Код цієї сторінки є точкою довіри: скрипт лише з власних файлів, без сторонніх бібліотек.</div>
-{% else %}<div class="note warn"><span class="chip later">тест · аудит безпеки ще не пройдено</span> Лише для тестових циклів. Код цієї сторінки є точкою довіри: скрипт лише з власних файлів, без сторонніх бібліотек.</div>{% endif %}
+{% if request.app.state.run_mode != 'real' %}<div class="note warn"><span class="chip later">тестовий режим</span> Лише для тестових циклів.</div>{% endif %}
 <div id="holder-key" data-ns="{{ protocol_namespace }}" data-csrf="{{ csrf }}" data-email="{{ email }}" data-pending-fp="{{ pending_fp }}">
 {% if service_key_b64 %}{% include "_service_pin.html" %}{% endif %}
 <div class="card"><h2>Поточний стан</h2>
@@ -22,7 +21,7 @@
 <td>{% if n.current %}<span class="chip ok">поточний ключ</span>{% else %}<span class="chip warn">старий файл, збережіть</span>{% endif %}</td></tr>{% endfor %}
 </tbody></table></div>{% endif %}
 <div class="card"><h2>1 · Створити ключ</h2>
-<p class="muted">Пара ключів створюється у вашому браузері. На сервер іде лише публічна частина. Приватна частина шифрується вашою парольною фразою й завантажується файлом; ніде не зберігається. Тримайте файл офлайн або в особистому менеджері паролів, не в пошті чи чаті. Якщо втратите два файли одного циклу, результати цього циклу неможливо буде відкрити.</p>
+<p class="muted">Ви створюєте файл ключа й парольну фразу до нього. Портал не зберігає ні файл, ні фразу. Зберігайте файл у себе, не в пошті чи чаті. Якщо загублено два файли з трьох, результати вже не відкрити.</p>
 <div class="field"><label for="pass1">Парольна фраза (мінімум 12 символів)</label><input id="pass1" type="password" autocomplete="new-password" minlength="12"></div>
 <div class="field"><label for="pass2">Повторіть парольну фразу</label><input id="pass2" type="password" autocomplete="new-password"></div>
 <button class="btn primary" type="button" id="make-key">Створити ключ і завантажити файл</button>

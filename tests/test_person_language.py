@@ -30,9 +30,9 @@ def test_every_staff_mail_has_an_english_twin(kind):
 
 def test_the_english_launch_mail_of_a_real_cycle_says_where_the_code_is():
     text = n.render(n.LAUNCHED, "Q4", "l", True, "#all", lang="en")[1]
-    assert "cycle code that the key holders posted here: #all." in text and "does not contain the code" in text
-    assert "in a message to all employees" in n.render(n.LAUNCHED, "Q4", "l", True, "", lang="en")[1]
-    assert "cycle code" not in n.render(n.LAUNCHED, "Q4", "l", False, "#all", lang="en")[1]
+    assert "open the link with the code here: #all." in text and "has no code on purpose" in text
+    assert "from the message to all employees" in n.render(n.LAUNCHED, "Q4", "l", True, "", lang="en")[1]
+    assert "link with the code" not in n.render(n.LAUNCHED, "Q4", "l", False, "#all", lang="en")[1]
 
 
 def test_guest_mails_carry_ukrainian_then_english_in_one():
@@ -198,9 +198,9 @@ def test_the_sender_uses_the_language_saved_at_send_time(dsn, monkeypatch):
         cfg = {"mode": "live", "webhook_url": None, "link": "l", "allowlist": frozenset(), "secret": None,
                "dev_env": False}
         assert notify_sender.send_pending(sender, dt.datetime.now(dt.timezone.utc), cfg, send)["sent"] == 4
-        assert sent["en@m.test"]["subject"] == "The survey “Q4” has started"
+        assert sent["en@m.test"]["subject"] == "The review “Q4” has started"
         for who in ("uk@m.test", "none@m.test", "gone@m.test"):
-            assert sent[who]["subject"] == "Опитування «Q4» розпочато"
+            assert sent[who]["subject"] == "Почалося оцінювання «Q4»"
         assert all("lang" not in p for p in sent.values())
         for sql in ("SELECT department FROM directory", "UPDATE person_language SET lang = 'uk'"):
             with pytest.raises(psycopg.errors.InsufficientPrivilege):

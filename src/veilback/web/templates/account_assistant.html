@@ -1,6 +1,6 @@
 <div class="it" id="assistant"><b>Асистент</b>
 <div class="small">Ваш асистент може читати оцінки, які бачите ви: лише читання, без коментарів і лише в циклах, де це дозволено.</div>
-<div class="note">Увага: те, про що ви питаєте асистента, разом з оцінками потрапляє до зовнішнього сервісу, яким ви користуєтеся.</div>
+<div class="note">Ваші запитання й оцінки побачить зовнішній сервіс, яким ви користуєтеся.</div>
 {% for c in assistant.connections %}<div class="row mt8"><div><b>{{ c.name }}</b><div class="muted small">Діє до {{ c.expires_at.strftime("%d.%m.%Y") }}. Останнє використання: {% if c.last_used_at %}{{ c.last_used_at.strftime("%d.%m.%Y %H:%M") }} UTC{% else %}ще не було{% endif %}</div></div>
 <form method="post" action="/app/account/assistant" class="right"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="revoke"><input type="hidden" name="connection" value="{{ c.id }}"><button class="btn sm" type="submit">Відкликати</button></form></div>{% endfor %}
 {% if assistant.connections|length < assistant.max %}<form method="post" action="/app/account/assistant" class="mt8"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="create">

@@ -7,4 +7,5 @@
   .scores table{font-size:11px}
   .scores th,.scores td{padding:4px 3px}
   .scores .chip{white-space:normal;padding:0 4px}
+  .file-report + .file-report{break-before:page}
 }

@@ -45,18 +45,18 @@ def test_only_the_admin_with_the_separate_right_changes_the_setting_and_a_bad_va
     before = count()
     for who in ("hr@x.test", "exec@x.test", "key@x.test", "ann@x.test"):
         c = client_for(web, who)
-        assert c.get("/app/system").status_code == 403 and c.post("/app/system/scores", data=GOOD).status_code == 403
+        assert c.get("/app/admin/scoring").status_code == 403 and c.post("/app/system/scores", data=GOOD).status_code == 403
     runs = client_for(web, "run@x.test")  # runs cycles, without the separate right: reads, never writes
-    assert runs.get("/app/system").status_code == 200 and runs.post("/app/system/scores", data=GOOD).status_code == 403
+    assert runs.get("/app/admin/scoring").status_code == 200 and runs.post("/app/system/scores", data=GOOD).status_code == 403
     c = client_for(web, "adm@x.test")
     for bad in ({"manager": "11"}, {"manager": "-1"}, {"manager": "1.5"}, {"manager": ""}, {"manager": "0", "peer": "0"},
                 {"medium": "4.25"}, {"medium": "1"}, {"high": "5.01"}, {"high": "nan"}, {"medium": "3.001"}, {"high": ""}):
         got = c.post("/app/system/scores", data={**GOOD, **bad})
         assert got.status_code == 400 and 'id="scores-error"' in got.text, bad
     assert count() == before and 'value="1.5"' in c.post("/app/system/scores", data={**GOOD, "manager": "1.5"}).text
-    assert c.post("/app/system/scores", data=GOOD).headers["location"] == "/app/system?scores=saved#scores"
+    assert c.post("/app/system/scores", data=GOOD).headers["location"] == "/app/admin/scoring?scores=saved#scores"
     assert repo_scores.latest(web)["rules"] == scoring.Rules(2, 1, 0, 2.5, 4.25)
-    page = c.get("/app/system?scores=saved").text
+    page = c.get("/app/admin/scoring?scores=saved").text
     assert 'id="scores-saved"' in page and "adm@x.test" in page and 'value="4.25"' in page
     assert c.post("/app/system/scores", data=GOOD).headers["location"].endswith("scores=same#scores") and count() == before + 1
 

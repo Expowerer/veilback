@@ -10,5 +10,8 @@
  "Кожне відкриття записується в журнал.": "Every opening is recorded.",
  "не рахується": "not counted",
  "не питали": "not asked",
- "замало відповідей": "too few answers"
+ "замало відповідей": "too few answers",
+ "Завантажити CSV": "Download CSV",
+ "Версія для друку": "Print version",
+ "У файлі лише ці оцінки. Працівник бачить, хто і коли зробив файл.": "The file holds only these scores. The employee sees who made a file and when."
 }

@@ -3,7 +3,7 @@
 Releases are manual and tagged. Deployments pin an exact wheel by sha256; nothing updates on its own.
 
 1. `main` is green: `python -m pytest tests -q` in a clean venv with the package installed from a wheel.
-   Run it on Linux with Node, in parallel (`-n auto --dist loadfile`), against a **new, empty** PostgreSQL server that also has
+   Run it on Linux with Node, in parallel (`-n auto --dist loadfile`), against a **new, empty** PostgreSQL server, version 17 or newer (the unlock tests need it), that also has
    a second message language (`localedef -i de_DE -f UTF-8 de_DE.UTF-8` before the server starts). **A skipped test counts
    as a failure:** a deployment's CI may refuse it, and a guard that did not run proves nothing.
 2. Pre-publish scan (every push is public): no deployment-specific names, hosts, emails or secrets
@@ -38,5 +38,9 @@ Releases are manual and tagged. Deployments pin an exact wheel by sha256; nothin
 
 6. Publish the sha256 with the release notes. A deployment vendors the wheel and records tag, commit,
    sha256 and the build command next to it; its CI rebuilds from the tag and must match the sha256.
+
+Going back to an earlier version is not supported: older code on an upgraded database shows again the reports
+that HR or an administrator closed. To go back, restore the database backup made before the upgrade together with
+the old code. Say in the changelog what an upgrade needs before the migrations.
 
 Security fixes follow the same steps as a patch release (`vX.Y.Z+1`) and are announced in the advisory.

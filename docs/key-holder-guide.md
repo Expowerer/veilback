@@ -5,7 +5,8 @@ one per holder. Any two parts open the results (in dev mode a cycle may have two
 needed). No single person, including you, can open results alone.
 
 > No independent security review has been done ([SECURITY.md](../SECURITY.md)). In test and dev mode the holder
-> pages carry the chip «тест · аудит безпеки ще не пройдено» [test, security audit not yet passed].
+> pages carry the chip «тестовий режим» [test mode], and the page «Як захищена анонімність» [How anonymity is protected] says
+> «тест · аудит безпеки ще не пройдено» [test, security audit not yet passed].
 
 ## Why a holder cannot be an admin
 

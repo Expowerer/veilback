@@ -1,0 +1,8 @@
+<div class="noprint" id="problem">
+{% if problem.unset %}<p class="muted small" id="problem-unset">Кнопку «Повідомити про проблему» не показано: адресу підтримки не задано. Попросіть того, хто обслуговує сервер, задати її.</p>{% else %}
+{% if problem.result == "sent" %}<div class="note ok">Повідомлення прийнято.</div>{% elif problem.result == "limit" %}<div class="note warn">Сьогодні повідомлень уже забагато. Спробуйте завтра.</div>{% endif %}
+<details><summary class="btn sm">Повідомити про проблему</summary>
+<form method="post" action="/app/reports/{{ problem.cycle_id }}/{{ problem.key }}/problem"><input type="hidden" name="csrf" value="{{ csrf }}">
+<p class="muted small">Лист отримає підтримка. Доступу до звіту він не відкриває. Не копіюйте в нього оцінки й коментарі зі звіту.</p>
+<label>Що сталося<br><textarea name="text" rows="3" maxlength="{{ problem.max }}" required></textarea></label>
+<p><button class="btn sm" type="submit">Надіслати</button></p></form></details>{% endif %}</div>

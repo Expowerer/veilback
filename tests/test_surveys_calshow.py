@@ -18,11 +18,11 @@ def _with_calibration(monkeypatch, reason="Вирівнювання з кома�
 def test_surveys_report_V7_1_calibrated_value_shown_to_every_viewer(monkeypatch):
     _with_calibration(monkeypatch)
     for who in ("ann@x.test", "mgr@x.test", "hr@x.test"):
-        assert "Після калібрування:" in open_report(monkeypatch, who).text and ">3.6<" in open_report(monkeypatch, who).text
+        assert "Узгоджена оцінка:" in open_report(monkeypatch, who).text and ">3.6<" in open_report(monkeypatch, who).text
 
 
 def test_surveys_report_V7_1_nothing_extra_when_not_calibrated(monkeypatch):
-    assert "Після калібрування" not in open_report(monkeypatch, "ann@x.test").text
+    assert "Узгоджена оцінка" not in open_report(monkeypatch, "ann@x.test").text
 
 
 def test_surveys_report_V7_2_reason_only_for_hr_never_own_or_manager(monkeypatch):

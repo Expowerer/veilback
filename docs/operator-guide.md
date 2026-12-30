@@ -80,9 +80,9 @@ check to their own database URL.
 | `SURVEYS_MANUAL_SCORES` | off | `1` lets HR change an overall score by hand (calibration), in test and dev mode only; any other value is off. [What it means](#changing-scores-by-hand) |
 | `SURVEYS_TEST_FILL` | off | `1` shows the buttons that fill open forms with test answers ([test-mode.md](test-mode.md#a-full-run)); test and dev mode only. In real mode the web app refuses to start with it. Off: no buttons, their addresses answer 404 |
 | `SURVEYS_SHARE_LINKS` | off | `1` lets a published report be passed to another person by link ([roles.md](roles.md#passing-a-report-to-another-person)). Off: no share section, sharing is refused, earlier links do not open. Set the same value for the web app and the notification sender |
-| `SURVEYS_TEAM_REPORTS` | off | `1` opens the team report of a manager (team score, people and topics, comparison of two cycles). Off: the page is refused and nothing links to it |
+| `SURVEYS_TEAM_REPORTS` | unset | The team report of a manager (team score, people by type of review and by topic, comparison of two cycles). Unset: cycles created from this version on. `1`: every cycle. `0`: off, the page is refused and nothing links to it |
 | `SURVEYS_ASSISTANT` | off | `1` lets a person connect their own AI assistant to read, read-only, the scores they see ([assistant.md](assistant.md)). Off: no route answers, no account section, no cycle box. Each cycle must also allow it |
-| `SURVEYS_SUPPORT_CONTACT` | empty | plain text: who to write to about a problem. Shown to everyone in the menu and on error pages; empty shows nothing |
+| `SURVEYS_SUPPORT_CONTACT` | empty | plain text: who to write to about a problem. Shown to everyone in the menu and on error pages; empty shows nothing. When it holds an e-mail address, the report page has «Повідомити про проблему», and the sender job mails that address |
 | `SURVEYS_SUPPORT_RESPONSE` | empty | plain text: the promised response time, shown beside the contact (say there if it is shorter for critical errors during a cycle) |
 | `SURVEYS_ANNOUNCE_PLACE` | empty | plain text: where the key holders post the cycle code, for example the name of an all-staff channel. Set the same value for the web app and the notification sender |
 | `SURVEYS_SYSTEM_PEOPLE` | empty | comma-separated addresses of technical accounts; they are not offered as key holders and are refused at launch |
@@ -154,6 +154,7 @@ payload of the two reminders (before the deadline, and the one HR asks for) carr
 A notifier or workflow that ignores it sends the mail only, so make it handle the key first:
 
 - send the mail, then a personal (one-to-one) Teams message to `recipient_email` with `text`;
+- the kind `problem_report` goes to the support address of `SURVEYS_SUPPORT_CONTACT`, not to a participant;
 - answer success once the mail has left, even if the chat message failed: an error makes the sender try again, and
   the mail would go twice. The engine does not learn whether the Teams message arrived;
 - the mode and allow-list of the mail cover the chat message too, as long as it goes out through the same `send`;
@@ -261,6 +262,13 @@ that ever holds a person's identity next to a ballot request.
      namespace.
 3. Upgrade the code (below), then restart web and relay.
 
+Stop the scheduled jobs before step 2 and start them again after step 3. The web app and the jobs refuse to start
+on a database that lacks one of their migrations; a newer database is accepted.
+
+Going back to an earlier version is not supported: older code on an upgraded database shows again the reports
+that HR or an administrator closed. To go back, restore the database backup made before the upgrade together with
+the old code.
+
 ## Jobs and how often
 
 | Job | Command | How often | Notes |
@@ -272,6 +280,7 @@ that ever holds a person's identity next to a ballot request.
 | reshuffle | `aggregate_destroy --cycle <id> --reshuffle` | once per cycle, after close and the close marker, before the unlock window | rewrites the cycle's answer rows in random order with new ids; then run `VACUUM FULL submission` to drop the old row versions |
 | unlock worker | `unlock_worker --window <id>` | once per unlock window | see below |
 | retention purge | `retention_purge` | daily | see below |
+| stopped cycles | `lifecycle --cancellations` | every few minutes, only where neither the unlock service nor the unlock worker runs | destroys the answers of [stopped cycles](#a-real-cycle-stopped-by-two-people) |
 
 No flag on `directory_sync` runs both syncs, each in its own transaction: when the grants cannot be read, the run fails but
 the new directory stays, so a person who left has no access.
@@ -350,7 +359,7 @@ One-time set-up:
 
 What it does for real cycles: reshuffle after close and the close marker, `VACUUM` and `VACUUM FULL` of `submission`, then a
 signed window key for each open window. A transaction open in the same database (a dump, the launch of another cycle)
-delays the key until it ends. It serves no test cycle, closes and cancels nothing, and abandons nothing: a cycle with two
+delays the key until it ends. It serves no test cycle, closes and cancels nothing, and abandons only a cycle two people stopped: a cycle with two
 leak reports or two holders gone is left alone (run the manual worker or `lifecycle --abandon` for it). The opening page
 shows the admin an alarm when a run is refused, a window key is not signed by the service, or the service does not answer.
 The key holders and the admin who opened a window get a mail (the notification sender must run).
@@ -374,6 +383,16 @@ usual. To abandon it for good (the answers are destroyed unread):
 It needs `SURVEYS_AGGREGATE_DATABASE_URL` and `SURVEYS_EXPECTED_DB`. Exit codes: 0 done (prints the counts), 1
 refused or failed, 2 database URL not set. It refuses any cycle that is not a real, closed one waiting for this
 confirmation. The e-mail is stored in the audit journal as typed; only its shape is checked.
+
+### A real cycle stopped by two people
+
+HR of a cycle's list asks on «Зупинка опитування», with a reason, to stop a running real cycle; a different person
+(another one of that list, or the holder of `surveys_security`) confirms, before the deadline. The cycle closes at
+once and nothing of it can be opened. It cannot be undone. The answers are destroyed by the unlock service or, the next
+time it starts, by the unlock worker; a deployment with neither schedules
+`python -m veilback.jobs.lifecycle --cancellations` (`SURVEYS_AGGREGATE_DATABASE_URL`, `SURVEYS_EXPECTED_DB`), which
+does nothing when there is nothing to destroy. No number of answers is published. The notification sender tells the
+people who can confirm that a request waits, and after the stop the people who were invited.
 
 No command abandons a cycle whose holders are still in the directory but have lost their key files. It stays
 closed.
@@ -456,6 +475,18 @@ executions for these mails. The link's token is after `#` and never reaches a se
 
 ## Upgrading
 
+### To 0.1.23
+
+1. Back up the database and stop the scheduled jobs, the notification sender first: the old sender calls a database
+   function that migration 0321 drops.
+2. Look at the drafts of real cycles: a draft with two key holders from HR is now refused at launch.
+3. Apply the migrations, install the wheel, restart web and relay, then start the jobs.
+4. Set `SURVEYS_SUPPORT_CONTACT` to a mail address, or reports have no «Повідомити про проблему» button.
+
+Going back to an earlier version is not supported: older code on an upgraded database shows again the reports
+that HR or an administrator closed. To go back, restore the database backup made before the upgrade together with
+the old code.
+
 ### To the next version
 
 `0140_reminder_plan.sql`, `0141_self_must_choose.sql`, `0142_delete_finished_cycle.sql` only add and delete nothing. Apply
@@ -534,6 +565,7 @@ form loads about 40 small files. An office behind one address needs more.
    to show AI themes without an outside call.
 5. For pulse results by location or length of service, the directory source must supply `LocationName` (or `Location`)
    and `Dateofjoining`. Only the band of the length of service is stored, never the date.
+   For the job title on «Співробітники» [Employees] it must supply `Designation`.
 
 ### To 0.1.5
 

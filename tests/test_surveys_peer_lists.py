@@ -358,7 +358,7 @@ def test_a_new_manager_learns_no_name_of_the_last_cycle_until_the_person_confirm
     app = app_on(dbname)
 
     def page(client, cycle):
-        return client.get(f"/app/nominate?cycle={cycle}").text.split("</datalist>")[1]
+        return client.get(f"/app/nominate?cycle={cycle}").text
     old = signed(app, w.m)
     assert f"P1 {w.tag}" in page(old, cid)  # approved that list, so knows it
     w.conn.execute("UPDATE directory SET manager_email = %s WHERE work_email = %s", (w.z, w.a))
@@ -410,7 +410,7 @@ def test_the_pages_of_a_waiting_list(w, web, dbname):  # noqa: F811
     page = boss.get(f"/app/nominate?cycle={cid}").text
     assert 'id="peer-lists-wait"' in hr.get(f"/app/admin/progress/{cid}").text
     assert "data-approve-list" in page and "data-thin" in page and "чекає на погодження" in page
-    assert "Затвердити</button>" not in page  # no single row after the launch
+    assert "Погодити</button>" not in page  # no single row after the launch
     assert 'id="lists-wait"' in boss.get(f"/app/team?cycle={cid}").text
     mine = person.get(f"/app/nominate?cycle={cid}").text
     assert "data-list-waits" in mine and "data-approve-list" not in mine and 'action="/app/nominate/add"' in mine

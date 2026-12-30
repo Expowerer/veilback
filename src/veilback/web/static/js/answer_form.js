@@ -706,8 +706,8 @@ const MESSAGES = EN ? {
   "past-deadline": "The deadline has passed, the answer was not accepted. If the deadline is extended, open this page again and send it.",
   "server": "The server is temporarily unavailable. Press ‘Send’ again in a minute.",
   "not-allowed": "There is no permission for this review, or the cycle is already closed. Refresh the page or contact HR.",
-  "already-issued": "A permit for this review has already been issued. If the answer did not arrive, contact HR.",
-  "bad-signature": "Could not confirm the permit to answer. Nothing was sent. Tell HR.",
+  "already-issued": "You have already started sending this form. If the answer did not arrive, contact HR.",
+  "bad-signature": "The answer could not be sent. Tell HR.",
   "not-accepted": "The answer was not accepted, this attempt is finished. Press ‘Discard this attempt’; to send an answer again, contact HR (a new anonymous permit is needed).",
   "busy": "This answer is already being sent in another tab.",
   "code-format": "The code must have 64 hexadecimal characters (spaces can stay).",
@@ -716,26 +716,26 @@ const MESSAGES = EN ? {
   "too-many": "This answer has been changed too many times. The last version sent counts.",
   "change-refused": "Changes are no longer accepted. The version sent earlier stays and counts.",
   "not-confirmed": "The change is not confirmed. Press ‘Save changes’ again.",
-  "no-seal": "This browser cannot encrypt the copy on the device, so the change was not sent.",
+  "no-seal": "This browser cannot keep a safe copy, so the change was not sent.",
 } : {
   "keys-mismatch": "Не вдалося перевірити захист циклу — нічого не надіслано. Повідомте HR.",
   "need-code": "Спершу відкрийте посилання з кодом циклу або вставте код у поле вище.",
   "code-conflict": "Для цього циклу отримано два різні коди, тому нічого не надіслано. Повідомте HR. Лише коли HR підтвердить правильний код, натисніть «Перевірити код заново».",
-  "network": "Немає звʼязку із сервером. Нічого не втрачено: натисніть «Надіслати» ще раз, буде надіслано ту саму відповідь.",
+  "network": "Немає звʼязку. Нічого не втрачено: натисніть «Надіслати» ще раз, буде надіслано ту саму відповідь.",
   "past-deadline": "Дедлайн минув, відповідь не прийнято. Якщо дедлайн продовжать, відкрийте цю сторінку знову й надішліть її.",
-  "server": "Сервер тимчасово недоступний. Натисніть «Надіслати» ще раз за хвилину.",
-  "not-allowed": "Для цього оцінювання немає дозволу, або цикл уже закрито. Оновіть сторінку або зверніться до HR.",
-  "already-issued": "Дозвіл для цього оцінювання вже видано. Якщо відповідь не дійшла, зверніться до HR.",
-  "bad-signature": "Не вдалося підтвердити дозвіл на відповідь. Нічого не надіслано. Повідомте HR.",
-  "not-accepted": "Відповідь не прийнято, ця спроба завершена. Натисніть «Скасувати цю спробу»; щоб надіслати відповідь знову, зверніться до HR (потрібен новий анонімний дозвіл).",
+  "server": "Зараз не виходить надіслати. Натисніть «Надіслати» ще раз за хвилину.",
+  "not-allowed": "Зараз цю форму надіслати не можна. Оновіть сторінку або напишіть HR.",
+  "already-issued": "Ви вже почали надсилати цю форму. Якщо відповідь не дійшла, напишіть HR.",
+  "bad-signature": "Не вдалося надіслати відповідь. Повідомте HR.",
+  "not-accepted": "Відповідь не прийнято. Натисніть «Скасувати цю спробу» й напишіть HR, щоб отримати форму ще раз.",
   "busy": "Ця відповідь уже надсилається в іншій вкладці.",
-  "code-format": "Код має містити 64 шістнадцяткові символи (пробіли можна лишити).",
+  "code-format": "Код неповний або з помилкою. Скопіюйте його ще раз.",
   "already-sent": "Цю відповідь уже надіслано. Оновіть сторінку, щоб переглянути або змінити її.",
   "no-copy": "У цьому браузері вже немає копії відповіді, тому змінити її тут не можна. Оновіть сторінку.",
   "too-many": "Відповідь змінювали забагато разів. Зараховується остання надіслана версія.",
   "change-refused": "Зміни вже не приймаються. Залишається й зараховується раніше надіслана версія.",
   "not-confirmed": "Зміну не підтверджено. Натисніть «Зберегти зміни» ще раз.",
-  "no-seal": "Цей браузер не може зашифрувати копію на пристрої, тому зміну не надіслано.",
+  "no-seal": "Цей браузер не може безпечно зберегти копію, тому зміну не надіслано.",
 };
 
 const DRAFT_TEXT = EN ? {
@@ -1009,11 +1009,11 @@ async function init() {
   } else if (earlier === "sent") { // the relay has it, only the last step is missing: nothing to fill in
     lock(true); say(EN ? "The answer is already sent: press ‘Send’ once more to finish." : "Відповідь уже надіслано: натисніть «Надіслати» ще раз, щоб завершити.");
   } else if (earlier === "refill" && restored) {
-    say(EN ? "The last try was not finished. Check the form and press ‘Send’: the permit is the same, only one answer counts."
-      : "Минулу спробу не завершено. Перевірте форму й натисніть «Надіслати»: дозвіл той самий, зарахується лише одна відповідь.", "err");
+    say(EN ? "Last time the sending did not finish. Check the form and press ‘Send’: only one answer counts."
+      : "Минулого разу надсилання не завершилося. Перевірте форму й натисніть «Надіслати»: зарахується лише одна відповідь.", "err");
   } else if (earlier === "refill") { // only the permit is kept (P5) and there is no draft: the fields stay open
-    say(EN ? "The last try was not finished, and there is no draft on this device. Fill in the form again and press ‘Send’: the permit is the same, only one answer counts."
-      : "Минулу спробу не завершено, а чернетки на цьому пристрої немає. Заповніть форму ще раз і натисніть «Надіслати»: дозвіл той самий, зарахується лише одна відповідь.", "err");
+    say(EN ? "Last time the sending did not finish, and there is no draft on this device. Fill in the form again and press ‘Send’: only one answer counts."
+      : "Минулого разу надсилання не завершилося, а чернетки на цьому пристрої немає. Заповніть форму ще раз і натисніть «Надіслати»: зарахується лише одна відповідь.", "err");
   }
   const offerDiscard = () => { discard.hidden = false; };
   discard.addEventListener("click", () => { discardAttempt(io.storage, cfg); window.location.reload(); });

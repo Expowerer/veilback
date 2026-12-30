@@ -1,0 +1,26 @@
+{% extends "cycle_setup/base.html" %}
+{% block body %}<div class="pagehead"><div><h1>Зупинка опитування</h1></div></div>
+{% if error %}<div class="note bad" id="stop-error">{{ error }}</div>{% endif %}
+{% if done %}<div class="note ok" id="stop-done">{{ done }}</div>{% endif %}
+<p>Зупинити можна справжнє опитування, поки не минув дедлайн. Це роблять двоє людей.</p>
+{% for c in cycles %}<div class="card"><h2>{{ c.name }}</h2>
+{% if c.stopped %}<div class="note warn">Опитування зупинено. Причина: {{ c.reason }}</div>
+{% if c.cycle_id in copyable %}<p><a href="/app/admin/cycles/{{ c.cycle_id }}/copy">Копіювати цикл, щоб почати знову</a></p>
+{% elif c.may == 'hr' %}<form method="post" action="/app/cycle-stop/{{ c.cycle_id }}/copy"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="copy-{{ loop.index }}">Назва копії</label><input id="copy-{{ loop.index }}" class="maxw520" type="text" name="name" maxlength="200" required value="{{ default_name(c.name) }}"></div>
+<div class="field"><label for="people-{{ loop.index }}">Кого перенести</label><select id="people-{{ loop.index }}" name="people"><option value="none">Нікого</option><option value="reviewed">Тих самих, кого оцінюють</option><option value="peers">Тих самих і їхніх колег</option></select></div>
+<button class="btn" type="submit">Копіювати цикл, щоб почати знову</button></form>
+{% else %}<p>Щоб почати знову, адміністратор циклу або HR цього циклу робить його копію.</p>{% endif %}
+{% else %}<div class="note bad">Незворотно. Ніхто більше не зможе відповісти, надіслані відповіді буде знищено непрочитаними, звітів не буде.</div>
+{% if c.requested_by %}<p>Зупинити просить {{ c.requested_by }}. Причина: {{ c.reason }}</p>
+{% if not c.mine %}<form method="post" action="/app/cycle-stop/{{ c.cycle_id }}/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="yes" value="1">
+<div class="field"><label><input type="checkbox" name="sure" value="1" required> Я розумію, що це незворотно</label></div>
+<button class="btn" type="submit">Зупинити назавжди</button></form>
+{% else %}<p class="muted">Підтвердити має інша людина: ще хтось із HR цього циклу або відповідальний за безпеку.</p>{% endif %}
+<form method="post" action="/app/cycle-stop/{{ c.cycle_id }}/decide"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="yes" value="0">
+<button class="btn" type="submit">Прибрати прохання</button></form>
+{% else %}<form method="post" action="/app/cycle-stop/{{ c.cycle_id }}/ask"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="reason-{{ loop.index }}">Причина</label><input id="reason-{{ loop.index }}" class="maxw520" type="text" name="reason" maxlength="500" required></div>
+<div class="field"><label for="name-{{ loop.index }}">Введіть назву, щоб підтвердити: {{ c.name }}</label><input id="name-{{ loop.index }}" class="maxw520" type="text" name="confirm_name" maxlength="200" required autocomplete="off"></div>
+<button class="btn" type="submit">Попросити зупинити</button></form>{% endif %}{% endif %}</div>{% endfor %}
+{% endblock %}

@@ -1,0 +1,22 @@
+{
+ "Зупинка опитування": "Stop a survey",
+ "Зупинити можна справжнє опитування, поки не минув дедлайн. Це роблять двоє людей.": "A real survey can be stopped while its deadline has not passed. It takes two people.",
+ "Опитування зупинено. Причина:": "The survey is stopped. Reason:",
+ "Копіювати цикл, щоб почати знову": "Copy the cycle to start again",
+ "Незворотно. Ніхто більше не зможе відповісти, надіслані відповіді буде знищено непрочитаними, звітів не буде.": "It cannot be undone. Nobody will be able to answer, answers already sent are destroyed unread, there will be no reports.",
+ "Зупинити просить": "A stop is asked for by",
+ ". Причина:": ". Reason:",
+ "Я розумію, що це незворотно": "I understand that this cannot be undone",
+ "Зупинити назавжди": "Stop for good",
+ "Підтвердити має інша людина: ще хтось із HR цього циклу або відповідальний за безпеку.": "Another person has to confirm: somebody else from the HR of this cycle, or the security owner.",
+ "Прибрати прохання": "Take the request back",
+ "Причина": "Reason",
+ "Введіть назву, щоб підтвердити:": "Type the name to confirm:",
+ "Попросити зупинити": "Ask to stop",
+ "Щоб почати знову, адміністратор циклу або HR цього циклу робить його копію.": "To start again, an administrator or the HR of this cycle copies it.",
+ "Назва копії": "Name of the copy",
+ "Кого перенести": "Who to carry over",
+ "Нікого": "Nobody",
+ "Тих самих, кого оцінюють": "The same people under review",
+ "Тих самих і їхніх колег": "The same people and their colleagues"
+}

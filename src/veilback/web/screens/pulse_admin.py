@@ -1,5 +1,5 @@
 """Pulse admin screens (slice 1): series from the fixed catalogue, waves, launch, close, results and CSV. Builder, launch
-and close need `surveys_admin`; the series list, a wave's counts and the results are also open to `surveys_hr`.
+and close need `surveys_pulse`; the series list, a wave's counts and the results are also open to `surveys_hr`.
 Counts only, never a name or a list of who answered (P14). Launch needs what a 360 launch needs (three holders with an
 active key, a TEST cycle in test mode, any cycle on dev). Real run mode never launches a wave."""
 import contextvars
@@ -27,7 +27,7 @@ from veilback.web.screens.shell import templates
 from veilback.web.settings import pulse_segments_enabled
 from veilback.web.security import csrf_token
 
-ADMIN, HR = "surveys_admin", "surveys_hr"
+ADMIN, HR = "surveys_pulse", "surveys_hr"
 PREFIX = "/app/pulse"
 NOT_AGGREGATED = "Результат з'явиться після закриття хвилі й підсумку."
 REAL_OFF = "У реальному режимі пульс вимкнено: хвилі запускаються лише в тестовому режимі."

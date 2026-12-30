@@ -1,6 +1,5 @@
 {
  "Перевірка й відкриття звітів": "Checking and opening reports",
- "Спершу HR читає кожен звіт. Перевірений звіт одразу бачить керівник, а працівник отримує його, коли HR відкриє. Відкриваються лише перевірені звіти.": "HR reads every report first. The manager sees a checked report at once, the employee gets it when HR opens it. Only checked reports open.",
  "Збережено.": "Saved.",
  "Позначено перевіреними:": "Marked as checked:",
  "Не позначено:": "Not marked:",
@@ -19,7 +18,6 @@
  "Вибрати:": "Select:",
  "Є оцінки 3,0 або нижче": "Has scores of 3.0 or lower",
  "Є загальний опис": "Has a general description",
- "ознайомлення не запитується": "no confirmation of reading is asked",
  "Проведено": "Done",
  "Строк минув": "Overdue",
  ", до": ", until",
@@ -41,13 +39,16 @@
  "Нікому провести 1-2-1": "Nobody to hold the 1-2-1",
  "Зараз право HR маєте лише ви. Попросіть того, хто видає доступи, дати це право ще одній людині: вона перевірить і відкриє цей звіт.": "Now only you have the HR right. Ask whoever grants access to give this right to one more person: they will check and open this report.",
  "Посилання додано": "A link is added",
- "Позначка «Перевірено» означає, що звіт технічно готовий: вона нікому нічого не відкриває. Працівник і отримувачі бачать звіт, коли HR відкриє його працівнику. Відкриваються лише перевірені звіти.": "The mark “Checked” means that the report is technically ready: it opens nothing to anybody. The employee and the recipients see the report when HR opens it to the employee. Only checked reports open.",
  "Звіт про себе перевіряє інша людина з HR.": "A report about yourself is checked by another person of HR.",
  "Звіти з низькими оцінками або рекомендаціями перевіряють по одному, на сторінці звіту; звіт про себе перевіряє інша людина з HR.": "Reports with low scores or recommendations are checked one by one, on the page of the report; a report about yourself is checked by another person of HR.",
- "очікує ознайомлення": "waiting for confirmation of reading",
  "Оцінки": "Scores",
  "Позначити перевіреним": "Mark as checked",
  "Зняти позначку": "Remove the mark",
  "Ніхто з отримувачів звіту не проводить цю зустріч на порталі.": "None of the recipients of the report holds this meeting on the portal.",
- "Зустріч зараз не проводить ніхто з отримувачів звіту": "At the moment none of the recipients of the report holds the meeting"
+ "Зустріч зараз не проводить ніхто з отримувачів звіту": "At the moment none of the recipients of the report holds the meeting",
+ "ще не прочитано": "not read yet",
+ "підтвердження прочитання не запитується": "confirmation of reading is not asked for",
+ "Спершу позначте звіт «Перевірено», потім відкрийте його працівнику. До цього його не бачать ні працівник, ні отримувачі.": "First mark the report “Checked”, then open it to the employee. Until then neither the employee nor the recipients see it.",
+ "Спершу прочитайте звіт. Після позначки «Перевірено» його бачить керівник, а працівник — коли ви відкриєте.": "First read the report. After the mark “Checked” the manager sees it, and the employee does when you open it.",
+ "Рекомендації внесено": "Recommendations written"
 }

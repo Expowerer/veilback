@@ -10,10 +10,11 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
+from veilback.core.rule_switches import is_on
 from veilback.core.report_blocks import comments_unread
 from veilback.core.run_mode import REAL, mode_for
 from veilback.i18n import tr
-from veilback.web import access, comment_summaries, cycle_frame, holders as holders_repo, launch_jobs, repo_cycles, repo_scores, testkeys
+from veilback.web import access, comment_summaries, cycle_frame, holders as holders_repo, launch_jobs, repo_cycles, repo_rules, repo_scores, testkeys
 from veilback.web.screens import answer_form
 from veilback.web.screens.holder_code import announce_state
 from veilback.web.screens.shell import templates
@@ -75,7 +76,9 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         ctx["no_ai_key"] = tr(comment_summaries.NO_KEY) if "no_ai_key" in ctx.get("missing", ()) else None
         # a draft has no «Хід» yet: the launch belongs to its settings
         tab = "rules" if ctx["cycle"]["status"] == "draft" else "progress"
-        frame = cycle_frame.build(request, ctx.pop("conn"), ctx["cycle"], tab)
+        conn = ctx.pop("conn")
+        ctx["small"] = conn is not None and is_on(conn, ctx["cycle"]["id"], "small_groups")
+        frame = cycle_frame.build(request, conn, ctx["cycle"], tab)
         return templates.TemplateResponse(request, "launch.html", {"frame": frame, "csrf": csrf_token(request), "real": mode == REAL, "dev_launch": dev_launch,
                                                                     "error": None, **ctx}, status_code=status_code)
 
@@ -104,6 +107,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         for code in blocked_by(request, conn, cycle, ready, email):
             if code == "real_text":
                 continue  # `check_real_cycle` words it
+            if code == "rules_unconfirmed":
+                raise holders.Refused(repo_rules.refusal(holders.LAUNCH_CHECK["rules"], repo_rules.unconfirmed(conn)), 400)
             refusals = {"questions": holders.NO_QUESTIONS, "people": holders_repo.NO_PARTICIPANTS,
                         "open_question": "Є відкрите питання, якого не побачить жодна форма: воно потребує компетенції з питанням зі шкалою та увімкненого перефразування ШІ, інакше приберіть його.",
                         "two_managers": holders_repo.TWO_MANAGERS, "no_forms": holders_repo.NO_FORMS,
@@ -121,8 +126,10 @@ def register(app, repo, get_conn, signed_in_email, test_mode, master_key=None, c
         draft = cycle["status"] == "draft"
         ready = holders.readiness(conn, cycle_id) if draft else None
         missing = blocked_by(request, conn, cycle, ready, email) if draft else ()
-        return page(request, conn=conn, cycle=cycle, refused=None, missing=missing, score_rules=repo_scores.for_launch(conn, cycle_id),
-                    summary_note=comment_summaries.launch_note(conn, cycle),
+        code = request.query_params.get("m")
+        return page(request, conn=conn, cycle=cycle, refused=None, missing=missing,
+                    approval_note=tr(access.MESSAGES[code]) if code in ("name", "same", "unsettled") else None, score_rules=repo_scores.for_launch(conn, cycle_id),
+                    summary_note=comment_summaries.launch_note(conn, cycle), rules=repo_rules.starting_rules(conn) if draft and conn is not None else (),
                     announce=announce_state(conn, cycle_id) if cycle["status"] == "launched" else None, no_questions=draft and not holders.question_count(conn, cycle_id),
                     launching=draft and launch_jobs.is_running(cycle_id),
                     error=launch_jobs.failure(cycle_id) if draft else None, candidates=candidates_for_launch(conn),

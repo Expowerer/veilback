@@ -107,8 +107,10 @@ def test_the_add_people_page_says_who_gets_a_late_report(env, new_rules):  # noq
 
 # ---- S12: the letters about lists and about more reports
 def test_the_letters_about_lists_and_more_reports_say_what_is_true():
-    for lang, none_sent, old in (("uk", "жодна форма", "не отримають форм"), ("en", "no form about", "get no form")):
-        for kind in (n.LISTS_WAIT, n.APPROVE_LIST):
+    for lang, waits, approve, old in (
+            ("uk", "форм про цю людину ніхто не отримає", "жодна форма", "не отримають форм"),
+            ("en", "nobody gets a form about", "no form about", "get no form")):
+        for kind, none_sent in ((n.LISTS_WAIT, waits), (n.APPROVE_LIST, approve)):
             held = n.render(kind, "c", "L", lang=lang, together=True)[1]
             assert none_sent in held and old not in held
             assert old in n.render(kind, "c", "L", lang=lang)[1]
@@ -135,7 +137,7 @@ def test_the_sender_uses_the_text_of_forms_that_go_together(env, notifier):  # n
     with notify_conn(env) as conn:
         notify_sender.send_pending(conn, datetime.now(timezone.utc), CFG, send)
     [text] = [p["text"] for p in letters if p["kind"] == n.LISTS_WAIT]
-    assert "жодна форма про неї не надсилається" in text
+    assert "форм про цю людину ніхто не отримає" in text
 
 
 @needs_db

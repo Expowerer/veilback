@@ -25,7 +25,8 @@ def register(app, repo, get_conn, signed_in_email):
                              "may_manage_cycle_admins(%s, id) AS manage, administers(%s, id) AS mine, "
                              "NOT EXISTS (SELECT 1 FROM cycle_admin a WHERE a.cycle_id = cycle.id) AS unrecorded "
                              "FROM cycle WHERE id = %s", (email, email, cycle_id)).fetchone()
-        admin = cycle_access.ADMIN in repo.get_scopes(conn, email)
+        right = cycle_access.PULSE if cycle and cycle["kind"] == "pulse" else cycle_access.ADMIN
+        admin = right in repo.get_scopes(conn, email)
         if cycle is None or not (cycle["mine"] or cycle["manage"] or (admin and cycle["orphan"])):
             raise HTTPException(status_code=404)
         return dict(cycle, take=admin and (cycle["orphan"] or cycle["unrecorded"]))
@@ -43,7 +44,8 @@ def register(app, repo, get_conn, signed_in_email):
             listed = {p["person_key"] for p in people}
             candidates = [r for r in conn.execute(
                 "SELECT DISTINCT d.person_key, d.display_name AS name, d.work_email AS email FROM directory_grant g "
-                "JOIN directory d ON d.person_key = g.person_key WHERE g.scope = 'surveys_admin' ORDER BY 2, 3").fetchall()
+                "JOIN directory d ON d.person_key = g.person_key WHERE cycle_right(d.person_key, %s) ORDER BY 2, 3",
+                (cycle_id,)).fetchall()
                 if r["person_key"] not in listed]
         return templates.TemplateResponse(request, "cycle_admins.html", {
             "csrf": csrf_token(request), "frame": cycle_frame.build(request, conn, cycle, "rules"), "cycle": cycle, "people": people, "candidates": candidates,

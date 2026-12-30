@@ -87,7 +87,7 @@ def test_the_outlook_follows_the_thresholds():
     assert text["report"] == "покажеться, якщо відповість щонайменше 3 із 3"
     assert people.group_outlook("peer", 0)[1].startswith("немає")
     assert people.group_outlook("peer", 4, 2) == (
-        "warn", "буде приховано: призначено 4, потрібно щонайменше 5 (запрошених з-поза компанії: 2, тому поріг 3 + 2)")
+        "warn", "буде приховано: призначено 4, потрібно щонайменше 5 (запрошених ззовні: 2, тому потрібно на стільки ж відповідей більше)")
     assert people.group_outlook("peer", 5, 2)[0] == "ok"
 
 
@@ -242,10 +242,9 @@ def walk_three_people(clean, dbname, monkeypatch):  # noqa: F811
     sel = selected(post(y, url, action="named", person=[O, N]))
     sel = selected(post(y, url, action="departments", department="Дизайн", sel=sel))
     assert post(y, url, action="commit", sel=sel).headers["location"].endswith("m=added&n=4")
-    ask = post(y, url, action="remove_person", reviewee=C[1])
-    assert 'id="confirm-remove"' in ask.text and (C[1], C[1], "self") in parts(admin, cid)  # nothing on the first press
-    for email in (C[1], C[2]):
-        assert post(y, url, action="remove_person", reviewee=email, confirm="1").headers["location"].endswith("m=removed")
+    for email in (C[1], C[2]):  # one person: removed at once, with the way back on the page
+        assert 'id="removed"' in post(y, url, action="remove_person", reviewee=email).text
+        assert (email, email, "self") not in parts(admin, cid)
 
     # peers: the other plain employee, then three directory colleagues each
     assert post(y, "/app/nominate/add", cycle=cid, reviewee=O, colleague=NAMES[N]).status_code == 303
@@ -407,9 +406,7 @@ def test_blocks_departments_and_a_list_add_up_and_only_the_button_adds(clean, db
     assert f'name="save_manager" value="{O}"' in post(y, url, edit=O).text
     assert post(y, url, save_manager=O, manager=N).headers["location"].endswith("?p=ok")
     assert (O, N, "manager") in parts(admin, cid)
-    ask = post(y, url, drop=f"manager {O} {N}")
-    assert 'id="confirm-remove"' in ask.text and (O, N, "manager") in parts(admin, cid)
-    post(y, url, action="remove_reviewer", role="manager", reviewee=O, reviewer=N, confirm="1")
+    assert 'id="removed"' in post(y, url, drop=f"manager {O} {N}").text
     assert (O, N, "manager") not in parts(admin, cid)
 
     ask = post(y, url, action="remove_selected", tick=[C[1], C[2]])

@@ -1,0 +1,9 @@
+{
+ "Рекомендації у звіті": "Recommendations in the report",
+ "Чернетка із затвердженої бібліотеки для тем із балом 3,0 або нижче. Безпосередній керівник перевіряє її після відкриття звіту, і лише тоді її бачить працівник. HR чужих рекомендацій не бачить.": "A draft from the approved library for topics scored 3.0 or lower. The direct manager checks it after the report is opened, and only then the employee sees it. HR does not see the recommendations of other people.",
+ "Нагадувати керівнику до підтвердження 1-2-1, якщо видимий середній бал 3,0 або нижчий": "Remind the manager until the 1-2-1 is confirmed when a visible average is 3.0 or lower",
+ "Як часто нагадувати": "How often to remind",
+ "кожні 3 робочі дні": "every 3 working days",
+ "раз на тиждень": "once a week",
+ "Не більше чотирьох листів. Якщо ввімкнено рекомендації, нагадування триває й доти, доки їх не збережено. У листі немає ні імен, ні балів, ні причини.": "At most four e-mails. With recommendations on, the reminder also goes on until they are saved. The letter has no names, no scores and no reason."
+}

@@ -211,11 +211,11 @@ def context_of(browser, path):
 
 def screen_rows(page):
     """The figure cells of the report page's score table, as words."""
-    table = re.search(r'<div class="tablewrap"><table>(.*?)</table>', page, re.S).group(1)
+    table = re.search(r'<div class="tablewrap"><table[^>]*>(.*?)</table>', page, re.S).group(1)
     out = []
     for row in re.findall(r"<tr([^>]*)>(.*?)</tr>", table, re.S)[1:]:
         cells = [re.sub(r'<div class="small" id="calibrated">.*?</div>', "", c, flags=re.S)
-                 for c in re.findall(r"<td>(.*?)</td>", row[1], re.S)]
+                 for c in re.findall(r"<td[^>]*>(.*?)</td>", row[1], re.S)]
         words = [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", c)).split()) for c in cells]
         out.append(words if "competency" in row[0] else words[1:])
     return out
@@ -505,7 +505,7 @@ def test_the_account_page_creates_three_shows_the_secret_once_and_keeps_only_its
     app = app_of(env)
     browser = session(app, "ann")
     page = browser.get("/app/account").text
-    assert 'id="assistant"' in page and "зовнішнього сервісу" in page
+    assert 'id="assistant"' in page and "зовнішній сервіс" in page
     data = {"action": "create", "name": "laptop", "days": "90"}
     assert browser.post("/app/account/assistant", data=data).status_code == 403  # no CSRF token
     data["csrf"] = csrf_of(browser)

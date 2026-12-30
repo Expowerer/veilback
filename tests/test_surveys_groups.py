@@ -45,7 +45,7 @@ def test_a_group_is_copied_into_a_draft_by_person_and_audited_without_names(conn
     admin.execute("DELETE FROM directory WHERE person_key = 'k3'")
     cycle = str(admin.execute("INSERT INTO cycle (name) VALUES ('TEST groups') RETURNING id").fetchone()[0])
     step = f"/app/admin/cycles/{cycle}/people"
-    add = {"csrf": csrf, "group": group, "types_form": "1", "types": ["self"]}
+    add = {"csrf": csrf, "group": group, "types_form": "1", "types": ["self"], "confirm": "1"}
     first = c.post(step, data=add)
     assert first.status_code == 200
     assert "Додано людей: 1. Уже були в циклі: 0." in first.text and "не додано: Дев" in first.text

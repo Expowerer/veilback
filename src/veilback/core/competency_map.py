@@ -6,6 +6,7 @@ of its chain, on both sides of a comparison, so A of one cycle meets B of anothe
 from __future__ import annotations
 
 from typing import Iterable, Mapping, Sequence
+from urllib.parse import urlsplit
 
 
 def clean(name: str | None) -> str:
@@ -52,3 +53,19 @@ def notes(links: Mapping[str, str], forms: Sequence[Iterable[str]], old: str) ->
     forms = [set(f) for f in forms]
     return {"end": last, "nowhere": not any(last in f for f in forms),
             "together": any(old in f and sum(end(links, k) == last for k in f) > 1 for f in forms)}
+
+
+def https_url(value: str) -> str | None:
+    """The address of a material as it is kept, or None: https only, with a host, no name or password in it, no spaces
+    or control characters. The server never opens it."""
+    value = (value or "").strip()
+    if len(value) > 500 or any(c.isspace() or not c.isprintable() or c == "\\" for c in value):
+        return None
+    try:
+        parts = urlsplit(value)
+        host, _ = parts.hostname, parts.port
+    except ValueError:
+        return None
+    if parts.scheme != "https" or not host or "@" in parts.netloc or not value.startswith("https://"):
+        return None
+    return value

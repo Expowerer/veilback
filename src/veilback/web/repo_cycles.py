@@ -9,10 +9,11 @@ from veilback.web.repo_guest import list_guests as list_external  # noqa: F401  
 def list_cycles(conn):
     return conn.execute(
         """SELECT c.id, c.name, c.status, c.kind, c.real_run, c.manager_report_view, c.hr_sees_comments, c.cycle_type,
-                  c.reviewer_mode, c.peers_open, c.archived_at,
+                  c.reviewer_mode, c.peers_open, c.archived_at, c.access_closed_at,
                   EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = c.id) AS cancelling,
                   (SELECT count(*) FROM cycle_question q WHERE q.cycle_id = c.id)::integer AS question_count
-             FROM cycle c WHERE c.kind = '360' AND c.trial_owner IS NULL ORDER BY c.name, c.id"""  # pulse waves live on the pulse pages only
+             FROM cycle c WHERE c.kind = '360' AND c.trial_owner IS NULL
+            ORDER BY c.created_at DESC NULLS LAST, c.name, c.id"""  # new ones first; pulse waves live on the pulse pages only
     ).fetchall()
 
 
@@ -23,7 +24,7 @@ def set_archived(conn, cycle_id, actor, on: bool) -> bool:
 
 def reports_to_open(conn, cycle_id) -> int:
     return conn.execute("SELECT count(*)::integer AS n FROM report r JOIN cycle c ON c.id = r.cycle_id WHERE r.cycle_id = %s "
-                        "AND r.released_at IS NULL AND c.archived_at IS NULL", (cycle_id,)).fetchone()["n"]
+                        "AND r.released_at IS NULL AND c.access_closed_at IS NULL", (cycle_id,)).fetchone()["n"]
 
 
 def create_draft(conn, name, actor=None) -> str:
@@ -41,8 +42,8 @@ def get_cycle(conn, cycle_id):
     return conn.execute(
         "SELECT id, name, status, kind, real_run, manager_report_view, hr_sees_comments, ai_paraphrase, free_text, closes_at, "
         "reviewer_mode, report_access_level, test_keys, cycle_type, peer_approver, peers_open, intro, share_announced, archived_at, "
-        "reminder_days, reminder_middle, reminder_after, reminder_admins, self_cannot_rate, report_blocks, assistant_access, summaries_for_hr, "
-        "owner_rules, forms_together, low_letter, extended_from, access_confirmed_by, access_confirmed_at, trial_owner, "
+        "reminder_days, reminder_middle, reminder_after, reminder_admins, self_cannot_rate, report_blocks, assistant_access, summaries_for_hr, originals_until, "
+        "owner_rules, forms_together, late_approver, low_letter, extended_from, access_confirmed_by, access_confirmed_at, trial_owner, "
         "EXISTS (SELECT 1 FROM cycle_question q WHERE q.cycle_id = cycle.id "
         "AND (q.has_comment OR NOT q.scored)) AS asks_text, "
         "EXISTS (SELECT 1 FROM cycle_cancel_request r WHERE r.cycle_id = cycle.id) AS cancelling FROM cycle WHERE id = %s",
@@ -331,9 +332,10 @@ def add_direct_report(conn, cycle_id, reviewee, reviewer, actor) -> str:
     return "ok"
 
 
-def set_forms_together(conn, cycle_id, on: bool) -> None:
-    """Draft only (the database refuses the change later too)."""
-    conn.execute("UPDATE cycle SET forms_together = %s WHERE id = %s AND kind = '360' AND status = 'draft'", (on, cycle_id))
+def set_late_approver(conn, cycle_id, email: str | None) -> None:
+    """0260: one more person who may approve colleagues added after the launch. Only a 360 draft changes."""
+    conn.execute("UPDATE cycle SET late_approver = %s WHERE id = %s AND kind = '360' AND status = 'draft'",
+                 (email, cycle_id))
 
 
 def add_extra_reviewer(conn, cycle_id, reviewee, reviewer, actor, max_peers) -> str:

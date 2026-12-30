@@ -122,6 +122,12 @@ def build_places(records, email_domains=None, today=None):  # rule: W6
     return out
 
 
+def build_titles(records, email_domains=None):  # rule: W6
+    """{lower-cased email: job title} of the active people: the record field `Designation`."""
+    return {email: title for email, group in _by_address(records, email_domains).items()
+            for r in group if is_active(r) and (title := _text(r.get("Designation"))[:200].strip())}
+
+
 def build_ambiguous(records, email_domains=None):  # rule: W6
     """Addresses that get NO row and so no rights: (work_email, display_name, reason). HR resolves them in the
     source system (one active record per address, every record carries an id)."""

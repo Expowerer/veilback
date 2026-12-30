@@ -1,11 +1,35 @@
 {% extends "shell.html" %}
-{% block title %}Назви компетенцій · {{ brand.title }}{% endblock %}
+{% block title %}Компетенції · {{ brand.title }}{% endblock %}
 {% block css %}<link rel="stylesheet" href="/app/static/css/cycle_setup.css">{% endblock %}
 {% block body %}
-<div class="pagehead"><div><h1>Назви компетенцій</h1>
-<div class="muted">Якщо компетенцію перейменували, вкажіть тут, яка нова назва відповідає старій. Тоді звіт можна порівняти з минулим циклом. Бали, анкети й самі звіти від цього не змінюються.</div></div></div>
+<div class="pagehead"><div><h1>Компетенції</h1>
+<div class="muted">Перелік компетенцій з описами та заміни старих назв.</div></div></div>
 {% if error %}<div class="note warn" id="map-error">{{ error }}</div>{% endif %}
-{% if saved %}<div class="note ok">Список збережено.</div>{% endif %}
+{% if saved %}<div class="note ok">{{ saved }}</div>{% endif %}
+<div class="card" id="competencies"><h2>Перелік компетенцій ({{ described|length }})</h2>
+<p class="muted">Опис бачать під час налаштування циклу, в анкеті поруч із питаннями та у звіті. Назва має бути такою самою, як в анкеті.</p>
+{% if undescribed %}<p class="small" id="no-description">Є в анкетах, але без опису: {{ undescribed|join(", ") }}</p>{% endif %}
+{% for d in described %}{% set t = typed if typed and typed.id == d.id|string else d %}<div class="mt12"><b>{{ d.name }}</b>
+{% for line in d.description_uk.splitlines() %}<div>{{ line }}</div>{% endfor %}
+{% if d.description_en %}<div class="muted small">{% for line in d.description_en.splitlines() %}<div>{{ line }}</div>{% endfor %}</div>{% endif %}
+<details{{ " open" if typed and typed.id == d.id|string }}><summary class="btn sm">Змінити</summary>
+<form method="post" action="/app/admin/competencies/description/{{ d.id }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="name-{{ d.id }}">Назва</label><input type="text" id="name-{{ d.id }}" name="name" maxlength="100" required value="{{ t.name }}"></div>
+<div class="field"><label for="uk-{{ d.id }}">Опис українською</label><textarea id="uk-{{ d.id }}" name="description_uk" rows="4" maxlength="{{ max_description }}" required>{{ t.description_uk }}</textarea></div>
+<div class="field"><label for="en-{{ d.id }}">Опис англійською (необовʼязково)</label><textarea id="en-{{ d.id }}" name="description_en" rows="4" maxlength="{{ max_description }}">{{ t.description_en }}</textarea></div>
+<button class="btn primary sm" type="submit">Зберегти опис</button></form>
+<form method="post" action="/app/admin/competencies/description/{{ d.id }}/remove" class="mt12"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit" aria-label="Прибрати з переліку: {{ d.name }}">Прибрати з переліку</button></form>
+</details></div>{% endfor %}
+{% set n = typed if typed and not typed.id else {"name": "", "description_uk": "", "description_en": ""} %}
+<details class="mt12"{{ " open" if not described or (typed and not typed.id) }}><summary class="btn sm">Додати компетенцію</summary>
+<form method="post" action="/app/admin/competencies/description"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="name">Назва</label><input type="text" id="name" name="name" list="names" maxlength="100" required value="{{ n.name }}">
+<datalist id="names">{% for name in undescribed %}<option value="{{ name }}"></option>{% endfor %}</datalist></div>
+<div class="field"><label for="description_uk">Опис українською</label><textarea id="description_uk" name="description_uk" rows="4" maxlength="{{ max_description }}" required>{{ n.description_uk }}</textarea></div>
+<div class="field"><label for="description_en">Опис англійською (необовʼязково)</label><textarea id="description_en" name="description_en" rows="4" maxlength="{{ max_description }}">{{ n.description_en }}</textarea></div>
+<button class="btn primary" type="submit">Додати</button></form></details></div>
+<h2 class="mt12">Старі назви компетенцій</h2>
+<p id="old-names">Якщо компетенцію перейменували, стара назва нікуди не зникає: вона лишається в анкетах і звітах минулих циклів. Тут вкажіть, яка нова назва відповідає старій, щоб новий звіт порівнювався з минулим. Бали, анкети й самі звіти від цього не змінюються.</p>
 <div class="card" id="map-add"><h2>Додати відповідник</h2>
 {% if choice|length > 1 %}<form method="post" action="/app/admin/competencies"><input type="hidden" name="csrf" value="{{ csrf }}">
 <div class="field"><label for="old">Стара назва</label><select id="old" name="old" required><option value="">Оберіть</option>{% for k, name in free %}<option value="{{ k }}"{% if k == old %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></div>
@@ -19,10 +43,11 @@
 {% if r.nowhere %}<div class="small"><span class="chip warn">нікуди не веде</span> Цієї назви вже немає в жодній анкеті, тож порівнювати нема з чим.</div>{% endif %}
 {% if r.together %}<div class="small"><span class="chip warn">не порівнюється</span> В одному з циклів є кілька назв, які тепер означають те саме. У ньому цю компетенцію не порівнюють.</div>{% endif %}</td>
 <td class="small">{{ r.created_by }}, {{ r.created_at|ua_date }}</td>
-<td><form method="post" action="/app/admin/competencies/{{ r.id }}/remove"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit" aria-label="Скасувати: {{ r.old_name }}">Скасувати</button></form></td></tr>{% endfor %}</table></div>
+<td><form method="post" action="/app/admin/competencies/{{ r.id }}/remove"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit" aria-label="Скасувати: {{ r.old_name }}">Скасувати заміну</button></form></td></tr>{% endfor %}</table></div>
 {% else %}<p class="muted">Відповідників ще немає: порівнюються лише компетенції з однаковими назвами.</p>{% endif %}</div>
-{% if history %}<div class="card" id="map-history"><h2>Скасовані</h2>
+{% if history %}<div class="card" id="map-history"><h2>Скасовані заміни</h2>
+<p class="muted">Ці заміни не діють: стара й нова назви з такого рядка вважаються різними компетенціями, і їх не порівнюють.</p>
 <div class="tablewrap"><table><tr><th>Стара назва</th><th>Нова назва</th><th>Додано</th><th>Скасовано</th><th></th></tr>
-{% for r in history %}<tr><td>{{ r.old_name }}</td><td>{{ r.new_name }}</td><td class="small">{{ r.created_by }}, {{ r.created_at|ua_date }}</td><td class="small">{{ r.removed_by }}, {{ r.removed_at|ua_date }}</td>
-<td><form method="post" action="/app/admin/competencies/{{ r.id }}/restore"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit" aria-label="Повернути: {{ r.old_name }}">Повернути</button></form></td></tr>{% endfor %}</table></div></div>{% endif %}
+{% for r in history %}<tr><td>{{ r.old_name }}</td><td>{{ r.new_name }}<div class="small">{% if r.again %}<span class="chip">скасовано, потім додано знову</span>{% else %}<span class="chip warn">заміну скасовано</span>{% endif %}</div></td><td class="small">{{ r.created_by }}, {{ r.created_at|ua_date }}</td><td class="small">{{ r.removed_by }}, {{ r.removed_at|ua_date }}</td>
+<td>{% if not r.again %}<form method="post" action="/app/admin/competencies/{{ r.id }}/restore"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit" aria-label="Повернути: {{ r.old_name }}">Повернути</button></form>{% endif %}</td></tr>{% endfor %}</table></div></div>{% endif %}
 {% endblock %}

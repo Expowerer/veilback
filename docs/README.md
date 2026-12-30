@@ -59,8 +59,8 @@ there before a real cycle. The run modes are described in [operator-guide.md](op
 
 ## Cycle statuses
 
-The cycle list shows these statuses: «Чернетка» (draft), «Активний» (launched), «Завершено» (closed),
-«Опубліковано» (released), «Скасовано» (abandoned).
+The cycle list shows these statuses: «Чернетка» (draft), «Триває збір» (launched), «Збір завершено» (closed),
+«Звіти відкрито» (released), «Скасовано» (abandoned).
 
 | From | To | What moves it | Who |
 |---|---|---|---|

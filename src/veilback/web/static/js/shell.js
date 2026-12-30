@@ -282,7 +282,274 @@
     });
   }
 
+  // «Saved» comes to the top of the screen and leaves after 5 seconds. The live region is in the page before the text,
+  // so a screen reader announces it. Errors are never a toast: they stay.
+  var TOAST_MS = 5000;
+  function toast(text) {
+    var box = document.getElementById("sv-toasts");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "sv-toasts";
+      box.className = "toasts";
+      box.setAttribute("role", "status");
+      document.body.appendChild(box);
+    }
+    setTimeout(function () {
+      var note = document.createElement("div");
+      note.className = "note ok";
+      note.textContent = text;
+      box.appendChild(note);
+      setTimeout(function () { note.remove(); }, TOAST_MS);
+    }, 100);
+  }
+  var TOAST = "sv-toast";
+  function toasts() {
+    all("[data-toast]").forEach(function (n) { n.hidden = true; toast(String(n.textContent).trim()); });
+    var kept = null;
+    try { kept = sessionStorage.getItem(TOAST); sessionStorage.removeItem(TOAST); } catch (e) { kept = null; }
+    if (kept) toast(kept);
+  }
+
+  // One window for everything that opens over a page: a native <dialog> (the browser keeps the focus inside, Esc
+  // closes). `a[data-window]` shows the part `[data-window-body]` of the page it leads to; without JavaScript, or when
+  // that page cannot be fetched, it is an ordinary link. Unsaved typing asks in a window of the same kind.
+  function windowWords() {
+    return EN ? { close: "Close", save: "Save", title: "Unsaved changes", text: "You changed something and have not saved it." }
+      : { close: "Закрити", save: "Зберегти", title: "Незбережені зміни", text: "Ви щось змінили й не зберегли." };
+  }
+  function make(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  }
+  function newWindow() {
+    var d = make("dialog", "window");
+    d.addEventListener("close", function () { d.remove(); });
+    document.body.appendChild(d);
+    return d;
+  }
+  function formState(d) {
+    return all("form", d).map(function (f) { return new URLSearchParams(new FormData(f)).toString(); }).join("|");
+  }
+  function send(d, form, button) {
+    var data = new URLSearchParams(new FormData(form));
+    if (button && button.name) data.append(button.name, button.value);
+    var whole = !button || !button.name || button.value === "save";
+    all("button", form).forEach(function (b) { b.disabled = true; });
+    window.fetch(form.getAttribute("action"), { method: "POST", credentials: "same-origin", body: data })
+      .then(function (res) {
+        return res.text().then(function (html) {
+          if (res.ok && whole) {
+            try {
+              sessionStorage.setItem(TOAST, EN ? "Saved." : "Збережено.");
+              sessionStorage.setItem(PLACE, JSON.stringify({ path: location.pathname, y: window.pageYOffset, at: Date.now(), texts: [], ids: [] }));
+            } catch (e) { /* private mode */ }
+            d.close();
+            location.assign(location.pathname + location.search);
+            return;
+          }
+          // a refused save (the server says why, with what was typed), or a button that keeps the window open
+          if (!fill(d, html, form.getAttribute("action"))) location.assign(form.getAttribute("action"));
+          else if (!res.ok) d.dataset.dirty = "1";
+        });
+      }, function () { all("button", form).forEach(function (b) { b.disabled = false; }); });
+  }
+  function fill(d, html, href) {
+    var body = new DOMParser().parseFromString(html, "text/html").querySelector("[data-window-body]");
+    if (!body) return false;
+    d.textContent = "";
+    delete d.dataset.dirty;
+    var head = make("div", "window-head");
+    var title = make("h2", "", body.getAttribute("data-window-title"));
+    title.id = "window-title";
+    d.setAttribute("aria-labelledby", "window-title");
+    var x = make("button", "btn sm", "×");
+    x.type = "button";
+    x.setAttribute("aria-label", windowWords().close);
+    x.setAttribute("data-close", "");
+    head.appendChild(title);
+    head.appendChild(x);
+    d.appendChild(head);
+    d.appendChild(document.importNode(body, true));
+    pickers(d);
+    var first = formState(d);
+    d.dirty = function () { return d.dataset.dirty === "1" || formState(d) !== first; };
+    all("form", d).forEach(function (f) {
+      f.addEventListener("submit", function (e) { e.preventDefault(); send(d, f, e.submitter); });
+    });
+    return true;
+  }
+  function leave(d) {
+    if (!d.dirty || !d.dirty()) { d.close(); return; }
+    var words = windowWords(), ask = newWindow();
+    ask.appendChild(make("h2", "", words.title));
+    ask.appendChild(make("p", "", words.text));
+    var row = make("div", "row actions"), no = make("button", "btn", words.close), yes = make("button", "btn primary", words.save);
+    no.type = yes.type = "button";
+    no.addEventListener("click", function () { ask.close(); d.close(); });
+    yes.addEventListener("click", function () {
+      ask.close();
+      var form = d.querySelector("form");
+      send(d, form, form.querySelector('button[value="save"]:not([hidden])'));
+    });
+    row.appendChild(no);
+    row.appendChild(yes);
+    ask.appendChild(row);
+    ask.showModal();
+  }
+  function openWindow(href) {
+    window.fetch(href, { credentials: "same-origin" }).then(function (res) {
+      return res.ok ? res.text() : Promise.reject(new Error("no page"));
+    }).then(function (html) {
+      var d = newWindow();
+      if (!fill(d, html, href)) { d.remove(); location.assign(href); return; }
+      d.addEventListener("cancel", function (e) { if (d.dirty()) { e.preventDefault(); leave(d); } });
+      d.showModal();
+    }).catch(function () { location.assign(href); });
+  }
+  function windowClick(e) {
+    var t = e.target && e.target.closest ? e.target : null;
+    if (!t || e.defaultPrevented) return;
+    var closer = t.closest("[data-close]"), d = t.closest("dialog");
+    if (closer && d) {
+      e.preventDefault();
+      if (d.dirty) leave(d); else if (d.close) d.close(); else d.removeAttribute("open");
+      return;
+    }
+    var link = t.closest("a[data-window]");
+    if (!link || !window.fetch || !window.DOMParser || !window.HTMLDialogElement || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    openWindow(link.getAttribute("href"));
+  }
+
+  // Search, ticks and «+ Додати». `[data-adder]` is an ordinary block without JavaScript; here it folds into a button
+  // that opens the block in a window (the fields stay inside their form). `data-open` = show it at once.
+  function pickers(root) {
+    all("select[data-picks]", root).forEach(function (s) {
+      s.addEventListener("change", function () {
+        var names = Array.prototype.filter.call(s.options, function (o) { return o.selected; })
+          .map(function (o) { return o.textContent; });
+        var out = s.closest("details").querySelector("[data-picked]");
+        out.textContent = names.join(", ") || "—";
+      });
+    });
+    all("[data-find]", root).forEach(function (input) {
+      var box = input.parentNode;
+      input.addEventListener("input", function () {
+        var needle = input.value.trim().toLocaleLowerCase();
+        all("label.pick", box).forEach(function (label) {
+          label.hidden = !label.querySelector("input").checked && label.textContent.toLocaleLowerCase().indexOf(needle) < 0;
+        });
+      });
+      input.addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); });
+    });
+    if (!window.HTMLDialogElement) return;
+    all("[data-adder]", root).forEach(function (el) {
+      var label = el.getAttribute("data-adder"), d = make("dialog", "window");
+      var head = make("div", "window-head"), x = make("button", "btn sm", "×"), open = make("button", "btn sm", "+ " + label);
+      x.type = open.type = "button";
+      x.setAttribute("aria-label", windowWords().close);
+      x.setAttribute("data-close", "");
+      head.appendChild(make("h2", "", label));
+      head.appendChild(x);
+      d.setAttribute("aria-label", label);
+      d.appendChild(head);
+      while (el.firstChild) d.appendChild(el.firstChild);
+      open.addEventListener("click", function () { d.showModal(); });
+      el.appendChild(open);
+      el.appendChild(d);
+      if (el.getAttribute("data-open") !== null) d.showModal();
+    });
+  }
+
+  // A sent form brings the person back to the same place, once: the page at the same path keeps the scroll position.
+  // A new error or success message (or the field the server focused) wins when it would be out of sight, and an address
+  // with #block keeps its own choice. Note texts are kept as short hashes only.
+  var PLACE = "sv-place", PLACE_MS = 120000, fresh = [];
+  var MESSAGES = [".note.bad", "[autofocus]", ".note.warn, [role=alert]", ".note.ok"];
+  function textKey(el) {
+    var s = String(el.textContent || "").replace(/\s+/g, " ").trim(), h = 0;
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+    return h;
+  }
+  function keepPlace(e) {
+    var f = e.target;
+    if (e.defaultPrevented || !f || !f.getAttribute || f.getAttribute("target")
+      || String(f.getAttribute("method")).toLowerCase() !== "post") return;
+    var notes = all(".note, [role=alert]").filter(function (n) { return fresh.indexOf(n) < 0; });
+    try {
+      sessionStorage.setItem(PLACE, JSON.stringify({ path: location.pathname, y: window.pageYOffset, at: Date.now(),
+        texts: notes.map(textKey), ids: notes.map(function (n) { return n.id; }).filter(Boolean) }));
+    } catch (err) { /* private mode: the page opens at the top */ }
+  }
+  function restorePlace() {
+    var was = null;
+    try {
+      was = JSON.parse(sessionStorage.getItem(PLACE));
+      sessionStorage.removeItem(PLACE);
+    } catch (e) { return; }
+    if (!was || was.path !== location.pathname || Date.now() - was.at > PLACE_MS) return;
+    var target = null;
+    MESSAGES.forEach(function (selector) {
+      all(selector).forEach(function (n) {
+        var field = selector === "[autofocus]";
+        if (!field) {
+          if (was.texts.indexOf(textKey(n)) >= 0) return;
+          // a standing warning whose count changed is not a message
+          if (n.id && was.ids.indexOf(n.id) >= 0 && /\bwarn\b/.test(n.className)) return;
+          fresh.push(n);
+        }
+        if (!target && n.getClientRects().length) target = n; // not in a closed step
+      });
+    });
+    if (location.hash) return;
+    window.scrollTo({ top: was.y, behavior: "instant" });
+    if (!target) return;
+    var box = target.getBoundingClientRect();
+    if (box.top >= 0 && box.bottom <= window.innerHeight) return;
+    // «saved» asks for nothing: the person stays where they were and the message comes to them
+    if (/\bok\b/.test(target.className)) showHere(target);
+    else target.scrollIntoView({ block: "center", behavior: "instant" });
+  }
+
+  function showHere(note) {
+    var copy = note.cloneNode(true), gone = function () { copy.remove(); };
+    copy.removeAttribute("id");
+    copy.classList.add("note-float");
+    copy.setAttribute("aria-hidden", "true"); // the message itself is on the page
+    copy.addEventListener("click", gone);
+    fresh.push(copy); // not part of what a later send remembers
+    document.body.appendChild(copy);
+    setTimeout(gone, TOAST_MS);
+  }
+
+  // Pop-ups (`details.pop`, `details.more`), the message that comes to the person and the phone menu: Esc and a click
+  // outside close them. They open and close by keyboard as any <summary> does.
+  var POPS = "details.pop[open], details.more[open]";
+  function closePops(keep) {
+    all(POPS).forEach(function (d) { if (!keep || !d.contains(keep)) d.open = false; });
+    all(".note-float").forEach(function (n) { n.remove(); });
+    var side = document.querySelector(".side.open");
+    if (side && (!keep || (!side.contains(keep) && !(keep.closest && keep.closest("[data-menu]"))))) side.classList.remove("open");
+  }
+  function popups() {
+    if (!document.addEventListener) return; // the script checks run this file on a bare document
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      var inside = e.target.closest && e.target.closest(POPS);
+      closePops(null);
+      if (inside) inside.querySelector("summary").focus();
+    });
+    document.addEventListener("click", function (e) {
+      if (e.target.isConnected) closePops(e.target);
+    });
+    // a folded list of people says who is picked
+    pickers(document);
+  }
+
   function init() {
+  popups();
   keptCopies();
   dropDrafts();
   all("[data-theme-set]").forEach(function (b) {
@@ -343,6 +610,9 @@
     });
     var saved = null;
     try { saved = sessionStorage.getItem(key); } catch (e) { saved = null; }
+    // An address that names a step (a link "set the deadline", the way back from a page) wins over the remembered one.
+    var named = /[?&]step=([a-z]+)/.exec(location.search || "");
+    if (named && bar.querySelector('[data-tab="' + named[1] + '"]')) saved = named[1];
     if (saved && bar.querySelector('[data-tab="' + saved + '"]')) show(saved);
   });
 
@@ -386,8 +656,7 @@
       if (!dirty()) return;
       e.preventDefault();
       var warn = document.getElementById("unsaved-warn");
-      warn.hidden = false;
-      warn.scrollIntoView({ block: "center" });
+      if (warn.showModal) { if (!warn.open) warn.showModal(); } else { warn.setAttribute("open", ""); }
     };
     all("form[data-needs-saved]").forEach(function (f) { f.addEventListener("submit", hold); });
     all("a[data-needs-saved]").forEach(function (a) { a.addEventListener("click", hold); });
@@ -421,6 +690,14 @@
       if (note) { note.textContent = f.getAttribute("data-busy-text"); note.hidden = false; }
     });
   });
+
+  // Last: the steps are already shown, and a form another script held back has already said so (defaultPrevented).
+  if (document.addEventListener) {
+    document.addEventListener("submit", keepPlace);
+    document.addEventListener("click", windowClick);
+  }
+  toasts(); // before the place is restored: a toasted note is not one to scroll to
+  restorePlace();
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
 })();

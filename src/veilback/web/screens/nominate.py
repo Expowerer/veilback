@@ -2,6 +2,7 @@
 The cycle's `reviewer_mode` changes who does what: `admin` (only an admin picks), `manager` (only the manager or an
 admin adds), `approver` (the reviewee proposes, the person in `cycle.peer_approver` decides instead of the manager).
 Server-rendered, no script (W5). Pure rules at the top; routes below; SQL in `veilback.web.repo_nominate`."""
+import contextlib
 import uuid
 
 import psycopg
@@ -9,12 +10,16 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 
+from veilback.core.rule_switches import is_on
 from veilback.i18n import tr
-from veilback.web import cycle_access, labels, repo_nominate
+from veilback.web import cycle_access, labels, repo_late, repo_nominate
+from veilback.web.screens import answer_form, form_changes
 from veilback.web.screens.answer_form import closes_label
 from veilback.web.screens import shell
 from veilback.web.screens.shell import templates
 from veilback.web.security import csrf_token
+
+templates.env.globals["pick_js_sri"] = answer_form._sri((answer_form.STATIC / "js" / "pick_filter.js").read_bytes())
 
 ADMIN_SCOPE = "surveys_admin"
 HR_SCOPE = "surveys_hr"  # approves one person's list, never their own (0195)
@@ -53,10 +58,11 @@ PEER_CONFLICT = ("Ця людина є керівником або підлег�
                  "інакше її відповідь можна буде впізнати (анонімність).")
 
 
-REMOVE_FIXED = "Не вилучено: після запуску циклу затвердженого колегу вилучити не можна. Оновіть сторінку, щоб побачити поточний список."
+REMOVE_FIXED = ("Не вилучено: після запуску циклу погодженого колегу вилучити не можна. Оновіть сторінку, щоб "
+               "побачити поточний список.")
 
 
-ADMIN_ONLY = "У цьому циклі колег для оцінки призначає адміністратор: пропонувати й затверджувати їх тут не можна."
+ADMIN_ONLY = "У цьому циклі колег для оцінки призначає адміністратор: пропонувати й погоджувати їх тут не можна."
 
 
 def admin_picks(cycle: dict) -> bool:
@@ -64,8 +70,8 @@ def admin_picks(cycle: dict) -> bool:
     return cycle.get("reviewer_mode") == "admin"
 
 
-LAUNCHED_FIXED = ("Цикл уже запущено: список колег зафіксовано, нікого додати чи затвердити не можна. "
-                  "Забуту людину може додати адміністратор на сторінці «Додати людей».")
+LAUNCHED_FIXED = ("Цикл уже запущено: список колег зафіксовано, нікого додати чи погодити не можна. Забуту людину "
+                  "може додати адміністратор на сторінці «Додати людей».")
 
 
 def list_open(cycle: dict, whole: dict | None, is_admin: bool) -> bool:
@@ -100,6 +106,17 @@ LIST_REFUSED = {  # the codes of approve_peer_list
     "people": "У списку є людина, якої вже немає в довіднику. Приберіть її й погодьте список ще раз.",
     "conflict": "У списку є керівник або підлеглий цієї людини. Приберіть його й погодьте список ще раз.",
 }
+LATE_REFUSED = {  # the codes of the 0260 functions and of add_reviewers_after_launch
+    "status": "Цей список зараз не можна змінити: оновіть сторінку.",
+    "deadline": "Дедлайн уже минув: додати нікого не можна.",
+    "held": "Цей список ще чекає на погодження: змініть його на ньому самому й погодьте цілим.",
+    "empty": "Нікого не обрано: позначте колег у списку.",
+    "people": "Додати можна лише інших людей із довідника.",
+    "conflict": PEER_CONFLICT,
+    "twice": "Хтось із обраних уже є серед тих, хто оцінює цю людину, або заявку вже подано.",
+    "peers": "Забагато колег для однієї людини.",
+    "changed": "Заявки змінилися, поки ви їх переглядали. Оновіть сторінку й перевірте ще раз.",
+}
 ROLE_LABELS = {"self": "сама людина", "manager": "керівник", "approver": "призначена людина", "hr": "адміністратор"}
 BLOCKED = {"gone": "Немає в довіднику: приберіть", "conflict": "Керівник або підлеглий: приберіть"}
 
@@ -131,8 +148,8 @@ def preparing(cycle: dict) -> bool:
     return cycle["status"] == "draft" and (admin_picks(cycle) or not cycle.get("peers_open"))
 
 
-MODE_LABELS = {"employee": "працівник пропонує, керівник затверджує", "admin": "колег призначає адміністратор",
-               "manager": "колег обирає керівник", "approver": "працівник пропонує, затверджує призначена людина"}
+MODE_LABELS = {"employee": "працівник пропонує, керівник погоджує", "admin": "колег призначає адміністратор",
+               "manager": "колег обирає керівник", "approver": "працівник пропонує, погоджує призначена людина"}
 
 
 def is_approver(cycle: dict, me: str) -> bool:
@@ -155,6 +172,8 @@ def may_decide(cycle: dict, me: str, reviewee: str, action: str, is_admin: bool)
 
 def status_of(row: dict, mode: str | None = None, managers=None) -> tuple[str, str]:
     """(chip class, label) of one nomination, N3."""
+    if row.get("cancelled"):
+        return "", tr("Прибрано")
     if row.get("blocked"):
         return "bad", tr(BLOCKED[row["blocked"]])
     if not row["approved"]:
@@ -164,7 +183,7 @@ def status_of(row: dict, mode: str | None = None, managers=None) -> tuple[str, s
         # `managers` = (reviewee, manager) pairs: whoever adds without leading the person does it as an administrator
         led = managers is None or (row["reviewee"].lower(), row["nominated_by"].lower()) in managers
         return "brand", tr("Додано адміністратором") if mode == "approver" or not led else tr("Додано керівником")
-    return "ok", tr("Затверджено")
+    return "ok", tr("Погоджено")
 
 
 REJECTED_LABELS = {"manager": "Відхилено керівником", "approver": "Відхилено", "hr": "Відхилено адміністратором"}
@@ -174,12 +193,27 @@ def initials(name: str) -> str:
     return shell.name_initials(name)
 
 
-def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
+def pick_colleagues(texts: list[str], people: list[dict], me: str, current: list[str]) -> tuple[list[str], str | None]:
+    """Several colleagues at once -> (emails, None) or ([], the first error). All or none; the maximum counts the whole
+    pick. With more than one pick the error says which entry it is about."""
+    texts = [t for t in (texts or []) if t.strip()] or [""]
+    picked = []
+    for text in texts:
+        colleague, error = resolve_colleague(text, people, me)
+        error = error or check_add(colleague, [*current, *picked])
+        if error:
+            return [], f"{text}: {error}" if len(texts) > 1 else error
+        picked.append(colleague)
+    return picked, None
+
+
+def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate, late=repo_late):
     """Mounts the routes. `repo` = the web repo (grant copy); `nrepo` = SQL of this screen (fakes in unit tests)."""
 
     def concerns(c, is_hr) -> bool:
         """This person has something to do in this cycle; HR where a list waits for its approval."""
-        return bool(c.get("takes_part") or c.get("to_decide") or c.get("leads") or (is_hr and c.get("any_wait")))
+        return bool(c.get("takes_part") or c.get("to_decide") or c.get("leads") or c.get("late_mine")
+                    or (is_hr and c.get("any_wait")))
 
     def shown_cycles(conn, me, is_admin, is_hr=False):
         """The open cycles this person has something to do in; an admin, all. A draft the admin is still preparing is
@@ -230,7 +264,14 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         return cycle.get("reviewer_mode") != "approver" and any(
             r["work_email"] == reviewee for r in nrepo.reviewees(conn, cycle["id"], me))
 
-    def build(request, conn, email, cycle, is_admin, error=None, status_code=200):
+    def late_state(conn, cycle, who, me, requests):
+        """A launched list: what this reader may still do with it (0260), or None."""
+        right = late.right(conn, cycle["id"], who, me)
+        if right is None or not late.takes_late(conn, cycle["id"], who):
+            return None
+        return {"approve": right != "self", "rows": [dict(r, mine=r["requested_by"] == me) for r in requests.get(who, [])]}
+
+    def build(request, conn, email, cycle, is_admin, error=None, status_code=200, pick=None):
         me = email.lower()
         is_hr = HR_SCOPE in repo.get_scopes(conn, email)
         everyone = nrepo.reviewees(conn, cycle["id"], None)
@@ -247,9 +288,13 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             team = [] if admin_picks(cycle) else nrepo.reviewees(conn, cycle["id"], me)
         lists = nrepo.peer_lists(conn, cycle["id"])
         own_team = {t["work_email"] for t in team}
-        if is_hr and not is_admin:  # HR: besides an own team, the lists that wait for an approval
-            team = team + [t for t in everyone if t["work_email"] not in own_team
-                           and (lists.get(t["work_email"]) or {}).get("waits")]
+        launched = conn is not None and cycle["status"] == "launched"
+        requests = late.requests(conn, cycle["id"]) if launched else {}
+        if not is_admin:  # besides an own team: HR's waiting lists, and the requests this reader may approve (0260)
+            team = team + [t for t in everyone if t["work_email"] not in own_team and (
+                (is_hr and (lists.get(t["work_email"]) or {}).get("waits"))
+                or (t["work_email"] in requests
+                    and late.right(conn, cycle["id"], t["work_email"], me) not in (None, "self")))]
         team = [t for t in team if t["work_email"] != me]
         hidden_from_me = admin_picks(cycle) and not (is_admin or is_hr)
         rows = [] if hidden_from_me else nrepo.list_nominations(conn, cycle["id"], [me] + [t["work_email"] for t in team])
@@ -269,8 +314,9 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
                 g["rows"] = []
             g["state"] = {**list_state(g["rows"], lists.get(who), list_open(cycle, lists.get(who), is_admin or is_hr)), "hidden": hidden}
             # HR without the manager's or approver's part only approves: no adding, no removing
-            g["approve_only"] = bool(is_hr and not is_admin and who not in own_team)
+            g["approve_only"] = bool(not is_admin and who not in own_team)
             g["state"]["together"] = bool(g["state"]["waits"] and nrepo.together(conn, cycle["id"]))
+            g["late"] = late_state(conn, cycle, who, me, requests) if launched and not hidden else None
         mine_open = list_open(cycle, lists.get(me), is_admin)
         approver_row = nrepo.get_person(conn, cycle["peer_approver"]) if mode == "approver" else None
         person = own_person(conn, cycle["id"], me)
@@ -278,10 +324,15 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
         own_decide = is_admin and mode != "approver" and not somebody_above(person)
         can_add_own = may_propose_own(cycle, is_admin, mine_open, somebody_above(person))
         return templates.TemplateResponse(request, "nominate.html", {
-            "csrf": csrf_token(request), "cycle": cycle, "person": person, "in_cycle": in_cycle, "own_decide": own_decide,
+            "csrf": csrf_token(request), "person": person, "in_cycle": in_cycle, "own_decide": own_decide,
+            "cycle": {**cycle, "small_groups": conn is not None and is_on(conn, cycle["id"], "small_groups")},
+            "removing": launched and is_on(conn, cycle["id"], "form_changes"),
+            "may_remove": launched and form_changes.has_work(conn, cycle["id"], me),
+            "changes_wait": form_changes.waiting_count(conn, cycle["id"], me) if launched else 0,
             "access": nrepo.manager_access(conn, cycle["id"], me) if in_cycle and conn is not None else {},
             "switcher": switcher(conn, me, ADMIN_SCOPE in repo.get_scopes(conn, email), is_hr),
-            "people": nrepo.directory_people(conn), "mine": mine_rows, "rejected": rejected, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
+            "people": nrepo.directory_people(conn), "mine": mine_rows, "pick": pick,
+            "my_late": late_state(conn, cycle, me, me, requests) if launched and in_cycle else None, "rejected": rejected, "groups": groups, "is_admin": is_admin, "admin_picks": admin_picks(cycle), "admin_only": tr(ADMIN_ONLY),
             "status": labels.cycle_chip(cycle), "mode": mode, "mode_label": tr(MODE_LABELS[mode]), "approver": approver,
             "approver_name": (approver_row or {}).get("display_name"),
             "can_add_own": can_add_own, "can_add_others": mode != "approver" or is_admin,
@@ -360,22 +411,85 @@ def register(app, repo, get_conn, signed_in_email, nrepo=repo_nominate):
             return await run_in_threadpool(build, request, conn, email, cycle, is_admin, tr(LAUNCHED_FIXED), 400)
         hidden = not is_admin and repo_nominate.names_hidden(whole, me)
         people = await run_in_threadpool(nrepo.directory_people, conn)
-        colleague, error = resolve_colleague(form.get("colleague"), people, reviewee)
+        current = [] if hidden else [
+            r["reviewer"] for r in await run_in_threadpool(nrepo.list_nominations, conn, cycle["id"], [reviewee])]
+        picked, error = pick_colleagues(form.getlist("colleague"), people, reviewee, current)
+        for colleague in picked:
+            if await run_in_threadpool(nrepo.holds_fixed_role, conn, cycle["id"], reviewee, colleague):
+                name = next(p["display_name"] for p in people if p["work_email"].lower() == colleague)
+                error = f"{name}: {tr(PEER_CONFLICT)}" if len(picked) > 1 else tr(PEER_CONFLICT)  # W4
+                break
         if error is None:
-            current = [r["reviewer"] for r in await run_in_threadpool(nrepo.list_nominations, conn, cycle["id"], [reviewee])]
-            error = check_add(colleague, [] if hidden else current)
-        if error is None and await run_in_threadpool(nrepo.holds_fixed_role, conn, cycle["id"], reviewee, colleague):
-            error = tr(PEER_CONFLICT)  # W4
-        if error is None and hidden:
-            await run_in_threadpool(nrepo.drop_hidden, conn, cycle["id"], reviewee)
-        if error is None:
-            ok = await run_in_threadpool(nrepo.add_peer, conn, cycle["id"], reviewee, colleague, me,
-                                         by_manager or admin_picks(cycle) or mode == "manager",
-                                         MAX_PEERS, mode)
-            if not ok:
-                raise HTTPException(status_code=409, detail="cannot add")  # N6: closed, not in the cycle, or raced
+            def put_all():
+                with conn.transaction() if conn is not None else contextlib.nullcontext():
+                    if hidden:
+                        nrepo.drop_hidden(conn, cycle["id"], reviewee)
+                    for colleague in picked:
+                        if not nrepo.add_peer(conn, cycle["id"], reviewee, colleague, me,
+                                              by_manager or admin_picks(cycle) or mode == "manager", MAX_PEERS, mode):
+                            raise HTTPException(status_code=409, detail="cannot add")  # N6: closed, not in the cycle, raced
+
+            await run_in_threadpool(put_all)
             return RedirectResponse(f"/app/nominate?cycle={cycle['id']}&saved=1", status_code=303)
-        return await run_in_threadpool(build, request, conn, email, cycle, is_admin, error, 400)
+        return await run_in_threadpool(build, request, conn, email, cycle, is_admin, error, 400, reviewee)
+
+    async def late_form(request, conn, email):
+        """Common start of the two routes of a launched list: the reader must have a right on that very list, which the
+        database decides again when it writes."""
+        form = await request.form()
+        try:
+            cycle_id = uuid.UUID(form.get("cycle") or "")
+        except ValueError:
+            raise HTTPException(status_code=404) from None
+        cycle, is_admin = await run_in_threadpool(ctx, request, conn, email, cycle_id)
+        me = email.lower()
+        reviewee = (form.get("reviewee") or me).strip().lower()
+        right = await run_in_threadpool(late.right, conn, cycle["id"], reviewee, me)
+        if right is None:
+            raise HTTPException(status_code=403, detail="not allowed")
+        return form, cycle, is_admin, me, reviewee
+
+    async def late_answer(request, conn, email, cycle, is_admin, code, reviewee):
+        if code == "denied":
+            raise HTTPException(status_code=403, detail="not allowed")
+        if code != "ok":
+            return await run_in_threadpool(build, request, conn, email, cycle, is_admin,
+                                           tr(LATE_REFUSED.get(code, LATE_REFUSED["status"])), 409, reviewee)
+        return RedirectResponse(f"/app/nominate?cycle={cycle['id']}&saved=1", status_code=303)
+
+    @app.post("/app/nominate/pick")
+    async def pick_list(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """Opens the colleague picker of one list. Shown only where the page would let this reader add."""
+        form = await request.form()
+        try:
+            cycle_id = uuid.UUID(form.get("cycle") or "")
+        except ValueError:
+            raise HTTPException(status_code=404) from None
+        cycle, is_admin = await run_in_threadpool(ctx, request, conn, email, cycle_id)
+        return await run_in_threadpool(build, request, conn, email, cycle, is_admin, None, 200,
+                                       (form.get("reviewee") or "").strip().lower())
+
+    @app.post("/app/nominate/late-add")
+    async def late_add(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """0260: ask for colleagues to be added to a launched list. Nothing enters the cycle before the approval."""
+        form, cycle, is_admin, me, reviewee = await late_form(request, conn, email)
+        people = await run_in_threadpool(nrepo.directory_people, conn)
+        picked, error = pick_colleagues(form.getlist("colleague"), people, reviewee, [])
+        if error:
+            return await run_in_threadpool(build, request, conn, email, cycle, is_admin, error, 400, reviewee)
+        code = await run_in_threadpool(late.request_peers, conn, cycle["id"], reviewee, picked, me, MAX_PEERS)
+        return await late_answer(request, conn, email, cycle, is_admin, code, reviewee)
+
+    @app.post("/app/nominate/late-decide")
+    async def late_decide(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
+        """0260: approve the ticked requests (manager, named approver, or HR instead), or take one back."""
+        form, cycle, is_admin, me, reviewee = await late_form(request, conn, email)
+        if drop := form.get("drop"):
+            code = await run_in_threadpool(late.withdraw_peer, conn, cycle["id"], reviewee, drop, me)
+        else:
+            code = await run_in_threadpool(late.approve_peers, conn, cycle["id"], reviewee, form.getlist("request"), me,
+                                           MAX_PEERS)
+        return await late_answer(request, conn, email, cycle, is_admin, code, reviewee)
 
     @app.post("/app/nominate/decide")
     async def decide(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):

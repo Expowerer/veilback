@@ -76,3 +76,31 @@ def restore(conn, link_id, actor: str) -> str | None:
     row = conn.execute("SELECT old_key, new_key FROM competency_rename WHERE id = %s AND removed_at IS NOT NULL",
                        (link_id,)).fetchone()
     return add(conn, row["old_key"], row["new_key"], actor, restored=True) if row else "gone"
+
+
+def descriptions(conn) -> dict[str, dict]:
+    """{key of the name: the competency as HR keeps it (0290)}."""
+    return {r["name_key"]: r for r in conn.execute(
+        "SELECT id, name, name_key, description_uk, description_en, updated_by, updated_at FROM competency_info "
+        "ORDER BY name_key")}
+
+
+def describe(conn, item_id, name: str, description_uk: str, description_en: str, actor: str) -> str | None:
+    """Add (item_id None) or change one competency of the list -> None, or why not: 'listed' | 'gone'."""
+    values = (competency_map.clean(name), competency_map.key(name), description_uk, description_en, actor)
+    try:
+        with conn.transaction():
+            if item_id is None:
+                conn.execute("INSERT INTO competency_info (name, name_key, description_uk, description_en, updated_by) "
+                             "VALUES (%s, %s, %s, %s, %s)", values)
+            elif not conn.execute("UPDATE competency_info SET name = %s, name_key = %s, description_uk = %s, "
+                                  "description_en = %s, updated_by = %s, updated_at = now() WHERE id = %s",
+                                  (*values, item_id)).rowcount:
+                return "gone"
+    except psycopg.errors.UniqueViolation:
+        return "listed"
+    return None
+
+
+def undescribe(conn, item_id) -> bool:
+    return conn.execute("DELETE FROM competency_info WHERE id = %s", (item_id,)).rowcount > 0

@@ -5,7 +5,6 @@
  ". Пропущено, бо їх уже немає в довіднику:": ". Skipped because they are no longer in the directory:",
  "Перенесено колег:": "Peers carried over:",
  ". Пропущено:": ". Skipped:",
- "Людини, яка затверджувала колег, уже немає в довіднику, тому колег тепер призначає адміністратор. Змініть це на вкладці «Правила», якщо треба.": "The person who approved peers is no longer in the directory, so an administrator now assigns the peers. Change this on the “Rules” tab if needed.",
  "Відкрити чернетку": "Open draft",
  "Не перенесено, бо цих людей немає в довіднику:": "Not carried over, these people are not in the directory:",
  "Пропущені рецензенти (немає в довіднику):": "Skipped reviewers (not in the directory):",
@@ -27,5 +26,6 @@
  "Ви самі стали б керівником цієї людини.": "You would be naming yourself as this person's manager.",
  "Зміну вручну не вдалося застосувати: не дозволяють сьогоднішні звʼязки цих людей.": "The change made by hand could not be applied: today's relations of these people do not allow it.",
  "Позначки про зміну вручну немає, тому взято довідник.": "There is no mark of a change by hand, so the directory is used.",
- "Перевірте керівників на кроці «Учасники».": "Check the managers on the “Participants” step."
+ "Людини, яка затверджувала колег, уже немає в довіднику, тому колег тепер призначає адміністратор. Змініть це на вкладці «Налаштування», якщо треба.": "The person who approved peers is no longer in the directory, so an administrator now assigns the peers. Change this on the “Settings” tab if needed.",
+ "Перевірте керівників на вкладці «Люди».": "Check the managers on the “People” tab."
 }

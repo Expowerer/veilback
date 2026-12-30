@@ -5,8 +5,6 @@
  "Оцінюваних:": "Reviewees:",
  "Заповнюватимуть форми:": "People filling in forms:",
  "Форм:": "Forms:",
- "Група колег або підлеглих показується у звіті лише від": "A group of peers or direct reports is shown in the report only from",
- "відповідей; поріг не змінюється в жодному режимі. Кожен запрошений з-поза компанії піднімає поріг групи колег на 1. Самооцінка та єдиний керівник показуються окремо. Колег додають на екрані": "answers; the threshold does not change in any mode. Each person invited from outside the company raises the peer group threshold by 1. The self-review and a single manager are shown separately. Peers are added on the screen",
  "«Обрати колег для оцінки»": "“Choose peers for your review”",
  "Пошук у списку": "Search the list",
  "Відділ": "Department",
@@ -52,5 +50,11 @@
  "жоден керівник": "neither manager",
  "Список колег": "List of colleagues",
  "Заповнює форм": "Forms to fill in",
- "Керівників щонайбільше двоє.": "Two managers at most."
+ "Керівників щонайбільше двоє.": "Two managers at most.",
+ "Група є у звіті лише від": "A group is in the report only from",
+ "Прибрати з оцінюваних:": "Remove from the reviewed:",
+ "Оцінки колег і підлеглих є у звіті, навіть коли відповіли один чи двоє; коментарі показуємо від": "Scores of colleagues and direct reports are in the report even when only one or two answered; comments are shown from",
+ "авторів.": "authors.",
+ "відповідей. Кожен запрошений з-поза компанії піднімає цей мінімум для колег на 1.": "answers. Each person invited from outside the company raises this minimum for colleagues by 1.",
+ "Самооцінку й оцінку єдиного керівника видно окремо. Колег додають на екрані": "The self review and the single manager’s score are shown separately. Colleagues are added on the screen"
 }

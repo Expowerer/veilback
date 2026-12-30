@@ -152,7 +152,7 @@ def test_the_reviewee_shares_and_the_recipient_sees_figures_only(env):
     assert "Спільні зі мною" in listing and f"/app/shared/{share['id']}" in listing
     shared = bob.get(f"/app/shared/{share['id']}")
     assert shared.status_code == 200 and "4.2" in shared.text and "3.8" in shared.text
-    for hidden in (SECRET, "ПРИЧИНА", "export.csv", "/print", "data-print", "/ack", "<form method=\"post\" action=\"/app/reports", "id=\"share\"", "Ознайом"):
+    for hidden in (SECRET, "ПРИЧИНА", "export.csv", "/print", "data-print", "/ack", "<form method=\"post\" action=\"/app/reports", "id=\"share\"", "Ознайом", "Прочитано", "прочитано", "Ви прочитали"):
         assert hidden not in shared.text, hidden
     # no other door: not the report page, not the export, no passing it on
     for path in ("", "/export.csv", "/print"):
@@ -171,7 +171,7 @@ def test_the_reviewee_shares_and_the_recipient_sees_figures_only(env):
 def test_the_manager_shares_and_both_may_withdraw(env):
     cid = env.report()
     mgr, ann, bob = env.client(MGR), env.client(ANN), env.client(BOB)
-    assert "Працівника повідомлять" in mgr.get(base(cid)).text
+    assert "Працівник отримає повідомлення" in mgr.get(base(cid)).text
     assert post(mgr, base(cid) + "/share", recipient=BOB).status_code == 303
     assert post(mgr, base(cid) + "/share", recipient=CAT).status_code == 303
     first, second = [s["id"] for s in env.shares()]

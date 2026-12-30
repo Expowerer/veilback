@@ -22,7 +22,13 @@
  "керівник адмініструє цей цикл": "the manager administers this cycle",
  "(другий керівник)": "(second manager)",
  "; у довіднику:": "; in the directory:",
- "Затвердження скасовано після зміни списків, керівників чи отримувачів,": "The approval was cancelled after a change of lists, managers or recipients,",
- "затвердіть ще раз": "approve it again",
- "ще не вирішено": "not decided yet"
+ "ще не вирішено": "not decided yet",
+ "Хто затвердив цей вибір (власник компанії)": "Who approved this choice (the company owner)",
+ "Виберіть людину": "Choose a person",
+ "Затвердити вибір": "Approve the choice",
+ "Затвердити можна, коли вибрано HR і отримувачів кожного звіту.": "You can approve when HR and the recipients of every report are chosen.",
+ "Вибір ще не затверджено. Без цього цикл не запуститься. Нижче те, що буде затверджено.": "The choice is not approved yet. The cycle does not launch without it. What will be approved is below.",
+ "Ця людина отримає лист із цим вибором. Себе вказати не можна.": "This person gets an e-mail with this choice. You cannot name yourself.",
+ "Докладніше": "Details",
+ "Ця людина не може ні заповнювати сторінку доступу, ні запускати цикл. Якщо потім змінити списки чи керівників, затвердити треба ще раз.": "This person can neither fill in the access page nor launch the cycle. If the lists or managers change later, it must be approved again."
 }

@@ -13,6 +13,25 @@ respondent only after that.
 Results exist only after the unlock worker has aggregated a closed cycle ([admin-guide.md](admin-guide.md#9-aggregation-and-destruction)).
 From then on no raw answer exists. Every figure below comes from the aggregated report.
 
+## Removing a colleague after the launch
+
+When the cycle has the rule «Зміни після запуску», HR of its list asks for, or confirms, the removal of a colleague or
+a direct report, and can take a confirmed removal back until the deadline. Each step takes two people, never the
+reviewed person. A letter tells the people who can confirm. See
+[admin-guide.md](admin-guide.md#removing-a-colleague-and-undoing-it).
+
+## Stopping a cycle
+
+A real cycle launched by mistake can be stopped before its deadline on «Зупинка опитування»: one HR person of its list
+asks, with a reason, and another one of the list or the security owner confirms. It cannot be undone: the answers are
+destroyed unread and there are no reports. Afterwards you can copy the cycle on the same page; an administrator then
+takes the draft over. Details: [admin-guide.md](admin-guide.md#stopping-a-running-real-cycle).
+
+## Originals of comments (pilot)
+
+HR never reads them. Only people the security owner names for the cycle do, and nobody who has the HR or the survey
+administrator right, or in that cycle answered, was reviewed or was a manager, also after a removal was undone.
+
 ## Participant support
 
 Screen: «Допомога учасникам» [Participant support], `/app/admin/support`. HR only, launched cycles only.
@@ -52,7 +71,7 @@ The table shows, per person:
 - «Самооцінка» [Self];
 - «Керівник» [Manager];
 - «Колеги» [Peers];
-- «Розрахована» [Calculated];
+- «Підсумкові оцінки» [Final scores];
 - «Після калібрування» [After calibration];
 - «Причина зміни» [Reason for change].
 
@@ -69,34 +88,35 @@ the person or their manager.
 ## Checking and opening reports
 
 For cycles launched from version 0.1.20 on. A cycle launched earlier keeps [one step](#publishing-a-cycle-launched-before-0120).
-Tab «Публікація й доступ» [Publication and access]. Admins see the names and states; only HR sees the rest and presses
-the buttons.
+Tab «Публікація й доступ» [Publication and access]. Admins see the tab; the list with names and states is for the HR list
+of the cycle.
 
 | State | Who reads the report |
 |---|---|
-| «Чекає перевірки» [Waiting for a check] | HR only (never the report about themselves), with the content HR has after publication |
-| «Перевірено» [Checked] | also the managers chosen before the launch, on screen |
-| «Відкрито працівнику» [Open to the employee], «Ознайомлено» [Read] | also the person. From here on files, sharing by link and the assistant work too |
+| «Чекає перевірки» [Waiting for a check] | HR of the cycle's list only: the total, the competency scores and the level word; never the report about themselves or about a protected person |
+| «Перевірено» [Checked] | the same; neither the person nor the recipients see it yet |
+| «Відкрито працівнику» [Open to the employee], «Ознайомлено» [Read] | also the person and the recipients chosen before the launch, at the same moment |
 
-1. Open a report from the list and read it. If you want, write a «Загальний опис» [General description]: plain text up
-   to 4000 characters, shown at the top of the report to the managers and the person, never to a person who got the
-   report by link. Empty = no such block. It is stored encrypted. Do not write who might have given an answer.
-2. Press «Зберегти й позначити перевіреним» [Save and mark as checked]. The managers see the report at once. «Зняти
-   позначку» [Take the mark back] works until the report is opened to the person: the managers lose it, and only then can
-   the description and the recommendations be changed. If another person from HR saved a description while you were writing, yours is not saved:
-   the page shows both, your text stays in the field, the recommendations you typed too.
-3. Several at once: tick them in the list and press «Позначити вибрані перевіреними» [Mark the selected as checked].
-   A report with a topic score of 3.0 or lower is highlighted and has no tick box: it is marked on its own page. So is a
-   report with recommendations.
-   In cycles launched from 0.1.20 on the list with names is for the HR list of the cycle. HR outside it has two buttons for
-   all reports together: «Позначити всі перевіреними» [Mark all as checked] and «Відкрити працівникам усі перевірені».
-4. Open one report, or all: «Відкрити працівникам усі перевірені (N)» [Open all checked reports to the employees]. Only
-   checked ones open; the page names the others. After opening nothing can be taken back.
+The check is technical: HR does not have to read a report and writes no description in it. HR of the cycle's list sees which
+reports have a topic of 3.0 or lower and may still mark them together with the others; the list stays in the order of names,
+and nothing is marked for your own report or for a report about somebody from HR.
 
-The cycle moves to «Опубліковано» only when every report is open; until then there is no heat map, 9-box, team average
-or CSV of the cycle. A report about somebody from HR needs a second person with the HR right: without one that report,
-and so the whole cycle, cannot be finished (the list says whom to ask). A report that is never opened is removed after the
-retention period, counted from the closing of the cycle. A score changed by hand after the mark takes the mark away.
+1. Mark a report from the list with «Позначити перевіреним» [Mark as checked], or tick several and press «Позначити вибрані
+   перевіреними» [Mark the selected as checked]. «Зняти позначку» [Take the mark back] works until the report is opened.
+   «Оцінки» [Scores] shows the figures HR may read.
+2. Open one report with «Відкрити працівнику» [Open to the employee], or all checked ones with «Відкрити працівникам усі
+   перевірені (N)» [Open all checked reports to the employees]. Only checked ones open; the page names the others. After
+   opening nothing can be taken back.
+3. HR outside the cycle's list sees no report by name and has two buttons for all reports together: «Позначити всі
+   перевіреними» [Mark all as checked] and «Відкрити працівникам усі перевірені».
+
+The cycle moves to «Опубліковано» only when every report is open; until then there is no heat map and no anonymous summary.
+The report about somebody from HR is checked and opened by another person with the HR right: without one that report, and so
+the whole cycle, cannot be finished (the list says whom to ask). A report that is never opened is removed after the retention
+period, counted from the closing of the cycle. A score changed by hand after the mark takes the mark away.
+
+After the opening the person may open their own report to one more reader for a limited time (see
+[the respondent guide](respondent-guide.md#7-your-report)).
 
 ### The 1-2-1
 
@@ -113,6 +133,54 @@ left out, public holidays are not). After it a manager with that link still miss
 step is next: the manager («Строк минув» [Overdue] means that the link is missing), HR («Звіт ще не відкрито працівнику» [The
 report is not open to the employee yet]) or the person. «Нікому провести 1-2-1» [Nobody to hold the 1-2-1]: nobody is left to hold the meeting on the
 portal, so the person is not asked to confirm one. Without mail switched on there is no letter and so no term.
+
+## The team report of managers
+
+A manager opens it from «Моя команда» [My team] once reports of their direct reports are open to them. It is offered for
+cycles created from this version on; `SURVEYS_TEAM_REPORTS=1` offers it for earlier cycles too and `0` switches it off
+([operator-guide.md](operator-guide.md#settings)).
+
+- **Introduction.** One plain text per cycle, shown to every manager at the top of the report: «Вступ до звіту команди»
+  [Introduction to the team report], a link on the tab «Публікація й доступ» and on the cycle's settings page. HR writes it
+  (in cycles with the current rules: the cycle's HR list) from the launch on; the administrator of the cycle at any time.
+  Up to 2000 characters; an empty text shows nothing.
+- **Table by type of review.** One row per person: manager, colleagues, direct reports (when anybody has a shown figure),
+  self-review (for information only) and the total, which is the total of the personal report. A second table has the
+  competencies. People are sorted by total, highest first; colours compare people within one column.
+- **Empty cells.** No score, or a score the personal report hides. It stays empty, is never a zero and is not part of any
+  average. A column has a team figure from 4 people (3 in cycles launched with the older rules).
+- **The employee** does not see the median of the department on their own report, on screen, in print or in the file.
+  Managers and HR see it on the reports they open.
+- **Participation** (how many forms came in) is not on the team report: next to the figures of the single reports it could
+  show how many people answered in a group that is hidden.
+
+### Recommendations and the 1-2-1 summary in the list
+
+With the rules of 0.1.20 the HR list of a cycle also sees, for each person, «Рекомендації внесено» [Recommendations
+written] with the date from which the person sees them, never the text (you read a report's text only when the person opens
+it to you), and «Самарі» [Summary]: the manager's link to the 1-2-1 summary (http or https only). The link is not shown for
+your own report or for a report about somebody from HR. In a cycle launched before this
+version HR sees only that a link is there: its managers were told so.
+
+## Closing access to one report
+
+On «Публікація й доступ», in «Доступ до опублікованих звітів» [Access to published reports], HR closes ONE published
+report with a reason and opens it again with a reason. In a cycle with the current rules this is for the HR list of the
+cycle. Nobody does it for the report about themselves.
+
+While it is closed nobody reads it: not the person, the managers, anyone it was shared with or opened to, and not HR.
+There is no page, print view, file or link of it, it is not in the lists, the team report, 9-box or the comparison with an
+earlier cycle. The heat map, the department figures and the department median keep counting it, without a name, so that its
+figures cannot be worked out by subtraction. Letters and 1-2-1 reminders about it stop; the letter that the report is available waits and goes after you
+open it again. The list shows «Доступ закрито» [Access closed]. Every step is logged: who, when, why. While access to the
+reports of the whole cycle is closed, single reports are left as they are.
+
+## Problem reports
+
+When the operator has set a support address (`SURVEYS_SUPPORT_CONTACT`), the report page has «Повідомити про проблему»
+[Report a problem]. The support address gets a letter with the cycle name, the sender and their text, never scores or
+comments, and whose report it was is not named. It opens no access: do not ask the sender to copy content of the report.
+One person can send 3 letters in 24 hours, everybody together 30.
 
 ## Publishing (a cycle launched before 0.1.20)
 
@@ -156,6 +224,11 @@ in each report. A hidden group has words instead of a number. No comments, no ca
 reviewers. It needs the access level «Перегляд, передавання й експорт», like the export of one report (with report links off this level is called «Перегляд і експорт»). Each
 download writes one audit row. It is not available while viewing as another person.
 
+In a cycle under the new rules this file is the anonymous summary. If the cycle was launched with the switch «Файли»
+[Files] and has the export level, the list of reports also offers «Звіти одним файлом» [Reports in one file] once all
+reports are open: the total and the competency scores of the people whose scores you see. Each person sees that you made
+a file of their report.
+
 ## Recalibration after publication
 
 1. In «Калібрування», published rows are marked «опубліковано: зміна створить нову версію і потребує
@@ -190,7 +263,8 @@ heatmap and 9-box. Someone who leaves after publication stays in both; the 9-box
 
 Groups in every report:
 
-- peers and direct reports are shown only with at least 3 answers (more if ballots were re-issued);
+- peers and direct reports are shown only with at least 3 answers (more if ballots were re-issued); with the rule
+  «Малі групи» their scores are shown from one answer (comments are not), and there is no list by name;
 - a hidden group shows no number at all;
 - the self review is always shown on its own;
 - a single assigned manager is shown on their own;
@@ -218,21 +292,10 @@ manager, anyone) and who gave a low score (manager, peers, direct reports, anyon
 
 ### Recommendations in a report
 
-In a cycle with the check step (launched from 0.1.20 on), the block «Поради для розвитку» holds your texts instead of the
-built-in tips. If the block is switched off in the draft, the report has no recommendations.
-
-1. On the page of a report that waits for a check, every topic with a shown score of 3.0 or lower has a field with the
-   best approved text as a draft, or the mark «Немає відповідного тексту» [No matching text]. The comments on the topic
-   that you may read stand under the field. A draft is in the language the person uses in the portal (Ukrainian if unknown).
-2. Change it, write your own or clear the field, then save or mark the report as checked. «Загальна рекомендація» [General
-   recommendation] is for a text that is not about one topic. From the first save on the report has its own encrypted copy:
-   a later change in the library does not change it. A topic without a text stays open for a later one until you clear it.
-3. After the mark you cannot change the texts; take the mark back to do so. The manager can («Змінити рекомендації» on the
-   report page), nothing else, and only until you open the report to the person. You see who changed them and when in the
-   list and on the report page; the report then says «Перевірив HR, потім змінив керівник». The mark stays.
-
-After opening nobody changes them. They are in the report, the printed page and the CSV file; not in a report shared by
-link and not in the assistant. A person counts as a manager when somebody in the cycle, or in the directory, reports to them.
+In cycles launched from 0.1.20 on the setting «Рекомендації у звіті» [Recommendations in the report] is off by default and is
+fixed at the launch. With it on, topics with a score of 3.0 or lower get a draft from the approved texts of the library. The
+direct manager checks, changes and saves it after the report is opened; only then does the person see it. HR does not see
+the recommendations of others.
 
 ## Scores
 
@@ -243,8 +306,8 @@ Cycles launched from 0.1.20 on. Older reports keep their figures, one decimal an
 2. A topic score is the weighted mean of manager, peers and direct reports. The self review stands beside it and never
    counts. A group that is hidden or was not asked is left out, of the sum and of the weights. Two managers are one group.
 3. The total is the mean of the topic scores; the total of a group is the mean of its topic figures.
-4. Every step is rounded half up to two decimals, and the next one uses the rounded figure. Example: manager 5, three
-   peers 3, 4 and 4 (3.67): 4.34 with weights 1 : 1, 4.56 with 2 : 1.
+4. Nothing is rounded between the steps; only a shown figure is rounded, half up, to two decimals. Example: manager 5,
+   three peers 3, 4 and 4 (shown as 3.67): 4.33 with weights 1 : 1, 4.56 with 2 : 1.
 
 The topic scores and the total have a level (low, medium, high), a word with a colour. Weights and limits are those of
 the moment of launch and stand under the table. «Медіана відділу» [Department median] is the median of the totals of the

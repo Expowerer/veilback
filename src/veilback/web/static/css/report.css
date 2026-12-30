@@ -1,6 +1,20 @@
 /* Report page: only what the shared mock stylesheet (surveys.css) does not have (the radar is server-side SVG;
    colours come from classes because the CSP forbids inline style). */
 :root{--c-manager:#F93C16;--c-manager2:#7A3FB0;--c-report:#B8741A}
+/* the summary block: the total and each group side by side; a group without a figure says why */
+#report-overview .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+#report-overview .stat{border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+#report-overview .stat.main{background:var(--soft);font-weight:600}
+#report-overview .stat.main>.chip{font-size:22px}
+#report-overview .what,#report-overview .why{font-size:12px;color:var(--muted);font-weight:400}
+#report-summary{margin-top:12px}
+#report-summary h3{margin-bottom:4px}
+.theme.comment{margin:6px 0}
+.radar-absent{margin:8px 0;padding-left:18px;color:var(--muted)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* printing from the page itself: folded sections and comments go to paper open */
+@media print{details::details-content{content-visibility:visible;display:block}#report-overview .stats{break-inside:avoid}
+  #report-overview .stat{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .chip.band{background:var(--bg);border:1px solid var(--line)}
 .legend .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;background:var(--c)}
 svg.radar{display:block;margin:0 auto;width:100%;max-width:640px;height:auto}
@@ -26,3 +40,6 @@ tr.competency th,tr.competency td{font-weight:600;border-top:2px solid currentCo
 /* 9-box: the result labels are read horizontally */
 .nine{grid-template-columns:96px repeat(3,minmax(0,1fr))}
 .nine .vert{writing-mode:horizontal-tb;transform:none;text-align:center}
+/* phone: the chart is drawn small, so its axis names are set larger */
+@media(max-width:600px){svg.radar{overflow:visible}.radar .axis{font-size:18px}}
+tr.competency .competency-description{font-weight:400}

@@ -6,11 +6,11 @@
  "Пошта": "Email",
  "Пошта запрошеної людини": "Email of the invited person",
  "Запросити": "Invite",
- "Відповідає як колега. Кожен запрошений піднімає поріг: якщо запрошених N, група «колеги» показується від 3 + N відповідей.": "Answers as a peer. Each invited person raises the threshold: with N invited, the “peers” group is shown from 3 + N answers.",
  "Запрошені з-поза компанії": "Invited from outside the company",
  "Кого оцінює": "Reviews",
  "Стан": "State",
  "відкликано": "revoked",
  "запрошено": "invited",
- "Відкликати запрошення": "Revoke invitation"
+ "Відкликати запрошення": "Revoke invitation",
+ "Відповідає як колега. За кожного запрошеного групі «Колеги» потрібно на одну відповідь більше, щоб бути у звіті.": "Answers as a colleague. For each invited person the “Colleagues” group needs one more answer to be in the report."
 }

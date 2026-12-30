@@ -1,0 +1,12 @@
+{
+ "Рекомендації": "Recommendations",
+ "Ці рекомендації перевірив керівник.": "The manager has checked these recommendations.",
+ "Загальна рекомендація": "General recommendation",
+ "Рекомендації для працівника": "Recommendations for the employee",
+ "Рекомендації збережено.": "The recommendations are saved.",
+ "Збережено без жодного тексту.": "Saved without any text.",
+ "Працівник бачить збережений текст. Зміни він побачить одразу після збереження.": "The employee sees the saved text. They see changes as soon as you save.",
+ "Працівник ще не бачить рекомендацій. Перевірте їх і збережіть: тоді він їх побачить.": "The employee does not see the recommendations yet. Check them and save: then they will see them.",
+ "Заповнені поля, які ви ще не зберігали, — це чернетки із затвердженої бібліотеки.": "Filled fields that you have not saved yet are drafts from the approved library.",
+ "Зберегти й показати працівнику": "Save and show to the employee"
+}

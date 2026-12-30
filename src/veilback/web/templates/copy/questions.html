@@ -24,7 +24,7 @@
 <textarea id="q-text" name="text" rows="8">{{ text or "" }}</textarea></div>
 <div class="field"><label for="q-file">Або файл .json чи .csv (UTF-8, до {{ max_kb }} КБ)</label>
 <input id="q-file" type="file" name="file" accept=".json,.csv"></div>
-<p class="muted small">CSV: перший рядок <code>text,scale,comment,roles</code> (обовʼязковий лише text). scale: 1-5 або open (відкрите питання, лише текст). comment: так або ні. roles: self, manager, peer, report через пробіл; порожньо означає всі. Необовʼязкові стовпці: title, note, text_self, text_manager, text_report (назва, примітка, формулювання для ролей), competency (компетенція), required (так або ні: чи обовʼязкове).</p>
+<details class="more muted small"><summary>Як підготувати файл</summary>CSV: перший рядок <code>text,scale,comment,roles</code> (обовʼязковий лише text). scale: 1-5 або open (відкрите питання, лише текст). comment: так або ні. roles: self, manager, peer, report через пробіл; порожньо означає всі. Необовʼязкові стовпці: title, note, text_self, text_manager, text_report (назва, примітка, формулювання для ролей), competency (компетенція), required (так або ні: чи обовʼязкове).</details>
 <button class="btn primary" type="submit">Переглянути</button>
 </form>
 {% endif %}

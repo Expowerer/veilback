@@ -29,6 +29,7 @@ from veilback.web.security import csrf_token
 
 HOLDER_SCOPE = "surveys_key_holder"
 ADMIN_SCOPE = "surveys_admin"
+ADMIN_SCOPES = {ADMIN_SCOPE, "surveys_pulse"}  # the cycle's own administrators (0285)
 HR_SCOPE = "surveys_hr"
 UNLOCK_JS = answer_form.STATIC / "js" / "unlock.js"
 HOLDER_JS = answer_form.STATIC / "js" / "holder_key.js"
@@ -37,8 +38,8 @@ MAX_BODY = 4096  # a share envelope is ~150 bytes; anything bigger is not one
 WAIT_SECONDS, WAIT_STEP = 45.0, 0.5  # one button press waits this long for the unlock service
 REFRESH_SECONDS = 4
 OPENING_TIME = timedelta(minutes=5)  # an opening that takes longer than this may be cancelled again
-NO_WORKER = ("Службова програма відкриття результатів ще не відповіла. Нічого не втрачено: натисніть «Відкрити результати» "
-             "ще раз трохи згодом. Якщо це повторюється, повідомте того, хто обслуговує сервер.")
+NO_WORKER = ("Результати ще готуються. Нічого не втрачено: натисніть «Відкрити результати» ще раз трохи згодом. "
+             "Якщо це повторюється, напишіть у підтримку.")
 ALREADY_OVER = "Вікно вже не скасувати: відкриття результатів завершилося раніше, ніж надійшло скасування."
 NOT_CLOSED = "Відкрити результати можна лише для закритого циклу."
 
@@ -91,7 +92,7 @@ def parse_share_post(body) -> tuple[uuid.UUID, bytes]:
     except (ValueError, binascii.Error):
         raise holders_repo.Refused("Некоректний запит.", 400) from None
     if not 50 <= len(ct) <= 1024 or ct[0] != 1:
-        raise holders_repo.Refused("Некоректний шифртекст.", 400)
+        raise holders_repo.Refused("Не вдалося виконати дію. Оновіть сторінку й спробуйте ще раз.", 400)
     return window_id, ct
 
 
@@ -105,7 +106,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
         return repo.get_scopes(conn, email)
 
     def admin(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        if ADMIN_SCOPE not in scopes_of(conn, email):
+        if not ADMIN_SCOPES & scopes_of(conn, email):
             raise HTTPException(status_code=403, detail="not allowed")
         return conn
 
@@ -165,12 +166,12 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
     def render_page(request, conn, email, scopes, refused=None, status=200):
         if not request.session.get("view_as"):  # W7.3: expiry housekeeping writes; skipped while viewing
             unlock.expire_due(conn)
-        is_admin = ADMIN_SCOPE in scopes
+        is_admin = bool(ADMIN_SCOPES & scopes)
         held = unlock.my_holder_cycles(conn, email, mode) if not is_admin else []
         mine = {r["id"]: r["idx"] for r in held}
         rows = cycle_access.only(conn, email, scopes, unlock.closed_cycles(conn, mode)) if is_admin else held
         removed = {r["id"]: r for r in repo_report.removed_reports(conn)} if rows else {}
-        leaks = holders_repo.leak_warnings(conn, email, bool(scopes & {ADMIN_SCOPE, HR_SCOPE}))
+        leaks = holders_repo.leak_warnings(conn, email, bool(scopes & (ADMIN_SCOPES | {HR_SCOPE})))
         if is_admin:
             leaks = cycle_access.only(conn, email, scopes, leaks, cycle_access.HR_TOO, "cycle_id")
         service = unlock.service_state(conn) if mode == "real" else None  # 0102
@@ -218,7 +219,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
     @app.get("/app/unlock")
     def unlock_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         scopes = scopes_of(conn, email)
-        if not scopes & {HOLDER_SCOPE, ADMIN_SCOPE, HR_SCOPE}:  # K14: surveys_hr sees the leak warning
+        if not scopes & (ADMIN_SCOPES | {HOLDER_SCOPE, HR_SCOPE}):  # K14: surveys_hr sees the leak warning
             raise HTTPException(status_code=403, detail="not allowed")
         return render_page(request, conn, email, scopes)
 
@@ -266,7 +267,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
 
     def holder(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
         scopes = scopes_of(conn, email)
-        if HOLDER_SCOPE not in scopes or ADMIN_SCOPE in scopes:  # U3: a holder is never a surveys_admin
+        if HOLDER_SCOPE not in scopes or ADMIN_SCOPES & scopes:  # U3: a holder is never a surveys_admin
             raise HTTPException(status_code=403, detail="not allowed")
         return conn
 
@@ -279,7 +280,7 @@ def register(app, repo, get_conn, signed_in_email, test_mode, cycles=repo_cycles
             return refusal(e)
         row = await run_in_threadpool(unlock.holder_window_data, conn, cycle_id, email)
         if row is None:
-            return JSONResponse({"error": tr("Для вас немає відкритого вікна з ключем службової програми розблокування.")}, status_code=404)
+            return JSONResponse({"error": tr("Для вас немає відкритого вікна з ключем системи.")}, status_code=404)
         signed = {}
         service = await run_in_threadpool(unlock.service_state, conn) if mode == "real" else None  # 0102
         if service:  # a registered service key: the browser takes no unsigned window, so no typed code

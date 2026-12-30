@@ -24,13 +24,13 @@ export class UnlockError extends Error {}
 
 const untrusted = () => new UnlockError((EN
   ? "This window is not trusted: it has no valid signature of the unlock service. Nothing was sent. Tell the person who runs the server and the survey administrator."
-  : "Цьому вікну не можна довіряти: немає дійсного підпису службової програми. Нічого не надіслано. Повідомте того, хто обслуговує сервер, і адміністратора опитувань."));
+  : "Цьому вікну не можна довіряти: немає дійсного підпису системи. Нічого не надіслано. Повідомте того, хто обслуговує сервер, і адміністратора опитувань."));
 
 /** The service's signature over this window (0102), checked against the PINNED fingerprint, and that it is the window of
  * this cycle that the page shows as open: an older window stays correctly signed until it expires. Throws on anything wrong. */
 async function checkSigned({ win, ns, pin, cycle, shownWindow, now }) {
-  if (!pin) throw new UnlockError((EN ? "First save the service fingerprint (the card above). Nothing was sent." : "Спершу збережіть відбиток службової програми (картка вище). Нічого не надіслано."));
-  if (!(await pinMatches(pin, win.service_key_b64))) throw new UnlockError((EN ? "The service key does not match your saved fingerprint: it was changed or replaced. Nothing was sent." : "Ключ службової програми не збігається зі збереженим відбитком: його змінили або підмінили. Нічого не надіслано."));
+  if (!pin) throw new UnlockError((EN ? "First save the service fingerprint (the card above). Nothing was sent." : "Спершу збережіть відбиток системи (картка вище). Нічого не надіслано."));
+  if (!(await pinMatches(pin, win.service_key_b64))) throw new UnlockError((EN ? "The service key does not match your saved fingerprint: it was changed or replaced. Nothing was sent." : "Ключ системи не збігається зі збереженим відбитком: його змінили або підмінили. Нічого не надіслано."));
   const message = windowMessage(ns, win.cycle_id, win.window_id, win.worker_public_key_b64, win.expires, win.worker_image);
   if (!(await verifyWindow(win.service_key_b64, win.signature_b64, message))) throw untrusted();
   if (!cycle || win.cycle_id !== cycle || !shownWindow || win.window_id !== shownWindow) {
@@ -53,7 +53,7 @@ export async function prepareConfirmation({ file, passphrase, typedCode, win, ns
     throw untrusted();
   } else {
     const code = (typedCode || "").replace(/\s+/g, "").toLowerCase();
-    if (!/^[0-9a-f]{16}$/.test(code)) throw new UnlockError((EN ? "No signature of the service: type the window fingerprint, 16 characters (4 × 4). Nothing was sent." : "Підпису службової програми немає: введіть відбиток вікна, 16 символів (4 × 4). Нічого не надіслано."));
+    if (!/^[0-9a-f]{16}$/.test(code)) throw new UnlockError((EN ? "No signature of the service: type the window fingerprint, 16 characters (4 × 4). Nothing was sent." : "Підпису системи немає: введіть відбиток вікна, 16 символів (4 × 4). Нічого не надіслано."));
     if (workerPub.length !== 32 || !(await fingerprintHex(workerPub)).startsWith(code)) {
       throw new UnlockError((EN ? "The fingerprint does not match the window key. Nothing was sent." : "Відбиток не збігається з ключем вікна. Нічого не надіслано."));
     }

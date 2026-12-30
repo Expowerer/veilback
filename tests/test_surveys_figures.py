@@ -268,9 +268,16 @@ def test_the_median_of_a_report_leaves_hr_staff_out(team):  # noqa: F811
 @needs_db
 def test_the_median_on_a_report_of_a_new_cycle_needs_four_others(team):  # noqa: F811
     cid = cycle(team, "NEW", fifth(team), new_rules=True)
-    reader = browsers(app_of(team), "p1")["p1"]
+    team.db.execute("ALTER TABLE cycle DISABLE TRIGGER USER")
+    team.db.execute("UPDATE cycle SET report_access_level = 'full' WHERE id = %s", (cid,))  # so that it can be printed
+    team.db.execute("ALTER TABLE cycle ENABLE TRIGGER USER")
+    people = browsers(app_of(team), "mgr", "p1")
+    reader = people["mgr"]
     url = f"/app/reports/{cid}/{mail('p1')}"
     assert 'id="team-median"' in reader.get(url).text  # four others
+    for page in (url, url + "/print"):  # SCR-3: never on one's own report, the printed one included
+        own = people["p1"].get(page)
+        assert own.status_code == 200 and "median" not in own.text and "Типова оцінка у відділі" not in own.text
     protect(team, cid, "p5")  # three: older cycles show it, a new one does not
     page = reader.get(url)
     assert page.status_code == 200 and 'id="team-median"' not in page.text

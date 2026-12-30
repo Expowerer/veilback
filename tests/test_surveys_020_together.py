@@ -102,7 +102,8 @@ def test_the_median_and_the_heat_map_wait_for_the_last_report(env):  # noqa: F81
         assert str(cid) not in people["exec"].get("/app/heatmap").text
     assert not [page for page in seen if MEDIAN in page]
     assert release(people["hr"], cid).status_code == 303
-    page = people["ann"].get(url).text
+    assert MEDIAN not in people["ann"].get(url).text  # SCR-3: never on one's own report
+    page = people["hr"].get(url).text
     if env.new_rules:  # the median of a new cycle needs four other people: here are three
         assert MEDIAN not in page
     else:
@@ -367,10 +368,14 @@ def test_the_upgrade_from_0_1_18_keeps_every_row_and_a_second_run_does_nothing(m
             applied = [x.removeprefix("applied ") for x in capsys.readouterr().out.splitlines() if x.startswith("applied ")]
             assert applied == [f.name for f in files if f.name >= "0109"]
             after = everything(db)
+            closed = [r for r in after["cycle_change"] if r["action"] == "close_access"]  # 0270: one line per archived cycle
+            assert len(closed) == 1
+            without = {**after, "cycle_change": [r for r in after["cycle_change"] if r not in closed]}
             for table, rows in before.items():  # the same rows; only new columns are allowed
-                assert as_set(after[table], rows[0] if rows else None) == as_set(rows), table
+                assert as_set(without[table], rows[0] if rows else None) == as_set(rows), table
             assert {t for t in set(after) - set(before) if after[t]} == {"score_rule", "recommendation", "recommendation_history",
-                                                                         "cycle_closed_time"}  # 0186: of the finished cycles
+                                                                         "cycle_closed_time",
+                                                                         "pulse_admin_carried", "send_mode", "rule_switch"}  # 0285, 0305, 0325 (all off); 0186: of the finished cycles
             assert apply_migrations.main() == 0 and "applied" not in capsys.readouterr().out
             assert everything(db) == after
             columns = ("SELECT column_name FROM information_schema.columns WHERE table_schema = %s AND table_name = 'cycle' "
@@ -396,6 +401,8 @@ def works_after_the_upgrade(db, ids):
         assert repo_report.is_manager_of(db, mail("mgr"), ids[stage], BOB) and repo_report.is_reviewee(db, BOB, ids[stage], BOB)
     assert repo_report.get_report(db, ids["archived"], ANN) is None  # 0109: closed from the upgrade on
     assert repo_cycles.set_archived(db, ids["archived"], "adm@x.test", False)
+    assert repo_report.get_report(db, ids["archived"], ANN) is None  # 0270: the restore alone reopens nothing
+    assert repo_manage.set_access_closed(db, ids["archived"], "adm@x.test", False, "") == "ok"
     assert repo_report.get_report(db, ids["archived"], ANN)
     assert repo_cycles.set_archived(db, ids["archived"], "adm@x.test", True)
     assert repo_manage.delete_finished(db, ids["archived"], "adm@x.test", "TEST archived") == "ok"

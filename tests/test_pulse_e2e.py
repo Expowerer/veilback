@@ -50,6 +50,7 @@ def env(dbname, admin):  # noqa: F811
     for i, e in enumerate(PEOPLE, 1):
         admin.execute("INSERT INTO directory (work_email, display_name, person_key) VALUES (%s, %s, %s)", (e, f"Emp {i:02d}", f"ek{i}"))
     admin.execute("INSERT INTO directory_grant (email, scope, person_key) VALUES (%s, 'surveys_admin', 'ek1')", (PEOPLE[0],))
+    admin.execute("INSERT INTO directory_grant (email, scope, person_key) VALUES (%s, 'surveys_pulse', 'ek1')", (PEOPLE[0],))
     url = psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=dbname)
 
     @contextlib.contextmanager

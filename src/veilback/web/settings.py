@@ -10,7 +10,9 @@ from veilback.core.run_mode import ENV_MANUAL_SCORES, ENV_REAL_CYCLES, manual_sc
 # Mirrors the host application's surveys scopes (RULES R1).
 SURVEYS_SCOPES = frozenset({
     "surveys_admin", "surveys_hr", "surveys_ninebox", "surveys_key_holder", "surveys_exec",
+    "surveys_pulse",  # administers pulse waves (0285), apart from the 360 administrator right
     "surveys_scores",  # changes the weights and levels of the scores, beside the administrator right
+    "surveys_security",  # confirms an anonymity rule for real cycles (0325); not beside surveys_admin or surveys_hr
 })
 
 SESSION_COOKIE_NAME = "surveys_session"  # W2
@@ -45,7 +47,9 @@ class Settings:
     act_as_admins: frozenset = frozenset()  # who may use «Діяти як…»; not empty only with SURVEYS_ACT_AS=1 (test/dev mode)
     act_as_seconds: int = 7200  # SURVEYS_ACT_AS_SECONDS: how long one acting lasts
     assistant: bool = False  # SURVEYS_ASSISTANT=1: a person may connect their own assistant (read-only, scores only)
-    team_reports: bool = False  # SURVEYS_TEAM_REPORTS=1: a manager's team report (team score and comparison of cycles)
+    # SURVEYS_TEAM_REPORTS, a manager's team report: "1" = every cycle (True), unset = cycles made from 0315 on (None),
+    # anything else = off (False)
+    team_reports: bool | None = None
     trial: bool = False  # SURVEYS_TRIAL=1: «Спробувати на собі», a trial cycle of made-up data (any run mode)
 
 
@@ -94,7 +98,7 @@ ENV_ACT_AS = "SURVEYS_ACT_AS"  # "1" = «Діяти як…» may exist; default
 ENV_ACT_AS_ADMINS = "SURVEYS_ACT_AS_ADMINS"  # comma-separated emails: the only people who may act as someone else
 ENV_ACT_AS_SECONDS = "SURVEYS_ACT_AS_SECONDS"  # default 7200, 60..28800 (the database holds the same limits)
 ENV_ASSISTANT = "SURVEYS_ASSISTANT"  # "1" = personal assistant connections; default off
-ENV_TEAM_REPORTS = "SURVEYS_TEAM_REPORTS"  # "1" = the manager's team report; default off
+ENV_TEAM_REPORTS = "SURVEYS_TEAM_REPORTS"  # the manager's team report: unset = new cycles, "1" = all, "0" = off
 ENV_TRIAL = "SURVEYS_TRIAL"  # "1" = the trial cycle on yourself; default off. Not tied to any test or dev setting
 
 
@@ -157,6 +161,11 @@ def real_cycles_reasons(env) -> list:
     return reasons
 
 
+def _switch(value) -> "bool | None":
+    """SURVEYS_TEAM_REPORTS: unset = None, "1" = True, anything else = False."""
+    return None if value is None or value == "" else value == "1"
+
+
 def load_settings(env=None) -> Settings:
     env = os.environ if env is None else env
 
@@ -217,7 +226,7 @@ def load_settings(env=None) -> Settings:
             impersonation=impersonation, sync_max_age_seconds=max_age, test_keys=test_keys,
             announce_place=announce_place, pulse_segments=pulse_segments, manual_scores=manual_scores_enabled(env),
             share_links=share_links_enabled(env), test_fill=test_fill, assistant=env.get(ENV_ASSISTANT) == "1", **act_as,
-            team_reports=env.get(ENV_TEAM_REPORTS) == "1", trial=trial,
+            team_reports=_switch(env.get(ENV_TEAM_REPORTS)), trial=trial,
             support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
             support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
         )
@@ -237,7 +246,7 @@ def load_settings(env=None) -> Settings:
         real_cycles=real_cycles, announce_place=announce_place, pulse_segments=pulse_segments,
         manual_scores=manual_scores_enabled(env),
         share_links=share_links_enabled(env), test_fill=test_fill, assistant=env.get(ENV_ASSISTANT) == "1", **act_as,
-        team_reports=env.get(ENV_TEAM_REPORTS) == "1", trial=trial,
+        team_reports=_switch(env.get(ENV_TEAM_REPORTS)), trial=trial,
         support_contact=(env.get(ENV_SUPPORT_CONTACT) or "").strip(),
         support_response=(env.get(ENV_SUPPORT_RESPONSE) or "").strip(),
     )

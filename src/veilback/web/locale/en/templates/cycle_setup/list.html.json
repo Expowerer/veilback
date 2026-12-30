@@ -13,8 +13,6 @@
  "Питань": "Questions",
  "Статус": "Status",
  "Копіювати цикл": "Copy cycle",
- "Звіти циклів в архіві закриті для всіх, доки цикл не відновлять.": "The reports of archived cycles are closed to everybody until the cycle is restored.",
- "Архівувати цикл? Його звіти закриються для всіх, доки цикл не відновлять.": "Archive the cycle? Its reports will be closed to everybody until the cycle is restored.",
  "Відновити": "Restore",
  "Архівувати": "Archive",
  "Так, в архів": "Yes, archive",
@@ -28,5 +26,10 @@
  "Видалити назавжди": "Delete for good",
  "Етап": "Stage",
  "Наступна дія": "Next action",
- "В архів цикл можна після публікації всіх звітів.": "A cycle can be archived after all reports are published."
+ "В архів цикл можна після публікації всіх звітів.": "A cycle can be archived after all reports are published.",
+ "Цикли в архіві лише прибрані зі списку: доступ до звітів не змінено.": "Archived cycles are only removed from the list: access to reports is unchanged.",
+ "доступ до звітів закрито": "access to reports closed",
+ "Архівувати цикл? Він перейде зі списку в архів. Доступ до звітів не зміниться.": "Archive the cycle? It moves from the list to the archive. Access to reports does not change.",
+ "Доступ до звітів": "Access to reports",
+ "Налаштування оцінювання": "Scoring settings"
 }

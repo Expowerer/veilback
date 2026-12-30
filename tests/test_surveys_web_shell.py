@@ -321,7 +321,7 @@ def test_w3_nav_shows_each_link_once_across_scopes_but_every_scope_keeps_its_own
 
     many = hrefs({"surveys_admin", "surveys_hr", "surveys_key_holder"})
     assert len(many) == len(set(many))
-    assert ("Прогрес", "/app/admin/progress") in hrefs({"surveys_hr"}) and ("Відкриття результатів", "/app/unlock") in hrefs({"surveys_key_holder"})
+    assert ("Прогрес", "/app/admin/progress") in hrefs({"surveys_hr"}) and ("Відкрити результати", "/app/unlock") in hrefs({"surveys_key_holder"})
 
 
 def test_nav_pulse_and_heatmap_entries_follow_the_page_scopes():
@@ -333,8 +333,10 @@ def test_nav_pulse_and_heatmap_entries_follow_the_page_scopes():
     assert "/app/pulse" in links(set()) and not {"/app/pulse/new", "/app/pulse/results", "/app/heatmap"} & set(links(set()))
     hr = links({"surveys_hr"})
     assert "/app/pulse/results" in hr and "/app/heatmap" in hr and "/app/pulse/new" not in hr
-    assert {"/app/pulse/new", "/app/pulse/results"} <= set(links({"surveys_admin"})) and "/app/heatmap" not in links({"surveys_admin"})
-    on = links({"surveys_admin"}, "/app/pulse/new")
+    assert not {"/app/pulse/new", "/app/pulse/results"} & set(links({"surveys_admin"}))  # Pulse has its own right
+    assert {"/app/pulse/new", "/app/pulse/results"} <= set(links({"surveys_pulse"})) and "/app/admin/cycles" not in links({"surveys_pulse"})
+    assert "/app/heatmap" not in links({"surveys_admin", "surveys_pulse"})
+    on = links({"surveys_pulse"}, "/app/pulse/new")
     assert on["/app/pulse/new"]["on"] and not on["/app/pulse"]["on"]
     assert all(i["href"] for g in nav_groups({"surveys_admin"}, "/app/") for i in g["items"])  # no greyed entries
 

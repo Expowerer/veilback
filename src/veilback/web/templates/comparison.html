@@ -1,0 +1,24 @@
+{% extends "shell.html" %}
+{% block title %}Порівняння коментарів · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Порівняння коментарів</h1><div class="muted">Пілот: коментарі як написано та підсумки ШІ в одному перемішаному списку.</div></div></div>
+{% if note %}<div class="note bad" id="comparison-note" role="alert">{{ note }}</div>{% endif %}
+{% for c in cycles %}<div class="card" id="cycle-{{ c.id }}"><h2>{{ c.name }}</h2>
+{% if c.deleted %}<p class="muted">Тексти видалено, лишилися тільки підрахунки оцінок.</p>{% else %}<p class="muted">Тексти зберігаються до {{ c.until.strftime("%d.%m.%Y") }}.</p>{% endif %}
+{% if c.may_read %}<form method="post" action="/app/comparison/open"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ c.id }}"><button class="btn primary" type="submit">Відкрити тексти</button> <span class="small muted">Кожне відкриття записується.</span></form>{% endif %}
+{% if opened_cycle == c.id %}{% if not texts %}<p class="muted">Текстів немає. Звіти ще не відкрито або людей із підсумком замало.</p>{% endif %}
+{% for t in texts %}<div class="card comparison-text"><p>{{ t.text }}</p>
+{% if t.rated %}<p class="small"><span class="chip">{% if t.kind == "ai" %}підсумок ШІ{% else %}коментар як написано{% endif %}</span> Зміст зрозумілий: {% if t.meaning %}так{% else %}ні{% endif %}. Автора можна впізнати: {% if t.recognised %}так{% else %}ні{% endif %}.</p>
+{% else %}<form method="post" action="/app/comparison/rate"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ c.id }}"><input type="hidden" name="item" value="{{ t.id }}">
+<fieldset><legend>Зміст зрозумілий і переданий</legend><label><input type="radio" name="meaning" value="1" required> так</label> <label><input type="radio" name="meaning" value="0"> ні</label></fieldset>
+<fieldset><legend>Автора можна впізнати</legend><label><input type="radio" name="recognised" value="1" required> так</label> <label><input type="radio" name="recognised" value="0"> ні</label></fieldset>
+<button class="btn" type="submit">Зберегти оцінку</button></form>{% endif %}</div>{% endfor %}{% endif %}
+{% if owner %}<h3>Хто читає</h3>
+{% if not c.readers %}<p class="muted">Нікого не названо, тому тексти не читає ніхто.</p>{% endif %}
+{% for r in c.readers %}<form method="post" action="/app/comparison/readers/remove" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ c.id }}"><input type="hidden" name="person" value="{{ r.person_key }}"><span>{{ r.email }}</span> <button class="btn" type="submit">Прибрати</button></form>{% endfor %}
+{% if not c.deleted %}<form method="post" action="/app/comparison/readers/add" class="row"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ c.id }}"><input type="email" name="email" required aria-label="Робоча адреса" placeholder="Робоча адреса"> <button class="btn" type="submit">Додати читача</button></form>
+<p class="small muted">Названа людина відкриває цю сторінку за адресою /app/comparison.</p>
+<form method="post" action="/app/comparison/delete"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cycle" value="{{ c.id }}"><label><input type="checkbox" name="sure" value="1" required> Видалити оригінали й підсумки зараз, без повернення</label> <button class="btn" type="submit">Видалити тексти</button></form>{% endif %}
+{% if c.totals %}<table><tr><th>Що</th><th>Оцінено</th><th>Зміст переданий</th><th>Автора впізнати</th></tr>{% for t in c.totals %}<tr><td>{% if t.kind == "ai" %}підсумок ШІ{% else %}коментар як написано{% endif %}</td><td>{{ t.rated }}</td><td>{{ t.meaning }}</td><td>{{ t.recognised }}</td></tr>{% endfor %}</table>{% endif %}{% endif %}
+</div>{% else %}<p class="muted" id="no-comparisons">Пілотних циклів із порівнянням ще немає.</p>{% endfor %}
+{% endblock %}

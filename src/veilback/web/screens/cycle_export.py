@@ -30,7 +30,7 @@ def available(cycle) -> bool:
 
 def load_cycle(conn, cycle_id):
     return conn.execute("SELECT id, name, status, report_access_level, owner_rules FROM cycle "
-                        "WHERE id = %s AND archived_at IS NULL",
+                        "WHERE id = %s AND access_closed_at IS NULL",
                         (cycle_id,)).fetchone()
 
 
@@ -38,7 +38,9 @@ def load_reports(conn, cycle_id):
     rows = conn.execute(
         """SELECT r.reviewee, COALESCE(d.display_name, r.reviewee) AS name, r.department, r.payload, r.calibrated
              FROM report r LEFT JOIN directory d ON lower(d.work_email) = lower(r.reviewee)
-            WHERE r.cycle_id = %s AND r.released_at IS NOT NULL AND """ + repo_report.OPEN_REPORT + """
+            WHERE r.cycle_id = %s AND r.released_at IS NOT NULL AND """ + repo_report.CYCLE_OPEN + """
+              -- with the new rules the file has departments only: a closed report stays counted (no subtraction)
+              AND (r.access_closed_at IS NULL OR EXISTS (SELECT 1 FROM cycle c WHERE c.id = r.cycle_id AND c.owner_rules))
             ORDER BY name, r.reviewee""", (cycle_id,)).fetchall()
     if not rows:
         return []

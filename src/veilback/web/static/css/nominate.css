@@ -3,3 +3,5 @@
 .nom-inline{display:inline;margin:0}
 .nom-actions{display:flex;gap:8px;justify-content:flex-end}
 .nom-h3{margin:0 0 8px;font-size:15px}
+.nom-pick label.pick[hidden]{display:none}
+.nom-late{margin:8px 0 14px}

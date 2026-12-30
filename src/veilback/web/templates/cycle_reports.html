@@ -3,7 +3,7 @@
 {% block body %}
 {% include "_cycle_head.html" %}
 <h2 class="page-title">Звіти</h2>
-{% if cycle.archived_at %}<div class="note" id="in-archive">Цикл в архіві: його звіти закрито для всіх, доки адміністратор не поверне цикл.</div>
+{% if cycle.access_closed_at %}<div class="note" id="access-closed">Доступ до звітів цього циклу закрито для всіх, доки адміністратор його не поверне.</div>
 {% elif cycle.status == "abandoned" %}<div class="note warn">Цикл скасовано: відповіді знищено нечитаними, звітів не буде.</div>
 {% else %}
 {% if not results %}<p class="note" id="not-open-yet">Звіти зʼявляться, коли збір завершено й результати відкрито.</p>{% endif %}

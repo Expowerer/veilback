@@ -30,6 +30,7 @@ def state(monkeypatch):
     monkeypatch.setattr("veilback.web.cycle_access.without_administrator", lambda conn: [])  # 0207: a database read
     monkeypatch.setattr("veilback.web.cycle_frame.build", lambda *a: None)  # 022: the frame of the cycle reads the database
     s = {"cycle": cycle(), "started": []}
+    monkeypatch.setattr(progress.form_changes, "waiting_count", lambda conn, cid, me: 0)  # 0328: a database read
     monkeypatch.setattr(progress.repo_progress, "list_cycles", lambda conn: [s["cycle"]])
     monkeypatch.setattr(progress.repo_progress, "get_cycle", lambda conn, cid: s["cycle"] if cid == CID else None)
     monkeypatch.setattr(progress.repo_progress, "reviewer_rows", lambda conn, cid: [])

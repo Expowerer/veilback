@@ -1,0 +1,9 @@
+{
+ "Цей список зараз не можна змінити: оновіть сторінку.": "This list cannot be changed now: refresh the page.",
+ "Цей список ще чекає на погодження: змініть його на ньому самому й погодьте цілим.": "This list still waits for approval: change the list itself and approve it whole.",
+ "Нікого не обрано: позначте колег у списку.": "Nobody chosen: tick peers in the list.",
+ "Додати можна лише інших людей із довідника.": "Only other people from the directory can be added.",
+ "Хтось із обраних уже є серед тих, хто оцінює цю людину, або заявку вже подано.": "One of those chosen already reviews this person, or has already been asked for.",
+ "Заявки змінилися, поки ви їх переглядали. Оновіть сторінку й перевірте ще раз.": "The requests changed while you were looking at them. Refresh the page and check again.",
+ "Оберіть керівника команди.": "Choose the team manager."
+}

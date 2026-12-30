@@ -2,4 +2,4 @@
 {% if summary_note %}<div class="note{% if not summary_note.ai %} warn{% endif %}" id="summary-launch">
 {% if summary_note.ai %}Коментарі цього циклу потрапляють у звіт лише одним узагальненням за компетенцією, від 3 різних авторів. HR читає узагальнення: {{ "так" if summary_note.for_hr else "ні" }}.
 {% if summary_note.left_out %}Без поля для коментаря (немає компетенції або в компетенції немає питання зі шкалою): {{ summary_note.left_out|join("; ") }}. Відкриті питання з цього переліку у формі не показуються.{% endif %}
-{% else %}Зовнішній ШІ вимкнено: коментарі не збираються, відкриті питання без шкали не ставляться, узагальнень не буде.{% endif %}</div>{% endif %}
+{% else %}Коментарів у цьому циклі не буде: їх вимкнено.{% endif %}</div>{% endif %}{% if summary_note and summary_note.ai and summary_note.signed %}{% include "_comparison_launch_note.html" %}{% endif %}

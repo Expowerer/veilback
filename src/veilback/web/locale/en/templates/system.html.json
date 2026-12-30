@@ -1,7 +1,6 @@
 {
  "Система ·": "System ·",
  "Система": "System",
- "Стан сервісу. Тут немає ні відповідей, ні звітів.": "Service state. There are no answers and no reports here.",
  "Немає доступу до відповідей і звітів: немає частини ключа.": "No access to answers or reports: no key share.",
  "Адміністратор порталу запускає систему, але розшифрувати нічого не може.": "The portal administrator launches the system but cannot decrypt anything.",
  "Циклів усього": "Cycles in total",
@@ -12,5 +11,16 @@
  "Компонент": "Component",
  "Деталі": "Details",
  "працює": "working",
- "потребує уваги": "needs attention"
+ "потребує уваги": "needs attention",
+ "Як надсилаються форми": "How forms are sent",
+ "Збережено.": "Saved.",
+ "Змін немає: нічого не збережено.": "No changes: nothing was saved.",
+ "Відомі форми із запуском, а колегам — коли їхній список погоджено": "Known forms at launch, colleagues when their list is approved",
+ "Усе разом після погодження": "Everything together after approval",
+ "Діє для нових циклів. Створені цикли лишаються, як були.": "Applies to new cycles. Created cycles stay as they were.",
+ "Востаннє змінено:": "Last changed:",
+ "Зберегти": "Save",
+ "Стан сервісу.": "Service state.",
+ "Тут немає ні відповідей, ні звітів.": "There are no answers and no reports here.",
+ "Адресу підтримки не задано, тому кнопки «Повідомити про проблему» на звітах немає.": "No support address is set, so reports have no “Report a problem” button."
 }

@@ -16,7 +16,7 @@ from veilback.web.screens import answer_form
 from veilback.web.settings import Settings, load_settings
 from veilback.web.web import create_app
 
-ROLES = {"adm@x.test": {"surveys_admin"}, "hr@x.test": {"surveys_hr"}, "emp@x.test": set()}
+ROLES = {"adm@x.test": {"surveys_admin", "surveys_pulse"}, "hr@x.test": {"surveys_hr"}, "emp@x.test": set()}
 
 
 class Repo(IdentityFake):

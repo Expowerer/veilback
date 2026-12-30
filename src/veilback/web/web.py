@@ -28,7 +28,7 @@ from veilback.core.run_mode import REAL, RunModeError, mode_for, run_mode, start
 from veilback import i18n
 from veilback.i18n import tr
 from veilback.web import auth, cycle_access, db, dev_gate, report_seal, issuance, labels, repo_cycles, repo_pulse, repo_report, repo_web, access, repo_act_as, report_address
-from veilback.web.screens import account, add_people, assistant, answer_form, cycle_export, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, one_to_one, pulse_admin, receipt, reissue, report, report_blocks, report_check, report_export, results, signin_ballot, system, team, trust, unlock, view_as, report_tips, team_report, act_as
+from veilback.web.screens import account, add_people, assistant, answer_form, cycle_export, cycle_setup, guest, heatmap, holder_keys, launch, nominate, progress, pulse, one_to_one, pulse_admin, receipt, reissue, report, report_blocks, report_check, report_export, results, signin_ballot, system, team, trust, unlock, view_as, report_tips, team_report, act_as, report_followup, own_share, form_changes, comparison, cycle_stop
 from veilback.web.screens import trial as trial_screen
 from veilback.web.screens import cycle_admins, cycle_copy, cycle_reports, cycle_manage, employees, groups, participant_preview, people, shell, tip_library, competency_map
 from veilback.web.screens.shell import templates
@@ -48,7 +48,7 @@ SCREEN_SCOPES = {
 }
 # Test mode only. The banner goes on every HTML page; the only launch step that exists
 # in test mode refuses any cycle whose name does not start with TEST_CYCLE_PREFIX (a real cycle).
-BANNER_TEXT = "ТЕСТОВИЙ РЕЖИМ: реальні оцінювання не збираються. Усі дані вигадані."
+BANNER_TEXT = "Тестова версія: усі дані вигадані."
 BANNER_HTML = f'<div class="test-mode-banner" role="alert">{BANNER_TEXT}</div>'
 BANNER_CSS = (".test-mode-banner{position:sticky;top:0;z-index:9999;background:#b00020;color:#fff;"
               "font:700 14px/1.4 sans-serif;text-align:center;padding:6px 10px}\n"
@@ -65,8 +65,10 @@ class RealLaunchRefused(Exception):
 
 
 ROLE_LABELS = {"surveys_hr": "HR", "surveys_admin": "Адмін циклів", "surveys_exec": "Керівництво",
+               "surveys_pulse": "Пульс-адмін",
                "surveys_key_holder": "Тримач ключа", "surveys_ninebox": "9-box",
-               "surveys_scores": "Ваги та рівні оцінок"}
+               "surveys_scores": "Ваги та рівні оцінок",
+               "surveys_security": "Безпека правил"}
 
 
 def list_test_users(conn):
@@ -121,7 +123,7 @@ def launch_test_cycle(conn, cycle_id, master_key, repo=repo_web, cycles_repo=rep
 
 PAGE_ERRORS = {403: ("Немає доступу", "У вас немає права відкрити цю сторінку."),
                404: ("Сторінку не знайдено", "Такої сторінки немає, або вона вам недоступна."),
-               503: ("Дані прав застаріли", "Дані прав доступу давно не оновлювалися. Спробуйте пізніше.")}
+               503: ("Сторінка тимчасово недоступна", "Спробуйте за кілька хвилин.")}
 
 
 def wants_page(request: Request) -> bool:
@@ -194,7 +196,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     app.state.announce_place = settings.announce_place  # where the holders post the cycle code
     app.state.share_links = settings.share_links  # off: no screen offers or opens a report link
     app.state.assistant = settings.assistant  # off: no assistant route, no account section, no cycle switch
-    app.state.team_reports = settings.team_reports  # off: the team report is refused and nothing links to it
+    app.state.team_reports = settings.team_reports  # False: the team report is refused and nothing links to it
     app.state.trial = settings.trial  # off: no button, the trial's addresses answer 404, no trial is started
     app.state.support = (settings.support_contact, settings.support_response)  # menu and error pages
     app.add_middleware(  # W2
@@ -229,7 +231,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     async def report_key_missing(request: Request, exc: ReportKeyError):
         """0095: a missing or wrong report key. Fixed page, the reason (never content or a key) goes to the log."""
         logging.getLogger("surveys.web").error("report key: %s", exc)
-        text = tr("Звіти зараз недоступні: ключ звітів не налаштований або не той. Зверніться до адміністратора.")
+        text = tr("Звіти зараз недоступні. Напишіть HR.")
         if wants_page(request):
             return templates.TemplateResponse(request, "error.html",
                                               {"heading": tr("Дію не виконано"), "text": text}, status_code=503)
@@ -311,14 +313,18 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             if request.session.get("view_as"):
                 view_as.restrict_to_test_cycles(conn)  # TEST cycles only while viewing as someone
             now = act_as.acting(request)
-            if now is None:
-                yield conn
-                return
-            repo_act_as.tag(conn, now["id"])  # the database refuses and marks by it (0216)
+            before, request.state.conn = getattr(request.state, "conn", None), conn  # for `competency_info` in templates
             try:
-                yield conn
+                if now is None:
+                    yield conn
+                    return
+                repo_act_as.tag(conn, now["id"])  # the database refuses and marks by it (0216)
+                try:
+                    yield conn
+                finally:
+                    repo_act_as.untag(conn)
             finally:
-                repo_act_as.untag(conn)
+                request.state.conn = before
 
     def current_identity(request: Request, conn):
         """The person the pages are rendered for: the signed-in one, or, in a valid view-as session, the viewed one
@@ -365,6 +371,14 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
         ask = getattr(repo, "has_anyone", None)  # a repo without the question shows the menu item
         return conn is None or ask is None or ask(conn, email)
 
+    def compares(conn, email: str) -> bool:
+        ask = getattr(repo, "may_compare", None)  # a repo without the question shows no menu item
+        return conn is not None and ask is not None and ask(conn, email)
+
+    def stops(conn, email: str) -> bool:
+        ask = getattr(repo, "may_stop", None)
+        return conn is not None and ask is not None and ask(conn, email)
+
     def menu_facts(request: Request) -> None:
         """What the menu needs and the request has not looked up: the shell asks for every page it draws (also a
         POST page and a refusal raised before the sign-in check), so no page shows another menu."""
@@ -376,6 +390,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
             if not hasattr(request.state, "scopes"):
                 request.state.scopes = repo.get_scopes(conn, email)
             request.state.has_team = has_team(conn, email)
+            request.state.compares = compares(conn, email)
+            request.state.stops = stops(conn, email)
 
     app.state.menu_facts = menu_facts
 
@@ -395,6 +411,8 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
                 request.state.own_report_only = True  # the report screens then use no scope and no one else's row
         if request.method == "GET":
             request.state.has_team = has_team(conn, email)  # for the sidebar
+            request.state.compares = compares(conn, email)
+            request.state.stops = stops(conn, email)
         if request.method == "GET":  # every portal page tidies the browser's kept answer copies
             kept_open(request, email, repo.list_my_cycles(conn, email))
         return email
@@ -579,13 +597,19 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     cycle_manage.register(app, repo, get_conn, signed_in_email, mode)  # delete, rename, deadline, cancel
     access.register(app, repo, get_conn, signed_in_email)  # 0191: who sees the reports, chosen in the draft
     report.register(app, repo, repo_report, get_conn, signed_in_email)  # A, R2, R3
-    report_export.register(app, get_conn, signed_in_email)  # CSV + print view of one report (after report.register)
+    own_share.register(app, repo_report, get_conn, signed_in_email)  # 0300 (report.py reads app.state)
+    export_page = report_export.register(app, get_conn, signed_in_email)  # CSV + print view of one report (after report.register)
+    report_export.register_lists(app, get_conn, signed_in_email, export_page)  # one file of several reports (0330)
     report_check.register(app, repo, get_conn, signed_in_email, test_mode, dev_launch=settings.dev_test_launch)  # 0120: HR checks a report first
     one_to_one.register(app, get_conn, signed_in_email)  # 0121: the 1-2-1 after a review
     report_tips.register(app, get_conn, signed_in_email, report_check.figures_of)  # 0165: the manager edits recommendations
+    report_followup.register(app, get_conn, signed_in_email, report_check.figures_of)  # 0295: the same under the rules of 0190
     report_blocks.register(app, repo, repo_report, get_conn, signed_in_email)  # 0100: blocks of the report, per cycle
     trust.register(app, get_conn, signed_in_email)  # anonymity-page
+    comparison.register(app, repo, get_conn, signed_in_email)  # 0334: the pilot comparison of comments
+    cycle_stop.register(app, repo, get_conn, signed_in_email)  # 0350: stop a running real cycle
     nominate.register(app, repo, get_conn, signed_in_email)  # N1-N7
+    form_changes.register(app, get_conn, signed_in_email)  # PRT-20 / PRT-21, switch form_changes
     system.register(app, repo, get_conn, signed_in_email, test_mode, settings.sync_max_age_seconds,
                     mode, settings.real_cycles)  # Система (surveys_admin)
     account.register(app, repo, get_conn, signed_in_email)  # Меню акаунта
@@ -598,7 +622,7 @@ def create_app(settings: Settings, connect=None, repo=repo_web, msal_app=None, m
     progress.register(app, repo, get_conn, signed_in_email, master_key, settings.dev_test_launch, connect, test_fill=settings.test_fill)  # Q10 fake fill: dev only; mock «Прогрес»
     reissue.register(app, repo, get_conn, signed_in_email)  # L4 mark done + L5 re-issue (surveys_hr)
     team.register(app, get_conn, signed_in_email, test_mode)  # team screen (R2, N4)
-    team_report.register(app, get_conn, signed_in_email)  # INS-9: a manager's team, one cycle and the one before
+    team_report.register(app, repo, get_conn, signed_in_email)  # INS-9: a manager's team, one cycle and the one before
     cycle_export.register(app, repo, get_conn, signed_in_email)  # one CSV for a whole published cycle
     heatmap.register(app, repo, get_conn, signed_in_email, test_mode)  # M: exec heatmap + 9-box
     if settings.assistant:  # after the report and heat map screens: it answers from their endpoints

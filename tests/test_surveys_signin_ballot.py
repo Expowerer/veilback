@@ -1,5 +1,6 @@
 """The "Вхід і бюлетень" screen: ballot state per own form, test-mode honesty, nav link, CSP-safe script."""
 import contextlib
+import pathlib
 import re
 from dataclasses import replace
 
@@ -36,8 +37,10 @@ def test_state_per_row_comes_from_done_and_issuance():  # rules: D1, F4
 
 def test_page_shows_each_forms_ballot_state_and_the_nav_link(client):  # rules: D1, B8, F6
     html = client.get("/app/signin").text
-    assert "Доступ ще не видано" in html and "Доступ видано, ще не надіслано" in html and "Надіслано ✓" in html
-    assert "ann@x.test" in html and "1 · Вхід через SSO" in html and "Система не знає" in html
+    assert "Ще не надіслано" in html and "Надіслано ✓" in html
+    assert "SSO" not in html and "cookie" not in html and "дозвіл" not in html  # 0.1.23: no machinery on this page
+    trust = (pathlib.Path(signin_ballot.__file__).parents[1] / "templates" / "trust.html").read_text(encoding="utf-8")
+    assert "Вона не знає, яка відповідь ваша." in trust and "Самооцінка й відповідь керівника не анонімні." in trust
     assert re.search(r'<a class="nav on" href="/app/signin">', html)  # the nav entry is a live link, current here
     assert 'data-browser-key="sv-ballot:' in html  # the browser-side cell is filled by the script, not the server
 
@@ -49,14 +52,15 @@ def test_script_is_external_with_sri_and_no_inline(client):  # rule: W5
     assert not re.findall(r"<script(?![^>]*\bsrc=)[^>]*>", r.text)
 
 
-def test_test_mode_says_test_sign_in_without_sso(monkeypatch):
+def test_test_mode_names_no_sign_in_machinery(monkeypatch):
     monkeypatch.setattr(signin_ballot, "list_ballot_rows", lambda conn, email: [])
     app = create_app(replace(SETTINGS, test_mode=True), connect=contextlib.nullcontext, repo=FakeRepo())
     c = TestClient(app, base_url="https://surveys.test", follow_redirects=False)
     monkeypatch.setattr(web, "list_test_users", lambda conn: [{"work_email": "ann@x.test", "display_name": "Ann"}])
     tok = re.search(r'name="csrf" value="([^"]+)"', c.get("/app/login").text).group(1)
     c.post("/app/test-login", data={"email": "ann@x.test", "csrf": tok})
-    assert "Тестовий вхід, без SSO" in c.get("/app/signin").text
+    page = c.get("/app/signin")
+    assert page.status_code == 200 and "SSO" not in page.text and "Моя участь" in page.text
 
 
 @pytest.mark.parametrize("test_mode", [True, False])

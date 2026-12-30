@@ -9,12 +9,12 @@ import uuid
 
 from veilback.i18n import tr
 
-DENIED_MESSAGE = "Доступ до тестування на dev лише для учасників тесту. Щоб долучитися, зверніться до HR"
+DENIED_MESSAGE = "Зараз сюди мають доступ лише учасники тестування. Щоб долучитися, напишіть HR."
 SYNC_TYPES = ("directory", "grants")
 # Routes that stay open to a grant holder when the copies are stale: the employee's own flows, incl. ballot issuance.
 # Pulse: the own list, the form, its keys and its ballot only; the series, wave and result pages under /app/pulse stay privileged.
 BALLOT_FLOW = re.compile(
-    r"^/app(/|/reviews(/.*)?|/signin|/account(/assistant)?|/trust|/nominate(/.*)?|/team|/cycles/[^/]+/(ballots|keys|done|receipts)"
+    r"^/app(/|/reviews(/.*)?|/signin|/account(/assistant)?|/trust|/nominate(/.*)?|/form-changes(/.*)?|/team|/cycles/[^/]+/(ballots|keys|done|receipts)"
     r"|/pulse|/pulse/answer/[^/]+(/(keys|ballot))?)?$")
 
 
@@ -35,8 +35,7 @@ def stale_message(settings, repo, conn):
     bad = [t for t in SYNC_TYPES if ages.get(t) is None or ages[t] > limit]
     if not bad:
         return None
-    return tr("Дані прав доступу застаріли або ще не синхронізовані ({types}); привілейовані дії тимчасово недоступні.",
-              types=", ".join(bad))
+    return tr("Зараз цю дію виконати не можна. Спробуйте за кілька хвилин.")
 
 
 # the report list and one report with its print view, export and acknowledgement

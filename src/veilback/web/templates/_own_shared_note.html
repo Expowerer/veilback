@@ -1,0 +1,3 @@
+{# What the reader of an opened report is told (0300). The script clears the page once the access ends. #}
+<div class="note" id="own-shared-note">Цей звіт вам відкрила людина, про яку він. {% if self_shared.comments %}Ви бачите оцінки та узагальнення коментарів.{% else %}Ви бачите оцінки, без коментарів.{% endif %} {% if self_shared.files %}Ви можете зберегти те, що бачите, файлом або надрукувати, доки доступ діє; людина це побачить. Передавати звіт далі не можна.{% else %}Завантажити, надрукувати чи передати звіт далі не можна.{% endif %} Людина бачить, коли ви його відкривали.</div>
+<script src="/app/static/js/own_shared.js" integrity="{{ own_shared_js_sri }}" data-live="/app/own-shared/{{ self_shared.id }}/live" defer></script>

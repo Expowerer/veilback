@@ -27,7 +27,7 @@ from veilback.web import report_seal  # noqa: E402
 from veilback.web.repo_guest import outside_counts  # noqa: E402
 from veilback.web.repo_late import late_counts  # noqa: E402
 from veilback.web.repo_reissue import reissue_counts  # noqa: E402
-from veilback.core import comment_summary, db_guard, protocol, scoring  # noqa: E402
+from veilback.core import comment_summary, comparison, db_guard, protocol, report_crypto, schema_check, scoring  # noqa: E402
 from veilback.core.run_mode import run_mode  # noqa: E402
 from veilback.core.hpke import HpkeError, decrypt_answer  # noqa: E402
 from veilback.core.report_crypto import ReportKeyError  # noqa: E402
@@ -118,7 +118,8 @@ def summary_rules(conn: psycopg.Connection, cycle_id: str, form: Sequence, free_
             {"owner_rules": conn.execute("SELECT owner_rules FROM cycle WHERE id = %s", (cycle_id,)).fetchone()[0],
              "free_text": free_text}):
         return {}
-    return {"summary_questions": comment_summary.collected((q, name, scored) for q, _, scored, name in form),
+    return {"signed_comments": conn.execute("SELECT summary FROM comment_notice(%s)", (cycle_id,)).fetchone()[0],
+            "summary_questions": comment_summary.collected((q, name, scored) for q, _, scored, name in form),
             "summary_extra": dict(conn.execute("SELECT reviewee, people FROM summary_double_roles(%s)",
                                                (cycle_id,)).fetchall())}
 
@@ -151,6 +152,36 @@ def require_ai_client(conn: psycopg.Connection, cycle_id: str, paraphraser: Para
         paraphraser = make_paraphraser(None, real_data=real_data_for(conn, cycle_id, os.environ))
     if paraphraser.client is None:
         raise AiError(AI_NO_KEY_MESSAGE)
+
+
+def ai_for_cycle(conn: psycopg.Connection, cycle_id: str, env: Any) -> dict[str, bool]:
+    """What the paraphraser of one cycle gets beyond the usual (0333): {} for nearly every one, `summaries_only` = the
+    keys may serve this real cycle's summaries, `no_keys` = they are left out.
+    A real installation that runs a confirmed summaries cycle keeps its key set: its other cycles are opened without
+    it. Everywhere else a key in real mode is refused, as before."""
+    cycle_id = str(uuid.UUID(cycle_id))
+    if run_mode(env) != "real":
+        return {}
+    if conn.execute("SELECT summary_ai_allowed(%s)", (cycle_id,)).fetchone()[0]:
+        return {"summaries_only": True}
+    return {"no_keys": True} if conn.execute("SELECT summary_ai_ever()").fetchone()[0] else {}
+
+
+def keep_originals(conn: psycopg.Connection, cycle_id: str, report_public: bytes, built: Any) -> None:
+    """The pilot comparison (0334): in the job's transaction, in random order, with no log line and no count."""
+    if not conn.execute("SELECT comparison_open_for_storing(%s)", (cycle_id,)).fetchone()[0]:
+        return
+    items = comparison.items(built.reports, built.summary_texts)
+    if not items:
+        return
+    data_key = report_crypto.new_data_key()
+    conn.execute("INSERT INTO comparison_key (cycle_id, kid, wrapped) VALUES (%s, %s, %s)",
+                 (cycle_id, report_crypto.fingerprint(report_public),
+                  report_crypto.wrap_data_key(report_public, cycle_id, data_key)))
+    for kind, text in items:
+        item_id = str(uuid.uuid4())
+        conn.execute("INSERT INTO comparison_item (id, cycle_id, sealed) VALUES (%s, %s, %s::jsonb)",
+                     (item_id, cycle_id, json.dumps(comparison.seal(data_key, cycle_id, item_id, kind, text))))
 
 
 def rewrite_comments(pp, payloads) -> None:
@@ -228,17 +259,27 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
         # r per (reviewee, role) = the L5 re-issues, via the count-only function of 0034 (this role cannot read
         # ballot_reissue): A1 threshold k + r, J6 bound assigned + r.
         reissues = reissue_counts(conn, cycle_id)
+        if reissues:  # 0328: a second access of a form cancelled unsent brings no second answer
+            for name, role, less in conn.execute("SELECT reviewee, role, r FROM cancelled_reissue_counts(%s)",
+                                                 (cycle_id,)).fetchall():
+                reissues[(name, role)] -= less
         # F4: k + r + outside reviewers of the reviewee (0080). No fallback: an error here ends the run.
         outside = outside_counts(conn, cycle_id)
         late = late_counts(conn, cycle_id)  # 0087: reviewers added after launch raise their group's threshold
         summaries = summary_rules(conn, cycle_id, form, free_text)
+        cancelled = None  # 0328: a group with a cancelled form is never shown from one or two answers
+        if conn.execute("SELECT rule_on(%s, 'form_changes')", (cycle_id,)).fetchone()[0]:
+            cancelled = {(name, role): n for name, role, n in conn.execute(
+                "SELECT reviewee, role, n FROM cancelled_group_counts(%s)", (cycle_id,)).fetchall()}
         if summaries.get("summary_questions"):  # before an answer is read, so a refusal says nothing about them
             require_ai_client(conn, cycle_id, paraphraser)
         try:  # J6 (after decryption, bound assigned + r) and J8 ties raise ConflictingAnswers; nothing written yet
             built = build_reports(rows(), cycle_id=cycle_id, questions=questions, manager_counts=manager_counts,
                                   assigned=assigned, k=k, rng=rng, reissues=reissues, outside=outside,
                                   free_text=free_text, question_roles=question_roles, unscored=unscored, late=late,
-                                  rules=rules, competencies={q: name for q, _, _, name in form}, **summaries)  # J4
+                                  rules=rules, competencies={q: name for q, _, _, name in form}, **summaries,  # J4
+                                  cancelled=cancelled,
+                                  small_groups=conn.execute("SELECT rule_on(%s, 'small_groups')", (cycle_id,)).fetchone()[0])
         except ConflictingAnswers:
             raise ConflictError(CONFLICT_MESSAGE) from None
         del secret
@@ -297,6 +338,8 @@ def run(conn: psycopg.Connection, cycle_id: str, shares: Sequence[Share], *, k: 
                 "INSERT INTO report (cycle_id, reviewee, payload) VALUES (%s, %s, %s::jsonb)",
                 (cycle_id, reviewee, seal.seal(reviewee, "payload", payload)),
             )
+        if summaries:
+            keep_originals(conn, cycle_id, report_public, built)
         record_cycle_receipts(conn, cycle_id)  # T3: before the spent tokens go
         destroyed = destroy_cycle_data(conn, cycle_id)
         if destroyed != rows_built:
@@ -391,6 +434,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             with db_guard.connect(dsn) as conn:
                 protocol.check_db(conn)
+                schema_check.check(conn)
                 n = reshuffle(conn, args.cycle)
         except Exception as exc:  # fixed text: the cause could name a table
             print(f"reshuffle failed: {type(exc).__name__}", file=sys.stderr)
@@ -401,10 +445,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         shares = read_shares(sys.stdin)
         with db_guard.connect(dsn) as conn:
             protocol.check_db(conn)  # refuses to run when the database namespace differs from the configured one
+            schema_check.check(conn)
             raw_calls, raw_tokens = os.environ.get(ENV_AI_MAX_CALLS, ""), os.environ.get(ENV_AI_MAX_TOKENS, "")
+            how = ai_for_cycle(conn, args.cycle, os.environ)
+            no_keys = how.get("no_keys")
             paraphraser = make_paraphraser(  # a bad or missing cap value = the default
-                os.environ.get(ENV_AI_KEY) or None,
-                openrouter_key=os.environ.get(ENV_OPENROUTER_KEY) or None,
+                None if no_keys else os.environ.get(ENV_AI_KEY) or None,
+                openrouter_key=None if no_keys else os.environ.get(ENV_OPENROUTER_KEY) or None,
+                summaries_only=how.get("summaries_only", False),
                 openrouter_model=os.environ.get(ENV_OPENROUTER_MODEL) or None,
                 real_data=real_data_for(conn, args.cycle, os.environ),  # P4: real data never shows a verbatim quote
                 max_calls=int(raw_calls) if raw_calls.isdigit() and int(raw_calls) > 0 else DEFAULT_MAX_CALLS,

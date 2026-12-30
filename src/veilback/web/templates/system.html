@@ -1,16 +1,25 @@
 {% extends "shell.html" %}
 {% block title %}Система · {{ brand.title }}{% endblock %}
 {% block body %}
-<div class="pagehead"><div><h1>Система</h1><div class="muted">Стан сервісу. Тут немає ні відповідей, ні звітів.</div></div><div class="right row"></div></div>
-<div class="banner"><div><b>Немає доступу до відповідей і звітів: немає частини ключа.</b> Адміністратор порталу запускає систему, але розшифрувати нічого не може.</div></div>
+<div class="pagehead"><div><h1>Система</h1><div class="muted">{% if admin %}Стан сервісу. {% endif %}Тут немає ні відповідей, ні звітів.</div></div><div class="right row"></div></div>
+{% if admin %}<div class="banner"><div><b>Немає доступу до відповідей і звітів: немає частини ключа.</b> Адміністратор порталу запускає систему, але розшифрувати нічого не може.</div></div>
 <div class="grid4">
 <div class="tile"><b>{{ counts.total }}</b><span>Циклів усього</span></div>
 <div class="tile"><b>{{ counts.active }}</b><span>Активних</span></div>
 <div class="tile"><b>{{ counts.finished }}</b><span>Завершених</span></div>
 <div class="tile"><b>{{ counts.draft }}</b><span>Чернетка</span></div>
-</div>
-<div class="card"><h2>Стан</h2><div class="tablewrap"><table><tr><th>Компонент</th><th>Стан</th><th>Деталі</th></tr>
+</div>{% endif %}
+{% if support_unset %}<div class="note warn" id="support-unset">Адресу підтримки не задано, тому кнопки «Повідомити про проблему» на звітах немає.</div>{% endif %}
+{% if sending %}<div class="card" id="send-mode"><h2>Як надсилаються форми</h2>
+{% if saved == "1" %}<div class="note ok" data-toast>Збережено.</div>{% elif saved %}<div class="note">Змін немає: нічого не збережено.</div>{% endif %}
+<form method="post" action="/app/system/send-mode"><input type="hidden" name="csrf" value="{{ csrf }}">
+<fieldset class="plain" aria-label="Як надсилаються форми">
+<label class="pick"><input type="radio" name="mode" value="launch" {{ "checked" if not sending.together }}> <span>Відомі форми із запуском, а колегам — коли їхній список погоджено</span></label>
+<label class="pick"><input type="radio" name="mode" value="together" {{ "checked" if sending.together }}> <span>Усе разом після погодження</span></label></fieldset>
+<p class="muted small">Діє для нових циклів. Створені цикли лишаються, як були.{% if sending.by %} Востаннє змінено: {{ sending.by }}, {{ sending.at.strftime("%d.%m.%Y %H:%M") }}.{% endif %}</p>
+<button class="btn primary" type="submit">Зберегти</button></form></div>{% endif %}
+{% if rules %}{% include "_anonymity_rules.html" %}{% endif %}
+{% if admin %}<div class="card"><h2>Стан</h2><div class="tablewrap"><table><tr><th>Компонент</th><th>Стан</th><th>Деталі</th></tr>
 {% for r in health %}<tr><td>{{ r.name }}</td><td>{% if r.chip %}<span class="chip">{{ r.chip }}</span>{% elif r.ok %}<span class="chip ok">працює</span>{% else %}<span class="chip warn">потребує уваги</span>{% endif %}</td><td class="muted">{{ r.detail }}</td></tr>
-{% endfor %}</table></div></div>
-{% include "_score_settings.html" %}
+{% endfor %}</table></div></div>{% endif %}
 {% endblock %}

@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any, Collection, Iterable, Mapping, Sequence
 
-from veilback.core.aggregate import Answer, Cell, QuestionResult, Report, aggregate_report
+from veilback.core.aggregate import Answer, Cell, QuestionResult, Report, aggregate_report, SMALL_GROUPS
 from veilback.core import comment_summary, scoring
 from veilback.core.answer_schema import AnswerSchemaError, ParsedAnswer, parse_answer
 
@@ -78,6 +78,34 @@ def scored_payload(made: Report, rules: scoring.Rules | None,
         return payload
     exact = {q.question_id: {g: c.exact for g, c in q.groups.items() if c.shown} for q in made.questions}
     return scoring.add_scores(_two_decimals(payload), competencies or {}, rules, exact)
+
+
+def mark_small_groups(payload: dict[str, Any]) -> None:
+    """A report of a cycle with `small_groups`: no number of colleagues or direct reports who answered stays in it, and
+    a group of theirs without a figure is one where nobody answered, not one hidden for being small."""
+    payload["small_groups"] = True
+    scored = [q for q in payload["questions"] if not q.get("open")]
+    for block in [*scored, payload.get("total") or {}, *(payload.get("topics") or [])]:
+        for group, cell in (block.get("groups") or {}).items():
+            if group not in SMALL_GROUPS:
+                continue
+            cell.pop("n", None)
+            cell.pop("band", None)  # a band says «five or more answered»
+            if cell.get("shown") is False and cell.get("asked") is not False and not cell.get("none"):
+                cell["silent"] = True
+    for q in payload["questions"]:
+        for group in SMALL_GROUPS:
+            (q.get("groups") or {}).get(group, {}).pop("n", None)
+
+
+def strip_touched_groups(payload: dict[str, Any], roles: Collection[str]) -> None:
+    """Switch `form_changes`: a group with a cancelled form keeps no number of answers and no word for why it has no
+    figure. Forms given out minus the cancelled one, set beside the number, would say whether that person answered."""
+    for block in [*payload["questions"], payload.get("total") or {}, *(payload.get("topics") or [])]:
+        for group, cell in (block.get("groups") or {}).items():
+            if group in roles:
+                for key in ("n", "band", "silent"):
+                    cell.pop(key, None)
 
 
 def over_cap(stored: Mapping[tuple[str, str], int], assigned: Mapping[tuple[str, str], int],
@@ -156,6 +184,9 @@ def build_reports(
     competencies: Mapping[str, str | None] | None = None,
     summary_questions: Mapping[str, str] | None = None,
     summary_extra: Mapping[str, int] | None = None,
+    signed_comments: bool = False,
+    small_groups: bool = False,
+    cancelled: Mapping[tuple[str, str], int] | None = None,
 ) -> BuildResult:
     """J3 + J6 + J8 + J4. `questions` is the cycle form's order; `manager_counts` maps reviewee to the number of
     ASSIGNED managers (a reviewee not in the map has none); `assigned` maps (reviewee, role) to the assigned count and
@@ -168,6 +199,12 @@ def build_reports(
     `question_roles` maps a question id to the roles it is asked to (None = all).
     `rules` = the score rules the cycle stored at launch (None = an older cycle, the older formula); `competencies` maps
     a question id to its competency.
+    `small_groups`: the cycle's switch (see `aggregate_report`); the payload says so and holds no count of them.
+    `cancelled` = a cycle with `form_changes` (None = without): (reviewee lower-case, role) -> forms cancelled or
+    colleagues removed after the launch. Such a group never gets the small-groups rule: who is left to answer was chosen
+    after the launch, so it is shown from k + r answers again. It keeps no number of answers, its cancelled forms do not
+    count as given out for a summary, and the person has a report even when nobody answered (else «a report exists»
+    would say that the one form left was sent).
     `summary_questions` (core/comment_summary.collected) = a cycle with comment summaries: no comment reaches a report
     payload, and the texts of the competencies with enough authors come back in `summary_texts`. `summary_extra` maps a
     reviewee (lower case) to the people asked both as peer and direct report."""
@@ -207,6 +244,15 @@ def build_reports(
         extra["peer"] = extra.get("peer", 0) + (outside or {}).get(reviewee.lower(), 0)
         return extra
 
+    touched: dict[str, set[str]] = {}
+    for who, role in cancelled or {}:
+        touched.setdefault(who.lower(), set()).add(role)
+    answered = {reviewee.lower() for reviewee in by_reviewee}
+    for reviewee, _ in sorted(assigned):
+        if reviewee.lower() in touched and reviewee.lower() not in answered:
+            by_reviewee[reviewee] = []
+            answered.add(reviewee.lower())
+
     reports = {
         reviewee: scored_payload(
             aggregate_report(
@@ -221,18 +267,33 @@ def build_reports(
                 unscored=unscored,
                 second_manager=assigned.get((reviewee, "manager2"), 0) > 0,
                 places=1 if rules is None else scoring.PLACES,
+                small=small_groups,
+                firm=touched.get(reviewee.lower(), ()),
             ),
             rules, competencies,
         )
         for reviewee in sorted(by_reviewee)
     }
+    if small_groups:
+        for payload in reports.values():
+            mark_small_groups(payload)
+            if cancelled is not None:
+                payload["firm_groups"] = True  # said for every report of the cycle: it names nobody
+    for reviewee, payload in reports.items():
+        strip_touched_groups(payload, touched.get(reviewee.lower(), ()))
     summary_texts: dict[str, dict[str, list[str]]] = {}
     for reviewee, found in (submissions_of.items() if summary_questions is not None else ()):
         need = comment_summary.needed(k, (summary_extra or {}).get(reviewee.lower(), 0) + sum(
             n for (who, role), n in (reissues or {}).items()
             if who.lower() == reviewee.lower() and role in comment_summary.SOURCE_ROLES))
-        enough = comment_summary.eligible(comment_summary.texts_per_author(found, summary_questions), need,
-                                          sum(assigned.get((reviewee, role), 0) for role in comment_summary.SOURCE_ROLES))
+        given = sum(assigned.get((reviewee, role), 0) - (cancelled or {}).get((reviewee.lower(), role), 0)
+                    for role in comment_summary.SOURCE_ROLES)
+        enough = comment_summary.eligible(comment_summary.texts_per_author(found, summary_questions), need, given)
         if enough:
             summary_texts[reviewee] = enough
+    for reviewee, found in (submissions_of.items() if signed_comments and summary_questions is not None else ()):
+        signed = comment_summary.signed_texts(found, summary_questions, {
+            role: n for (who, role), n in assigned.items() if who == reviewee})
+        if signed and reviewee in reports:
+            reports[reviewee]["signed_comments"] = signed
     return BuildResult(reports, received, rejected, superseded, summary_texts)

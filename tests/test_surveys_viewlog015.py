@@ -70,7 +70,6 @@ def open_report(web, monkeypatch, cid, who, scopes=(), tail="", req=None):
 
     monkeypatch.setattr(rs.templates, "TemplateResponse", respond)
     monkeypatch.setattr(rs, "csrf_token", lambda r: "t")
-    monkeypatch.setattr(rs, "receipt_context", lambda *a: {})
     rs.register(app, SimpleNamespace(get_scopes=lambda c, e: set(scopes)), repo_report, lambda: web, lambda: who)
     report_export.register(app, lambda: web, lambda: who)
     endpoint = next(r.endpoint for r in app.routes if getattr(r, "path", "") == PATH + tail and "GET" in r.methods)

@@ -89,6 +89,11 @@ def test_the_upgrade_leaves_a_released_cycle_as_it_was():
                                                              "peers_open": False,  # 0083
                                                              "intro": "", "archived_at": None,  # 0089
                                                              "reminder_days": [2, 1],  # 0092: the schedule it had
+                                                             "access_closed_at": None, "access_closed_by": None,  # 0270
+                                                             "access_closed_reason": None,
+                                                             "created_at": None,  # 0271: nothing tells when it was made
+                                                             "hr_meeting_link": True,  # 0312: an older cycle keeps HR's link
+                                                             "late_approver": None,  # 0260
                                                              "reminder_middle": False, "reminder_after": False,  # 0140
                                                              "reminder_admins": False,
                                                              "self_cannot_rate": True,  # 0141: the option stays
@@ -97,6 +102,8 @@ def test_the_upgrade_leaves_a_released_cycle_as_it_was():
                                                              "assistant_access": False,  # 0106: closed to assistants
                                                              "report_check": False, "ack_enabled": True,  # 0120: one publication
                                                              "score_rules": None,  # 0130: the older formula
+                                                             "tips_in_report": False, "low_reminder": False,  # 0295: off
+                                                             "low_reminder_days": 7,  # 0320: the week it had
                                                              "owner_rules": False,  # 0190: the rules it was launched with
                                                              "summaries_for_hr": False,  # 0210
                                                              "forms_together": True, 
@@ -104,7 +111,9 @@ def test_the_upgrade_leaves_a_released_cycle_as_it_was():
                                                              "access_confirmed_by": None, "access_confirmed_at": None,
                                                              "access_confirmed_person": None, "access_confirmed_actor": None,
                                                              "created_by": None,  # 0207: not recorded before
-                                                             "trial_owner": None, "trial_started": None}  # 0231: not a trial
+                                                             "trial_owner": None, "trial_started": None,  # 0231: not a trial
+                                                             "team_report": False, "team_intro": None,  # 0315
+                                                             "originals_until": None}  # 0333: keeps no originals
             assert admin.execute(question).fetchone()[0] == {
                 **old_question, "roles": ["self", "manager", "peer", "report"], "scored": True,  # 0065, 0075
                 "competency": None, "required": False,  # 0093

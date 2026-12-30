@@ -1,5 +1,5 @@
 """«Співробітники»: the copy of the company directory for `surveys_admin` and `surveys_hr`: name, work email, department,
-manager, access state, location, the band of the length of service, people who left, when the copy was last refreshed, and the mismatch list of the last refresh (W6).
+manager, access state, job title, people who left, when the copy was last refreshed, and the mismatch list of the last refresh (W6).
 The source system is where a person is changed or removed. An admin may correct a manager and add a person by hand (0151):
 both live beside the copy and outlast the refresh; neither gives a right to sign in. No answer or form state."""
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -56,7 +56,7 @@ def synced_at(conn) -> str | None:
 
 def register(app, repo, get_conn, signed_in_email):
     def show(request, conn, scopes, status_code=200, error=None, form=None):
-        rows = [{**r, "tenure": r["tenure_band"] and tr(r["tenure_band"]), "chip": (ACCESS[r["access"]][0], tr(ACCESS[r["access"]][1]))} for r in repo_directory.people(conn)]
+        rows = [{**r, "chip": (ACCESS[r["access"]][0], tr(ACCESS[r["access"]][1]))} for r in repo_directory.people(conn)]
         me = request.session["email"]
         edit = ((form or {}).get("person") or "").strip().lower()
         if repo_directory.is_own_row(edit, me):  # 0241: no form for one's own manager

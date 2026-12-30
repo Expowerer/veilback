@@ -1,0 +1,4 @@
+{% if own_shared %}<div class="card" id="opened-to-me"><h2>Відкрили мені</h2><div class="muted small">Ці люди самі відкрили вам свій звіт на час.</div><div class="tablewrap"><table>
+<tr><th>Працівник</th><th>Цикл</th><th>Діє до</th></tr>
+{% for s in own_shared %}<tr><td><a href="/app/own-shared/{{ s.id }}"><b>{{ s.reviewee_name }}</b></a></td><td>{{ s.cycle_name }}</td><td>{{ s.until_day.strftime("%d.%m.%Y") }}</td></tr>
+{% endfor %}</table></div></div>{% endif %}

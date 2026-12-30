@@ -125,15 +125,16 @@ def test_a_manager_who_is_no_recipient_is_not_called_missing(env):  # noqa: F811
 
 # ---- who gets the report, on the form
 @pytest.mark.parametrize("lang, alone, together", [
-    ("uk", "Звіт отримає лише людина, про яку ця форма; HR оцінок не бачить;",
-     "Звіт отримають: людина, про яку ця форма, прямий керівник, ще названі люди: 2; HR оцінок не бачить;"),
-    ("en", "Only the person this form is about gets the report; HR do not see the scores;",
-     "The report goes to: the person this form is about, the direct manager, more named people: 2; HR do not see the scores;")])
+    ("uk", "Звіт отримає лише людина, про яку ця форма; HR оцінок не бачить.",
+     "Звіт отримають: людина, про яку ця форма, прямий керівник, ще названі люди: 2; HR оцінок не бачить."),
+    ("en", "Only the person this form is about gets the report; HR do not see the scores.",
+     "The report goes to: the person this form is about, the direct manager, more named people: 2; HR do not see the scores.")])
 def test_the_line_about_the_readers_is_one_plain_sentence(lang, alone, together):
     token = i18n.use(lang)
     try:
         nobody = {"manager": False, "manager2": False, "named": 0, "hr": False}
         assert answer_form.r4_readers(nobody)["readers"] == alone
+        assert ("HR" in answer_form.r4_readers(nobody)["opens"]) and ("обмежений" if lang == "uk" else "limited time") in answer_form.r4_readers()["opens"]
         assert answer_form.r4_readers({**nobody, "manager": True, "named": 2})["readers"] == together
     finally:
         i18n.reset(token)
@@ -302,7 +303,7 @@ def test_only_the_hr_list_reads_how_many_reports_are_not_opened(team):  # noqa: 
     cid = team_cycle(team, "zzWAIT", by("mgr", (4, 4, 4), (4, 4, 4), (4, 4, 4), (4, 4, 4)), checked=("p1",), new_rules=True)
     team.db.execute("UPDATE report SET released_at = now() WHERE cycle_id = %s AND checked_at IS NOT NULL", (cid,))
     report = f"/app/reports/{cid}/{mail('p1')}"
-    people = browsers(app_of(team), "hr", "exec", "p1")
+    people = browsers(app_of(team), "hr", "exec", "p1", "mgr")
 
     def line(who, url, mark):
         page = people[who].get(url)
@@ -312,14 +313,15 @@ def test_only_the_hr_list_reads_how_many_reports_are_not_opened(team):  # noqa: 
     for who in ("hr", "exec"):  # HR outside the list and the top management
         assert line(who, "/app/heatmap", "not-opened") == \
             "Цикл «zzWAIT»: ще не всі звіти відкрито. Аналітика цього циклу зʼявиться, коли відкрито всі."
-    assert line("p1", report, "median-waits") == "Медіана відділу зʼявиться, коли відкрито всі звіти циклу."
+    assert "median-waits" not in people["p1"].get(report).text  # SCR-3: no median on one's own report
+    assert line("mgr", report, "median-waits") == "Типова оцінка у відділі зʼявиться, коли відкрито всі звіти циклу."
     on_the_list(team, cid, "hr")
     assert "ще не відкрито звітів: 3." in line("hr", "/app/heatmap", "not-opened")
     english(people["exec"])
     assert "not all reports are opened yet. The analytics" in line("exec", "/app/heatmap", "not-opened")
-    hr_too(team, "p1")  # a person of the list reads the number under the median of their own report too
-    on_the_list(team, cid, "p1")
-    assert line("p1", report, "median-waits").endswith("Ще не відкрито: 3.")
+    hr_too(team, "mgr")  # a person of the list reads the number under the median of the report too
+    on_the_list(team, cid, "mgr")
+    assert line("mgr", report, "median-waits").endswith("Ще не відкрито: 3.")
 
 
 # ---- the administrator whose own list needs somebody else
@@ -330,11 +332,11 @@ def own_row(w, cid, reviewer, role):
 
 @needs_db
 @pytest.mark.parametrize("mode, text, english_text", [
-    ("employee", "Керівника в довіднику не знайдено: ваш список затверджує інший адміністратор циклу або HR.",
+    ("employee", "Керівника в довіднику не знайдено: ваш список погоджує інший адміністратор циклу або HR.",
      "your list is approved by another administrator of the cycle or by HR."),
     ("manager", "Керівника в довіднику не знайдено: колег у ваш список додає інший адміністратор циклу.",
      "another administrator of the cycle adds the peers to your list."),
-    ("approver", "Ваш власний список затверджує інший адміністратор циклу або HR.",
+    ("approver", "Ваш власний список погоджує інший адміністратор циклу або HR.",
      "Your own list is approved by another administrator of the cycle or by HR.")])
 def test_an_administrator_reads_who_approves_their_own_list(w, dbname, mode, text, english_text):  # noqa: F811
     cid = w.cycle(mode=mode, approver=w.hr if mode == "approver" else None)
@@ -356,7 +358,7 @@ def test_the_waiting_own_list_of_an_administrator_who_assigns_the_peers(w, dbnam
     cid = w.cycle(mode="admin", people=("a",))
     own_row(w, cid, w.hr, "self")
     c, url = signed(app_on(dbname), w.hr), f"/app/nominate?cycle={cid}"
-    text = "Ваш власний список затверджує інший адміністратор циклу або HR."
+    text = "Ваш власний список погоджує інший адміністратор циклу або HR."
     assert text not in c.get(url).text
     w.launch(cid)
     page = c.get(url).text

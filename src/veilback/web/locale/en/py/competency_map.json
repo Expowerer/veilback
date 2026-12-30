@@ -1,8 +1,15 @@
 {
- "Назви компетенцій": "Competency names",
  "Оберіть обидві назви зі списку: інших назв немає в жодній анкеті.": "Choose both names from the list: no form has any other name.",
  "Стара й нова назви однакові.": "The old and the new name are the same.",
  "Ця стара назва вже має відповідник. Спершу скасуйте його.": "This old name has a match already. Cancel it first.",
  "Так вийшло б коло: нова назва вже веде до цієї старої.": "This would make a circle: the new name already leads to this old one.",
- "Цього відповідника вже немає в списку.": "This match is no longer in the list."
+ "Цього відповідника вже немає в списку.": "This match is no longer in the list.",
+ "Компетенції": "Competencies",
+ "Вкажіть назву компетенції (до 100 символів) і опис українською (кожен опис до {n} символів).": "Enter the competency name (up to 100 characters) and a description in Ukrainian (each description up to {n} characters).",
+ "Ця компетенція вже є в переліку: змініть її опис там.": "This competency is in the list already: change its description there.",
+ "Цієї компетенції вже немає в переліку.": "This competency is no longer in the list.",
+ "Список збережено.": "List saved.",
+ "Заміну скасовано: ці дві назви знову порівнюються як різні компетенції.": "Match cancelled: these two names count as different competencies again.",
+ "Опис збережено.": "Description saved.",
+ "Компетенцію прибрано з переліку.": "Competency removed from the list."
 }

@@ -226,7 +226,7 @@ def test_k11_test_launch_passes_the_three_frozen_holders_and_only_admins_may(env
     csrf = sign_in("emp@x.test")
     assert client.post(url, data={"csrf": csrf, **PICKS}).status_code == 403
     csrf = sign_in("admin@x.test")
-    assert "аудит безпеки ще не пройдено" in client.get(url).text
+    assert ">тестовий режим</span>" in client.get(url).text
     assert client.post(url, data={"csrf": csrf, **PICKS, "holder3": "a@x.test"}).status_code == 400
     assert not calls["launch"]
     assert client.post(url, data={"csrf": csrf, **PICKS}).status_code == 303

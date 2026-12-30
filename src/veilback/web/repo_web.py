@@ -68,7 +68,9 @@ def get_scopes(conn, email) -> set:
     for the person it was issued to (`person_key`), never for whoever holds the address now."""
     rows = conn.execute(
         """SELECT g.scope FROM directory_grant g JOIN directory d ON d.person_key = g.person_key
-            WHERE lower(d.work_email) = lower(%s)""", (email,)
+            WHERE lower(d.work_email) = lower(%s)
+           UNION SELECT 'surveys_pulse' FROM directory WHERE lower(work_email) = lower(%s) AND pulse_right(person_key)""",
+        (email, email)
     ).fetchall()
     return {r["scope"] for r in rows}
 
@@ -76,6 +78,16 @@ def get_scopes(conn, email) -> set:
 def has_anyone(conn, email) -> bool:
     """The sidebar question about «Моя команда» (`repo_team.has_anyone`)."""
     return repo_team.has_anyone(conn, email)
+
+
+def may_compare(conn, email) -> bool:
+    """The sidebar question about the pilot comparison (0334): a named reader of some cycle's originals, today."""
+    return conn.execute("SELECT 1 FROM comparison_cycles(%s) WHERE may_read LIMIT 1", (email,)).fetchone() is not None
+
+
+def may_stop(conn, email) -> bool:
+    """The sidebar question about stopping a real cycle (0350)."""
+    return conn.execute("SELECT 1 FROM cycle_stop_list(%s) LIMIT 1", (email,)).fetchone() is not None
 
 
 def list_my_cycles(conn, email):
@@ -108,6 +120,9 @@ def list_peer_choices(conn, email):
     out = []
     for c in repo_nominate.open_cycles(conn, email):
         draft, mode = c["status"] == "draft", c["reviewer_mode"]
+        if c.get("late_mine"):  # 0260: a colleague asked for after the launch waits for this person
+            out.append({**c, "adds": False})
+            continue
         if mode == "admin" or not c["peers_open"]:  # after the launch too: a waiting list there is the admin's (0150)
             continue
         adds = mode == "manager" and c["leads"] if draft else mode != "approver" and c["led_wait"]
@@ -121,6 +136,7 @@ def list_my_tasks(conn, email):
     """The reviewer rows of this person only (never what others review or who reviews them)."""
     return conn.execute(
         """SELECT c.id AS cycle_id, p.reviewee, p.role, p.done, p.declined,
+                  form_cancelled(p.cycle_id, p.reviewee, p.reviewer, p.role) AS cancelled,
                   COALESCE(d.display_name, p.reviewee) AS reviewee_name,
                   EXISTS (SELECT 1 FROM issuance i WHERE i.cycle_id = p.cycle_id AND lower(i.reviewer) = lower(p.reviewer)
                            AND lower(i.reviewee) = lower(p.reviewee) AND i.role = p.role) AS issued,
@@ -185,6 +201,7 @@ def find_issuance(conn, cycle_id, reviewer, reviewee, role):
                                  = (i.cycle_id, i.reviewer, i.reviewee, i.role)
             WHERE c.status = 'launched' AND p.approved
               AND (NOT c.owner_rules OR c.closes_at IS NULL OR c.closes_at > clock_timestamp())
+              AND (p.done OR NOT form_cancelled(p.cycle_id, p.reviewee, p.reviewer, p.role))
               AND i.cycle_id = %s AND lower(i.reviewer) = lower(%s)
               AND lower(i.reviewee) = lower(%s) AND i.role = %s""",
         (cycle_id, reviewer, reviewee, role),
@@ -204,6 +221,7 @@ def claim_issuance(conn, cycle_id, reviewer, reviewee, role, blinded_hash) -> st
               AND (NOT c.owner_rules OR c.closes_at IS NULL OR c.closes_at > clock_timestamp())
               AND p.cycle_id = %s AND lower(p.reviewer) = lower(%s)
               AND lower(p.reviewee) = lower(%s) AND p.role = %s AND NOT p.declined
+              AND NOT form_cancelled(p.cycle_id, p.reviewee, p.reviewer, p.role)
               FOR SHARE OF p
            RETURNING reviewee""",
         (blinded_hash, cycle_id, reviewer, reviewee, role),

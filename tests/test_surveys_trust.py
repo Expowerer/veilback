@@ -104,3 +104,14 @@ def test_trust_page_states_the_real_limits_of_the_admin_and_the_ballot_profile(c
     assert "двох тримачів" in text and "цілий ключ" in text and "памʼяті" in text  # quorum, whole key in memory
     assert "draft-irtf-cfrg-partially-blind-rsa" in text and "Незалежної криптографічної перевірки немає" in text
     assert "локальні сліди" in text  # browser traces remain
+
+
+def test_the_trust_page_states_the_small_group_rule_and_the_missing_audit(client, msal, monkeypatch):
+    monkeypatch.setattr(trust, "latest_counts", lambda conn: None)
+    sign_in(client, msal)
+    monkeypatch.setattr(client.app.state, "run_mode", "real", raising=False)
+    assert "аудит безпеки" not in client.get("/app/trust").text
+    monkeypatch.setattr(client.app.state, "run_mode", "test", raising=False)
+    text = client.get("/app/trust").text
+    assert "Якщо відповіло менше ніж 3 колеги або підлеглі, їхніх оцінок і коментарів не бачить ніхто." in text
+    assert "тест · аудит безпеки ще не пройдено" in text

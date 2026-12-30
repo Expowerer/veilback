@@ -32,6 +32,7 @@ def test_stage(status, reports, index):
     (dict(status="released", has_reports=True), "done", "staff"),
     (dict(status="abandoned"), "abandoned", None),
     (dict(status="released", archived=True), "archived", None),
+    (dict(status="released", archived=True, access_closed=True), "access_closed", None),
 ])
 def test_next_action(facts, code, who):
     got = cs.next_action(cs.Facts(admin=True, hr=True, **facts))
@@ -57,7 +58,7 @@ def test_tabs_of_each_reader():
     assert [t for t, _ in cs.tabs(True, False, "launched")] == list(cs.TABS)
     assert cs.tabs(False, True, "launched") == [("progress", True), ("reports", True)]
     assert cs.tabs(False, False, "launched") == []
-    assert [t for t, on in cs.tabs(True, True, "draft") if on] == ["people", "questions", "rules"]
+    assert [t for t, on in cs.tabs(True, True, "draft") if on] == ["questions", "people", "rules"]
 
 
 def test_report_and_list_states():

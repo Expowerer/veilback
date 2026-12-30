@@ -1,0 +1,7 @@
+{# Several reports of one cycle in one file (0330). Sorted by name; the address and the file name hold no person. #}
+{% for c in file_lists %}<div class="card noprint" id="file-list"><h2>Звіти одним файлом: {{ c.name }}</h2>
+<p class="muted small">Позначте людей або не позначайте нікого, щоб узяти всіх. У файлі те саме, що ви бачите у звітах. Кожна людина бачить, хто і коли зробив файл з її звіту.</p>
+<form method="post" action="/app/report-files/{{ c.cycle_id }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% for r in c.reports %}<div><label><input type="checkbox" name="reviewee" value="{{ r.link_key }}"> {{ r.reviewee_name }}</label></div>
+{% endfor %}<div class="row mt8"><button class="btn sm" type="submit" name="kind" value="csv">Завантажити CSV</button><button class="btn sm" type="submit" name="kind" value="print">Версія для друку</button></div></form></div>
+{% endfor %}

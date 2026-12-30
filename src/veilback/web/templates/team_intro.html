@@ -1,0 +1,11 @@
+{% extends "shell.html" %}
+{% block title %}Вступ до звіту команди · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Вступ до звіту команди: {{ cycle.name }}</h1>
+<div class="muted">Цей текст керівники бачать угорі звіту команди. Один текст на весь цикл.</div></div></div>
+{% if error %}<div class="note bad" id="intro-error">{{ error }}</div>{% endif %}
+{% if saved %}<div class="note ok" id="intro-saved">Збережено.</div>{% endif %}
+<form method="post" class="card"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="intro-text">Текст (можна залишити порожнім)</label><textarea id="intro-text" class="maxw520" name="text" rows="8" maxlength="{{ max }}">{{ text }}</textarea></div>
+<button class="btn" type="submit">Зберегти</button></form>
+{% endblock %}

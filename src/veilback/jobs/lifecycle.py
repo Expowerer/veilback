@@ -25,7 +25,7 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
 
 import psycopg
 
-from veilback.core import db_guard, protocol
+from veilback.core import db_guard, protocol, schema_check
 from veilback.core.run_mode import REAL, run_mode
 from veilback.jobs import pulse_aggregate_destroy as pulse_job
 from veilback.jobs.aggregate_destroy import ENV_DSN, destroy_cycle_data, set_published_counts, spent_count
@@ -92,7 +92,9 @@ def _abandon(conn: psycopg.Connection, cycle_id: str, actor: str, holder: str, r
         destroyed = destroy_cycle_data(conn, cycle_id)
         # published as answers, one per spent permit: further versions of a changed answer are not counted
         destroyed = min(destroyed, spent) or destroyed
-        if row[1] == "pulse":  # pulse rule P16: issued from the pulse roster (before it goes), then the roster goes
+        if conn.execute("SELECT cycle_stopped(%s)", (cycle_id,)).fetchone()[0]:
+            destroyed = 0  # 0350: a cycle two people stopped: no number of its answers is published or returned
+        elif row[1] == "pulse":  # pulse rule P16: issued from the pulse roster (before it goes), then the roster goes
             pulse_job._publish_counts(conn, cycle_id, destroyed, 0, destroyed)
             conn.execute("SELECT pulse_destroy_roster(%s)", (cycle_id,))
         else:
@@ -166,8 +168,9 @@ def close_due(conn: psycopg.Connection) -> list[str]:
 
 
 def carry_out_cancellations(conn: psycopg.Connection) -> list[str]:
-    """Abandon every test cycle an administrator cancelled: the answers are destroyed unread, counts published with the
-    reason 'cancelled'. A cycle whose relay close flush is not done yet waits. Returns the abandoned ids."""
+    """Abandon every test cycle an administrator cancelled and every real cycle two people stopped (0350): the answers
+    are destroyed unread, with the reason 'cancelled' (counts only for a test cycle). A cycle whose relay close flush is
+    not done yet waits. Returns the abandoned ids."""
     done = []
     for cycle_id, actor in conn.execute("SELECT cycle_id, actor FROM pending_cycle_cancellations()").fetchall():
         try:
@@ -189,10 +192,15 @@ def run_pending(conn: psycopg.Connection, env=None) -> dict[str, list[str]]:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Abandon one real cycle whose key holders are gone (final, answers destroyed unread).")
-    ap.add_argument("--abandon", required=True, type=uuid.UUID, metavar="CYCLE", help="the cycle's id, as the unlock worker printed it")
-    ap.add_argument("--operator", required=True, help="your work email, stored in the audit log")
+    ap = argparse.ArgumentParser(description="Abandon one real cycle whose key holders are gone, or carry out the "
+                                             "stops two people confirmed (final, answers destroyed unread).")
+    what = ap.add_mutually_exclusive_group(required=True)
+    what.add_argument("--abandon", type=uuid.UUID, metavar="CYCLE", help="the cycle's id, as the unlock worker printed it")
+    what.add_argument("--cancellations", action="store_true", help="destroy the answers of the confirmed stops")
+    ap.add_argument("--operator", help="your work email, stored in the audit log (with --abandon)")
     args = ap.parse_args(argv)
+    if args.abandon and not args.operator:
+        ap.error("--abandon needs --operator")
     dsn = os.environ.get(ENV_DSN)
     if not dsn:
         print("the surveys_aggregate connection env var is not set", file=sys.stderr)
@@ -200,7 +208,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         with db_guard.connect(dsn, autocommit=True) as conn:
             protocol.check_db(conn)  # refuses to run when the database namespace differs from the configured one
-            counts = abandon_confirmed(conn, str(args.abandon), operator=args.operator)
+            schema_check.check(conn)
+            if args.cancellations:
+                counts = {"cancelled": carry_out_cancellations(conn)}
+            else:
+                counts = abandon_confirmed(conn, str(args.abandon), operator=args.operator)
     except LifecycleError as exc:  # our own fixed texts
         print(f"refused: {exc}", file=sys.stderr)
         return 1

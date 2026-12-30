@@ -39,9 +39,9 @@ def test_n2_duplicate_and_max():  # rule: N2
 def test_n3_status_chip():  # rule: N3
     row = {"approved": False, "nominated_by": "bob@x.test", "reviewee": "bob@x.test"}
     assert nominate.status_of(row)[1] == "Очікує рішення"
-    assert nominate.status_of({**row, "approved": True})[1] == "Затверджено"
+    assert nominate.status_of({**row, "approved": True})[1] == "Погоджено"
     assert nominate.status_of({**row, "approved": True, "nominated_by": "mia@x.test"})[1] == "Додано керівником"
-    assert nominate.status_of({**row, "approved": True, "nominated_by": None})[1] == "Затверджено"  # seeded row
+    assert nominate.status_of({**row, "approved": True, "nominated_by": None})[1] == "Погоджено"  # seeded row
 
 
 class FakeNom:
@@ -259,7 +259,7 @@ def test_approver_mode_routes(env, monkeypatch):
     assert "Cat C" not in client.get("/app/nominate").text.split("<datalist")[0]
     token = sign_in("zed@x.test")
     page = client.get("/app/nominate").text
-    assert "Списки на затвердження" in page and ">Затвердити<" in page and "Додати колегу для" not in page
+    assert "Списки на погодження" in page and ">Погодити<" in page and "Додати колегу для" not in page
     assert client.post("/app/nominate/decide", data={**decide, "csrf": token}).status_code == 303
     assert client.post("/app/nominate/decide", data={**decide, "reviewee": "zed@x.test", "csrf": token}).status_code == 403
     token = sign_in("ann@x.test")
@@ -362,7 +362,7 @@ def test_the_switcher_and_the_heading_say_which_cycle_is_a_draft(env, monkeypatc
     monkeypatch.setattr(repo_nominate, "pick_cycle", lambda conn, cid=None: draft)
     sign_in("bob@x.test")
     page = client.get("/app/nominate").text
-    assert "Old cycle · Активний" in page and "New cycle · Вибір колег" in page
+    assert "Old cycle · Триває збір" in page and "New cycle · Вибір колег" in page
     assert "Цикл ще не запущено" in page
 
 

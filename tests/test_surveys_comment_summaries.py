@@ -274,7 +274,7 @@ def test_fields_stand_only_where_a_text_is_read():
 
 
 # --- the job and the database -----------------------------------------------------------------------------------------
-def _closed_cycle(admin, as_role, roles):
+def _closed_cycle(admin, as_role, roles, before=None, comments=ORIGINALS):
     """A real launch by the new rules; one ballot per entry of `roles`, the ones after the third without a comment."""
     secret, pub = _keys()
     cid = str(admin.execute("INSERT INTO cycle (name, free_text, ai_paraphrase) VALUES ('TEST summary', true, true) "
@@ -288,6 +288,8 @@ def _closed_cycle(admin, as_role, roles):
     admin.execute("INSERT INTO cycle_key (cycle_id, hpke_public_key, hpke_fingerprint) VALUES (%s, %s, %s)",
                   (cid, pub, public_key_fingerprint(secret)))
     admin.execute("INSERT INTO published_counts (cycle_id) VALUES (%s) ON CONFLICT DO NOTHING", (cid,))
+    if before:
+        before(cid)
     admin.execute("UPDATE cycle SET status = 'launched' WHERE id = %s", (cid,))
 
     class Pool:
@@ -296,7 +298,7 @@ def _closed_cycle(admin, as_role, roles):
 
     batcher = relay._pg_batcher(Pool())
     for i, role in enumerate(roles):
-        batcher.add(check(Ballot(cid, role).body(1, 4, hpke=pub, comment=ORIGINALS[i] if i < 3 else None)))
+        batcher.add(check(Ballot(cid, role).body(1, 4, hpke=pub, comment=comments[i] if i < len(comments) else None)))
         batcher.flush()
     admin.execute("UPDATE cycle SET status = 'closed' WHERE id = %s", (cid,))
     batcher.flush_cycle(cid)
@@ -447,6 +449,7 @@ def test_without_a_summary_the_page_says_one_neutral_line(env):  # noqa: F811
     path = _report(env, for_hr=False, summary=False)
     page = browsers(app_of(env), "ann")["ann"].get(path).text
     assert comment_summaries.NONE_LINE in page and 'class="competency-summary"' in page
+    assert page.index('class="competency-summary"') > page.index('id="hidden-why"')  # after the comparison, not in it
 
 
 def test_an_open_question_nobody_will_see_is_warned_about_at_the_question():  # 5.1

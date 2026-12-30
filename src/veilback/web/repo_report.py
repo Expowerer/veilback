@@ -12,12 +12,16 @@ from veilback.web.holders import is_system_person
 # An acknowledgement of an older version does not count: a corrected report asks again. For a query with `report r`.
 ACKNOWLEDGED = ("CASE WHEN r.corrected_at IS NULL OR r.acknowledged_at > r.corrected_at "
                 "THEN r.acknowledged_at END")
-# For a query with `report r`: the report's cycle is not in the archive (0089). While a cycle is archived nobody reads
-# its results; an archived report is answered like one that is not there, and «Відновити» gives everything back. Every
-# query that reads results carries this (or `archived_at IS NULL` on its cycle) in the SAME statement that reads them, so
-# nothing is served after the archive click. `tests/test_surveys_archive.py` fails on a new query of `report` without it.
-# The share view and functions of the database have the same rule (0109).
-OPEN_REPORT = "NOT EXISTS (SELECT 1 FROM cycle ac WHERE ac.id = r.cycle_id AND ac.archived_at IS NOT NULL)"
+# For a query with `report r`: access to the reports of its cycle is not closed (0270). While it is closed nobody reads
+# the results; such a report is answered like one that is not there, and reopening gives everything back. Every query that
+# reads results carries this (or `access_closed_at IS NULL` on its cycle) in the SAME statement that reads them, so nothing
+# is served after the click. `tests/test_surveys_archive.py` fails on a new query of `report` without it. The share view
+# and functions of the database have the same rule (0109, 0270). The archive (0089) only hides a cycle from the list.
+# HR closes and opens one published report the same way (0310): `r.access_closed_at`.
+CYCLE_OPEN = "NOT EXISTS (SELECT 1 FROM cycle ac WHERE ac.id = r.cycle_id AND ac.access_closed_at IS NOT NULL)"
+OPEN_REPORT = "(" + CYCLE_OPEN + " AND r.access_closed_at IS NULL)"
+# CYCLE_OPEN alone = the lists of names and states HR keeps (a closed report stands there as «Доступ закрито») and the
+# team median, which would otherwise give the closed person's score away by subtraction. Never to read one report.
 ME = "(SELECT d.person_key FROM directory d WHERE lower(d.work_email) = lower(%s))"  # the signed-in person
 # For a query with `report r`: the person the report is about is still in the directory (by person key, so a rename
 # keeps it). After they leave, only HR reads the report, also one published before (the manager loses access).
@@ -41,7 +45,9 @@ LEFT = "(r.reviewee_left OR (r.reviewee_person IS NOT NULL AND NOT " + STILL_HER
 # For a query with `report r`: the reader can open this report or knows it already (HR, own, as its manager, shared with
 # them). Parameters: is_hr, then the address three times. Used by every figure made of several reports.
 READER_KNOWS = ("COALESCE(%s OR r.reviewee_person = " + ME + " OR " + RECIPIENT + """
-                           OR EXISTS (SELECT 1 FROM report_share_live s WHERE s.cycle_id = r.cycle_id
+                           OR EXISTS (SELECT 1 FROM (SELECT cycle_id, reviewee, recipient_person FROM report_share_live
+                                              UNION ALL SELECT cycle_id, reviewee, recipient_person FROM report_self_share_known) s
+                                      WHERE s.cycle_id = r.cycle_id
                                         AND lower(s.reviewee) = lower(r.reviewee) AND s.recipient_person = """ + ME + "), false)")
 
 
@@ -104,6 +110,12 @@ def own_published(conn, email, limit=3) -> list:
         """SELECT r.cycle_id, r.reviewee, r.link_key, c.name AS cycle_name FROM report r JOIN cycle c ON c.id = r.cycle_id
             WHERE c.status IN ('closed', 'released') AND r.released_at IS NOT NULL AND r.reviewee_person = """ + ME + """
               AND """ + OPEN_REPORT + " ORDER BY r.released_at DESC, c.name LIMIT %s", (email, limit)).fetchall()
+
+
+def own_paused(conn, email) -> bool:
+    """HR closed a published report about the signed-in person (0310): one line for them, no name, figure or reason."""
+    return conn.execute("SELECT 1 FROM report r WHERE r.released_at IS NOT NULL AND r.access_closed_at IS NOT NULL "
+                        "AND r.reviewee_person = " + ME + " AND " + CYCLE_OPEN + " LIMIT 1", (email,)).fetchone() is not None
 
 
 def own_key(conn, email) -> str | None:
@@ -254,7 +266,8 @@ def team_reports(conn, cycle_id, reviewee, email, is_hr: bool):
     rows of (payload, known, new), `known` = this viewer can open that report or could before, `new` = a cycle under the
     rules of 0190 (its median needs more people). Only a `released` cycle: the
     whole team is published at once. Leavers STAY in (unlike the heatmap): dropping one later would change the figure
-    between two views and give that person's score by subtraction. No department = no team."""
+    between two views and give that person's score by subtraction; a report HR closed stays in for the same reason.
+    No department = no team."""
     rows = conn.execute(
         """SELECT r.reviewee, r.payload, c.owner_rules,
                   """ + READER_KNOWS + """ AS known
@@ -263,7 +276,7 @@ def team_reports(conn, cycle_id, reviewee, email, is_hr: bool):
             WHERE t.cycle_id = %s AND lower(t.reviewee) = lower(%s) AND t.released_at IS NOT NULL
               AND c.status = 'released' AND r.released_at IS NOT NULL AND lower(r.reviewee) <> lower(t.reviewee)
               AND NOT report_is_protected(r.cycle_id, r.reviewee_person)  -- 0190: HR staff are in no summary
-              AND """ + OPEN_REPORT,
+              AND """ + CYCLE_OPEN,
         (is_hr, email, email, email, cycle_id, reviewee),
     ).fetchall()
     if not rows:

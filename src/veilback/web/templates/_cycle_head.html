@@ -9,9 +9,12 @@
 <ol class="stages" id="stages" aria-label="Етап циклу">
 {% for s in frame.stages %}<li class="{{ s.state }}"{% if s.state == "now" %} aria-current="step"{% endif %}><b>{{ s.title }}</b>{% if s.state == "now" %} <small>зараз</small>{% elif s.state == "done" %} <small>пройдено</small>{% endif %}</li>
 {% endfor %}</ol>
-<section class="card next-action" id="next-action" data-code="{{ frame.next.code }}" aria-labelledby="next-title">
+{% if frame.checklist and frame.next.code != "launching" %}{% set on_list = request.url.path == "/app/admin/cycles/" ~ frame.id ~ "/launch" %}{% if not on_list %}<section class="card next-action" id="next-action" data-code="{{ frame.next.code }}" aria-labelledby="next-title">
+<div><h2 id="next-title">До запуску відкрито пунктів: {{ frame.checklist|length }}</h2>{% if frame.cancelled %}<p id="approval-cancelled">{{ frame.cancelled }}</p>{% endif %}</div>
+<div class="row"><a class="btn" id="checklist-link" {% if guard %}data-needs-saved {% endif %}href="/app/admin/cycles/{{ frame.id }}/launch">Чекліст запуску</a></div></section>{% endif %}
+{% else %}<section class="card next-action" id="next-action" data-code="{{ frame.next.code }}" aria-labelledby="next-title">
 <div><div class="muted small">Наступна дія</div><h2 id="next-title">{{ frame.next.title }}</h2><p>{{ frame.next.sentence }}{% if frame.next.who %} <span id="next-who">{{ frame.next.who }}</span>{% endif %}</p></div>
-{% if frame.next.href or frame.next.launch %}<div class="row">{% if frame.next.href %}<a class="btn{{ "" if frame.next.plain else " primary" }}" id="next-button" {% if guard %}data-needs-saved {% endif %}href="{{ frame.next.href }}">{{ frame.next.button }}</a>{% endif %}{% if frame.next.launch %}<a class="btn" id="next-launch" {% if guard %}data-needs-saved {% endif %}href="{{ frame.next.launch }}">Перейти до запуску</a>{% endif %}</div>{% endif %}</section>
+{% if frame.next.href or frame.next.launch %}<div class="row">{% if frame.next.href %}<a class="btn{{ "" if frame.next.plain else " primary" }}" id="next-button" {% if guard %}data-needs-saved {% endif %}href="{{ frame.next.href }}">{{ frame.next.button }}</a>{% endif %}{% if frame.next.launch %}<a class="btn" id="next-launch" {% if guard %}data-needs-saved {% endif %}href="{{ frame.next.launch }}">Перейти до запуску</a>{% endif %}</div>{% endif %}</section>{% endif %}
 <nav class="tabs cycle-tabs" aria-label="Розділи циклу"{% if tabs_group %} data-tabs="{{ tabs_group }}"{% endif %}>
 {% for t in frame.tabs %}{% if t.href %}<a href="{{ t.href }}"{% if t.key == frame.tab %} class="on" aria-current="page"{% endif %}{% if local_tabs and t.key in local_tabs %} data-tab="{{ local_tabs[t.key] }}"{% elif guard %} data-needs-saved{% endif %}>{{ t.title }}</a>
 {% else %}<span class="off" title="Зʼявиться після запуску">{{ t.title }}</span>

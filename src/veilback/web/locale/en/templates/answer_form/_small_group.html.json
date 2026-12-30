@@ -1,4 +1,7 @@
 {
  "Про цю людину в цій ролі запитали менше ніж": "Fewer than",
- "людей, тому оцінок цієї групи у звіті не буде.": "people were asked about this person in this role, so the scores of this group will not be in the report."
+ "людей, тому оцінок цієї групи у звіті не буде.": "people were asked about this person in this role, so the scores of this group will not be in the report.",
+ "Ви єдина людина, яка оцінює цю людину в цій ролі, тож вашу оцінку буде видно у звіті. Ви можете відмовитися без пояснень. Якщо з вашої групи ніхто не відповість, це теж буде видно у звіті.": "You are the only person who reviews this person in this role, so your rating will be visible in the report. You may decline without giving a reason. If nobody of your group answers, the report will show that too.",
+ "У вашій групі менше трьох людей, тож вашу оцінку можна вгадати. Ви можете відмовитися без пояснень. Якщо з вашої групи ніхто не відповість, це теж буде видно у звіті.": "Your group has fewer than three people, so your rating can be guessed. You may decline without giving a reason. If nobody of your group answers, the report will show that too.",
+ "Оцінки вашої групи будуть у звіті, навіть якщо відповість лише один чи двоє.": "The scores of your group will be in the report even when only one or two answer."
 }

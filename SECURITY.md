@@ -80,6 +80,9 @@ None of this has had an independent review.
 
 - **Outside reviewers never count toward the threshold of 3.** Each one raises the peer group's threshold by one (migration
   0080), so an admin who controls outside mailboxes cannot subtract their answers and be left with one colleague's.
+  With the rule «small groups» on for a cycle the threshold holds comments only: scores of colleagues and direct reports
+  are shown from one answer and can be guessed, everybody is told before answering (docs/anonymity.md). A group from
+  which a form was cancelled after the launch keeps the ordinary threshold.
 - **Guest sign-in is as strong as the guest's mailbox.** The link's token is in the URL fragment, which no server or proxy
   sees, and a code works only in the browser that asked for it. Whoever reads the mailbox, or the mail workflow live, can still open the link
   and ask for a code of their own. Do not keep saved executions of a mail workflow. In test and dev mode the inviting admin
@@ -98,6 +101,11 @@ None of this has had an independent review.
   which only one person answered is not caught. It can also refuse a harmless wave whose size is close to an earlier one.
 - **Test answers can be told from real ones.** The buttons that fill in for others write fixed sentences. The pulse button works only on
   a wave with system-held keys, whose form says there is no anonymity. The 360 button exists in dev run mode only.
+
+## Kept originals of a pilot comparison
+
+With the rule «comparison with originals» on for a cycle, comments as written survive the count, sealed to the report
+key, until the date the cycle named (docs/anonymity.md). The web process can open them; database backups hold them.
 
 ## Known limitations (v0.1.6)
 

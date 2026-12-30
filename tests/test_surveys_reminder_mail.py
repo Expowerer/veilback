@@ -172,8 +172,8 @@ def test_teams_marks_only_reminders_and_changes_nothing_else_in_the_payload(admi
         return [p for p in sent if p["recipient_email"] == who["p0"]]
 
     for kind in notify.KINDS:
-        if kind in (notify.REPORT_RELEASED, notify.REMINDER_ADMIN, notify.LISTS_WAIT, notify.CHOOSE_PEERS, notify.APPROVE_LIST,
-                    notify.REPORT_RECEIVED, *notify.MANAGER_KINDS):
+        if kind in (notify.REPORT_RELEASED, notify.REMINDER_ADMIN, notify.LISTS_WAIT, notify.CHOOSE_PEERS, notify.APPROVE_LIST, notify.LATE_WAIT, notify.FORM_CHANGE_WAIT, notify.FORM_REOPENED, notify.CYCLE_STOP_WAIT,
+                    notify.REPORT_RECEIVED, notify.REPORT_SELF_SHARED, notify.FOLLOW_UP, *notify.MANAGER_KINDS):  # FOLLOW_UP: only while a step waits (0296)
             continue  # only for a published / checked report, a list that waits, or to an admin; none is a reminder kind
         [plain], [marked] = payloads(kind, False), payloads(kind, True)
         assert "channels" not in plain

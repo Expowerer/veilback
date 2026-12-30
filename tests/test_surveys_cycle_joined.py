@@ -1,5 +1,5 @@
 """The one cycle page joined with the rules of 0190: every address reached through the frame keeps its own check, the frame
-holds no name, the draft counts the open access decision, and what the access page replaces is not on «Правила».
+holds no name, the draft counts the open access decision, and what the access page replaces is not on «Налаштування».
 Needs VEILBACK_TEST_PG_ADMIN_URL."""
 import re
 
@@ -110,7 +110,7 @@ def test_every_address_of_the_frame_keeps_its_own_check(seeded, dbname, state): 
                 assert r.status_code in (403, 404), (who, where, r.status_code)
             elif r.status_code == 200 and 'id="cycle-head"' in r.text:
                 assert_no_person(head(r.text), (who, where))
-                assert set(links(head(r.text))) <= {"Хід", "Звіти"}, (who, where, links(head(r.text)))
+                assert set(links(head(r.text))) <= {"Прогрес", "Звіти"}, (who, where, links(head(r.text)))
     part = "/app/admin/progress/{}/participation"
     assert opened[OFF_LIST, part] in (403, 404), opened
 
@@ -130,13 +130,13 @@ def test_a_draft_counts_the_access_decision_and_the_access_page_is_in_the_frame(
     rules, access = f"/app/admin/cycles/{cid}?step=s", f"/app/admin/cycles/{cid}/access"
 
     page = client.get(rules).text
-    assert 'data-code="access"' in page and "не вибрано" in page and f'id="to-access" data-needs-saved href="{access}"' in page
+    assert 'data-code="access"' in page and "не вибрано" in page and f'id="to-access" data-needs-saved data-window href="{access}"' in page
     for gone in ('name="manager_report_view"', 'name="hr_sees_comments"'):  # the access page replaces them
         assert gone not in page
     assert 'name="report_access_level"' in page  # download and print are still chosen here
     framed = client.get(access)
     assert framed.status_code == 200 and framed.text.count('id="cycle-head"') == 1
-    assert 'class="on" aria-current="page">Правила' in head(framed.text) and 'id="next-button"' not in head(framed.text)
+    assert 'class="on" aria-current="page">Налаштування' in head(framed.text) and 'id="next-button"' not in head(framed.text)
 
     owner.execute("INSERT INTO manager_recipient_choice (cycle_id, reviewee, open_first, open_second) "
                   "VALUES (%s, %s, true, false)", (cid, A))

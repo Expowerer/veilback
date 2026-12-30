@@ -1,11 +1,13 @@
 import os
+import re
 
 import psycopg
 import pytest
 from starlette.testclient import TestClient
 
 import report_addresses
-from veilback.core import report_crypto
+from veilback.core import report_crypto, schema_check
+from veilback.jobs import apply_migrations
 from veilback.web import cycle_access, launch_jobs, repo_act_as, repo_report, report_seal, repo_scores, repo_viewlog
 
 # 0095: a throwaway report key pair for this run only (generated here, stored nowhere)
@@ -19,6 +21,21 @@ REAL_WITHOUT_ADMINISTRATOR = cycle_access.without_administrator
 REAL_TRIAL_OWNERS = cycle_access.trial_owners
 REAL_CREATOR = cycle_access.creator_key
 REAL_REPORT_BY_KEY = repo_report.by_key
+REAL_SCHEMA_CHECK = schema_check.check
+
+
+def pytest_configure(config):
+    """Roles belong to the whole server, and the migrations make them with «if not there, create»: parallel workers that
+    meet a new server at once collide on that. Make them once, before the workers start."""
+    url = os.environ.get("VEILBACK_TEST_PG_ADMIN_URL") or os.environ.get("VEILBACK_TEST_PG_DSN")
+    if not url or hasattr(config, "workerinput"):
+        return
+    made = {name for f in apply_migrations.MIGRATIONS.iterdir() if f.name.endswith(".sql")
+            for name in re.findall(r"^\s*CREATE ROLE (\w+) NOLOGIN;", f.read_text(encoding="utf-8"), re.M)}
+    with psycopg.connect(url, autocommit=True) as server:
+        for name in sorted(made):
+            if not server.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (name,)).fetchone():
+                server.execute(f"CREATE ROLE {name} NOLOGIN")
 
 
 @pytest.fixture(autouse=True)
@@ -26,6 +43,13 @@ def _report_key_proven(monkeypatch):
     """The aggregate job wants the web app's proof that it holds the key; most tests start no web app. The proof itself
     is tested in test_surveys_report_crypto.py with the real function."""
     monkeypatch.setattr(report_seal, "verified_by_web", lambda conn, kid: True)
+
+
+@pytest.fixture(autouse=True)
+def _no_schema_check_without_a_database(monkeypatch):
+    """The job tests with a fake connection have no schema to compare."""
+    monkeypatch.setattr(schema_check, "check",
+                        lambda conn: REAL_SCHEMA_CHECK(conn) if isinstance(conn, psycopg.Connection) else None)
 
 
 @pytest.fixture(autouse=True)

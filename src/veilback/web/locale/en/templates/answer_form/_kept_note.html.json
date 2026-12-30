@@ -1,0 +1,9 @@
+{
+ "Зовнішній сервіс ШІ перепише коментарі колег і підлеглих у спільний висновок, якщо про компетенцію написали щонайменше 3 людини. У звіті буде лише цей висновок. Його прочитають людина, яку ви оцінюєте, і отримувачі її звіту": "An outside AI service will rewrite the comments of colleagues and direct reports into a joint summary if at least 3 people wrote about a competency. The report will show only that summary. The person you are reviewing and the recipients of their report will read it",
+ ", а також HR": ", and HR too",
+ ". Це пілот: ваші коментарі так, як ви їх написали, ще зберігаються без імен до": ". This is a pilot: your comments, as you wrote them, are also kept without names until",
+ ". Їх прочитають кілька названих людей, щоб порівняти з висновком ШІ. Коментар можна впізнати за змістом.": ". A few named people will read them to compare them with the AI summary. A comment can be recognised by what it says.",
+ "Докладніше": "More",
+ "Сервіс отримує тексти після закриття оцінювання. Відповіді потім знищують. Тексти для порівняння зберігають окремо, зашифрованими, без імен, груп і запитань, і видаляють у названий день. У резервних копіях бази вони можуть лишатися довше.": "The service receives the texts after the review closes. The answers are destroyed after that. The texts for the comparison are kept apart, encrypted, without names, groups or questions, and deleted on the named day. Database backups may hold them longer.",
+ "У цій формі немає полів для коментарів.": "This form has no comment fields."
+}

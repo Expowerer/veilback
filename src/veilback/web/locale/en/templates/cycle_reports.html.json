@@ -11,8 +11,8 @@
  "Усі:": "All:",
  "Звіт про вас": "The report about you",
  "Немає звітів у цьому стані.": "No reports in this state.",
- "Цикл в архіві: його звіти закрито для всіх, доки адміністратор не поверне цикл.": "The cycle is in the archive: its reports are closed to everybody until an administrator restores the cycle.",
  "Переглянути": "View",
  "Якщо список колег ніхто не погодив, звіту про людину немає. Імена бачить лише HR зі списку циклу.": "If nobody approved a list of colleagues, there is no report about that person. Only HR on the list of the cycle sees the names.",
- "Ці люди не мають звіту, бо їхній список колег ніхто не погодив:": "These people have no report because nobody approved their list of colleagues:"
+ "Ці люди не мають звіту, бо їхній список колег ніхто не погодив:": "These people have no report because nobody approved their list of colleagues:",
+ "Доступ до звітів цього циклу закрито для всіх, доки адміністратор його не поверне.": "Access to the reports of this cycle is closed to everybody until an administrator gives it back."
 }

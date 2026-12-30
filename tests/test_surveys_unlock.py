@@ -132,7 +132,7 @@ def test_u_page_scopes_label_and_csp_and_the_old_demo_state_is_gone(env):
     assert client.get("/app/unlock").status_code == 403
     sign_in("admin@x.test")
     page = client.get("/app/unlock")
-    assert page.status_code == 200 and "аудит безпеки ще не пройдено" in page.text and "TEST x" in page.text
+    assert page.status_code == 200 and ">тестовий режим</span>" in page.text and "TEST x" in page.text
     imap = re.search(r'<script type="importmap">(.*?)</script>', page.text, re.S).group(1)
     h = base64.b64encode(hashlib.sha256(imap.encode()).digest()).decode()
     assert f"'sha256-{h}'" in page.headers["content-security-policy"]
@@ -218,7 +218,7 @@ def test_u1a_an_unshuffled_cycle_shows_the_waiting_state_and_a_done_one_is_read_
     assert "результати відкрито" in page and "/open" not in page and "/cancel" not in page
 
 
-def test_removed_reports_on_the_unlock_page_offer_the_archive_to_an_admin_only(env, monkeypatch):
+def test_removed_reports_on_the_unlock_page_are_one_line_without_a_button(env, monkeypatch):
     client, cycles, _, sign_in = env
     cid = cycles.cycle["id"]
     monkeypatch.setattr(repo_report, "removed_reports",
@@ -226,9 +226,9 @@ def test_removed_reports_on_the_unlock_page_offer_the_archive_to_an_admin_only(e
     monkeypatch.setattr(repo_unlock, "last_window", lambda conn, c: {
         "id": uuid.uuid4(), "status": "done", "has_key": False, "result_message": "reports built, raw answers destroyed"})
     monkeypatch.setattr(repo_unlock, "window_holders", lambda conn, c, w: [])
-    for email, offered in (("hold@x.test", False), ("admin@x.test", True)):
+    for email in ("hold@x.test", "admin@x.test"):
         sign_in(email)
         page = client.get("/app/unlock").text
         assert "прибрано під час оновлення системи" in page
         assert "звіти створено" not in page and "Далі: публікація" not in page
-        assert (f"/app/admin/cycles/{cid}/archive" in page) is offered, email
+        assert f"/app/admin/cycles/{cid}/archive" not in page, email

@@ -1,0 +1,13 @@
+{% from "_icons.html" import icon %}
+{% if followup.shown %}<details class="sec" open id="tips"><summary><span class="ico">{{ icon("list") }}</span>Рекомендації</summary><div class="body">
+<p class="muted small">Ці рекомендації перевірив керівник.</p>
+{% for t in followup.shown %}<h3>{% if t.title %}{{ t.title }}{% else %}Загальна рекомендація{% endif %}</h3>
+<ul>{% for line in t.lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endfor %}
+</div></details>{% endif %}
+{% if followup.edit %}<details class="sec noprint" id="tips-edit"{{ " open" if not followup.published or request.query_params.get("tips") }}><summary>Рекомендації для працівника</summary><div class="body">
+{% if request.query_params.get("tips") == "saved" %}<div class="note ok">Рекомендації збережено.</div>{% elif request.query_params.get("tips") == "empty" %}<div class="note warn">Збережено без жодного тексту.</div>{% endif %}
+<p class="muted" id="tips-state">{% if followup.published %}Працівник бачить збережений текст. Зміни він побачить одразу після збереження.{% else %}Працівник ще не бачить рекомендацій. Перевірте їх і збережіть: тоді він їх побачить.{% endif %}</p>
+{% if followup.drafts %}<p class="muted small">Заповнені поля, які ви ще не зберігали, — це чернетки із затвердженої бібліотеки.</p>{% endif %}
+<form method="post" action="/app/reports/{{ report.cycle_id }}/{{ report.link_key }}/followup-tips"><input type="hidden" name="csrf" value="{{ csrf }}">
+{% with recs=followup %}{% include "_report_tips_fields.html" %}{% endwith %}
+<button class="btn primary" type="submit">Зберегти й показати працівнику</button></form></div></details>{% endif %}

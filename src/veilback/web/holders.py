@@ -14,6 +14,7 @@ from veilback.core import cycle_kind, db_guard, launch_plan, shamir, wiring
 from veilback.core.cycle_kind import is_test_cycle
 from veilback.core.run_mode import REAL
 from veilback.i18n import tr
+from veilback.web import comment_summaries, repo_rules
 
 
 NOT_DRAFT = "Цикл уже не чернетка."
@@ -42,6 +43,8 @@ LAUNCH_CHECK = {
     "shares": "Не вдалося створити всі частини ключа. Нічого не запущено, спробуйте ще раз.",
     "role_keys": "Не вдалося створити всі ключі підпису. Нічого не запущено, спробуйте ще раз.",
     "answer_key": "Не вдалося створити ключ відповідей. Нічого не запущено, спробуйте ще раз.",
+    "rules": "Увімкнене правило анонімності ще не підтверджене. Його має підтвердити відповідальний за безпеку на сторінці «Система», або правило треба вимкнути.",
+    "holder_hr": repo_rules.HR_HOLDERS,
 }
 
 
@@ -287,17 +290,17 @@ def list_candidates(conn):
                   EXISTS (SELECT 1 FROM directory_grant g WHERE g.person_key = d.person_key AND g.scope = 'surveys_key_holder') AS holds_scope
              FROM holder_key k JOIN directory d ON lower(d.work_email) = k.email AND d.person_key IS NOT DISTINCT FROM k.person_key
             WHERE k.verified_at IS NOT NULL AND k.revoked_at IS NULL AND k.superseded_at IS NULL
-              AND NOT EXISTS (SELECT 1 FROM directory_grant g WHERE g.scope = 'surveys_admin'
+              AND NOT EXISTS (SELECT 1 FROM directory_grant g WHERE g.scope IN ('surveys_admin', 'surveys_pulse')
                                  AND (lower(g.email) = k.email OR g.person_key = d.person_key))
             ORDER BY name""").fetchall()
 
 
 def admin_emails(conn) -> set:
-    """U3: every `surveys_admin` in the synced grant copy (W4), lower-cased: the granted address and that person's current one."""
+    """U3: every `surveys_admin` or `surveys_pulse` in the synced grant copy (W4), lower-cased: the granted address and that person's current one."""
     return {r["email"] for r in conn.execute(
-        """SELECT lower(email) AS email FROM directory_grant WHERE scope = 'surveys_admin'
+        """SELECT lower(email) AS email FROM directory_grant WHERE scope IN ('surveys_admin', 'surveys_pulse')
            UNION SELECT lower(d.work_email) FROM directory d JOIN directory_grant g ON g.person_key = d.person_key
-                  WHERE g.scope = 'surveys_admin'""").fetchall()}
+                  WHERE g.scope IN ('surveys_admin', 'surveys_pulse')""").fetchall()}
 
 
 def needed_keys(conn, email) -> list:
@@ -411,10 +414,11 @@ def question_count(conn, cycle_id) -> int:
 def check_real_cycle(conn, cycle) -> None:
     """What a real cycle needs beyond the holder rules. Checked before the slow key generation; migration 0059 checks it again
     at commit."""
-    if cycle["ai_paraphrase"]:
+    summaries = bool(cycle["free_text"] and cycle["ai_paraphrase"]) and repo_rules.summaries_on(conn, cycle["id"])
+    if cycle["ai_paraphrase"] and not summaries:
         raise Refused(LAUNCH_CHECK["outside_ai"])
-    if cycle["free_text"]:  # nothing can rewrite a real cycle's comments yet, so nobody would read them
-        raise Refused(REAL_NO_TEXT, 400)
+    if cycle["free_text"] and not summaries:  # nothing can rewrite a real cycle's comments yet, so nobody would read them
+        raise Refused(REAL_NO_AI if repo_rules.summaries_on(conn, cycle["id"]) else REAL_NO_TEXT, 400)
     if not conn.execute("SELECT EXISTS (SELECT 1 FROM participant WHERE cycle_id = %s AND approved) AS yes",
                         (cycle["id"],)).fetchone()["yes"]:
         raise Refused(LAUNCH_CHECK["participants"], 400)
@@ -434,6 +438,8 @@ def _launch_row(conn, cycle_id, lock=""):
 REAL_NO_TEXT = ("Справжній цикл з коментарями чи відкритими питаннями поки не запускається: текст потрапляє у звіт лише "
                 "переписаним ШІ, а для справжніх циклів переписування недоступне. Вимкніть «Вільний текст (коментарі)» "
                 "в налаштуваннях циклу й приберіть відкриті питання.")
+REAL_NO_AI = ("У справжньому циклі коментарі потрапляють у звіт лише через ШІ. Увімкніть «ШІ переписує коментарі» "
+              "в налаштуваннях циклу або вимкніть «Коментарі у формі».")
 APPROVER_GONE = ("Людини, яка затверджує колег, уже немає в довіднику. "
                  "Оберіть іншу в налаштуваннях циклу та запустіть ще раз.")
 OPEN_NEEDS_TEXT = ("У циклі є відкрите питання, а вільний текст вимкнено. Увімкніть «Вільний текст (коментарі)» в "
@@ -454,6 +460,13 @@ def launch(conn, cycle_id, actor, holder_rows, master_key, bits, keys, test_keys
         raise Refused(NOT_DRAFT)
     if conn.execute("SELECT 1 FROM cycle WHERE id = %s AND kind = '360' AND closes_at IS NULL", (cycle_id,)).fetchone():
         raise Refused(NO_DEADLINE, 400)  # before the slow keys: every 360 draft launches with the new rules (0190)
+    if problem := comment_summaries.launch_problem(conn, cycle_id):
+        raise Refused(problem, 400)
+    if real_run:  # before the slow keys; 0325 checks both again at commit
+        if names := repo_rules.unconfirmed(conn):
+            raise Refused(repo_rules.refusal(LAUNCH_CHECK["rules"], names), 400)
+        if repo_rules.hr_holders(conn, holder_rows) > 1:
+            raise Refused(LAUNCH_CHECK["holder_hr"], 400)
     signing_keys = repo_web.generate_role_keys(master_key, bits)
     try:
         _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, seen, test_keys, real_run)
@@ -489,8 +502,9 @@ def _launch(conn, cycle_id, actor, holder_rows, signing_keys, keys, repo_web, se
         if conn.execute("SELECT 1 FROM cycle c JOIN cycle_question q ON q.cycle_id = c.id WHERE c.id = %s "
                         "AND NOT q.scored AND NOT c.free_text", (cycle_id,)).fetchone():  # 0075 repeats this
             raise Refused(OPEN_NEEDS_TEXT, 400)
-        if real_run and conn.execute("SELECT 1 FROM cycle WHERE id = %s AND free_text", (cycle_id,)).fetchone():
-            raise Refused(REAL_NO_TEXT, 400)  # again under the row lock: the draft may have been saved since the check
+        if real_run and conn.execute("SELECT 1 FROM cycle WHERE id = %s AND free_text "
+                                     "AND NOT (ai_paraphrase AND rule_on(id, 'comments_summary'))", (cycle_id,)).fetchone():
+            raise Refused(REAL_NO_AI if repo_rules.summaries_on(conn, cycle_id) else REAL_NO_TEXT, 400)  # again under the row lock: the draft may have been saved since the check
         if test_keys:  # fixed from here on (the 0057 trigger); the audit row is the visible record of the choice
             conn.execute("UPDATE cycle SET test_keys = true WHERE id = %s", (cycle_id,))
             audit(conn, cycle_id, "launch_test_keys", actor, "test keys: the system holds this cycle's keys, no anonymity, testing only")

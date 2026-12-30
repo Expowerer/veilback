@@ -1,0 +1,29 @@
+{% extends "shell.html" %}
+{% block title %}Матеріали · {{ brand.title }}{% endblock %}
+{% block body %}
+<div class="pagehead"><div><h1>Матеріали</h1>
+<div class="muted">Корисні посилання за компетенціями.</div></div></div>
+{% if error %}<div class="note warn" id="library-error">{{ error }}</div>{% endif %}
+{% if saved %}<div class="note ok">{{ saved }}</div>{% endif %}
+{% if not reads %}<div class="card"><p class="muted" id="library-closed">Матеріали зʼявляться разом із вашим звітом.</p></div>
+{% else %}{% for competency, items in groups %}<div class="card"><h2>{{ competency }}</h2>
+{% for i in items %}{% set t = typed if typed and typed.id == i.id|string else i %}<div class="mt12 material"><div><b>{{ i.title }}</b></div>
+<div><a href="{{ i.url }}" target="_blank" rel="noopener noreferrer" class="anywhere">{{ i.url }}</a></div>
+{% if edits %}<details{{ " open" if typed and typed.id == i.id|string }}><summary class="btn sm">Змінити</summary>
+<form method="post" action="/app/library/{{ i.id }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="title-{{ i.id }}">Назва</label><input type="text" id="title-{{ i.id }}" name="title" maxlength="200" required value="{{ t.title }}"></div>
+<div class="field"><label for="url-{{ i.id }}">Посилання (https://)</label><input type="text" inputmode="url" id="url-{{ i.id }}" name="url" maxlength="500" required value="{{ t.url }}"></div>
+<div class="field"><label for="competency-{{ i.id }}">Компетенція</label><input type="text" id="competency-{{ i.id }}" name="competency" list="names" maxlength="100" required value="{{ t.competency }}"></div>
+<button class="btn primary sm" type="submit">Зберегти</button></form>
+<form method="post" action="/app/library/{{ i.id }}/remove" class="mt12"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit" aria-label="Прибрати: {{ i.title }}">Прибрати</button></form></details>{% endif %}
+</div>{% endfor %}</div>
+{% else %}<div class="card"><p class="muted">Матеріалів ще немає.</p></div>{% endfor %}{% endif %}
+{% if edits %}{% set n = typed if typed and not typed.id else {"title": "", "url": "", "competency": ""} %}
+<div class="card" id="material-add"><h2>Додати матеріал</h2>
+<form method="post" action="/app/library"><input type="hidden" name="csrf" value="{{ csrf }}">
+<div class="field"><label for="title">Назва</label><input type="text" id="title" name="title" maxlength="200" required value="{{ n.title }}"></div>
+<div class="field"><label for="url">Посилання (https://)</label><input type="text" inputmode="url" id="url" name="url" maxlength="500" required value="{{ n.url }}"></div>
+<div class="field"><label for="competency">Компетенція</label><input type="text" id="competency" name="competency" list="names" maxlength="100" required value="{{ n.competency }}"></div>
+<button class="btn primary" type="submit">Додати</button></form>
+<datalist id="names">{% for name in names %}<option value="{{ name }}"></option>{% endfor %}</datalist></div>{% endif %}
+{% endblock %}

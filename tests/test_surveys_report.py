@@ -2,6 +2,7 @@
 SQL: the read queries are in veilback/web/repo_report.py; the shape of `payload` is veilback/core/report_build.py."""
 import contextlib
 import datetime
+import re
 import uuid
 
 import pytest
@@ -12,7 +13,7 @@ from veilback.core.team_average import team_average
 from veilback.core.report_crypto import ReportKeyError
 from veilback.core.tips import tips
 from veilback.web import repo_report, repo_share, repo_viewlog, testkeys
-from veilback.web.screens.report import access, build_view
+from veilback.web.screens.report import access, build_view, radar_notes
 from veilback.web.screens.report_export import to_csv
 from veilback.web.settings import Settings
 from veilback.web.web import create_app
@@ -115,7 +116,7 @@ def test_r2_r3_the_page_shows_comments_only_where_the_right_says(monkeypatch, em
     r = open_report(monkeypatch, email, **kw)
     assert r.status_code == 200
     assert (SECRET in r.text) == sees_comments
-    assert "n=5" in r.text and "<svg" in r.text and "http" not in r.text  # no third-party chart code
+    assert not re.search(r"\bn=\d", r.text) and "<svg" in r.text and "http" not in r.text  # no third-party chart code
 
 
 def test_the_page_asks_for_the_view_log_before_it_shows_a_report(monkeypatch):  # 0096
@@ -135,7 +136,7 @@ def test_a_missing_report_key_is_a_503_page_that_shows_nothing(monkeypatch):  # 
     def closed(conn, cid, reviewee):
         raise ReportKeyError("SURVEYS_REPORT_KEY is not set")
     r = open_report(monkeypatch, "ann@x.test", broken_get=closed)
-    assert r.status_code == 503 and SECRET not in r.text and "ключ звітів" in r.text
+    assert r.status_code == 503 and SECRET not in r.text and "Звіти зараз недоступні" in r.text
 
 
 def test_a_report_of_a_cycle_on_test_keys_says_there_is_no_anonymity(monkeypatch):
@@ -265,7 +266,7 @@ def test_the_page_and_the_csv_carry_the_team_column(monkeypatch):
         monkeypatch.setattr(FakeReports, "__init__", build)
     fill(_team((3.0, False), (3.5, False), (4.1, False)))
     html = open_report(monkeypatch, "ann@x.test").text
-    assert "<th>Середнє команди</th>" in html and '<span class="chip s4">3.5</span>' in html
+    assert '<th role="columnheader">Середнє команди</th>' in html and '<span class="chip s4">3.5</span>' in html
     one_question = _team((3.0, False), (3.5, False), (4.1, False))
     for member in one_question:
         member["payload"]["questions"][1]["average"] = {"shown": False}
@@ -273,7 +274,7 @@ def test_the_page_and_the_csv_carry_the_team_column(monkeypatch):
     assert "замало людей" in open_report(monkeypatch, "ann@x.test").text
     fill([])  # no department, or nobody else in it: no column at all
     none = open_report(monkeypatch, "ann@x.test").text
-    assert "<th>Середнє команди</th>" not in none and "team-note" not in none
+    assert "Середнє команди" not in none and "team-note" not in none
 
 
 def test_the_team_note_names_the_persons_department_for_hr(monkeypatch):
@@ -283,8 +284,8 @@ def test_the_team_note_names_the_persons_department_for_hr(monkeypatch):
         init(self, **kw)
         self.team = _team((3.0, False), (3.5, False), (4.1, False))
     monkeypatch.setattr(FakeReports, "__init__", build)
-    assert "відділу цієї людини" in open_report(monkeypatch, "hr@x.test").text
-    assert "вашого відділу" in open_report(monkeypatch, "ann@x.test").text
+    for who in ("hr@x.test", "ann@x.test"):
+        assert "середня оцінка інших людей відділу" in open_report(monkeypatch, who).text
 
 
 def test_an_open_question_with_nothing_to_show_keeps_one_neutral_line():
@@ -391,9 +392,9 @@ def test_the_page_and_the_csv_carry_the_comparison(monkeypatch):
     assert 'id="trend"' in page.text and "ПОПЕРЕДНІЙ-H1" in page.text and "<td>0.0</td>" in page.text
     assert "ПОПЕРЕДНІЙ-H1" in client.get(url + "/export.csv").content.decode("utf-8-sig")
     assert 'id="no-previous"' not in page.text
-    fake.earlier = None  # 11.1: nothing to compare with is said, not left out
+    fake.earlier = None  # nothing to compare with: no block and no line about it
     alone = client.get(url).text
-    assert 'id="trend"' not in alone and 'id="no-previous"' in alone
+    assert 'id="trend"' not in alone and 'id="no-previous"' not in alone
 
 
 def test_tips_go_to_the_two_lowest_shown_topics_and_use_no_hidden_figure():  # rule: A1
@@ -403,3 +404,53 @@ def test_tips_go_to_the_two_lowest_shown_topics_and_use_no_hidden_figure():  # r
     assert tips([("A", 2.0, None), ("B", None, None)]) == []  # one shown figure: nothing to rank
     view = build_view(payload(), QUESTIONS, False, meta={"q1": {"competency": "Команда"}, "q2": {"competency": "Результат"}})
     assert [t["name"] for t in view["tips"]] == ["Команда", "Результат"]
+
+
+def test_0123_the_layout_change_shows_exactly_the_groups_that_were_shown_before():  # rule: A1
+    view = build_view(payload(), QUESTIONS, include_comments=True, assigned={"self": 1, "manager": 1, "peer": 5, "report": 2})
+    cells = [(row["n"], g, c.get("text")) for row in view["rows"] for g, c in row["cells"].items()]
+    assert cells == [(n, g, text) for n in (1, 2, 3)
+                     for g, text in (("self", "4.5"), ("manager", "3.5"), ("peer", "4.2"), ("report", None))]
+    assert {g: c.get("text") for g, c in view["total"]["cells"].items()} == {
+        "self": "4.5", "manager": "3.5", "peer": "4.2", "report": None}
+
+
+@pytest.mark.parametrize("assigned,reason", [
+    (2, "приховано: замало відповідей, щоб показати анонімно"), (0, "у цій групі нікого немає")])
+def test_0123_the_radar_names_an_absent_group_with_its_reason_and_tables_the_same_figures(assigned, reason):
+    notes = radar_notes(build_view(payload(), QUESTIONS, True, assigned={"self": 1, "manager": 1, "peer": 5, "report": assigned}))
+    assert notes["absent"] == [("Підлеглі", reason)] and not notes["partial"]
+    assert notes["heads"] == ["Самооцінка", "Керівник", "Колеги", "Підлеглі", "Середнє"]
+    assert notes["rows"] == [(name, ["4.5", "3.5", "4.2", reason, "4.1"])
+                                      for name in ("1. Комунікація", "2. Планування", "3. Якість")]
+
+
+def test_0123_the_page_is_summary_then_scores_then_comments_and_every_comment_looks_the_same(monkeypatch):
+    text = open_report(monkeypatch, "ann@x.test").text
+    assert text.index('id="report-overview"') < text.index('class="body scores"') < text.index('id="feedback"')
+    overview = text[text.index('id="report-overview"'):text.index('class="body scores"')]
+    assert all(f">{figure}<" in overview for figure in ("4.1", "4.5", "3.5", "4.2")) and "0.0" not in overview
+    assert overview.count('class="stat') == 6  # the grid, the total and the four groups
+    assert f'<div class="theme comment">{SECRET}</div>' in text and '<div class="theme comment">моє</div>' in text
+    assert 'class="radar-absent' in text and "Радар у вигляді таблиці" in text
+
+
+def test_0123_the_page_opens_with_how_to_read_it_and_the_radar_and_the_receipt_step_aside(monkeypatch):
+    import types
+    from veilback.web.screens import shell
+    info = {"description_uk": "Чує інших", "description_en": ""}
+    monkeypatch.setattr(shell, "_competency_info", lambda request: lambda name: info)
+    install = FakeReports.install
+
+    def patched(self, mp):
+        install(self, mp)
+        mp.setattr(repo_report, "get_questions", lambda conn, cid: [
+            {"question_id": i, "text": t, "competency": "Команда"} for i, t in QUESTIONS])
+    monkeypatch.setattr(FakeReports, "install", patched)
+    text = open_report(monkeypatch, "ann@x.test").text
+    assert text.index('id="report-intro"') < text.index('id="report-overview"') < text.index('class="body scores"')
+    assert '<details class="sec" id="radar">' in text  # folded
+    assert '<summary>Опис</summary>' in text and "Чує інших" in text
+    assert text.count('id="hidden-why"') == 1 and "n — це скільки людей" not in text
+    assert 'data-label="Колеги"' in text and '<table role="table">' in text  # the phone layout stays a table
+    assert 'id="rc-check"' not in text  # the receipt check is on the home page

@@ -87,9 +87,9 @@ def test_only_a_draft_or_new_cycle_may_pass_its_report_on(old_env):
 
 def test_the_respondent_text_follows_the_flag():
     for level in ("share", "full"):
-        assert "можуть показати іншій людині" in af.level_text(level, True, share_links=True)
+        assert "можуть показати звіт іншій людині" in af.level_text(level, True, share_links=True)
         told_off = af.level_text(level, False, share_links=True)
-        assert "можуть показати" not in told_off and "вимкнено" in told_off
+        assert "можуть показати" not in told_off and "не можна" in told_off
     assert af.level_text("view", True, True) == af.level_text("view", False, True) == af.LEVEL_TEXTS["view"]
 
 

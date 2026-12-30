@@ -34,7 +34,33 @@ def latest_counts(conn):
         """SELECT c.name AS cycle_name, p.issued, p.received, p.rejected, p.destroyed, p.abandon_reason
              FROM cycle c JOIN published_counts p ON p.cycle_id = c.id
             WHERE c.status IN ('closed', 'released', 'abandoned') AND c.trial_owner IS NULL
+              AND NOT (c.real_run AND p.abandon_reason IS NOT DISTINCT FROM 'cancelled')  -- 0350: nothing is counted
+              AND NOT (c.real_run AND EXISTS (SELECT 1 FROM cycle_cancel_request q  -- also before the job ran
+                                               WHERE q.cycle_id = c.id))
             ORDER BY c.launched_at DESC NULLS LAST, c.id LIMIT 1""").fetchone()
+
+
+def comment_rules(conn) -> dict:
+    """Which of the comment rules this page has to speak of: a switch is on now, or a cycle was launched with it."""
+    if conn is None:
+        return {}
+    row = conn.execute(
+        """SELECT EXISTS (SELECT 1 FROM rule_switch WHERE code = 'comments_summary' AND is_on)
+                  OR EXISTS (SELECT 1 FROM cycle_rule WHERE code = 'comments_summary' AND is_on) AS summary,
+                  EXISTS (SELECT 1 FROM rule_switch WHERE code = 'comments_compare' AND is_on)
+                  OR EXISTS (SELECT 1 FROM cycle WHERE originals_until IS NOT NULL AND status <> 'draft') AS compare,
+                  EXISTS (SELECT 1 FROM rule_switch WHERE code = 'small_groups' AND is_on)
+                  OR EXISTS (SELECT 1 FROM cycle_rule WHERE code = 'small_groups' AND is_on) AS small""").fetchone()
+    return dict(row) if row and "summary" in row else {}
+
+
+def small_group_cycles(conn, email) -> list[str]:
+    """The names of the reader's own launched cycles with the switch `small_groups`."""
+    return [r["name"] for r in conn.execute(
+        """SELECT c.name FROM cycle c WHERE c.status <> 'draft' AND rule_on(c.id, 'small_groups')
+              AND EXISTS (SELECT 1 FROM participant p WHERE p.cycle_id = c.id
+                          AND (lower(p.reviewer) = lower(%s) OR lower(p.reviewee) = lower(%s)))
+            ORDER BY c.launched_at DESC NULLS LAST, c.name""", (email, email)).fetchall()]
 
 
 def register(app, get_conn, signed_in_email):
@@ -47,5 +73,6 @@ def register(app, get_conn, signed_in_email):
 
     @app.get("/app/trust", dependencies=[Depends(switched_on)])
     def trust_page(request: Request, email: str = Depends(signed_in_email), conn=Depends(get_conn)):
-        return templates.TemplateResponse(request, "trust.html", {"counts": latest_counts(conn), "js_hashes": js_hashes,
+        return templates.TemplateResponse(request, "trust.html", {"counts": latest_counts(conn), "comment_rules": comment_rules(conn),
+            "small_cycles": [] if conn is None else small_group_cycles(conn, email), "js_hashes": js_hashes,
             "form_hashes": form_hashes, "fingerprint_js_sri": FINGERPRINT_JS_SRI, "test_keys_note": tr(testkeys.TRUST_NOTE)})

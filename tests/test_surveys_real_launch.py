@@ -28,6 +28,7 @@ def test_every_code_of_the_database_check_has_its_own_text():
     sql = (apply_migrations.MIGRATIONS / "0059_real_run.sql").read_text(encoding="utf-8")
     check = sql.split("CREATE FUNCTION real_run_launch_check()")[1].split("END $$")[0]
     added = (apply_migrations.MIGRATIONS / "0199_launch_check.sql").read_text(encoding="utf-8")  # one more reason
+    added += (apply_migrations.MIGRATIONS / "0325_rule_switches.sql").read_text(encoding="utf-8")  # rules, holder_hr
     assert set(re.findall(r"THEN '(\w+)'", check)) | set(re.findall(r"THEN ''(\w+)''", added)) == set(holders.LAUNCH_CHECK)
     assert len(set(holders.LAUNCH_CHECK.values())) == len(holders.LAUNCH_CHECK)
 

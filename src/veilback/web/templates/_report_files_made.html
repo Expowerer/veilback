@@ -1,0 +1,5 @@
+{# The person's own report: the files others made of it (0330). #}
+<div class="card noprint" id="files-made"><b>Файли з вашого звіту</b>
+<div class="tablewrap"><table><tr><th>Хто зробив</th><th>Коли</th><th>Що</th></tr>
+{% for f in files_made %}<tr><td>{{ f.who }}</td><td>{{ f.at.strftime("%d.%m.%Y %H:%M") }}</td><td>{{ f.kind }}</td></tr>
+{% endfor %}</table></div></div>

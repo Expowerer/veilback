@@ -29,7 +29,7 @@ import psycopg  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey  # noqa: E402
 
-from veilback.core import db_guard, hpke, protocol, shamir  # noqa: E402
+from veilback.core import db_guard, hpke, protocol, schema_check, shamir  # noqa: E402
 from veilback.core.run_mode import run_mode  # noqa: E402
 from veilback.core.report_crypto import ReportKeyError  # noqa: E402
 from veilback.jobs import aggregate_destroy as job  # noqa: E402
@@ -59,14 +59,18 @@ def image_identity(env: Any) -> str:
     return value if IMAGE_RE.fullmatch(value) else "unknown"
 
 
-def paraphraser_from_env(env: Any, real_data: bool | None = None) -> Any:
+def paraphraser_from_env(env: Any, real_data: bool | None = None, *, summaries_only: bool = False,
+                         no_keys: bool = False) -> Any:
     """P4: the same paraphraser aggregate_destroy.main builds (real data unless the run mode is test; caps from env).
     `real_data` (from `job.real_data_for`, per cycle) overrides the env test; None = the env decides."""
     if real_data is None:
         real_data = run_mode(env) != "test"
     raw_calls, raw_tokens = env.get(job.ENV_AI_MAX_CALLS, ""), env.get(job.ENV_AI_MAX_TOKENS, "")
+    if no_keys:
+        env = {k: v for k, v in env.items() if k not in (job.ENV_AI_KEY, job.ENV_OPENROUTER_KEY)}
     return job.make_paraphraser(
         env.get(job.ENV_AI_KEY) or None, openrouter_key=env.get(job.ENV_OPENROUTER_KEY) or None,
+        summaries_only=summaries_only,
         openrouter_model=env.get(job.ENV_OPENROUTER_MODEL) or None, real_data=real_data, env=env,
         max_calls=int(raw_calls) if raw_calls.isdigit() and int(raw_calls) > 0 else job.DEFAULT_MAX_CALLS,
         max_tokens=int(raw_tokens) if raw_tokens.isdigit() and int(raw_tokens) > 0 else job.DEFAULT_MAX_TOKENS)
@@ -236,6 +240,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         with db_guard.connect(dsn, autocommit=True) as conn:
             protocol.check_db(conn)  # refuses to run when the database namespace differs from the configured one
+            schema_check.check(conn)
+            for cycle_id in lifecycle.carry_out_cancellations(conn):  # 0350: confirmed stops (and test cancels)
+                print(f"cycle {cycle_id} was cancelled: answers destroyed")
             for cycle_id in lifecycle.abandon_unopenable(conn):  # C4/K14/U3-L: leaked or holder-less cycles end here
                 print(f"cycle {cycle_id} can never be opened: abandoned, answers destroyed")
             for cycle_id in lifecycle.awaiting_operator(conn):  # a real cycle is never destroyed on the directory's word alone
@@ -260,7 +267,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("image recorded on the window row (U14): " + image_identity(os.environ), flush=True)
             win_cycle = conn.execute("SELECT cycle_id FROM unlock_window WHERE id = %s",
                                      (str(uuid.UUID(args.window)),)).fetchone()[0]
-            paraphraser = paraphraser_from_env(os.environ, job.real_data_for(conn, str(win_cycle), os.environ))  # P4: as aggregate_destroy.main; real data drops the quote fallback
+            how = job.ai_for_cycle(conn, str(win_cycle), os.environ)
+            paraphraser = paraphraser_from_env(os.environ, job.real_data_for(conn, str(win_cycle), os.environ),  # P4: as aggregate_destroy.main; real data drops the quote fallback
+                                               **how)
             deadline = None
             while True:
                 state = poll_once(conn, args.window, private_raw, k=args.k, paraphraser=paraphraser,

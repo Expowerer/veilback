@@ -54,6 +54,27 @@ class Counted(World):
                           (START, CLOSES, cid))
         return cid
 
+    def team(self, count, forms=1, size=None):
+        """A launched cycle where the manager has `count` direct reports with `forms` forms each to fill in."""
+        people = self.people(count)
+        cid = self.running([])
+        with self.conn.transaction():
+            self.conn.execute("SET LOCAL session_replication_role = replica")
+            for i, address in enumerate(people):
+                self.conn.execute(INSERT, (cid, address, self.m, "manager", False, None))
+                for k in range(size[i] if size else forms):
+                    self.conn.execute(INSERT, (cid, f"about{k}-{self.tag}@x.test", address, "report", True, None))
+        return cid, people
+
+    def sent_forms(self, cid, count):
+        self.conn.execute("UPDATE participant SET done = false WHERE cycle_id = %s", (cid,))
+        self.conn.execute("UPDATE participant p SET done = true FROM (SELECT ctid FROM participant WHERE cycle_id = %s "
+                          "AND role = 'report' AND approved AND NOT declined ORDER BY reviewer, reviewee LIMIT %s) x "
+                          "WHERE p.ctid = x.ctid", (cid, count))
+
+    def told(self, cid, day):
+        return [r[0] for r in self.conn.execute("SELECT email FROM low_participation_managers(%s, %s)", (cid, day.date()))]
+
     def sent(self, cid, people):
         self.conn.execute("UPDATE participant SET done = (reviewer = ANY(%s)) WHERE cycle_id = %s", (list(people), cid))
 
@@ -133,24 +154,58 @@ def test_nothing_given_out_fixes_no_base(c):
     assert c.conn.execute("SELECT count(*) FROM fill_base WHERE cycle_id = %s", (cid,)).fetchone()[0] == 0
 
 
-def test_the_letter_about_few_forms_goes_to_managers_with_one_text_and_no_figure(c, dbname):  # noqa: F811
-    people = c.people(12)
-    cid = c.running(people)
-    other = c.running(people)
+@pytest.mark.parametrize("sent, told", [(40, True), (41, False)])
+def test_a_team_is_told_at_40_percent_and_not_at_41(c, sent, told):
+    cid, _ = c.team(5, forms=20)
+    c.sent_forms(cid, sent)
+    c.count(kyiv(3, 8))
+    assert (c.told(cid, kyiv(3, 8)) == [c.m]) is told
+
+
+def test_a_small_team_or_one_who_holds_most_of_the_forms_gets_no_letter(c):
+    small, _ = c.team(4, forms=3)
+    c.count(kyiv(3, 8))
+    assert c.told(small, kyiv(3, 8)) == []
+    c.tag += "b"
+    heavy, _ = c.team(5, size=(5, 1, 1, 1, 1))  # 5 of 9: «40 % or less» would say this person has not finished
+    c.count(kyiv(3, 8))
+    assert c.told(heavy, kyiv(3, 8)) == []
+
+
+def test_declined_and_not_given_out_forms_do_not_count(c):
+    cid, people = c.team(6, forms=1)
+    c.conn.execute("UPDATE participant SET declined = true WHERE cycle_id = %s AND reviewer = %s", (cid, people[0]))
+    c.sent_forms(cid, 2)  # 2 of 5, not 2 of 6
+    c.count(kyiv(3, 8))
+    assert c.told(cid, kyiv(3, 8)) == [c.m]
+    c.conn.execute("UPDATE fill_moment SET range = NULL WHERE cycle_id = %s", (cid,))
+    with c.conn.transaction():
+        c.conn.execute("SET LOCAL session_replication_role = replica")
+        c.conn.execute("UPDATE participant SET approved = false WHERE cycle_id = %s AND reviewer = %s", (cid, people[1]))
+    c.count(kyiv(3, 9))  # four people with a form are a small team
+    assert c.told(cid, kyiv(3, 9)) == []
+
+
+def test_the_letter_about_few_forms_goes_at_both_moments_to_that_manager_without_a_figure(c, dbname):  # noqa: F811
+    cid, _ = c.team(5)
     c.conn.execute("UPDATE cycle SET name = 'Review' WHERE id = %s", (cid,))
-    c.sent(other, people)
     assert mail_run(dbname, kyiv(3, 8, 11), n.LOW_PARTICIPATION, cid) == []  # not counted: nothing to say
     c.count(kyiv(3, 8))
     assert mail_run(dbname, kyiv(3, 8, 9, 40), n.LOW_PARTICIPATION, cid) == []  # letters from 10:00
-    assert mail_run(dbname, kyiv(3, 8, 11), n.LOW_PARTICIPATION, cid) == [c.m]
-    assert mail_run(dbname, kyiv(3, 9, 11), n.LOW_PARTICIPATION, cid) == [c.m]  # still the one row
+    for hour in (11, 12):
+        assert mail_run(dbname, kyiv(3, 8, hour), n.LOW_PARTICIPATION, cid) == [c.m]  # one row
+    assert mail_run(dbname, kyiv(3, 9, 11), n.LOW_PARTICIPATION, cid) == [c.m]  # no new one between the counts
+    c.count(kyiv(3, 12))  # 3 days before the deadline
+    mail_run(dbname, kyiv(3, 12, 11), n.LOW_PARTICIPATION, cid)
+    assert c.conn.execute("SELECT slot FROM notify_outbox WHERE cycle_id = %s AND kind = %s ORDER BY 1",
+                          (cid, n.LOW_PARTICIPATION)).fetchall() == [("2027-03-08",), ("2027-03-12",)]
     for lang in ("uk", "en"):
         subject, text = n.render(n.LOW_PARTICIPATION, "Review", "https://s/app/", lang=lang)
         assert not re.search(r"\d|%|@", subject + text.replace("https://s/app/", ""))
 
 @pytest.mark.parametrize("open_form", [True, False])
 def test_a_manager_gets_one_letter_a_day_with_the_word_about_few_forms_in_it(c, dbname, notifier, open_form):  # noqa: F811
-    cid = c.running(c.people(12))
+    cid, _ = c.team(5)
     c.conn.execute("UPDATE cycle SET name = 'Review', reminder_middle = true WHERE id = %s", (cid,))
     with c.conn.transaction():  # the manager's own form about b, given out
         c.conn.execute("SET LOCAL session_replication_role = replica")
@@ -182,8 +237,7 @@ def test_a_manager_gets_one_letter_a_day_with_the_word_about_few_forms_in_it(c, 
 
 
 def test_no_letter_where_the_setting_is_off(c, dbname):  # noqa: F811
-    people = c.people(12)
-    cid = c.running(people)
+    cid, _ = c.team(5)
     with c.conn.transaction():
         c.conn.execute("SET LOCAL session_replication_role = replica")
         c.conn.execute("UPDATE cycle SET low_letter = false WHERE id = %s", (cid,))
@@ -320,13 +374,12 @@ def test_the_one_to_one_starts_with_the_publication_and_hr_sees_two_statuses(env
     release(hr, cid, mail("ann"))
     got, sent = run(now)
     assert (n.ONE_TO_ONE, mail("mgr")) in got
-    assert "HR бачить лише" in next(p for p in sent if p["kind"] == n.ONE_TO_ONE)["text"]
+    assert "HR бачить посилання" in next(p for p in sent if p["kind"] == n.ONE_TO_ONE)["text"]
     assert post(mgr, path, link="http://notes.example.test/a").status_code == 400
     assert post(mgr, path, link=LINK).status_code == 303
-    for page in (hr.get(url).text, hr.get(f"/app/results?tab=rel&cycle={cid}").text):
-        assert LINK not in page
+    assert LINK not in hr.get(url).text
+    assert f'href="{LINK}"' in hr.get(f"/app/results?tab=rel&cycle={cid}").text  # 0.1.24 (FUP-2): the list has the link
     assert 'id="one-to-one"' not in hr.get(url).text  # the statuses are on the list, not the report page
-    assert "Посилання додано" in hr.get(f"/app/results?tab=rel&cycle={cid}").text
     assert LINK in mgr.get(url).text
 
 

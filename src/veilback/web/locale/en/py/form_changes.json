@@ -1,0 +1,20 @@
+{
+ "Не працювали разом": "Did not work together",
+ "Обрано не ту людину": "Wrong person chosen",
+ "Неправильно вказано, ким людина є": "Wrong relation given",
+ "Інше": "Other",
+ "Прибрано": "Removed",
+ "Прохання надіслано. Його має підтвердити інша людина: керівник того, кого оцінюють, HR або додатковий погоджувач. Доти анкета працює як раніше.": "Request sent. Another person has to confirm it: the manager of the person reviewed, HR or the additional approver. Until then the form works as before.",
+ "Прохання знято. Анкета працює як раніше.": "The request is taken off. The form works as before.",
+ "Цю анкету зараз не можна змінити: оновіть сторінку.": "This form cannot be changed now: reload the page.",
+ "Оберіть причину. Примітка: не довше 200 символів.": "Choose a reason. The note: at most 200 characters.",
+ "Про цю анкету вже є прохання, або її вже скасовано.": "There is already a request about this form, or it is already cancelled.",
+ "Підтвердити має інша людина, не та, що просила.": "Somebody else than the person who asked has to confirm.",
+ "Прохання змінилися, поки ви їх переглядали. Оновіть сторінку.": "The requests changed while you were looking. Reload the page.",
+ "Дедлайн уже минув: нічого не змінюється.": "The deadline has passed: nothing changes.",
+ "Прийнято. Якщо відповідь уже надіслано, вона лишиться і буде врахована. Якщо ні, анкета не відкриється, доки її не повернуть. Що з цих двох сталося, не показуємо нікому.": "Done. If an answer was already sent, it stays and is counted. If not, the form will not open until it is taken back. We show nobody which of the two happened.",
+ "Прохання повернути анкету надіслано. Його має підтвердити інша людина. Доти анкета лишається прибраною.": "Request to take the form back sent. Another person has to confirm it. Until then the form stays removed.",
+ "Анкету повернуто. Якщо відповідь уже надіслано, вона враховується, як і раніше. Якщо ні, її знову можна заповнити до дедлайну. Людині прийде короткий лист.": "The form is back. If an answer was already sent, it counts as before. If not, it can be filled in again until the deadline. The person will get a short letter.",
+ "Прохання знято. Анкета лишається прибраною.": "The request is taken off. The form stays removed.",
+ "Напишіть, чому повертаєте анкету: не довше 200 символів.": "Write why the form is taken back: at most 200 characters."
+}

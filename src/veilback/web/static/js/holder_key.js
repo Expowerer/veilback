@@ -63,8 +63,8 @@ async function wirePin(card) {
   const show = async () => {
     const pin = readPin(ns, email);
     if (!pin) say(".pin-state", EN ? "Not saved in this browser yet: enter it before the results are opened." : "У цьому браузері ще не збережено: введіть до відкриття результатів.", "warn");
-    else if (await pinMatches(pin, serviceKey)) say(".pin-state", EN ? "Saved, and it matches the service key." : "Збережено, і він збігається з ключем службової програми.", "ok");
-    else say(".pin-state", EN ? "THE SERVICE KEY HAS CHANGED: it does not match your saved fingerprint. Send nothing until the person who runs the server has given you the new one outside the application." : "КЛЮЧ СЛУЖБОВОЇ ПРОГРАМИ ЗМІНИВСЯ: він не збігається зі збереженим відбитком. Нічого не надсилайте, доки відповідальний за сервер не передасть вам новий поза застосунком.", "bad");
+    else if (await pinMatches(pin, serviceKey)) say(".pin-state", EN ? "Saved, and it matches the service key." : "Збережено, і він збігається з ключем системи.", "ok");
+    else say(".pin-state", EN ? "THE SERVICE KEY HAS CHANGED: it does not match your saved fingerprint. Send nothing until the person who runs the server has given you the new one outside the application." : "КЛЮЧ СИСТЕМИ ЗМІНИВСЯ: він не збігається зі збереженим відбитком. Нічого не надсилайте, доки відповідальний за сервер не передасть вам новий поза застосунком.", "bad");
   };
   card.querySelector(".pin-save").addEventListener("click", async () => {
     const pin = cleanPin(card.querySelector(".pin-input").value);

@@ -39,10 +39,12 @@ def test_a_draft_says_what_is_missing_and_opens_only_the_setup_tabs(conns, dbnam
     # nothing stops the launch, one list of colleagues waits: the button goes there, the launch stays second
     assert next_code(page) == "open_lists"and f'id="next-button" data-needs-saved href="/app/nominate?cycle={cid}"' in page
     assert f'id="next-launch" data-needs-saved href="/app/admin/cycles/{cid}/launch"' in page and "a@x.test" not in page.split('id="next-action"', 1)[1].split("</section>", 1)[0]
-    assert tabs(page) == ["Люди", "Питання", "Правила"] and 'aria-current="step"><b>Підготовка' in page
+    assert tabs(page) == ["Питання", "Люди", "Налаштування"] and 'aria-current="step"><b>Підготовка' in page
     conns[0].execute("DELETE FROM cycle_question WHERE cycle_id = %s", (cid,))
     page = c.get(f"/app/admin/cycles/{cid}").text
-    assert next_code(page) == "questions" and 'id="decisions"' in page and f'href="/app/admin/cycles/{cid}?step=f"' in page
+    assert next_code(page) == "questions" and 'id="decisions"' not in page  # the list is on the launch page only
+    assert "До запуску відкрито пунктів: 1<" in page and f'id="checklist-link" data-needs-saved href="/app/admin/cycles/{cid}/launch"' in page
+    assert f'href="/app/admin/cycles/{cid}?step=f"' in c.get(f"/app/admin/cycles/{cid}/launch").text
     access = c.get(f"/app/admin/cycles/{cid}/access").text  # inside the frame: one heading, not a second one of its own
     assert "Хто бачить звіти</h2>" in access and "Хто бачить звіти:" not in access
     listed = c.get("/app/admin/cycles").text
@@ -54,10 +56,10 @@ def test_after_the_collection_each_reader_sees_who_does_the_next_thing(conns, db
     cid, _ = cycle(conns[0], "closed", flushed=True)
     admin = client(dbname).get(f"/app/admin/progress/{cid}").text
     assert next_code(admin) == "open_results" and f'href="/app/unlock?cycle={cid}"' in admin
-    assert f'href="/app/admin/cycles/{cid}/people"' in admin and tabs(admin)[-2:] == ["Хід", "Звіти"]
+    assert f'href="/app/admin/cycles/{cid}/people"' in admin and tabs(admin)[-2:] == ["Прогрес", "Звіти"]
     hr = client(dbname, scopes=HR).get(f"/app/admin/progress/{cid}").text
     assert next_code(hr) == "open_results" and 'id="next-button"' not in hr and 'id="next-who"' in hr
-    assert tabs(hr) == ["Хід", "Звіти"]
+    assert tabs(hr) == ["Прогрес", "Звіти"]
     there = client(dbname).get(f"/app/unlock?cycle={cid}").text
     assert 'id="stages"' in there and 'id="next-button"' not in there  # no button that leads to the page it is on
 

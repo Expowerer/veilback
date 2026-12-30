@@ -1,5 +1,9 @@
 {
- "Коментарі не бачить ніхто дослівно: ні HR, ні керівник, ні людина, про яку форма. Після закриття циклу зовнішній сервіс ШІ отримує тексти колег і підлеглих та складає одне узагальнення за кожною компетенцією, лише якщо про неї написали щонайменше 3 різні людини. Інакше узагальнення не буде. Тексти знищуються разом із відповідями. Узагальнення прочитають людина, про яку форма, і отримувачі її звіту": "Nobody sees the comments word for word: not HR, not a manager, not the person the form is about. After the cycle closes, an outside AI service receives the texts of peers and direct reports and writes one summary for each competency, only if at least 3 different people wrote about it. Otherwise there is no summary. The texts are destroyed together with the answers. The summaries are read by the person the form is about and by the recipients of their report",
+ "Дослівно коментарі не бачить ніхто. Зовнішній сервіс ШІ складе з текстів колег і підлеглих спільний висновок, якщо про компетенцію написали щонайменше 3 людини. Його прочитають людина, яку ви оцінюєте, і отримувачі її звіту": "Nobody sees comments word for word. An outside AI service writes one summary from the texts of colleagues and direct reports, if at least 3 people wrote about the competency. It is read by the person you review and those who receive their report",
  ", а також HR": ", and also HR",
- "У цій формі немає полів для коментарів.": "This form has no fields for comments."
+ "Докладніше": "More",
+ "Сервіс отримує тексти після закриття оцінювання, потім їх знищують разом із відповідями.": "The service gets the texts after the review is closed; then they are destroyed with the answers.",
+ "У цій формі немає полів для коментарів.": "This form has no fields for comments.",
+ "Якщо людина, яку ви оцінюєте, сама відкриє звіт фахівцю HR, той теж прочитає цей висновок.": "If the person you assess opens the report to an HR specialist, that specialist reads this summary too.",
+ "Ті, хто читає звіт, можуть зберегти те, що бачать, файлом або надрукувати.": "Those who read the report can save what they see as a file or print it."
 }

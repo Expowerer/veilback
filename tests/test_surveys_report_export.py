@@ -61,11 +61,11 @@ def read_csv(response):
 
 def page_table(text):
     """The comparison table of the page as plain words per cell."""
-    table = re.search(r'<div class="tablewrap"><table>(.*?)</table>', text, re.S).group(1)
+    table = re.search(r'<div class="tablewrap"><table[^>]*>(.*?)</table>', text, re.S).group(1)
     rows = []
     for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.S)[1:]:
         cells = [re.sub(r'<div class="small" id="calibrated">.*?</div>', "", td, flags=re.S)
-                 for td in re.findall(r"<td>(.*?)</td>", tr, re.S)]
+                 for td in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
         words = [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", c)).split()) for c in cells]
         # the screen says it short (the long sentence is its title), the file has no hover: it keeps the sentence
         rows.append([report_export.TOO_FEW if w == "приховано" else w for w in words])
@@ -73,7 +73,7 @@ def page_table(text):
 
 
 def csv_table(rows):
-    start = next(i for i, r in enumerate(rows) if r and r[0] == "Тема") + 1
+    start = next(i for i, r in enumerate(rows) if r and r[0] == "Компетенція") + 1
     end = next(i for i, r in enumerate(rows) if r and r[0] == "Загалом") + 1
     return [[re.sub(r"\((?!потрібно)(.*?)\)$", r"\1", re.sub(r"^([+\u2212]?\d),(\d)", r"\1.\2", c)) for c in r] for r in rows[start:end]]
 
@@ -94,7 +94,7 @@ def test_the_export_holds_exactly_what_the_page_shows_this_viewer(monkeypatch, e
     for group in COMMENTS.values():
         assert (group[0] in cells) == (group[0] in page.text)
     assert ("причина-калібрування" in cells) == ("причина-калібрування" in page.text) == (email == "hr@x.test")
-    assert ["Після калібрування", "3,8"] in rows
+    assert ["Узгоджена оцінка", "3,8"] in rows
     assert csv_table(rows) == page_table(page.text)
     assert audits == [(fake.cid, "report_export", email, f"report 360 csv; report {REF}")]
     assert response.headers["content-disposition"] == f'attachment; filename="report-360-{fake.cid}.csv"'
@@ -273,3 +273,10 @@ def test_db_the_team_rows_are_the_others_of_the_department_of_a_released_cycle(m
     finally:
         with psycopg.connect(PG, autocommit=True) as admin:
             admin.execute(f'DROP DATABASE "{name}" WITH (FORCE)')
+
+
+def test_no_number_of_people_in_the_page_the_print_view_or_the_file(monkeypatch):
+    client, url, _, _ = signed_in(monkeypatch, "ann@x.test")
+    for text in (client.get(url).text, client.get(url + "/print").text,
+                 client.get(url + "/export.csv").content.decode("utf-8-sig")):
+        assert not re.search(r"\bn=", text) and "Колеги" in text

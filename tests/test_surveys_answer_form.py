@@ -144,12 +144,12 @@ def test_form_shows_questions_f3_message_and_fingerprint_area(client):  # rule: 
     assert 'id="af-unsupported"' in html and "Оновіть браузер" in html  # F3: shown by the JS when X25519 is missing
     assert "fetch(" not in html and "onclick" not in html
     # result line + collapsed details; the paste box is only a fallback with one short line
-    assert 'id="af-secure"' in html and "✓ Відповідь надсилається зашифрованою" in html and "Ключі циклу збігаються з кодом" in html
+    assert 'id="af-secure"' in html and "✓ Відповідь надсилається зашифрованою" in html and "ключі збігаються з оголошеним кодом" in html
     assert re.search(r'<details[^>]*id="af-fp".*id="af-code-done".*Змінити код', html, re.S)
-    assert "Технічні деталі" in html
+    assert "Перевірка захисту" in html
     ask = re.search(r'<div [^>]*id="af-ask".*?</label>', html, re.S).group(0)  # real mode: the key holders publish the code
     assert 'data-code-link="0"' in html  # a real cycle never takes a code from this page's own address
-    assert "опублікували тримачі ключів в повідомленні для всіх працівників" in ask and "Вставте код перевірки з листа" not in ask
+    assert "посилання з повідомлення для всіх працівників" in ask and "Вставте код перевірки з листа" not in ask
 
 
 def test_missing_code_text_names_the_place_in_real_mode_and_stays_as_it_was_on_dev(setting):  # rule: F2
@@ -160,9 +160,9 @@ def test_missing_code_text_names_the_place_in_real_mode_and_stays_as_it_was_on_d
         html = c.get(form_url()).text
         assert f'data-code-link="{int("dev_test_launch" in settings)}"' in html
         return re.search(r'<div [^>]*id="af-ask".*?</label>', html, re.S).group(0)
-    assert "тут: канал &lt;Усі&gt;." in ask(announce_place="канал <Усі>")
+    assert "(тут: канал &lt;Усі&gt;)" in ask(announce_place="канал <Усі>")
     dev = ask(announce_place="канал", dev_test_launch=True)  # no mail carries the code in test and dev
-    assert "код уже є в посиланні" in dev and "з листа" not in dev
+    assert "Відкрийте форму кнопкою «Заповнити»" in dev and "з листа" not in dev
 
 
 @pytest.mark.parametrize("view,hr,mgr_text,hr_text", [
@@ -171,15 +171,16 @@ def test_missing_code_text_names_the_place_in_real_mode_and_stays_as_it_was_on_d
 ])
 def test_r4_text_comes_from_the_cycles_locked_settings(client, setting, view, hr, mgr_text, hr_text):  # rule: F5
     setting["review"] = review(view, hr)
-    note = re.search(r'<div [^>]*id="af-r4".*?</div>', client.get(form_url()).text, re.S).group(0)
+    page = client.get(form_url()).text
+    note = re.search(r'<div [^>]*id="af-r4".*?</div>', page, re.S).group(0)
     assert mgr_text in note and hr_text in note
-    assert "менші за 3" in note and 'href="/app/trust"' in note  # F5: a group below k = 3 stays hidden
+    assert "коли відповідей щонайменше 3" in page and 'href="/app/trust"' in note  # F5: a group below k = 3 stays hidden
 
 
 @pytest.mark.parametrize("level,sentence,hr_text", [
-    ("view", "«Лише перегляд у порталі»", "звіти без коментарів"),
-    ("share", "«Перегляд і передавання»", "звіти разом із коментарями"),
-    ("full", "«Перегляд, передавання й експорт»", "звіти разом із коментарями"),
+    ("view", "бачитимуть оцінки без коментарів", "звіти без коментарів"),
+    ("share", "показати звіт іншій людині", "звіти разом із коментарями"),
+    ("full", "Звіт можна завантажити", "звіти разом із коментарями"),
 ])
 def test_form_states_the_report_access_level_and_view_narrows_the_r4_line(client, setting, level, sentence, hr_text):
     setting["review"] = {**review("full", True), "report_access_level": level}
@@ -471,6 +472,12 @@ def test_the_form_says_where_the_comments_go(client, setting, free_text, ai, rea
     setting["review"] = {**review(free_text=free_text), "ai_paraphrase": ai, "real_run": real_run}
     html = client.get(form_url()).text
     assert {i for i in ("af-ai", "af-comments-unread") if f'id="{i}"' in html} == shown
+
+
+@pytest.mark.parametrize("size, anonymous", [(1, False), (2, False), (3, True)])
+def test_a_group_under_three_with_small_groups_sends_by_the_plain_word(client, setting, size, anonymous):
+    setting["review"] = {**review(), "small_groups": True, "group_size": size}
+    assert ("Надіслати анонімно</button>" in client.get(form_url()).text) == anonymous
 
 
 def test_a_sent_or_closed_answer_shows_no_empty_scales(client, setting):  # 5.3, 5.4

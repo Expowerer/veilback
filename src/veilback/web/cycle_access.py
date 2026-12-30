@@ -15,6 +15,8 @@ from veilback.web.security import SAFE_METHODS
 
 ADMIN = "surveys_admin"
 HR = "surveys_hr"
+PULSE = "surveys_pulse"
+RIGHTS = frozenset({ADMIN, PULSE})  # the administrator rights; `administers` asks for the one of the cycle's kind (0285)
 
 # What a route is. A frozenset: the administrator right opens the route only for the person's own cycles; a holder of one
 # of the named other rights passes without that check (the route's own check then decides).
@@ -34,10 +36,11 @@ ROUTES = {
         "", "/archive", "/preview", "/participants", "/guest", "/close", "/notify-closed", "/launch", "/copy", "/copied",
         "/questions", "/questions/preview", "/questions/add", "/questions/from", "/questions.json", "/guest-invite",
         "/guest-revoke", "/add-people", "/people", "/report-blocks", "/report-topics", "/access")},
-    **{_M + tail: MINE for tail in ("/rename", "/cancel", "/delete", "/delete-finished")},
+    **{_M + tail: MINE for tail in ("/rename", "/cancel", "/delete", "/delete-finished", "/report-access")},
     _C + "/reports": HR_TOO,                        # the states of the reports: names, no figure
     _M: HR_TOO, _M + "/deadline": HR_TOO,        # HR extends the deadline of any cycle (0197)
     _C + "/administrators": SCREEN,
+    _C + "/team-intro": SCREEN,                     # administrators of the cycle and its HR (team_report screen)
     _C + "/administrators/add": SCREEN,
     _C + "/administrators/remove": SCREEN,
     _C + "/administrators/take": SCREEN,
@@ -45,6 +48,7 @@ ROUTES = {
     "/app/admin/trial/{cycle_id}": SCREEN,
     "/app/admin/trial/{cycle_id}/{step}": SCREEN,
     "/app/admin/templates": MINE,                   # ?cycle= and the form field: saving a template from a cycle
+    "/app/admin/templates/{template_id}/delete": MINE,  # the form names the cycle of the page to go back to
     "/app/admin/cycles": OPEN,                      # the list (rows pass `only`) and a new cycle, the creator's own
     "/app/admin/progress": HR_TOO, _P: HR_TOO, _P + "/remind": HR_TOO, _P + "/fake-fill": HR_TOO,
     _P + "/fake-fill-others": HR_TOO,
@@ -58,15 +62,26 @@ ROUTES = {
     "/app/unlock/{cycle_id}/open": MINE, "/app/unlock/{cycle_id}/cancel": MINE, "/app/unlock/{cycle_id}/test-keys": MINE,
     "/app/unlock/{cycle_id}/window": OPEN, "/app/unlock/{cycle_id}/share": OPEN,      # seated holders (never an admin)
     "/app/results": HR_EXEC_TOO, "/app/results/calibrate": HR_TOO, "/app/results/access": HR_TOO,
-    "/app/results/release": HR_TOO, "/app/results/check": HR_TOO, "/app/results/export.csv": HR_TOO,
+    "/app/results/release": HR_TOO,
+    "/app/results/check": HR_TOO, "/app/results/export.csv": HR_TOO,
+    "/app/results/report-access": HR_TOO,               # HR closes one report (0310)
     "/app/heatmap": HR_EXEC_TOO, "/app/heatmap/potential": HR_TOO,
     "/app/admin/support": HR_TOO, "/app/admin/support/search": HR_TOO, "/app/reviews/submitted": OPEN, "/app/admin/support/reissue-wave": HR_TOO, "/app/admin/support/reissue": HR_TOO,
     "/app/admin/support/done": HR_TOO,
     "/app/nominate": SCREEN, "/app/nominate/add": SCREEN, "/app/nominate/decide": SCREEN, "/app/nominate/confirm": SCREEN,
     "/app/nominate/approve-list": SCREEN, "/app/nominate/open": MINE,
+    "/app/nominate/pick": SCREEN, "/app/nominate/late-add": SCREEN, "/app/nominate/late-decide": SCREEN,
+    "/app/form-changes": SCREEN, "/app/form-changes/ask": SCREEN, "/app/form-changes/decide": SCREEN,
+    "/app/form-changes/undo/ask": SCREEN, "/app/form-changes/undo/decide": SCREEN,
+    "/app/cycle-stop/{cycle_id}/ask": SCREEN, "/app/cycle-stop/{cycle_id}/decide": SCREEN,  # 0350: HR list, security
+    "/app/cycle-stop/{cycle_id}/copy": SCREEN,                                         # HR list of a stopped cycle
     **{path: OPEN for path in (
         "/app/", "/app/signin", "/app/team", "/app/team/report", "/app/pulse", "/app/reports", "/app/shared/{share_id}",
-        _R, _R + "/ack", _R + "/share", _R + "/share/{share_id}/withdraw", _R + "/check", _R + "/recommendations",
+        _R, _R + "/ack", _R + "/share", _R + "/share/{share_id}/withdraw", _R + "/check", _R + "/recommendations", _R + "/followup-tips",
+        _R + "/own-share", _R + "/own-share/{share_id}/withdraw", "/app/own-shared/{share_id}", "/app/own-shared/{share_id}/live",
+        "/app/own-shared/{share_id}/export.csv", "/app/own-shared/{share_id}/print", "/app/report-files/{cycle_id}",
+        _R + "/problem",  # 0311
+        *("/app/comparison/" + x for x in ("open", "rate", "readers/add", "readers/remove", "delete")),  # 0334
         _R + "/meeting-link", _R + "/meeting-confirm", _R + "/print", _R + "/export.csv",
         "/app/cycles/{cycle_id}/done", "/app/cycles/{cycle_id}/keys", "/app/cycles/{cycle_id}/ballots",
         "/app/cycles/{cycle_id}/receipts", "/app/reviews", "/app/reviews/a/{handle}", "/app/reviews/a/{handle}/decline",
@@ -105,7 +120,7 @@ def hidden_draft(conn, cycle_id, cycle, actor) -> bool:
 
 def limited(scopes, also=MINE) -> bool:
     """This reader reaches cycles here through the administrator right alone."""
-    return ADMIN in scopes and not set(scopes) & also
+    return bool(RIGHTS & set(scopes)) and not set(scopes) & also
 
 
 def only(conn, actor, scopes, rows, also=MINE, key="id") -> list:
@@ -188,7 +203,7 @@ def gate(connect, identity, repo):
     def creator(request):
         with connect() as conn:
             email = identity(request, conn)
-            if email is not None and ADMIN in repo.get_scopes(conn, email) and not creator_key(conn, email):
+            if email is not None and RIGHTS & set(repo.get_scopes(conn, email)) and not creator_key(conn, email):
                 raise HTTPException(status_code=403, detail=tr(NO_PERSON))
 
     async def dependency(request: Request) -> None:

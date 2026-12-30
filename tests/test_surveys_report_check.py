@@ -13,7 +13,7 @@ from veilback.core import notify as n
 from veilback.core import report_check as rc
 from veilback.core.one_to_one import clean_link, due_date
 from veilback.jobs import notify_sender
-from veilback.web import repo_calibrate, repo_cycles, repo_heatmap, repo_one_to_one, repo_report
+from veilback.web import repo_calibrate, repo_cycles, repo_heatmap, repo_manage, repo_one_to_one, repo_report
 from sealed import opened, sealed
 from test_surveys_archive import answer, app_of, browsers, post
 from test_surveys_assistant import both_rules, rules, PG, REVIEWED, call, env, mail, payload  # noqa: F401 (env is a fixture)
@@ -239,8 +239,8 @@ def test_a_low_report_is_highlighted_and_marked_only_one_by_one(env):
     hr = browsers(app_of(env), "hr")["hr"]
     page = hr.get(f"/app/results?tab=rel&cycle={cid}").text
     row = page.split('class="low-score"')
-    if env.new_rules:  # the check is technical and reads no score: nothing is highlighted, nothing tells who is low
-        assert len(row) == 1 and page.count('form="bulk-check"') == 4
+    if env.new_rules:  # 0.1.24 (SHR-7): HR of the list sees which report is low and still marks all together
+        assert len(row) == 2 and 'form="bulk-check"' in row[1].split("</tr>")[0] and page.count('form="bulk-check"') == 4
         assert bulk(hr, cid, ANN, BOB, "nobody@x.test").headers["location"].endswith("marked=2&left=1")
         return
     assert len(row) == 2 and "Ann" in row[1].split("</tr>")[0] and 'type="checkbox"' not in row[1].split("</tr>")[0]
@@ -427,7 +427,7 @@ def test_in_a_new_cycle_the_link_is_the_direct_managers_and_from_the_opening(env
     release(people["hr"], cid, ANN)
     assert [link(w) for w in ("hr", "ann", "boss", "adm", "eve")] == [403] * 5  # not the second manager either
     assert link("mgr") == 303
-    assert LINK not in people["hr"].get(f"/app/results?tab=rel&cycle={cid}").text  # HR is told that there is one
+    assert f'href="{LINK}"' in people["hr"].get(f"/app/results?tab=rel&cycle={cid}").text  # 0.1.24 (FUP-2)
     assert [confirm(w) for w in ("mgr", "hr", "boss")] == [403] * 3 and confirm("ann") == 303
 
 
@@ -474,14 +474,14 @@ def test_the_link_is_the_managers_and_the_confirmation_the_persons(env):
     saved = post(mgr, url + "/meeting-link", link=LINK, back="team")
     assert saved.status_code == 303 and LINK in mgr.get("/app/team").text
     team = mgr.get(saved.headers["location"]).text
-    assert "Посилання збережено" in team and "без урахування свят" in team
+    assert "Посилання збережено" in team and "Проведіть зустріч протягом 10 робочих днів" in team
     assert "Посилання збережено" in mgr.get(url + "?meeting=saved").text and "Посилання збережено" not in mgr.get(url).text
     assert confirm("ann") == confirm("mgr") == 403  # her report is not open to her yet
     page = hr.get(f"/app/results?tab=rel&cycle={cid}").text
     assert LINK in page and "Звіт ще не відкрито працівнику" in page and "листа ще не було" in page
     assert LINK not in people["adm"].get(f"/app/results?tab=rel&cycle={cid}").text
     release(hr, cid, ANN)
-    assert LINK not in ann.get(url).text and "Посилання на самарі вже додано" in ann.get(url).text
+    assert LINK not in ann.get(url).text and "Посилання на підсумок зустрічі вже додано" in ann.get(url).text
     assert confirm("mgr") == confirm("hr") == 403 and confirm("ann") == confirm("ann") == 303
     assert "Проведено" in hr.get(f"/app/results?tab=rel&cycle={cid}").text
     assert env.db.execute("SELECT count(*) AS n FROM cycle_audit WHERE action = 'one_to_one'").fetchone()["n"] == 2
@@ -581,14 +581,14 @@ def test_no_letter_about_a_mark_that_was_taken_back_and_no_late_backlog(env, mon
 
 @both_rules
 @needs_db
-def test_an_archived_cycle_closes_the_new_ways_in_too(env):
+def test_closed_access_closes_the_new_ways_in_too(env):
     cid = built(env)
     people = browsers(app_of(env), "hr", "mgr", "ann")
     bulk(people["hr"], cid, *map(mail, REVIEWED))
     release(people["hr"], cid)
     assert "one-to-one" in people["mgr"].get("/app/team").text
     with env.web() as conn:
-        assert repo_cycles.set_archived(conn, cid, "adm@x.test", True)
+        assert repo_manage.set_access_closed(conn, cid, "adm@x.test", True, "why") == "ok"
     assert "one-to-one" not in people["mgr"].get("/app/team").text
     path = f"/app/reports/{cid}/{ANN}"
     assert post(people["mgr"], path + "/meeting-link", link=LINK).status_code == 403

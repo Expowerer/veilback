@@ -11,8 +11,9 @@ from veilback.web.security import csrf_token
 
 SCOPE_TITLES = {
     "surveys_admin": "HR-адмін", "surveys_hr": "Звіти HR", "surveys_key_holder": "Тримач ключа",
-    "surveys_exec": "Керівництво (CEO)", "surveys_ninebox": "9-box",
+    "surveys_exec": "Керівництво (CEO)", "surveys_ninebox": "9-box", "surveys_pulse": "Пульс-адмін",
     "surveys_scores": "Ваги та рівні оцінок",
+    "surveys_security": "Безпека правил",
 }
 
 

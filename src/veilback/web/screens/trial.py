@@ -11,6 +11,7 @@ from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from veilback.core import trial
+from veilback.core.rule_switches import is_on
 from veilback.i18n import tr
 from veilback.web import (cycle_access, dev_fake_fill, holders, launch_jobs, repo_calibrate, repo_cycles, repo_trial,
                           repo_unlock, testkeys)
@@ -23,7 +24,8 @@ log = logging.getLogger("surveys.trial")
 PAGE = "/app/admin/trial"
 FILL_FAILED = "Не вдалося заповнити форми вигаданих людей. Спробуйте ще раз за хвилину."
 TOO_FEW = "Оберіть щонайменше {n} колег: відповіді колег показують лише в групі від {n} людей."
-NOT_NOW = "Цей крок зараз недоступний. Оновіть сторінку."
+TOO_FEW_SHOWN = "Оберіть щонайменше {n} колег, щоб побачити, як виглядає група у звіті."  # switch `small_groups`
+NOT_NOW ="Цей крок зараз недоступний. Оновіть сторінку."
 
 
 def register(app, repo, get_conn, signed_in_email, templates, master_key, connect, post=dev_fake_fill.post_relay):
@@ -142,7 +144,7 @@ def register(app, repo, get_conn, signed_in_email, templates, master_key, connec
         if step == "peers" and stage in ("peers", "launch"):
             peers = [a for a, _, _ in trial.PEERS if a in form.getlist("peer")]
             if len(peers) < trial.MIN_PEERS:
-                raise holders.Refused(tr(TOO_FEW, n=trial.MIN_PEERS), 400)
+                raise holders.Refused(tr(TOO_FEW_SHOWN if is_on(conn, cid, "small_groups") else TOO_FEW, n=trial.MIN_PEERS), 400)
             repo_trial.set_people(conn, cid, email, peers)
         elif step == "fill" and stage == "answer":
             if not fill(conn, cid):

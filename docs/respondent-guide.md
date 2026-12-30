@@ -109,16 +109,35 @@ my answer]. It works only in the same browser you answered from.
 HR reads your report first, then your manager; when HR opens it to you, you get a mail and it appears under «Мій звіт» [My report].
 In cycles launched from 0.1.20 on the check before that is technical and your recipients get the report when you do.
 
+In those cycles you may also open your own report to one HR person of the cycle's HR list or to your direct manager, for a
+limited time (90 days at most). The block «Відкрити мій звіт» [Open my report] on the report page shows who has access, until
+when and each opening; you can take it back at any time. If you are in HR or your report is protected, only your direct
+manager can be chosen.
+
 - Your manager holds a 1-2-1 with you about the results. When it has taken place, press «Підтверджую: 1-2-1 відбувся» [I
   confirm: the 1-2-1 took place] on the report page.
 - Where the cycle asks for it, press «Ознайомився» [I have read it] when you have read it. Your manager and HR see only that you did, and
   the date.
 - If HR changes a published score, you see «оновлено» [updated] with the date.
 
+## For managers: the team report
+
+Once reports of your direct reports are open to you, «Моя команда» [My team] has «Звіт команди» [Team report] for the cycle:
+
+- an introduction from HR or the administrator of the cycle, when they wrote one;
+- the team score (the average of the total scores) and, in cycles with the current rules, the team median;
+- a table by type of review: your people with the scores of manager, colleagues, their direct reports, self-review (for
+  information) and the total. The total is the one of the personal report; a name opens that report;
+- a table by competency, and a comparison with the previous cycle for the same people.
+
+People are sorted by total. Colours compare people within one column only. A dash means there is no score or it is hidden
+so that nobody can tell who answered; dashes are not counted in the averages.
+
 ## What is protected
 
 - Nobody, in any role, can see which answer is yours.
-- Colleagues' and direct reports' answers are shown only as a group of at least 3 people.
+- Colleagues' and direct reports' answers are shown only as a group of at least 3 people. A cycle with the rule
+  for small groups shows their scores also when one or two answer; the form tells you so before you answer.
 - Answers are deleted after the results are counted.
 
 ## What is not protected
@@ -127,6 +146,8 @@ In cycles launched from 0.1.20 on the check before that is technical and your re
 - If you are someone's **only** manager, your review is shown on its own, as the manager's review.
 - If a person has **two managers**, each manager's score is signed: those who receive the report see which of them gave
   which score. The form says this, and who will open the report, before you answer.
+- **Pilot with a comparison.** If the form says your comments are kept until a date, your text as written is stored
+  without your name after the count and read by a few named people. It can be recognised by what it says.
 - **Comments** (when a cycle allows them). From a real cycle a comment reaches a report only as rewritten by AI,
   never word for word; while rewriting is not available for real cycles, a real cycle cannot ask for comments.
   In a test cycle without AI, comments are shown word for word. A rewrite can still keep a detail that gives you

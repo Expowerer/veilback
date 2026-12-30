@@ -36,12 +36,15 @@ def test_every_question_of_the_participants_step_stands_at_the_button_and_takes_
     assert anchored(page, "", "one") == "confirm-remove"
 
     # removals: the question stands right above the table they were pressed in, after the «add» block
-    for data in ({"action": "remove_all"}, {"action": "remove_selected", "tick": O}, {"one": O}):
+    for data in ({"action": "remove_all"}, {"action": "remove_selected", "tick": O}):
         asked = post(y, url, **data).text
         after = question_at(asked)
         assert after.index("Так, прибрати") < after.index('id="outlook"') and 'id="selection"' not in after
     # nothing ticked: the warning is at the same place
     assert "Нікого не позначено." in question_at(post(y, url, action="remove_selected").text).split('id="outlook"')[0]
+    # one person is removed at once: the way back stands at the same place
+    assert 'id="removed"' in question_at(post(y, url, one=O).text).split('id="outlook"')[0]
+    post(y, url, action="restore", reviewee=O, restore_type=["self", "manager"])
 
     # the whole company on top: the question stands right above the «add» button
     sel = selected(post(y, url, action="everyone", op="add"))
@@ -79,13 +82,13 @@ def test_a_cycle_whose_reports_an_upgrade_removed_says_so_and_offers_no_publicat
     said = "прибрано під час оновлення системи"
     for url in (f"/app/admin/cycles/{gone}", f"/app/results?tab=rel&cycle={gone}", "/app/reports"):
         page = y.get(url).text
-        assert said in page and f"/app/admin/cycles/{gone}/archive" in page, url
+        assert said in page and "TEST gone" in page and f"/app/admin/cycles/{gone}/archive" not in page, url
         assert "Далі: публікація" not in page and "Завершити публікацію" not in page
+    page = y.get("/app/reports").text  # one short line for all of them
+    assert page.count(said) == 1 and "TEST closed gone" in page
     page = y.get(f"/app/admin/cycles/{closed}").text
-    assert said in page and f"/app/admin/cycles/{closed}/archive" not in page and "notify-closed" not in page
+    assert said in page and "notify-closed" not in page
     assert said not in y.get(f"/app/admin/cycles/{empty}").text
-    assert post(y, f"/app/admin/cycles/{gone}/archive").status_code == 303
-    assert "Цикл уже в" in y.get(f"/app/admin/cycles/{gone}").text
 
 
 def test_test_fill_is_off_by_default_and_refused_in_real_mode():

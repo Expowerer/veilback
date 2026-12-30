@@ -76,7 +76,7 @@ def people(conn, cycle_id) -> list:
 def made_up_open(conn, cycle_id) -> list:
     """The forms of the made-up people nobody filled in yet, as the fill takes them."""
     return [{"reviewer": r["reviewer"], "reviewee": r["reviewee"], "role": r["role"]} for r in conn.execute(
-        "SELECT reviewer, reviewee, role FROM participant WHERE cycle_id = %s AND approved AND NOT done AND made_up(reviewer) "
+        "SELECT reviewer, reviewee, role FROM participant WHERE cycle_id = %s AND approved AND NOT done AND NOT form_cancelled(cycle_id, reviewee, reviewer, role) AND made_up(reviewer) "
         "ORDER BY role, reviewer", (cycle_id,)).fetchall()]
 
 

@@ -1,5 +1,6 @@
 """CSP and CSRF of the surveys web app (RULES W5)."""
 import hmac
+import re
 import secrets
 
 from fastapi import HTTPException, Request
@@ -40,6 +41,10 @@ def csrf_token(request: Request) -> str:
     return token
 
 
+ACCESS_FORM = re.compile(r"/app/admin/cycles/[0-9a-fA-F-]{36}/access")
+ACCESS_MAX_FIELDS = 30_000  # several thousand reviewed people
+
+
 async def require_csrf(request: Request) -> None:
     """App-wide dependency: every state-changing request must carry the session's token (header or form field)."""
     # scope["path"], not url.path: the exemption follows the routed path, never a header
@@ -48,6 +53,9 @@ async def require_csrf(request: Request) -> None:
     expected = request.session.get("csrf")
     sent = request.headers.get(CSRF_HEADER)
     if sent is None:  # the framework says what a form is (in any letter case); anything else reads as an empty one
-        sent = (await request.form()).get(CSRF_FIELD)
+        # This is the first read of the body, so its limits hold for the route as well. The access page is one form with
+        # a few fields for every reviewed person; every other form keeps the framework's limit.
+        wide = ACCESS_FORM.fullmatch(request.scope["path"])
+        sent = (await request.form(**({"max_fields": ACCESS_MAX_FIELDS} if wide else {}))).get(CSRF_FIELD)
     if not expected or not sent or not hmac.compare_digest(str(sent), expected):
         raise HTTPException(status_code=403, detail=BAD_TOKEN)

@@ -23,6 +23,7 @@ BAND_MIN_N = 5  # A4: agreement band only from this n
 BAND_MIXED_FROM = 0.8  # A4: SD < 0.8 -> "agree"
 BAND_SPLIT_FROM = 1.3  # A4: SD >= 1.3 -> "split"; between -> "mixed"
 MIN_K = 3  # A1
+SMALL_GROUPS: tuple[str, ...] = ("peer", "report")  # the groups the switch `small_groups` shows from one answer
 TOTAL_ID = "TOTAL"
 
 
@@ -94,6 +95,20 @@ def normalize_comment(text: str) -> str:
     return " ".join(text.split())
 
 
+# Fillers people type into a required or unwanted comment field. A closed list: only a comment that is nothing but one of
+# these (or has no letter or digit at all) is dropped, so «все ок, але бракує тестів» stays.
+EMPTY_COMMENTS = frozenset((
+    "ок", "ok", "окей", "okay", "все ок", "все ok", "всё ок", "всё ok", "все окей", "все добре", "все гаразд", "все норм",
+    "норм", "немає", "нема", "нет", "n/a", "н/д", "none",
+))
+
+
+def is_empty_comment(text: str) -> bool:
+    """B4: a normalized comment that says nothing; it is not shown and counts as no comment."""
+    words = " ".join(text.casefold().split()).strip(" .,;:!?)(-–—+«»\"'…")
+    return words in EMPTY_COMMENTS or not any(c.isalnum() for c in text)
+
+
 def aggregate_report(
     answers: Iterable[Answer],
     *,
@@ -107,6 +122,8 @@ def aggregate_report(
     unscored: Collection[str] = (),
     second_manager: bool = False,
     places: int = 1,
+    small: bool = False,
+    firm: Collection[str] = (),
 ) -> Report:
     """Aggregate one reviewee's answers. `questions` gives the form order (A7).
 
@@ -126,6 +143,10 @@ def aggregate_report(
 
     `places` = the decimals of a question's figures (2 for a cycle with score rules, whose averages and total
     core/scoring.py then makes from the shown figures; the ones made here are the older formula's).
+
+    `small` (switch `small_groups`): the SCORES of colleagues and direct reports are shown and counted from one answer.
+    Comments keep k + r, on a scored and on an open question alike.
+    `firm` = the roles of this reviewee that `small` does not apply to (a form of the group was cancelled).
 
     `manager_count` is the number of ASSIGNED managers from the cycle setup (A3), never
     derived from the answers. `rng` needs `.shuffle(list)`; default is
@@ -174,7 +195,7 @@ def aggregate_report(
             text = normalize_comment(a.comment)  # A6
             if text and not allow_comments:  # free text is off for this cycle: no comment may arrive at all
                 raise ValueError("comment text in a cycle without free text")
-            if text:
+            if text and not is_empty_comment(text):
                 comments.setdefault(key, []).append(text)
 
     results: list[QuestionResult] = []
@@ -202,7 +223,8 @@ def aggregate_report(
                 cells[g] = NOT_ASKED
                 continue
             s = scores.get((qid, g), [])
-            shown = _group_shown(g, len(s), k + r.get(g, 0), manager_count)  # A1: k + r
+            full = _group_shown(g, len(s), k + r.get(g, 0), manager_count)  # A1: k + r
+            shown = full or (small and g in SMALL_GROUPS and g not in firm and bool(s))
             cells[g] = _cell(s, shown, places)
             if shown:
                 raw_group[g].append(sum(s) / len(s))
@@ -211,7 +233,7 @@ def aggregate_report(
             cs = comments.get((qid, g))
             # A6: comments of a hidden group are hidden. A labelled single answer's comment
             # is shown even when its score is blank (A3); other groups need a shown cell.
-            if cs and (shown or _is_single(g, manager_count)):
+            if cs and (full or _is_single(g, manager_count)):
                 cs = sorted(cs)  # canonical start so output does not depend on input order
                 rng.shuffle(cs)
                 shown_comments[g] = tuple(cs)

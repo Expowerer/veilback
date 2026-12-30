@@ -14,8 +14,9 @@ if __name__ == "__main__":  # run as a file (`python veilback/jobs/x.py --help`)
 import psycopg  # noqa: E402
 
 from veilback.core.directory import (  # noqa: E402
-    assign_person_keys, build_ambiguous, build_directory, build_mismatches, build_places, hand_conflicts, with_hand_changes)
-from veilback.core import db_guard, wiring  # noqa: E402
+    assign_person_keys, build_ambiguous, build_directory, build_mismatches, build_places, build_titles,
+    hand_conflicts, with_hand_changes)
+from veilback.core import db_guard, schema_check, wiring  # noqa: E402
 
 
 def build_grants(grant_rows):
@@ -89,13 +90,15 @@ def sync_directory(surveys_conn, zoho_records, email_domains=None, today=None):
         mismatches = sorted(build_mismatches(people, signed_in) + build_ambiguous(zoho_records, email_domains)
                             + conflicts)
         places = build_places(zoho_records, email_domains, today)
+        titles = build_titles(zoho_records, email_domains)
         surveys_conn.execute("DELETE FROM directory")
         surveys_conn.execute("DELETE FROM directory_mismatch")
         with surveys_conn.cursor() as cur:
             cur.executemany("INSERT INTO person_source (source_id, person_key) VALUES (%s,%s)", new_sources)
             cur.executemany(
-                "INSERT INTO directory (work_email, display_name, manager_email, department, person_key, location, tenure_band) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s)", [(*row, *places.get(row[0], (None, None))) for row in directory])
+                "INSERT INTO directory (work_email, display_name, manager_email, department, person_key, location, tenure_band, job_title) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                [(*row, *places.get(row[0], (None, None)), titles.get(row[0])) for row in directory])
             cur.executemany(
                 "INSERT INTO directory_mismatch (work_email, display_name, reason) VALUES (%s,%s,%s)", mismatches)
             cur.executemany("UPDATE manager_correction SET source_manager = %s WHERE person_key = %s",
@@ -128,6 +131,7 @@ def main(argv=None) -> int:
         who = surveys_conn.execute("SELECT current_user AS u").fetchone()["u"]
         if who != "surveys_sync":
             raise RuntimeError(f"directory sync must connect as surveys_sync, not {who!r}")
+        schema_check.check(surveys_conn)
         if do_directory:
             people, mismatches = sync_directory(surveys_conn, wiring.directory_source().fetch(), domains)
             print(f"directory_sync: {people} people, {mismatches} on the mismatch list")

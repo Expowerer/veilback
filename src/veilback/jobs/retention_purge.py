@@ -28,6 +28,7 @@ Classes (days are counted from the anchor; a row is removed once its anchor is M
                  the directory: from the first run that found them missing (the
                  directory keeps no history, so a first run starts that clock)   SURVEYS_RETENTION_DIRECTORY_DAYS      365
   pulse_results  a pulse wave's result cells: from the wave's aggregation         SURVEYS_RETENTION_PULSE_RESULTS_DAYS  1825
+  comparison     originals and AI versions of a pilot comparison: after the date the cycle chose (no setting here)
   raw_answers    not a purge: raw answers, spent tokens and key shares must not exist for an aggregated cycle. Any
                  that do are a violation: it is recorded and reported, exit code 3, and the raw rows are NOT deleted.
                  This check runs last. Every other class has already been purged and committed by then.
@@ -55,7 +56,7 @@ if __name__ == "__main__":  # run as a file: repo root on sys.path first
 
 import psycopg  # noqa: E402
 
-from veilback.core import db_guard  # noqa: E402
+from veilback.core import db_guard, schema_check  # noqa: E402
 
 ROLE = "surveys_retention"
 ENV_DSN = "SURVEYS_RETENTION_DATABASE_URL"
@@ -133,7 +134,8 @@ STEPS: dict[str, list[tuple[str, str, str]]] = {
     "audit": [("cycle_audit", "at < %(cut)s", "cycle_id"), ("reminder_record", "created_at < %(cut)s", "cycle_id"),
               ("cycle_change", "at < %(cut)s", "cycle_id"),
               ("cycle_cancel_request", "at < %(cut)s AND cycle_id IN (SELECT id FROM cycle WHERE status = 'abandoned')",
-               "cycle_id")],
+               "cycle_id"),
+              ("cycle_stop_request", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],
     "reissue": [("ballot_reissue", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id")],
     "participation": [
         ("notify_outbox", "kind IN ('guest_invite', 'guest_code') AND EXISTS (SELECT 1 FROM external_reviewer e WHERE "
@@ -154,6 +156,8 @@ STEPS: dict[str, list[tuple[str, str, str]]] = {
         ("manager_recipient_choice", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
         ("peer_list", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
         ("held_form", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
+        ("late_peer_request", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
+        ("cancelled_form", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
         ("report_recipient", f"role <> 'named' AND cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
         ("report_recipient_named", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
         ("cycle_reviewee_person", f"cycle_id IN ({_AGED_CYCLES})", "cycle_id"),
@@ -230,6 +234,14 @@ def run(conn: psycopg.Connection, days: Mapping[str, int], *, mode: str = "sched
         with conn.transaction(force_rollback=dry_run):
             result[cls] = sum(purge_class(conn, cls, days[cls], mode=mode, now=now).values())
     with conn.transaction(force_rollback=dry_run):
+        # 0334: originals of a pilot comparison past their date; nothing is written when there are none
+        gone = [cid for (cid,) in conn.execute("SELECT comparison_purge()").fetchall()]
+        for cid in gone:
+            conn.execute("INSERT INTO retention_purge_record (class, cycle_id, rows_removed, mode, run_at) "
+                         "VALUES ('comparison_originals', %s, 1, %s, %s)", (cid, mode, now))
+        if gone:
+            result["comparison_originals"] = len(gone)
+    with conn.transaction(force_rollback=dry_run):
         found = raw_leftovers(conn)
         for cid, kind, n in found:
             conn.execute("INSERT INTO retention_purge_record (class, cycle_id, rows_removed, mode, run_at) "
@@ -250,6 +262,7 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
             raise PurgeRefused(f"{ENV_DSN} is not set")
         with psycopg.connect(env[ENV_DSN], autocommit=True) as conn:
             check_target(conn, env)
+            schema_check.check(conn)
             result = run(conn, days, mode="after_restore" if args.after_restore else "scheduled", dry_run=args.dry_run)
     except PurgeRefused as exc:
         print(f"refused: {exc}", file=sys.stderr)
@@ -259,6 +272,8 @@ def main(argv: Sequence[str] | None = None, env: Mapping[str, str] | None = None
         return EXIT_REFUSED
     for cls in CLASS_ORDER:
         print(f"{cls}: {result[cls]} row(s) {'would be ' if args.dry_run else ''}removed")
+    if result.get("comparison_originals"):
+        print(f"comparison originals: {result['comparison_originals']} cycle(s) {'would be ' if args.dry_run else ''}deleted")
     for cid, kind, n in result["violations"]:
         print(f"VIOLATION: cycle {cid} still has {n} {kind} row(s) after aggregation", file=sys.stderr)
     return EXIT_VIOLATION if result["violations"] else 0

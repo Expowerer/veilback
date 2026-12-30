@@ -135,5 +135,7 @@ def register(app, repo, get_conn, test_mode: bool, settings=None) -> None:
 
 
 ROLE_LABELS = {"surveys_hr": "HR", "surveys_admin": "Адмін циклів", "surveys_exec": "Керівництво",
+               "surveys_pulse": "Пульс-адмін",
                "surveys_key_holder": "Тримач ключа", "surveys_ninebox": "9-box",
-               "surveys_scores": "Ваги та рівні оцінок"}
+               "surveys_scores": "Ваги та рівні оцінок",
+               "surveys_security": "Безпека правил"}
