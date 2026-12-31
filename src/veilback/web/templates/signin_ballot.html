@@ -5,8 +5,10 @@
 <div class="pagehead"><div><h1>Моя участь</h1><div class="muted">Які форми ви вже надіслали.</div></div><div class="right row"></div></div>
 
 <h2 class="mt18">Ваші відкриті форми</h2>
-{% if any_issued %}
+{% if started %}
 <div class="banner ok"><div><b>Для частини форм ви вже почали надсилати відповідь.</b> Якщо вона не дійшла, напишіть HR.</div></div>
+{% elif sent %}
+<div class="banner ok"><div><b>{% if sent == rows|length %}Усі ваші форми надіслано.{% else %}Частину форм уже надіслано.{% endif %}</b></div></div>
 {% else %}
 <div class="banner"><div><b>Ви ще нічого не надсилали.</b></div></div>
 {% endif %}

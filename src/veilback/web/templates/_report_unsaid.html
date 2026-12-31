@@ -3,7 +3,7 @@
 <p class="muted">Стан звітів за людьми бачить лише HR зі списку цього циклу.</p>
 {% if saved and opened_all %}<div class="note ok" id="opened-all">{% if checked_first %}Перевірені звіти відкрито. Неперевірені лишаються закритими.{% else %}Звіти цього циклу відкрито.{% endif %}</div>
 {% elif saved %}<div class="note ok" id="marked-all">Звіти, які чекали перевірки, позначено. Звіту про себе ви позначити не можете.</div>{% endif %}
-{% if is_hr and write_off %}<div class="note warn">Перевірка й відкриття вимкнені: {{ write_off }}.</div>
+{% if is_hr and write_off %}<div class="note{{ "" if saved else " warn" }}">Перевірка й відкриття вимкнені: {{ write_off }}.</div>
 {% elif is_hr %}{% if checked_first %}<p class="muted">Ви можете позначити або відкрити лише всі звіти разом. Звіт про себе перевіряє інша людина з HR.</p>
 {% if alone %}<p class="small" id="ask-for-hr">Зараз право HR маєте лише ви, а звіт про себе перевіряє інша людина. Попросіть того, хто видає доступи, дати це право ще комусь.</p>{% endif %}
 <p class="muted" id="no-way-back">Зняти позначку ви потім не зможете: це може лише HR зі списку циклу, і лише до відкриття звіту.</p>

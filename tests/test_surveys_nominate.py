@@ -271,6 +271,18 @@ def test_approver_mode_label_for_an_admins_add():
     row = {"approved": True, "nominated_by": "ann@x.test", "reviewee": "bob@x.test"}
     assert nominate.status_of(row, "approver")[1] == "Додано адміністратором"
 
+def test_the_picker_opens_by_itself_only_after_its_button_was_pressed(env, monkeypatch):
+    """One's own list keeps a closed «Додати колег» on a plain page load; a list opened by its button comes open."""
+    client, fake, sign_in = env
+    _mode(monkeypatch, "employee", status="draft")
+    sign_in("dan@x.test")
+    page = client.get("/app/nominate").text
+    assert 'action="/app/nominate/add"' in page and 'data-adder="Додати колег">' in page
+    assert "data-open" not in page
+    token = sign_in("mia@x.test")
+    opened = client.post("/app/nominate/pick", data={"cycle": str(CID), "reviewee": "dan@x.test", "csrf": token})
+    assert opened.status_code == 200 and opened.text.count(' data-open>') == 1
+
 
 # --- the approver rule in SQL (real Postgres)
 needs_pg = pytest.mark.skipif(not ADMIN_URL, reason="VEILBACK_TEST_PG_ADMIN_URL not set (needs a scratch Postgres)")

@@ -60,6 +60,21 @@ def waiting_count(conn, cycle_id, me: str) -> int:
         "AND lower(f.reviewee) = ANY(%s)", (cycle_id, me, mine)).fetchone()["n"]
 
 
+def someone_else(conn, cycle_id, me: str, reviewees) -> set:
+    """The reviewees whose change somebody other than this reader could confirm. The right itself is asked of the
+    database; the candidates are the manager, the HR list and the additional approver of the cycle."""
+    return {r["who"] for r in conn.execute(
+        """SELECT DISTINCT t.who FROM unnest(%(who)s::text[]) t(who)
+             JOIN LATERAL (
+                  SELECT lower(p.reviewer) AS email FROM participant p
+                   WHERE p.cycle_id = %(c)s AND p.role = 'manager' AND lower(p.reviewee) = t.who
+                   UNION SELECT lower(c.late_approver) FROM cycle c WHERE c.id = %(c)s
+                   UNION SELECT lower(d.work_email) FROM cycle_hr_viewer v JOIN directory d ON d.person_key = v.person_key
+                          WHERE v.cycle_id = %(c)s) x ON x.email IS NOT NULL AND x.email <> %(me)s
+            WHERE form_change_right(%(c)s, t.who, x.email) = 'confirm'""",
+        {"who": list(reviewees), "c": cycle_id, "me": me}).fetchall()}
+
+
 def forms(conn, cycle_id, reviewees) -> list:
     """The colleague and direct-report forms about these people, with a request or cancellation. Nothing about answers."""
     return conn.execute(
@@ -96,10 +111,11 @@ def register(app, get_conn, signed_in_email) -> None:
             raise HTTPException(status_code=404)
         cycle = conn.execute("SELECT id, name, closes_at, closes_at <= clock_timestamp() AS past FROM cycle WHERE id = %s",
                              (cycle_id,)).fetchone()
-        groups, sizes = {}, group_sizes(conn, cycle_id)
+        groups, sizes, others = {}, group_sizes(conn, cycle_id), someone_else(conn, cycle_id, me, mine)
         for r in forms(conn, cycle_id, mine):
             g = groups.setdefault(r["reviewee"], {"reviewee": r["reviewee"], "name": r["reviewee_name"],
-                                                  "confirm": mine[r["reviewee"]] == "confirm", "rows": []})
+                                                  "confirm": mine[r["reviewee"]] == "confirm",
+                                                  "other": r["reviewee"] in others, "rows": []})
             g["rows"].append(dict(r, own=r["requested_by"] == me, back_own=r["back_requested_by"] == me,
                                   size=sizes.get((r["reviewee"], r["role"]), 0),
                                   reason_text=tr(REASONS[r["reason"]]) if r["reason"] else ""))

@@ -52,4 +52,5 @@ def register(app, get_conn, signed_in_email, templates, test_mode: bool, dev_lau
             r["browser_key"] = f"sv-ballot:{rh}:{r['cycle_id']}:{r['role']}:{r['reviewee']}"
         return templates.TemplateResponse(request, "signin_ballot.html", {
             "csrf": csrf_token(request), "email": email, "test_mode": test_mode, "rows": rows,
-            "any_issued": any(r["state"] != "none" for r in rows), "ballot_js_sri": BALLOT_JS_SRI})
+            "started": any(r["state"] not in ("none", "done") for r in rows),
+            "sent": sum(r["state"] == "done" for r in rows), "ballot_js_sri": BALLOT_JS_SRI})

@@ -345,3 +345,9 @@ def test_a_sent_or_declined_row_in_the_list_drops_its_draft(setting, monkeypatch
     page = c.get("/app/reviews").text
     drops = [part.split('"')[0] for part in page.split('data-draft-drop="')[1:]]
     assert [d.split(":", 2)[2] for d in drops] == ["c1:peer:sent@x.test", "c1:peer:no@x.test"]
+
+
+def test_a_choice_is_saved_at_once_and_does_not_wait_for_the_typing_pause():
+    """A person who picks a score and leaves the page right away keeps it."""
+    js = (answer_form.STATIC / "js" / "answer_form.js").read_text(encoding="utf-8")
+    assert 'form.addEventListener("change", autosave)' in js and 'form.addEventListener("input", later)' in js

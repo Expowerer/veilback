@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.24 (2026-12-31)
+
+No new migrations and no new settings: stop nothing, install and restart. Found by using every page as each role.
+
+- «Обрати колег для оцінки» no longer opens the window «Додати колег» by itself; it opens when the button is pressed.
+- A form keeps a score chosen just before the page is left: a choice is saved at once, typed text after a shorter pause.
+- «Моя участь» sends a person to HR only for a form that was started and not sent; sent forms are simply named as sent.
+- «Зміни після запуску»: where nobody else can confirm a removal, the page says so and offers no request.
+- HR outside the HR list of a cycle is asked before «Відкрити працівникам усі перевірені» also when nothing is checked:
+  the question no longer tells whether a checked report waits.
+- After the reports were opened, the line that checking is over is no longer a warning.
+- On a phone the total score of a report stays inside its box.
+
 ## v0.1.23 (2026-12-30)
 
 **Before upgrading:** back up the database. Stop the scheduled jobs (the notification sender first: the old one fails

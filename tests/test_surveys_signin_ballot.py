@@ -120,3 +120,15 @@ def test_dev_flag_puts_the_code_in_links_of_every_cycle(monkeypatch, dev_flag, n
         html = c.get(page).text
         assert f'href="{want}"' in html or f'href="{want}#k={code}"' in html, page
         assert (f'href="{want}#k={code}"' in html) == carries, page
+
+
+@pytest.mark.parametrize("rows, says", [
+    ([(False, False)], "Ви ще нічого не надсилали."), ([(True, True)], "Усі ваші форми надіслано."),
+    ([(True, True), (False, False)], "Частину форм уже надіслано."),
+    ([(True, True), (False, True)], "Якщо вона не дійшла, напишіть HR.")])
+def test_only_a_form_that_was_started_and_not_sent_sends_the_person_to_hr(client, monkeypatch, rows, says):
+    monkeypatch.setattr(signin_ballot, "list_ballot_rows", lambda conn, email: [
+        row(f"p{i}@x.test", done, issued) for i, (done, issued) in enumerate(rows)])
+    page = client.get("/app/signin").text
+    texts = ("Ви ще нічого не надсилали.", "Усі ваші форми надіслано.", "Частину форм уже надіслано.", "напишіть HR")
+    assert says in page and sum(t in page for t in texts) == 1

@@ -214,6 +214,19 @@ def test_the_additional_approver_confirms_when_hr_alone_asked_and_there_is_no_ma
     assert ask(web, cid, w.p2, w.z, w.a) == "ok" and decide(web, cid, w.p2, w.z, w.a) == "own"  # never who asked
 
 
+@pytest.mark.parametrize("hr, approver, offered", [(True, False, True), (False, False, False), (False, True, True)])
+def test_where_nobody_else_can_confirm_the_page_says_so(w, web, dbname, hr, approver, offered):  # noqa: F811
+    def before(cid):
+        if not hr:
+            w.conn.execute("DELETE FROM cycle_hr_viewer WHERE cycle_id = %s", (cid,))
+        if approver:
+            w.conn.execute("UPDATE cycle SET late_approver = %s WHERE id = %s", (w.z, cid))
+
+    cid = running(w, before=before)
+    page = signed(app_on(dbname), w.m).get(f"/app/form-changes?cycle={cid}").text
+    assert ("Попросити прибрати" in page) is offered and ("data-nobody-confirms" in page) is not offered
+
+
 def test_the_form_of_the_named_role_is_the_one_taken(w, web, dbname):  # noqa: F811
     def both(cid):
         w.conn.execute(INSERT, (cid, w.a, w.p1, "report", True, w.a))

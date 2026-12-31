@@ -479,7 +479,8 @@ def register(app, repo, get_conn, signed_in_email, test_mode=False, dev_launch=F
         if unsaid and reviewee is not None:  # one report by name: the answer would tell who has none
             raise HTTPException(status_code=403, detail="not allowed")
         if form.get("all") and form.get("confirm") != "1":  # cannot be undone: a page with the count comes first
-            if n := await run_in_threadpool(repo_report_check.to_open, conn, cycle_id):
+            n = await run_in_threadpool(repo_report_check.to_open, conn, cycle_id)
+            if n or unsaid:  # asked whatever the state: without the page this reader would learn that nothing is checked
                 return templates.TemplateResponse(request, "release_confirm.html", {
                     "csrf": csrf_token(request), "cycle_id": cycle_id, "n": None if unsaid else n, "checked_first": target["report_check"]})
         try:

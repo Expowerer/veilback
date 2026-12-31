@@ -284,6 +284,22 @@ def test_after_the_steps_for_all_the_page_says_one_true_thing(env):  # noqa: F81
 
 
 @needs_db
+def test_hr_outside_the_list_is_asked_before_opening_also_when_nothing_is_checked(env):  # noqa: F811
+    """A question shown only when a checked report waits would tell this reader the state the page keeps quiet about."""
+    hr_too(env, "boss")
+    app, pages = app_of(env), []
+    for checked in ((), ("ann",)):
+        cid = built(env, new_rules=True)
+        people = browsers(app, "hr", "boss")
+        if checked:
+            bulk(people["hr"], cid, *map(mail, checked))
+        answer = post(people["boss"], "/app/results/release", cycle=str(cid), all="1")
+        assert answer.status_code == 200 and "Так, відкрити" in answer.text, checked
+        pages.append(re.sub(r'value="[^"]*"', "", answer.text).replace(str(cid), ""))
+    assert pages[0] == pages[1]
+
+
+@needs_db
 def test_a_cycle_without_the_check_step_is_not_told_about_checked_reports(env):  # noqa: F811
     hr_too(env, "boss")
     cid = env.cycle("closed", new_rules=True)

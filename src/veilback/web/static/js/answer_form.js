@@ -941,9 +941,9 @@ async function init() {
     draft = drafter(cfg, io, tell);
     const fields = earlier === "failed" ? null : await loadDraft(cfg, io);
     if (fields) { restored = true; fillFields(form, fields); tell("restored"); }
-    const later = () => { clearTimeout(timer); timer = setTimeout(autosave, 1000); };
+    const later = () => { clearTimeout(timer); timer = setTimeout(autosave, 400); };
     form.addEventListener("input", later);
-    form.addEventListener("change", later);
+    form.addEventListener("change", autosave); // a choice, or a text field that was left: a quick way out keeps it
     document.addEventListener("visibilitychange", () => { if (timer && document.hidden) autosave(); });
     window.addEventListener("storage", (ev) => {
       if (ev.key === (io.storage.nameOf?.(draftKey(cfg)) ?? draftKey(cfg)) && ev.newValue === null) { clearTimeout(timer); draft?.stop(); draft = null; tell("elsewhere"); }
